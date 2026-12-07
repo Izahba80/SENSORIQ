@@ -24,6 +24,7 @@ def test_serve_runs_migrations_before_starting_loopback_server(
         "sensoriq.adapters.settings_loader.default_config_path",
         lambda: config_path,
     )
+    monkeypatch.delenv("SENSORIQ_TEST_POSTGRES_URL", raising=False)
     monkeypatch.setattr("sensoriq.cli.main.configure_logging", lambda *_args: None)
     server_calls: list[tuple[FastAPI, dict[str, object]]] = []
 

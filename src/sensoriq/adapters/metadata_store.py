@@ -21,7 +21,7 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from sensoriq.adapters.db_types import JSONDocument, UTCDateTime, UUIDText
@@ -219,7 +219,7 @@ class SQLAlchemyMetadataStore(MetadataStore):
                     )
                 )
                 session.flush()
-        except IntegrityError as error:
+        except DBAPIError as error:
             constraint_name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
             message = str(error.orig)
             if (
