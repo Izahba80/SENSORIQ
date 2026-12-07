@@ -9,10 +9,14 @@ description = "SensorIQ Next : plateforme d'analyse de données scientifiques et
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
+    "pg8000>=1.31.8",
     "platformdirs>=4.14.9",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
     "structlog>=26.1.0",
+    "uuid6>=2025.0.1",
 ]
 classifiers = ["Private :: Do Not Upload"]
 
@@ -42,6 +46,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
 filterwarnings = ["error"]
 markers = [
+    "integration: test avec des adaptateurs ou services externes locaux",
     "scientific: test de référence scientifique (valeurs issues d'une source indépendante)",
     "performance: benchmark (exécuté la nuit, pas à chaque commit)",
     "security: test de sécurité ou d'isolation",

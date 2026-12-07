@@ -1,0 +1,277 @@
+"""Vérification des migrations et de l'adaptateur sur les moteurs supportés."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import cast
+from uuid import UUID
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import DateTime, Text, inspect, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore, make_engine
+from sensoriq.application.identifiers import new_id
+from sensoriq.domain.audit_event import AuditEvent
+from sensoriq.domain.user import User
+from sensoriq.domain.workspace import Workspace
+
+pytestmark = pytest.mark.integration
+ALEMBIC_CONFIG = Path(__file__).resolve().parents[2] / "alembic.ini"
+FIXED_TIME = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+
+
+def _database_url(path: Path) -> str:
+    return URL.create("sqlite", database=str(path)).render_as_string(hide_password=False)
+
+
+def _migrate(monkeypatch: pytest.MonkeyPatch, url: str, revision: str) -> None:
+    monkeypatch.setenv("SENSORIQ_DATABASE_URL", url)
+    config = Config(str(ALEMBIC_CONFIG))
+    if revision == "base":
+        command.downgrade(config, revision)
+    else:
+        command.upgrade(config, revision)
+
+
+def _make_user(username: str) -> User:
+    return User(
+        id=new_id(),
+        username=username,
+        password_hash=None,
+        state="active",
+        locale="fr",
+        created_at=FIXED_TIME,
+        updated_at=FIXED_TIME,
+    )
+
+
+def _make_workspace(owner_id: UUID, name: str) -> Workspace:
+    return Workspace(
+        id=new_id(),
+        owner_id=owner_id,
+        name=name,
+        description=None,
+        state="active",
+        retention_policy={"source": "kept"},
+        settings={"timezone": "UTC"},
+        created_at=FIXED_TIME,
+        updated_at=FIXED_TIME,
+    )
+
+
+def _assert_audit_is_append_only(
+    engine_url: str,
+    event_id: UUID,
+) -> None:
+    engine = make_engine(engine_url)
+    try:
+        statements = (
+            "UPDATE audit_event SET action = 'changed' WHERE id = :id",
+            "DELETE FROM audit_event WHERE id = :id",
+        )
+        for statement in statements:
+            with pytest.raises(DBAPIError), engine.begin() as connection:
+                connection.execute(text(statement), {"id": event_id})
+    finally:
+        engine.dispose()
+
+
+def test_sqlite_migration_constraints_wal_defaults_and_downgrade(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _database_url(tmp_path / "metadata.db")
+    _migrate(monkeypatch, url, "head")
+
+    engine = make_engine(url)
+    try:
+        with engine.connect() as connection:
+            assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+            assert connection.scalar(text("PRAGMA journal_mode")) == "wal"
+            assert connection.scalar(text("PRAGMA busy_timeout")) == 5000
+        inspector = inspect(engine)
+        assert {"app_user", "workspace", "audit_event"}.issubset(inspector.get_table_names())
+        user_columns = {column["name"]: column for column in inspector.get_columns("app_user")}
+        workspace_columns = {
+            column["name"]: column for column in inspector.get_columns("workspace")
+        }
+        assert isinstance(user_columns["id"]["type"], Text)
+        assert user_columns["state"]["default"] == "'active'"
+        assert user_columns["locale"]["default"] == "'fr'"
+        assert isinstance(workspace_columns["retention_policy"]["type"], Text)
+        assert isinstance(workspace_columns["settings"]["type"], Text)
+        assert inspector.get_indexes("audit_event") == [
+            {
+                "name": "ix_audit_ws_ts",
+                "column_names": ["workspace_id", "ts"],
+                "unique": 0,
+                "dialect_options": {},
+            }
+        ]
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO app_user (id, username, created_at, updated_at)
+                    VALUES (:id, :username, :created_at, :updated_at)
+                    """
+                ),
+                {
+                    "id": str(new_id()),
+                    "username": "migration-defaults",
+                    "created_at": "2026-12-01 12:00:00",
+                    "updated_at": "2026-12-01 12:00:00",
+                },
+            )
+            defaults = connection.execute(
+                text("SELECT state, locale FROM app_user WHERE username = :username"),
+                {"username": "migration-defaults"},
+            ).one()
+            assert defaults == ("active", "fr")
+    finally:
+        engine.dispose()
+
+    _migrate(monkeypatch, url, "base")
+    engine = make_engine(url)
+    try:
+        assert not {"app_user", "workspace", "audit_event"}.intersection(
+            inspect(engine).get_table_names()
+        )
+    finally:
+        engine.dispose()
+
+
+def test_sqlite_store_scopes_workspaces_and_audit_is_append_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _database_url(tmp_path / "metadata.db")
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+
+    owner = _make_user("owner")
+    offset_time = datetime.fromisoformat("2026-12-01T07:00:00-05:00")
+    owner = replace(owner, created_at=offset_time, updated_at=offset_time)
+    other_owner = _make_user("other")
+    first_workspace = _make_workspace(owner.id, "first")
+    other_workspace = _make_workspace(other_owner.id, "private")
+    event = AuditEvent(
+        id=new_id(),
+        ts=FIXED_TIME,
+        actor=f"user:{owner.id}",
+        workspace_id=first_workspace.id,
+        action="workspace.created",
+        resource_kind="workspace",
+        resource_id=str(first_workspace.id),
+        outcome="success",
+        context={"source": "test"},
+    )
+
+    try:
+        store.create_user(owner)
+        store.create_user(other_owner)
+        assert store.get_user_by_username(owner.username) == replace(
+            owner,
+            created_at=FIXED_TIME,
+            updated_at=FIXED_TIME,
+        )
+        assert store.get_user_by_username("missing") is None
+
+        store.create_workspace(first_workspace)
+        store.create_workspace(other_workspace)
+        assert store.list_workspaces(owner.id) == (first_workspace,)
+        assert store.list_workspaces(other_owner.id) == (other_workspace,)
+
+        store.append_audit_event(event)
+    finally:
+        store.close()
+
+    _assert_audit_is_append_only(url, event.id)
+
+
+def test_sqlite_rejects_duplicate_users_workspaces_and_unknown_owner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _database_url(tmp_path / "metadata.db")
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    owner = _make_user("owner")
+    workspace = _make_workspace(owner.id, "same-name")
+
+    try:
+        store.create_user(owner)
+        store.create_workspace(workspace)
+        with pytest.raises(IntegrityError):
+            store.create_user(_make_user("owner"))
+        with pytest.raises(IntegrityError):
+            store.create_workspace(_make_workspace(owner.id, "same-name"))
+        with pytest.raises(IntegrityError):
+            store.create_workspace(_make_workspace(new_id(), "orphan"))
+    finally:
+        store.close()
+
+
+def _safe_postgres_test_url() -> str:
+    value = os.environ.get("SENSORIQ_TEST_POSTGRES_URL")
+    if value is None:
+        pytest.skip("SENSORIQ_TEST_POSTGRES_URL n'est pas configurée.")
+    parsed_url = make_url(value)
+    if (
+        parsed_url.get_backend_name() != "postgresql"
+        or parsed_url.database != "sensoriq_test"
+        or parsed_url.host not in ("localhost", "127.0.0.1", "::1")
+    ):
+        pytest.fail(
+            "Les tests PostgreSQL exigent localhost et une base dédiée nommée sensoriq_test."
+        )
+    return value
+
+
+def test_postgresql_migration_store_jsonb_and_audit_trigger(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _safe_postgres_test_url()
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+
+    owner = _make_user(f"owner-{new_id()}")
+    workspace = _make_workspace(owner.id, "workspace")
+    audit_event = AuditEvent(
+        id=new_id(),
+        ts=FIXED_TIME,
+        actor=f"user:{owner.id}",
+        workspace_id=workspace.id,
+        action="workspace.created",
+        resource_kind="workspace",
+        resource_id=str(workspace.id),
+        outcome="success",
+        context={"source": "integration"},
+    )
+    try:
+        store.create_user(owner)
+        store.create_workspace(workspace)
+        store.append_audit_event(audit_event)
+        assert store.get_user_by_username(owner.username) == owner
+        assert store.list_workspaces(owner.id) == (workspace,)
+
+        inspector = inspect(store._engine)
+        workspace_columns = {
+            column["name"]: column["type"] for column in inspector.get_columns("workspace")
+        }
+        assert isinstance(workspace_columns["settings"], JSONB)
+        assert isinstance(workspace_columns["id"], PGUUID)
+        assert cast(DateTime, workspace_columns["created_at"]).timezone is True
+    finally:
+        store.close()
+
+    _assert_audit_is_append_only(url, audit_event.id)

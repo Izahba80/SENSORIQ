@@ -1,0 +1,34 @@
+"""Port de persistance des métadonnées, indépendant des bases de données."""
+
+from __future__ import annotations
+
+from typing import Protocol
+from uuid import UUID
+
+from sensoriq.domain.audit_event import AuditEvent
+from sensoriq.domain.user import User
+from sensoriq.domain.workspace import Workspace
+
+
+class MetadataStore(Protocol):
+    """Opérations de persistance nécessaires au bootstrap et aux espaces."""
+
+    def create_user(self, user: User) -> None:
+        """Enregistre un utilisateur."""
+        ...
+
+    def get_user_by_username(self, username: str) -> User | None:
+        """Recherche un utilisateur par identifiant de compte."""
+        ...
+
+    def create_workspace(self, workspace: Workspace) -> None:
+        """Enregistre un espace de travail."""
+        ...
+
+    def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
+        """Liste uniquement les espaces appartenant au propriétaire demandé."""
+        ...
+
+    def append_audit_event(self, event: AuditEvent) -> None:
+        """Ajoute un événement au journal d'audit immuable."""
+        ...
