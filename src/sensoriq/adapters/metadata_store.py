@@ -21,10 +21,15 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from sensoriq.adapters.db_types import JSONDocument, UTCDateTime, UUIDText
-from sensoriq.application.metadata_store import MetadataStore
+from sensoriq.application.metadata_store import (
+    MetadataStore,
+    WorkspaceNameConflictError,
+    WorkspaceOwnerNotFoundError,
+)
 from sensoriq.domain.audit_event import AuditEvent
 from sensoriq.domain.user import User, UserState
 from sensoriq.domain.workspace import Workspace, WorkspaceState
@@ -198,20 +203,34 @@ class SQLAlchemyMetadataStore(MetadataStore):
             return None if row is None else _to_user(row)
 
     def create_workspace(self, workspace: Workspace) -> None:
-        with self._write_session() as session:
-            session.add(
-                WorkspaceRow(
-                    id=workspace.id,
-                    owner_id=workspace.owner_id,
-                    name=workspace.name,
-                    description=workspace.description,
-                    state=workspace.state,
-                    retention_policy=workspace.retention_policy,
-                    settings=workspace.settings,
-                    created_at=workspace.created_at,
-                    updated_at=workspace.updated_at,
+        try:
+            with self._write_session() as session:
+                session.add(
+                    WorkspaceRow(
+                        id=workspace.id,
+                        owner_id=workspace.owner_id,
+                        name=workspace.name,
+                        description=workspace.description,
+                        state=workspace.state,
+                        retention_policy=workspace.retention_policy,
+                        settings=workspace.settings,
+                        created_at=workspace.created_at,
+                        updated_at=workspace.updated_at,
+                    )
                 )
-            )
+                session.flush()
+        except IntegrityError as error:
+            constraint_name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            message = str(error.orig)
+            if constraint_name == "uq_workspace_owner_name" or (
+                "UNIQUE constraint failed: workspace.owner_id, workspace.name" in message
+            ):
+                raise WorkspaceNameConflictError from error
+            if constraint_name == "workspace_owner_id_fkey" or (
+                "FOREIGN KEY constraint failed" in message
+            ):
+                raise WorkspaceOwnerNotFoundError from error
+            raise
 
     def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
         with self._read_session() as session:

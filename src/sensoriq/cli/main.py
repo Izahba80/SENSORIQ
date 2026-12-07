@@ -7,16 +7,27 @@ import json
 import platform
 import sys
 from collections.abc import Sequence
+from importlib.resources import files
 from pathlib import Path
 from typing import TypedDict
 
+import uvicorn
+from alembic import command
+from alembic.config import Config
+from alembic.util.exc import CommandError
+from sqlalchemy import URL
+from sqlalchemy.exc import SQLAlchemyError
+
 from sensoriq import __version__
+from sensoriq.adapters.logging import configure_logging
+from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.adapters.settings_loader import (
     LoadedSettings,
     SettingsLoadError,
     SettingSource,
     load_settings,
 )
+from sensoriq.api.app import create_app
 from sensoriq.application.settings import SettingsInvalidValueError
 
 
@@ -52,6 +63,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Affiche les informations au format JSON.",
     )
+    serve_parser = commands.add_parser("serve", help="Démarre l'API sur la machine locale.")
+    serve_parser.add_argument("--data-root", type=Path, help="Dossier de données.")
     return parser
 
 
@@ -99,6 +112,51 @@ def _print_info(loaded: LoadedSettings, *, as_json: bool) -> None:
         print(f"  {name} : {details['value']} (source : {details['source']})")
 
 
+def _serve(data_root: Path | None) -> int:
+    cli_overrides: dict[str, object] = {}
+    if data_root is not None:
+        cli_overrides["data_root"] = data_root
+    try:
+        loaded = load_settings(cli_overrides)
+    except (SettingsInvalidValueError, SettingsLoadError) as error:
+        _print_settings_error(error)
+        return 2
+
+    configure_logging(loaded.settings.log_level, loaded.settings.log_format)
+    database_path = loaded.settings.data_root / "meta.db"
+    database_url = URL.create(
+        "sqlite",
+        database=str(database_path),
+    ).render_as_string(hide_password=False)
+    try:
+        loaded.settings.data_root.mkdir(parents=True, exist_ok=True)
+        migration_config = Config()
+        script_location = str(files("migrations")).replace("%", "%%")
+        migration_config.set_main_option("script_location", script_location)
+        migration_config.attributes["database_url"] = database_url
+        command.upgrade(migration_config, "head")
+        metadata_store = SQLAlchemyMetadataStore.from_url(database_url)
+    except (OSError, CommandError, SQLAlchemyError) as error:
+        _print_settings_error(
+            SettingsLoadError(
+                "server.startup_failed",
+                {"error_type": type(error).__name__},
+            )
+        )
+        return 2
+
+    try:
+        uvicorn.run(
+            create_app(metadata_store),
+            host="127.0.0.1",
+            port=8000,
+            log_config=None,
+        )
+    finally:
+        metadata_store.close()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Exécute la commande et renvoie le code de sortie."""
     parser = build_parser()
@@ -116,6 +174,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         _print_info(loaded, as_json=args.json)
         return 0
+
+    if args.command == "serve":
+        return _serve(args.data_root)
 
     parser.print_help()
     return 0

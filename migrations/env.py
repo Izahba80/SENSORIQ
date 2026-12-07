@@ -17,6 +17,9 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
+    configured_attribute = config.attributes.get("database_url")
+    if isinstance(configured_attribute, str):
+        return configured_attribute
     configured_url = os.environ.get("SENSORIQ_DATABASE_URL")
     if configured_url:
         return configured_url

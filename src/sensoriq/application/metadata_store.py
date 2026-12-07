@@ -10,6 +10,14 @@ from sensoriq.domain.user import User
 from sensoriq.domain.workspace import Workspace
 
 
+class WorkspaceNameConflictError(Exception):
+    """Un espace de ce nom existe déjà pour ce propriétaire."""
+
+
+class WorkspaceOwnerNotFoundError(Exception):
+    """Le propriétaire demandé n'existe pas dans le dépôt."""
+
+
 class MetadataStore(Protocol):
     """Opérations de persistance nécessaires au bootstrap et aux espaces."""
 

@@ -1,0 +1,180 @@
+"""Tests d'intégration de l'API avec un MetadataStore SQLite."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import URL
+
+from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
+from sensoriq.api.app import create_app
+from sensoriq.api.dependencies import get_current_owner_id
+from sensoriq.application.identifiers import new_id
+from sensoriq.domain.user import User
+from sensoriq.domain.workspace import Workspace
+
+pytestmark = pytest.mark.integration
+ALEMBIC_CONFIG = Path(__file__).resolve().parents[2] / "alembic.ini"
+FIXED_TIME = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+
+
+def _create_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> SQLAlchemyMetadataStore:
+    database_url = URL.create(
+        "sqlite",
+        database=str(tmp_path / "api.db"),
+    ).render_as_string(hide_password=False)
+    monkeypatch.setenv("SENSORIQ_DATABASE_URL", database_url)
+    command.upgrade(Config(str(ALEMBIC_CONFIG)), "head")
+    return SQLAlchemyMetadataStore.from_url(database_url)
+
+
+def _user(username: str) -> User:
+    return User(
+        id=new_id(),
+        username=username,
+        password_hash=None,
+        state="active",
+        locale="fr",
+        created_at=FIXED_TIME,
+        updated_at=FIXED_TIME,
+    )
+
+
+def _workspace(owner_id: UUID, name: str) -> Workspace:
+    return Workspace(
+        id=new_id(),
+        owner_id=owner_id,
+        name=name,
+        description=None,
+        state="active",
+        retention_policy={"retention": "explicit"},
+        settings={"timezone": "UTC"},
+        created_at=FIXED_TIME,
+        updated_at=FIXED_TIME,
+    )
+
+
+def _payload(name: str) -> dict[str, object]:
+    return {
+        "name": name,
+        "description": None,
+        "retention_policy": {"retention": "explicit"},
+        "settings": {"timezone": "UTC"},
+    }
+
+
+def test_health_authentication_problems_and_openapi(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    app = create_app(store)
+    try:
+        with TestClient(app) as client:
+            health = client.get("/health")
+            assert health.status_code == 200
+            assert health.json() == {"status": "ok"}
+
+            unauthorized = client.get("/api/v1/workspaces")
+            assert unauthorized.status_code == 401
+            assert unauthorized.headers["content-type"] == "application/problem+json"
+            assert unauthorized.json()["code"] == "auth.required"
+            assert unauthorized.json()["status"] == 401
+
+            missing = client.get("/unknown")
+            assert missing.status_code == 404
+            assert missing.headers["content-type"] == "application/problem+json"
+            assert missing.json()["code"] == "http.not_found"
+
+            unsupported_method = client.patch("/health")
+            assert unsupported_method.status_code == 405
+            assert unsupported_method.headers["content-type"] == "application/problem+json"
+            assert unsupported_method.json()["code"] == "http.method_not_allowed"
+
+            schema = client.get("/openapi.json").json()
+            workspace_path = schema["paths"]["/api/v1/workspaces"]
+            assert "get" in workspace_path
+            assert "post" in workspace_path
+            assert (
+                "application/problem+json" in workspace_path["post"]["responses"]["422"]["content"]
+            )
+            problem_schema = workspace_path["post"]["responses"]["409"]["content"][
+                "application/problem+json"
+            ]["schema"]
+            assert "type" in problem_schema["properties"]
+            assert "code" in problem_schema["properties"]
+    finally:
+        store.close()
+
+
+def test_workspace_routes_only_read_and_create_for_injected_owner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("owner")
+    other_owner = _user("other-owner")
+    other_workspace = _workspace(other_owner.id, "private")
+    store.create_user(owner)
+    store.create_user(other_owner)
+    store.create_workspace(other_workspace)
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    try:
+        with TestClient(app) as client:
+            created = client.post("/api/v1/workspaces", json=_payload("owned"))
+            assert created.status_code == 201
+            assert created.json()["owner_id"] == str(owner.id)
+            assert created.json()["name"] == "owned"
+            assert created.json()["retention_policy"] == {"retention": "explicit"}
+
+            listed = client.get("/api/v1/workspaces")
+            assert [workspace["name"] for workspace in listed.json()] == ["owned"]
+
+            duplicate = client.post("/api/v1/workspaces", json=_payload("owned"))
+            assert duplicate.status_code == 409
+            assert duplicate.headers["content-type"] == "application/problem+json"
+            assert duplicate.json()["code"] == "workspace.name_taken"
+
+            app.dependency_overrides[get_current_owner_id] = lambda: other_owner.id
+            other_list = client.get("/api/v1/workspaces")
+            assert [workspace["name"] for workspace in other_list.json()] == ["private"]
+    finally:
+        store.close()
+
+
+def test_invalid_workspace_request_returns_problem_without_echoing_input(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("owner")
+    store.create_user(owner)
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    try:
+        with TestClient(app) as client:
+            invalid_payload = _payload("bad")
+            invalid_payload["name"] = 42
+            response = client.post("/api/v1/workspaces", json=invalid_payload)
+
+            assert response.status_code == 422
+            assert response.headers["content-type"] == "application/problem+json"
+            assert response.json()["code"] == "request.validation_failed"
+            assert response.json()["parameters"]["fields"][0]["field"] == "body.name"
+            assert response.json()["parameters"] == {
+                "fields": [{"field": "body.name", "reason": "invalid"}]
+            }
+    finally:
+        store.close()

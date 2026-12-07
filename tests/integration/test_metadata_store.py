@@ -20,6 +20,10 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore, make_engine
 from sensoriq.application.identifiers import new_id
+from sensoriq.application.metadata_store import (
+    WorkspaceNameConflictError,
+    WorkspaceOwnerNotFoundError,
+)
 from sensoriq.domain.audit_event import AuditEvent
 from sensoriq.domain.user import User
 from sensoriq.domain.workspace import Workspace
@@ -213,9 +217,9 @@ def test_sqlite_rejects_duplicate_users_workspaces_and_unknown_owner(
         store.create_workspace(workspace)
         with pytest.raises(IntegrityError):
             store.create_user(_make_user("owner"))
-        with pytest.raises(IntegrityError):
+        with pytest.raises(WorkspaceNameConflictError):
             store.create_workspace(_make_workspace(owner.id, "same-name"))
-        with pytest.raises(IntegrityError):
+        with pytest.raises(WorkspaceOwnerNotFoundError):
             store.create_workspace(_make_workspace(new_id(), "orphan"))
     finally:
         store.close()
@@ -263,6 +267,10 @@ def test_postgresql_migration_store_jsonb_and_audit_trigger(
         store.append_audit_event(audit_event)
         assert store.get_user_by_username(owner.username) == owner
         assert store.list_workspaces(owner.id) == (workspace,)
+        with pytest.raises(WorkspaceNameConflictError):
+            store.create_workspace(workspace)
+        with pytest.raises(WorkspaceOwnerNotFoundError):
+            store.create_workspace(_make_workspace(new_id(), "orphan"))
 
         inspector = inspect(store._engine)
         workspace_columns = {

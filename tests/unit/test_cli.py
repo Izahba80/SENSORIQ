@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
+from alembic.config import Config
+from fastapi import FastAPI
 
 import sensoriq
 from sensoriq.cli.main import main
@@ -75,3 +77,39 @@ def test_invalid_info_option_returns_code_two_with_stable_error(
 
     error = json.loads(capsys.readouterr().err)
     assert error["code"] == "settings.invalid_value"
+
+
+def test_serve_migrates_metadata_and_binds_only_to_loopback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_path = tmp_path / "absent.toml"
+    monkeypatch.setattr(
+        "sensoriq.adapters.settings_loader.default_config_path",
+        lambda: config_path,
+    )
+    monkeypatch.setattr("sensoriq.cli.main.configure_logging", lambda *_args: None)
+    migration_configs: list[Config] = []
+    running_apps: list[FastAPI] = []
+    server_options: list[dict[str, object]] = []
+
+    def fake_upgrade(config: Config, revision: str) -> None:
+        assert revision == "head"
+        migration_configs.append(config)
+
+    def fake_run(app: FastAPI, **options: object) -> None:
+        running_apps.append(app)
+        server_options.append(options)
+
+    monkeypatch.setattr("sensoriq.cli.main.command.upgrade", fake_upgrade)
+    monkeypatch.setattr("sensoriq.cli.main.uvicorn.run", fake_run)
+
+    assert main(["serve", "--data-root", str(tmp_path / "data")]) == 0
+
+    assert str(migration_configs[0].attributes["database_url"]).endswith("meta.db")
+    assert running_apps[0].openapi_url == "/openapi.json"
+    assert server_options[0] == {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "log_config": None,
+    }

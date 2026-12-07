@@ -12,6 +12,7 @@ Prérequis : [uv](https://docs.astral.sh/uv/) et Git. Facultatif : [just](https:
 uv sync                      # crée l'environnement et installe les dépendances verrouillées
 uv run sensoriq --version    # première réussite : affiche la version
 uv run pytest                # lance les tests
+uv run sensoriq serve        # démarre l'API sur 127.0.0.1:8000
 ```
 
 ## Commandes
@@ -23,8 +24,13 @@ uv run pytest                # lance les tests
 | `just test` | lance les tests seuls |
 | `uv run sensoriq info` | affiche la version, l'environnement et les réglages actifs |
 | `uv run sensoriq info --json` | affiche les mêmes informations en JSON |
+| `uv run sensoriq serve [--data-root CHEMIN]` | migre la base locale et démarre l'API sur `127.0.0.1:8000` |
 
 Sans `just`, les équivalents sont dans le fichier `justfile` (chaque recette est une commande `uv run ...`).
+
+La documentation interactive est disponible sur `http://127.0.0.1:8000/docs` et le contrôle de
+santé sur `http://127.0.0.1:8000/health`. Les routes `/api/v1/workspaces` exigent une identité ;
+elles répondent `401` jusqu'à l'ajout du jeton local prévu en T-005.
 
 ## Structure
 
