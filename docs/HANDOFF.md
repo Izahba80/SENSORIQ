@@ -1,13 +1,11 @@
 # Note de passation
 
-À lire au début de chaque séance, à réécrire (cinq lignes) à la fin.
+À lire au début de chaque séance, à réécrire à la fin.
 
 ## État
 
-- **Fait** : T-001 et T-002 terminées ; T-003 : port, adaptateur SQLAlchemy, migration réversible et service PostgreSQL CI configurés.
-- **Validé localement** : format, Ruff, mypy, contrats d'architecture, verrou uv et tests Windows (29 réussis, test PostgreSQL ignoré faute d'URL dédiée).
-- **En cours** : T-003 ; le test réel PostgreSQL en CI n'a pas encore été exécuté. ADR-004 reste proposée jusqu'à cette validation.
-- **Prochaine tâche** : lancer la CI avec le service PostgreSQL, corriger tout échec, puis accepter ADR-004 et terminer T-003.
-- **Décisions récentes** : `config.toml` est placé dans le dossier de configuration utilisateur fourni par platformdirs ; la commande `serve` reste différée à T-004 ; l'action 2 d'ADR-001 est appliquée.
-- **Pièges** : `Architecture_V2.md` est dans `docs/architecture/`. Vérifier si `just` est disponible ; sinon exécuter les commandes équivalentes `uv run`. `uv.lock` doit rester cohérent après tout changement de dépendance ; pytest traite les avertissements comme des erreurs.
-- **Commandes utiles** : `uv sync` · `just check` · `just test` · `just fmt`
+- **Fait** : T-001 à T-003 terminées ; T-003 est poussée sur `main` (`dd45922`), ADR-004 acceptée.
+- **Validé** : CI verte sur Ubuntu, Windows et PostgreSQL ; localement 29 tests réussis, PostgreSQL ignoré sans URL locale.
+- **Prochaine tâche** : cadrer T-004, API minimale (`/health`, `/workspaces`, RFC 9457, OpenAPI), selon l'architecture v2.0.
+- **Décisions/pièges** : configuration utilisateur via platformdirs ; `serve` à T-004 ; architecture dans `docs/architecture/` ; `just` absent ici, utiliser les commandes `uv run`.
+- **Commandes** : `uv sync` · `uv run ruff format --check` · `uv run ruff check` · `uv run mypy` · `uv run lint-imports` · `uv run pytest`.

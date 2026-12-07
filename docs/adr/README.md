@@ -9,7 +9,7 @@ Un ADR n'a son propre fichier qu'une fois accepté ; avant cela, sa description 
 | [001](0001-monolithe-modulaire.md) | Monolithe modulaire + processus workers | Acceptée (T-001) |
 | [002](0002-python-uv-typage-strict.md) | Python 3.12, uv, typage strict (mypy), ruff | Acceptée (T-001) |
 | 003 | API REST /api/v1 en FastAPI + Pydantic ; SSE et WebSocket | Proposée |
-| 004 | Métadonnées : SQLite (local) / PostgreSQL (en ligne) via SQLAlchemy 2 + Alembic | Proposée |
+| [004](0004-stockage-metadonnees.md) | Métadonnées : SQLite (local) / PostgreSQL (en ligne) via SQLAlchemy 2 + Alembic | Acceptée (T-003) |
 | 005 | Données tabulaires : Parquet immuable adressé par contenu, interrogé par un DuckDB éphémère | À valider (S1) |
 | 006 | Schéma dynamique : colonnes physiques à identifiants stables (c001...) | À valider (S1) |
 | 007 | Exécutions : file en base + workers en processus, annulation coopérative | À valider (S2) |
