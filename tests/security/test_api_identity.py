@@ -44,7 +44,7 @@ def test_client_cannot_choose_owner_without_authenticated_identity() -> None:
         "settings": {},
     }
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         listed = client.get(
             "/api/v1/workspaces", params={"owner_id": "00000000-0000-7000-8000-000000000001"}
         )
@@ -63,9 +63,36 @@ def test_client_cannot_choose_owner_without_authenticated_identity() -> None:
         "00000000-0000-7000-8000-000000000001"
     )
     workspace_body["owner_id"] = "00000000-0000-7000-8000-000000000002"
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         forged_owner = client.post("/api/v1/workspaces", json=workspace_body)
 
     assert forged_owner.status_code == 422
     assert forged_owner.headers["content-type"] == "application/problem+json"
     assert forged_owner.json()["code"] == "request.validation_failed"
+
+
+def test_local_request_guards_reject_untrusted_host_and_origin() -> None:
+    app = create_app(UnusedMetadataStore())
+
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        invalid_host = client.get(
+            "/api/v1/workspaces",
+            headers={"host": "attacker.example"},
+        )
+        invalid_origin = client.get(
+            "/api/v1/workspaces",
+            headers={"origin": "http://attacker.example"},
+        )
+        mismatched_origin = client.get(
+            "/api/v1/workspaces",
+            headers={"origin": "http://localhost:8000"},
+        )
+
+    assert invalid_host.status_code == 400
+    assert invalid_host.json()["code"] == "request.host_invalid"
+    assert invalid_origin.status_code == 403
+    assert invalid_origin.json()["code"] == "request.origin_invalid"
+    assert mismatched_origin.status_code == 403
+    assert mismatched_origin.json()["code"] == "request.origin_invalid"
+    assert invalid_origin.headers["x-content-type-options"] == "nosniff"
+    assert "access-control-allow-origin" not in invalid_origin.headers

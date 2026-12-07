@@ -42,7 +42,7 @@ class ApiProblemError(Exception):
         super().__init__(code)
 
 
-def _problem_response(
+def problem_response(
     status: int,
     code: str,
     parameters: Mapping[str, object] | None = None,
@@ -77,14 +77,14 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ApiProblemError)
     async def handle_api_problem(_request: Request, error: ApiProblemError) -> JSONResponse:
-        return _problem_response(error.status, error.code, error.parameters)
+        return problem_response(error.status, error.code, error.parameters)
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
         _request: Request,
         error: RequestValidationError,
     ) -> JSONResponse:
-        return _problem_response(
+        return problem_response(
             422,
             "request.validation_failed",
             _validation_parameters(error),
@@ -101,4 +101,4 @@ def install_problem_handlers(app: FastAPI) -> None:
             code = "http.method_not_allowed"
         else:
             code = "http.error"
-        return _problem_response(error.status_code, code)
+        return problem_response(error.status_code, code)

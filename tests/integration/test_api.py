@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -79,10 +80,14 @@ def test_health_authentication_problems_and_openapi(
     store = _create_store(tmp_path, monkeypatch)
     app = create_app(store)
     try:
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
             health = client.get("/health")
             assert health.status_code == 200
             assert health.json() == {"status": "ok"}
+            assert health.headers["cache-control"] == "no-store"
+            assert health.headers["referrer-policy"] == "no-referrer"
+            assert health.headers["x-content-type-options"] == "nosniff"
+            assert health.headers["x-frame-options"] == "DENY"
 
             unauthorized = client.get("/api/v1/workspaces")
             assert unauthorized.status_code == 401
@@ -131,7 +136,7 @@ def test_workspace_routes_only_read_and_create_for_injected_owner(
     app.dependency_overrides[get_current_owner_id] = lambda: owner.id
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
             created = client.post("/api/v1/workspaces", json=_payload("owned"))
             assert created.status_code == 201
             assert created.json()["owner_id"] == str(owner.id)
@@ -153,6 +158,39 @@ def test_workspace_routes_only_read_and_create_for_injected_owner(
         store.close()
 
 
+def test_launch_token_authenticates_the_persisted_local_owner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("local-owner")
+    store.create_user(owner)
+    launch_token = secrets.token_urlsafe(32)
+    app = create_app(
+        store,
+        launch_token=launch_token,
+        local_owner_id=owner.id,
+    )
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            missing = client.get("/api/v1/workspaces")
+            client.cookies.set("sensoriq_launch", "incorrect-token")
+            incorrect = client.get("/api/v1/workspaces")
+            client.cookies.set("sensoriq_launch", launch_token)
+            authenticated = client.get(
+                "/api/v1/workspaces",
+                headers={"origin": "http://127.0.0.1:8000"},
+            )
+
+        assert missing.status_code == 401
+        assert incorrect.status_code == 401
+        assert authenticated.status_code == 200
+        assert authenticated.json() == []
+    finally:
+        store.close()
+
+
 def test_invalid_workspace_request_returns_problem_without_echoing_input(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -164,7 +202,7 @@ def test_invalid_workspace_request_returns_problem_without_echoing_input(
     app.dependency_overrides[get_current_owner_id] = lambda: owner.id
 
     try:
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
             invalid_payload = _payload("bad")
             invalid_payload["name"] = 42
             response = client.post("/api/v1/workspaces", json=invalid_payload)

@@ -3,14 +3,26 @@
 from __future__ import annotations
 
 from typing import Literal
+from urllib.parse import urlsplit
+from uuid import UUID
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
+from starlette.middleware.base import RequestResponseEndpoint
 
 from sensoriq import __version__
-from sensoriq.api.problems import install_problem_handlers
+from sensoriq.api.problems import install_problem_handlers, problem_response
 from sensoriq.api.workspaces import router as workspaces_router
 from sensoriq.application.metadata_store import MetadataStore
+
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+}
 
 
 class HealthResponse(BaseModel):
@@ -21,7 +33,43 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
-def create_app(metadata_store: MetadataStore) -> FastAPI:
+def _local_authority(authority: str) -> tuple[str, int | None] | None:
+    if not authority or authority != authority.strip():
+        return None
+    try:
+        parsed = urlsplit(f"//{authority}")
+        port = parsed.port
+    except ValueError:
+        return None
+    if (
+        parsed.hostname not in LOCAL_HOSTS
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+        or port not in (None, 8000)
+    ):
+        return None
+    return parsed.hostname, port
+
+
+def _origin_authority(origin: str) -> tuple[str, int | None] | None:
+    try:
+        parsed = urlsplit(origin)
+    except ValueError:
+        return None
+    if parsed.scheme != "http" or parsed.path or parsed.query or parsed.fragment:
+        return None
+    return _local_authority(parsed.netloc)
+
+
+def create_app(
+    metadata_store: MetadataStore,
+    *,
+    launch_token: str | None = None,
+    local_owner_id: UUID | None = None,
+) -> FastAPI:
     """Construit l'API autour du port fourni par la racine de composition."""
     app = FastAPI(
         title="SensorIQ API",
@@ -29,8 +77,28 @@ def create_app(metadata_store: MetadataStore) -> FastAPI:
         description="API versionnée de SensorIQ Next.",
     )
     app.state.metadata_store = metadata_store
+    app.state.launch_token = launch_token
+    app.state.local_owner_id = local_owner_id
     install_problem_handlers(app)
     app.include_router(workspaces_router)
+
+    @app.middleware("http")
+    async def enforce_local_request_security(
+        request: Request,
+        call_next: RequestResponseEndpoint,
+    ) -> Response:
+        host_header = request.headers.get("host")
+        host = None if host_header is None else _local_authority(host_header)
+        origin_header = request.headers.get("origin")
+        if host is None:
+            response: Response = problem_response(400, "request.host_invalid")
+        elif origin_header is not None and _origin_authority(origin_header) != host:
+            response = problem_response(403, "request.origin_invalid")
+        else:
+            response = await call_next(request)
+        for header, value in SECURITY_HEADERS.items():
+            response.headers[header] = value
+        return response
 
     @app.get("/health", response_model=HealthResponse, tags=["système"])
     def health() -> HealthResponse:

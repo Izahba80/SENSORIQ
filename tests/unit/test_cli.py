@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from alembic.config import Config
@@ -103,6 +105,10 @@ def test_serve_migrates_metadata_and_binds_only_to_loopback(
 
     monkeypatch.setattr("sensoriq.cli.main.command.upgrade", fake_upgrade)
     monkeypatch.setattr("sensoriq.cli.main.uvicorn.run", fake_run)
+    monkeypatch.setattr(
+        "sensoriq.cli.main._ensure_local_owner",
+        lambda _store: SimpleNamespace(id=UUID("00000000-0000-7000-8000-000000000001")),
+    )
 
     assert main(["serve", "--data-root", str(tmp_path / "data")]) == 0
 

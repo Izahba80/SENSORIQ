@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import URL, inspect
 
-from sensoriq.adapters.metadata_store import make_engine
+from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore, make_engine
 from sensoriq.cli.main import main
 
 pytestmark = pytest.mark.integration
@@ -39,6 +40,10 @@ def test_serve_runs_migrations_before_starting_loopback_server(
     assert app.openapi_url == "/openapi.json"
     assert server_options["host"] == "127.0.0.1"
     assert server_options["port"] == 8000
+    first_token = app.state.launch_token
+    local_owner_id = app.state.local_owner_id
+    assert isinstance(first_token, str)
+    assert isinstance(local_owner_id, UUID)
 
     database_url = URL.create(
         "sqlite",
@@ -54,3 +59,16 @@ def test_serve_runs_migrations_before_starting_loopback_server(
         }.issubset(inspect(engine).get_table_names())
     finally:
         engine.dispose()
+
+    store = SQLAlchemyMetadataStore.from_url(database_url)
+    try:
+        owner = store.get_user_by_username("local-owner")
+        assert owner is not None
+        assert owner.id == local_owner_id
+    finally:
+        store.close()
+
+    assert main(["serve", "--data-root", str(data_root)]) == 0
+    second_app, _ = server_calls[1]
+    assert second_app.state.launch_token != first_token
+    assert second_app.state.local_owner_id == local_owner_id

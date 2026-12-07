@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import secrets
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import TypedDict
@@ -28,7 +30,9 @@ from sensoriq.adapters.settings_loader import (
     load_settings,
 )
 from sensoriq.api.app import create_app
+from sensoriq.application.identifiers import new_id
 from sensoriq.application.settings import SettingsInvalidValueError
+from sensoriq.domain.user import User
 
 
 class SettingInfo(TypedDict):
@@ -112,6 +116,25 @@ def _print_info(loaded: LoadedSettings, *, as_json: bool) -> None:
         print(f"  {name} : {details['value']} (source : {details['source']})")
 
 
+def _ensure_local_owner(metadata_store: SQLAlchemyMetadataStore) -> User:
+    owner = metadata_store.get_user_by_username("local-owner")
+    if owner is not None:
+        return owner
+
+    now = datetime.now(UTC)
+    owner = User(
+        id=new_id(),
+        username="local-owner",
+        password_hash=None,
+        state="active",
+        locale="fr",
+        created_at=now,
+        updated_at=now,
+    )
+    metadata_store.create_user(owner)
+    return owner
+
+
 def _serve(data_root: Path | None) -> int:
     cli_overrides: dict[str, object] = {}
     if data_root is not None:
@@ -146,8 +169,25 @@ def _serve(data_root: Path | None) -> int:
         return 2
 
     try:
+        local_owner = _ensure_local_owner(metadata_store)
+        launch_token = secrets.token_urlsafe(32)
+    except SQLAlchemyError as error:
+        metadata_store.close()
+        _print_settings_error(
+            SettingsLoadError(
+                "server.startup_failed",
+                {"error_type": type(error).__name__},
+            )
+        )
+        return 2
+
+    try:
         uvicorn.run(
-            create_app(metadata_store),
+            create_app(
+                metadata_store,
+                launch_token=launch_token,
+                local_owner_id=local_owner.id,
+            ),
             host="127.0.0.1",
             port=8000,
             log_config=None,
