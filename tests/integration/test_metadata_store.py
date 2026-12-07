@@ -268,7 +268,7 @@ def test_postgresql_migration_store_jsonb_and_audit_trigger(
         assert store.get_user_by_username(owner.username) == owner
         assert store.list_workspaces(owner.id) == (workspace,)
         with pytest.raises(WorkspaceNameConflictError):
-            store.create_workspace(workspace)
+            store.create_workspace(_make_workspace(owner.id, workspace.name))
         with pytest.raises(WorkspaceOwnerNotFoundError):
             store.create_workspace(_make_workspace(new_id(), "orphan"))
 
