@@ -222,12 +222,16 @@ class SQLAlchemyMetadataStore(MetadataStore):
         except IntegrityError as error:
             constraint_name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
             message = str(error.orig)
-            if constraint_name == "uq_workspace_owner_name" or (
-                "UNIQUE constraint failed: workspace.owner_id, workspace.name" in message
+            if (
+                constraint_name == "uq_workspace_owner_name"
+                or "uq_workspace_owner_name" in message
+                or "UNIQUE constraint failed: workspace.owner_id, workspace.name" in message
             ):
                 raise WorkspaceNameConflictError from error
-            if constraint_name == "workspace_owner_id_fkey" or (
-                "FOREIGN KEY constraint failed" in message
+            if (
+                constraint_name == "workspace_owner_id_fkey"
+                or "workspace_owner_id_fkey" in message
+                or "FOREIGN KEY constraint failed" in message
             ):
                 raise WorkspaceOwnerNotFoundError from error
             raise
