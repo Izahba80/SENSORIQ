@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Outils
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.import_linter_cache/
+.coverage
+htmlcov/
+
+# Données locales : jamais dans le dépôt
+*.db
+*.sqlite3
+*.duckdb
+/data_root/
+
+# Interface web (à partir de T-006)
+node_modules/
+web/dist/
+
+# Environnement et éditeurs
+.env
+.DS_Store
+.idea/
+.vscode/

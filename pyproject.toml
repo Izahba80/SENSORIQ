@@ -1,0 +1,119 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sensoriq"
+dynamic = ["version"]
+description = "SensorIQ Next : plateforme d'analyse de données scientifiques et instrumentales"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "platformdirs>=4.14.9",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "structlog>=26.1.0",
+]
+classifiers = ["Private :: Do Not Upload"]
+
+[project.scripts]
+sensoriq = "sensoriq.cli.main:main"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.0",
+    "mypy>=1.11",
+    "pre-commit>=3.8",
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+]
+
+[tool.hatch.version]
+path = "src/sensoriq/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sensoriq"]
+
+# --- Tests -------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+filterwarnings = ["error"]
+markers = [
+    "scientific: test de référence scientifique (valeurs issues d'une source indépendante)",
+    "performance: benchmark (exécuté la nuit, pas à chaque commit)",
+    "security: test de sécurité ou d'isolation",
+]
+
+# --- Qualité de code ---------------------------------------------------------
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "PT", "RUF", "S", "C4"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+
+# --- Contrats d'architecture (ADR-001) ---------------------------------------
+[tool.importlinter]
+root_package = "sensoriq"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Couches : cli > api | adapters > application > domain > sdk"
+type = "layers"
+layers = [
+    "sensoriq.cli",
+    "sensoriq.api | sensoriq.adapters",
+    "sensoriq.application",
+    "sensoriq.domain",
+    "sensoriq.sdk",
+]
+
+[[tool.importlinter.contracts]]
+name = "Les modules scientifiques ne dépendent que du SDK"
+type = "forbidden"
+source_modules = ["sensoriq.modules"]
+forbidden_modules = [
+    "sensoriq.domain",
+    "sensoriq.application",
+    "sensoriq.adapters",
+    "sensoriq.api",
+    "sensoriq.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "Seule la racine de composition (cli) importe les modules scientifiques"
+type = "forbidden"
+source_modules = [
+    "sensoriq.sdk",
+    "sensoriq.domain",
+    "sensoriq.application",
+    "sensoriq.adapters",
+    "sensoriq.api",
+]
+forbidden_modules = ["sensoriq.modules"]
+
+[[tool.importlinter.contracts]]
+name = "Le cœur applicatif reste indépendant des frameworks d'infrastructure"
+type = "forbidden"
+source_modules = ["sensoriq.domain", "sensoriq.application"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "duckdb",
+    "pydantic_settings",
+    "platformdirs",
+    "structlog",
+]

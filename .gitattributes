@@ -1,0 +1,6 @@
+# Fins de ligne LF partout (développement sous Linux/WSL, CI sous Windows)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.parquet binary
+*.zip binary

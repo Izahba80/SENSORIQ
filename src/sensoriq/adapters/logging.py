@@ -1,0 +1,103 @@
+"""Configuration des journaux structurés et filtrage récursif des secrets."""
+
+from __future__ import annotations
+
+import logging
+import sys
+from collections.abc import Mapping
+from typing import TextIO, cast
+from uuid import uuid4
+
+import structlog
+from structlog.types import EventDict, Processor
+
+from sensoriq.application.settings import LogFormat, LogLevel
+
+SECRET_KEY_PARTS = (
+    "password",
+    "secret",
+    "token",
+    "api_key",
+    "authorization",
+    "cookie",
+)
+LOG_LEVELS = {
+    "DEBUG": logging.DEBUG,
+    "INFO": logging.INFO,
+    "WARNING": logging.WARNING,
+    "ERROR": logging.ERROR,
+}
+
+
+def _redact(value: object) -> object:
+    if isinstance(value, Mapping):
+        redacted: dict[str, object] = {}
+        for key, nested_value in value.items():
+            field_name = str(key)
+            if any(part in field_name.casefold() for part in SECRET_KEY_PARTS):
+                redacted[field_name] = "***"
+            else:
+                redacted[field_name] = _redact(nested_value)
+        return redacted
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact(item) for item in value)
+    return value
+
+
+def _filter_secrets(
+    logger: object,
+    method_name: str,
+    event_dict: EventDict,
+) -> EventDict:
+    del logger, method_name
+    redacted = _redact(event_dict)
+    if not isinstance(redacted, dict):
+        raise TypeError("Le filtre des secrets doit produire un objet de journal.")
+    return cast(EventDict, redacted)
+
+
+def _ensure_correlation_id(
+    logger: object,
+    method_name: str,
+    event_dict: EventDict,
+) -> EventDict:
+    del logger, method_name
+    if not event_dict.get("correlation_id"):
+        correlation_id = structlog.contextvars.get_contextvars().get("correlation_id")
+        if correlation_id is None:
+            correlation_id = str(uuid4())
+            structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
+        event_dict["correlation_id"] = correlation_id
+    return event_dict
+
+
+def configure_logging(
+    log_level: LogLevel = "INFO",
+    log_format: LogFormat = "json",
+    *,
+    stream: TextIO | None = None,
+) -> None:
+    """Configure une ligne par événement avec timestamp UTC et secrets filtrés."""
+    renderer: Processor
+    if log_format == "json":
+        renderer = structlog.processors.JSONRenderer()
+    else:
+        renderer = structlog.dev.ConsoleRenderer()
+
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.TimeStamper(fmt="iso", utc=True, key="timestamp"),
+            structlog.processors.add_log_level,
+            _ensure_correlation_id,
+            _filter_secrets,
+            renderer,
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(LOG_LEVELS[log_level]),
+        logger_factory=structlog.PrintLoggerFactory(
+            file=stream if stream is not None else sys.stderr
+        ),
+        cache_logger_on_first_use=False,
+    )
