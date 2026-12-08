@@ -6,10 +6,11 @@
 
 - **Fait** : T-001 à T-007 implémentées ; ADR-004, ADR-005, ADR-006 et ADR-009 acceptées.
 - **Validé localement sous Windows** : `uv sync --locked`, format Ruff, Ruff, mypy strict,
-  import-linter ; 43 tests réussis et 1 test PostgreSQL ignoré faute d'URL locale. Interface :
-  `npm ci`, lint, build et `npm audit` réussis ; roue Python vérifiée avec le bundle inclus.
-- **Validé en CI** : T-006, run GitHub Actions 13 vert sur Windows, Ubuntu et PostgreSQL.
-- **À confirmer** : CI distante après publication de T-007.
+  import-linter ; 43 tests réussis et 1 test PostgreSQL ignoré faute d'URL locale. Le smoke test
+  de la CLI S1 a également produit et validé son rapport JSON. Interface : `npm ci`, lint, build et
+  `npm audit` réussis ; roue Python vérifiée avec le bundle inclus.
+- **Validé en CI** : T-006, run 13, et T-007, run 14, verts sur Windows, Ubuntu et PostgreSQL.
+- **Publication** : T-007 est sur `main`, commit `831f44e`.
 - **Prochaine tâche** : T-008, spike S2 (file d'exécutions, annulation, orphelins et limites mémoire
   Windows/Linux, ADR-007).
 - **Décisions/pièges** : React + TypeScript + Vite confirmé par le propriétaire ; Vite 7.3.7 est
