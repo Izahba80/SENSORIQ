@@ -44,11 +44,11 @@ les premières versions 7.x ; Vite 8 introduisait une dépendance MPL-2.0.
 
 Le propriétaire a confirmé le choix React + TypeScript + Vite. T-006 a validé localement la
 génération OpenAPI, le typage, le lint, la construction, l'échange du cookie, le service statique
-et l'inclusion du bundle dans la roue. `npm audit` ne signale aucune vulnérabilité. La CI distante
-Windows/Linux/PostgreSQL doit encore confirmer cette validation.
+et l'inclusion du bundle dans la roue. `npm audit` ne signale aucune vulnérabilité. La CI run 12
+est verte sur Windows, Ubuntu et PostgreSQL.
 
 ## Actions
 
 1. [x] Implémenter le squelette SPA, son client OpenAPI et le bootstrap local dans T-006.
 2. [x] Verrouiller et contrôler les licences et vulnérabilités des dépendances front-end.
-3. [ ] Confirmer les jobs CI Windows, Linux et PostgreSQL après publication.
+3. [x] Confirmer les jobs CI Windows, Linux et PostgreSQL après publication.

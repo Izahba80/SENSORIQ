@@ -9,10 +9,9 @@
 - **Validé localement sous Windows** : `uv sync --locked`, format Ruff, Ruff, mypy strict,
   import-linter ; 40 tests réussis et 1 test PostgreSQL ignoré faute d'URL locale. Interface :
   `npm ci`, lint, build et `npm audit` réussis ; roue Python vérifiée avec le bundle inclus.
-- **À confirmer** : CI GitHub Windows/Linux/PostgreSQL après le push T-006 ; le dépôt local est
-  relié à `origin/main`.
-- **Prochaine étape** : publier les changements T-006 et vérifier la CI ; ensuite démarrer T-007,
-  spike S1 (Parquet + DuckDB, benchmark 1 M et 10 M, ADR-005 et ADR-006).
+- **Validé en CI** : run GitHub Actions 12 vert sur Windows, Ubuntu et PostgreSQL.
+- **Prochaine tâche** : T-007, spike S1 (Parquet + DuckDB, benchmark 1 M et 10 M, ADR-005 et
+  ADR-006).
 - **Décisions/pièges** : React + TypeScript + Vite confirmé par le propriétaire ; Vite 7.3.7 est
   verrouillé pour respecter la politique de licences et l'audit sécurité. Le bundle compilé est
   dans `src/sensoriq/_web/` (ignoré par Git, inclus dans la roue). Dans PowerShell, utiliser
