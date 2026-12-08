@@ -27,20 +27,24 @@ def test_serve_runs_migrations_before_starting_loopback_server(
     )
     monkeypatch.delenv("SENSORIQ_TEST_POSTGRES_URL", raising=False)
     monkeypatch.setattr("sensoriq.cli.main.configure_logging", lambda *_args: None)
-    server_calls: list[tuple[FastAPI, dict[str, object]]] = []
+    server_calls: list[tuple[FastAPI, str | None, dict[str, object]]] = []
 
-    def fake_run(app: FastAPI, **options: object) -> None:
-        server_calls.append((app, options))
+    def fake_run(app: FastAPI, bootstrap_url: str | None, **options: object) -> None:
+        server_calls.append((app, bootstrap_url, options))
 
-    monkeypatch.setattr("sensoriq.cli.main.uvicorn.run", fake_run)
+    monkeypatch.setattr("sensoriq.cli.main._run_server", fake_run)
 
     assert main(["serve", "--data-root", str(data_root)]) == 0
 
-    app, server_options = server_calls[0]
+    app, bootstrap_url, server_options = server_calls[0]
     assert app.openapi_url == "/openapi.json"
     assert server_options["host"] == "127.0.0.1"
     assert server_options["port"] == 8000
     first_token = app.state.launch_token
+    expected_bootstrap_url = (
+        f"http://127.0.0.1:8000/#launch={first_token}" if app.state.web_available else None
+    )
+    assert bootstrap_url == expected_bootstrap_url
     local_owner_id = app.state.local_owner_id
     assert isinstance(first_token, str)
     assert isinstance(local_owner_id, UUID)
@@ -69,6 +73,6 @@ def test_serve_runs_migrations_before_starting_loopback_server(
         store.close()
 
     assert main(["serve", "--data-root", str(data_root)]) == 0
-    second_app, _ = server_calls[1]
+    second_app, _, _ = server_calls[1]
     assert second_app.state.launch_token != first_token
     assert second_app.state.local_owner_id == local_owner_id

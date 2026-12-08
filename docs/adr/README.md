@@ -14,7 +14,7 @@ Un ADR n'a son propre fichier qu'une fois accepté ; avant cela, sa description 
 | 006 | Schéma dynamique : colonnes physiques à identifiants stables (c001...) | À valider (S1) |
 | 007 | Exécutions : file en base + workers en processus, annulation coopérative | À valider (S2) |
 | 008 | Contrat de module (SDK) + tests de contrat communs | Proposée |
-| 009 | Interface : SPA React + TypeScript servie par l'API (plan B : NiceGUI) | Proposée, à trancher avant T-006 |
+| [009](0009-interface-spa-react-typescript.md) | Interface : SPA React + TypeScript servie par l'API | Acceptée (T-006) |
 | 010 | Graphiques : spécifications Vega-Lite (JSON) + vl-convert, agrégation côté serveur | À valider (S3) |
 | 011 | Authentification maison sur argon2id + sessions serveur ; jeton de lancement en local | Proposée |
 | 012 | Distribution : lanceur + navigateur, puis PyInstaller + pywebview ; Docker en ligne | À valider (S4) |

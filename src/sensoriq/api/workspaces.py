@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from sensoriq.api.dependencies import get_current_owner_id, get_metadata_store
-from sensoriq.api.problems import ApiProblemError, ProblemDetails
+from sensoriq.api.problems import ApiProblemError, problem_documentation
 from sensoriq.application.metadata_store import (
     MetadataStore,
     WorkspaceNameConflictError,
@@ -25,21 +25,10 @@ from sensoriq.application.workspaces import (
 router = APIRouter(prefix="/api/v1/workspaces", tags=["espaces"])
 
 
-def _problem_documentation(description: str) -> dict[str, Any]:
-    return {
-        "description": description,
-        "content": {
-            "application/problem+json": {
-                "schema": ProblemDetails.model_json_schema(),
-            }
-        },
-    }
-
-
 PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
-    401: _problem_documentation("Identité absente ou invalide."),
-    409: _problem_documentation("Un espace porte déjà ce nom."),
-    422: _problem_documentation("Requête invalide."),
+    401: problem_documentation("Identité absente ou invalide."),
+    409: problem_documentation("Un espace porte déjà ce nom."),
+    422: problem_documentation("Requête invalide."),
 }
 
 

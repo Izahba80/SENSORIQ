@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -40,6 +40,18 @@ class ApiProblemError(Exception):
         self.code = code
         self.parameters = dict(parameters or {})
         super().__init__(code)
+
+
+def problem_documentation(description: str) -> dict[str, Any]:
+    """Construit la réponse RFC 9457 à déclarer dans OpenAPI."""
+    return {
+        "description": description,
+        "content": {
+            "application/problem+json": {
+                "schema": ProblemDetails.model_json_schema(),
+            }
+        },
+    }
 
 
 def problem_response(

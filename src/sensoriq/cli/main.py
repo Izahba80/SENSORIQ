@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import platform
 import secrets
 import sys
+import webbrowser
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from importlib.resources import files
@@ -17,6 +19,7 @@ import uvicorn
 from alembic import command
 from alembic.config import Config
 from alembic.util.exc import CommandError
+from fastapi import FastAPI
 from sqlalchemy import URL
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -135,6 +138,37 @@ def _ensure_local_owner(metadata_store: SQLAlchemyMetadataStore) -> User:
     return owner
 
 
+async def _serve_until_stopped(
+    server: uvicorn.Server,
+    bootstrap_url: str | None,
+) -> str | None:
+    server_task = asyncio.create_task(server.serve())
+    while not server.started and not server_task.done():
+        await asyncio.sleep(0.05)
+    if server_task.done():
+        await server_task
+        return "server.startup_failed"
+
+    if bootstrap_url is not None and not webbrowser.open(bootstrap_url):
+        server.should_exit = True
+        await server_task
+        return "server.browser_open_failed"
+
+    await server_task
+    return None
+
+
+def _run_server(
+    app: FastAPI,
+    bootstrap_url: str | None,
+    *,
+    host: str,
+    port: int,
+) -> str | None:
+    config = uvicorn.Config(app, host=host, port=port, log_config=None)
+    return asyncio.run(_serve_until_stopped(uvicorn.Server(config), bootstrap_url))
+
+
 def _serve(data_root: Path | None) -> int:
     cli_overrides: dict[str, object] = {}
     if data_root is not None:
@@ -181,19 +215,26 @@ def _serve(data_root: Path | None) -> int:
         )
         return 2
 
+    app = create_app(
+        metadata_store,
+        launch_token=launch_token,
+        local_owner_id=local_owner.id,
+    )
+    bootstrap_url = (
+        f"http://127.0.0.1:8000/#launch={launch_token}" if app.state.web_available else None
+    )
     try:
-        uvicorn.run(
-            create_app(
-                metadata_store,
-                launch_token=launch_token,
-                local_owner_id=local_owner.id,
-            ),
+        startup_error = _run_server(
+            app,
+            bootstrap_url,
             host="127.0.0.1",
             port=8000,
-            log_config=None,
         )
     finally:
         metadata_store.close()
+    if startup_error is not None:
+        _print_settings_error(SettingsLoadError(startup_error, {}))
+        return 2
     return 0
 
 

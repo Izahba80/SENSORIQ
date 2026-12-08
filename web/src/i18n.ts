@@ -1,0 +1,100 @@
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+
+void i18n.use(initReactI18next).init({
+  resources: {
+    en: {
+      translation: {
+        navigation: {
+          workspace: "Workspace",
+          main: "Main navigation",
+          workspaces: "Workspaces",
+          localMode: "Local mode",
+        },
+        settings: {
+          language: "Language",
+          darkMode: "Dark mode",
+          lightMode: "Light mode",
+        },
+        workspace: {
+          eyebrow: "SENSORIQ / DATA",
+          title: "Workspaces",
+          description: "Organize your scientific data and analysis projects.",
+          listTitle: "Your workspaces",
+          listDescription: "Workspaces available to your local profile.",
+          count_one: "{{count}} workspace",
+          count_other: "{{count}} workspaces",
+        },
+        workspaces: {
+          loading: "Loading workspaces…",
+          errorTitle: "Unable to load workspaces",
+          loadFailed: "Check that SensorIQ is running, then try again.",
+          emptyTitle: "No workspaces yet",
+          emptyDescription: "Your workspaces will appear here when they are available.",
+          noDescription: "No description",
+          state: {
+            active: "Active",
+            archived: "Archived",
+            deleting: "Deleting",
+          },
+        },
+        session: {
+          bootstrapFailed: "The local session could not be opened. Restart SensorIQ.",
+          required: "The local session is missing. Restart SensorIQ to reconnect.",
+        },
+        footer: {
+          local: "Data stays on this device",
+        },
+      },
+    },
+    fr: {
+      translation: {
+        navigation: {
+          workspace: "Espace de travail",
+          main: "Navigation principale",
+          workspaces: "Espaces",
+          localMode: "Mode local",
+        },
+        settings: {
+          language: "Langue",
+          darkMode: "Mode sombre",
+          lightMode: "Mode clair",
+        },
+        workspace: {
+          eyebrow: "SENSORIQ / DONNÉES",
+          title: "Espaces de travail",
+          description: "Organisez vos données scientifiques et vos projets d’analyse.",
+          listTitle: "Vos espaces",
+          listDescription: "Espaces disponibles pour votre profil local.",
+          count_one: "{{count}} espace",
+          count_other: "{{count}} espaces",
+        },
+        workspaces: {
+          loading: "Chargement des espaces…",
+          errorTitle: "Impossible de charger les espaces",
+          loadFailed: "Vérifiez que SensorIQ fonctionne, puis réessayez.",
+          emptyTitle: "Aucun espace pour le moment",
+          emptyDescription: "Vos espaces apparaîtront ici lorsqu’ils seront disponibles.",
+          noDescription: "Aucune description",
+          state: {
+            active: "Actif",
+            archived: "Archivé",
+            deleting: "Suppression",
+          },
+        },
+        session: {
+          bootstrapFailed: "La session locale n’a pas pu être ouverte. Redémarrez SensorIQ.",
+          required: "La session locale est absente. Redémarrez SensorIQ pour vous reconnecter.",
+        },
+        footer: {
+          local: "Les données restent sur cet appareil",
+        },
+      },
+    },
+  },
+  lng: navigator.language.toLowerCase().startsWith("en") ? "en" : "fr",
+  fallbackLng: "fr",
+  interpolation: { escapeValue: false },
+});
+
+export default i18n;

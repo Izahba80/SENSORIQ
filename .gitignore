@@ -23,6 +23,8 @@ htmlcov/
 # Interface web (à partir de T-006)
 node_modules/
 web/dist/
+web/openapi.json
+src/sensoriq/_web/
 
 # Environnement et éditeurs
 .env

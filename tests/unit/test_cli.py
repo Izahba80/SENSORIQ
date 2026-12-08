@@ -1,16 +1,18 @@
 """Tests de la ligne de commande."""
 
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
+import uvicorn
 from alembic.config import Config
 from fastapi import FastAPI
 
 import sensoriq
-from sensoriq.cli.main import main
+from sensoriq.cli.main import _serve_until_stopped, main
 
 
 def test_version_flag_prints_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -93,18 +95,20 @@ def test_serve_migrates_metadata_and_binds_only_to_loopback(
     monkeypatch.setattr("sensoriq.cli.main.configure_logging", lambda *_args: None)
     migration_configs: list[Config] = []
     running_apps: list[FastAPI] = []
+    bootstrap_urls: list[str | None] = []
     server_options: list[dict[str, object]] = []
 
     def fake_upgrade(config: Config, revision: str) -> None:
         assert revision == "head"
         migration_configs.append(config)
 
-    def fake_run(app: FastAPI, **options: object) -> None:
+    def fake_run(app: FastAPI, bootstrap_url: str | None, **options: object) -> None:
         running_apps.append(app)
+        bootstrap_urls.append(bootstrap_url)
         server_options.append(options)
 
     monkeypatch.setattr("sensoriq.cli.main.command.upgrade", fake_upgrade)
-    monkeypatch.setattr("sensoriq.cli.main.uvicorn.run", fake_run)
+    monkeypatch.setattr("sensoriq.cli.main._run_server", fake_run)
     monkeypatch.setattr(
         "sensoriq.cli.main._ensure_local_owner",
         lambda _store: SimpleNamespace(id=UUID("00000000-0000-7000-8000-000000000001")),
@@ -114,8 +118,38 @@ def test_serve_migrates_metadata_and_binds_only_to_loopback(
 
     assert str(migration_configs[0].attributes["database_url"]).endswith("meta.db")
     assert running_apps[0].openapi_url == "/openapi.json"
+    expected_bootstrap_url = (
+        f"http://127.0.0.1:8000/#launch={running_apps[0].state.launch_token}"
+        if running_apps[0].state.web_available
+        else None
+    )
+    assert bootstrap_urls[0] == expected_bootstrap_url
     assert server_options[0] == {
         "host": "127.0.0.1",
         "port": 8000,
-        "log_config": None,
     }
+
+
+def test_serve_opens_browser_after_server_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    server = uvicorn.Server(uvicorn.Config(FastAPI(), host="127.0.0.1", port=0))
+    opened_urls: list[str] = []
+
+    async def fake_serve() -> None:
+        server.started = True
+        while not server.should_exit:
+            await asyncio.sleep(0.001)
+
+    def fake_open(url: str) -> bool:
+        assert server.started
+        opened_urls.append(url)
+        server.should_exit = True
+        return True
+
+    monkeypatch.setattr(server, "serve", fake_serve)
+    monkeypatch.setattr("sensoriq.cli.main.webbrowser.open", fake_open)
+    bootstrap_url = "http://127.0.0.1:8000/#launch=token-for-test"
+
+    result = asyncio.run(_serve_until_stopped(server, bootstrap_url))
+
+    assert result is None
+    assert opened_urls == [bootstrap_url]

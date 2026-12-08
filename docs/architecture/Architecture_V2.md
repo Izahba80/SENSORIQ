@@ -21,7 +21,7 @@
 | 006 | Schéma dynamique : colonnes physiques à identifiants stables (c001…), noms affichés en métadonnées | Noms d'origine comme colonnes | À valider (S1) |
 | 007 | Exécutions : file en base + workers en processus, annulation coopérative | Celery/Redis, Prefect | À valider (S2) |
 | 008 | Contrat de module (SDK) + tests de contrat communs | Fonctions libres sans contrat | Proposée |
-| 009 | UI : SPA React + TypeScript servie par l'API | UI 100 % Python (NiceGUI, Streamlit) | À confirmer |
+| 009 | UI : SPA React + TypeScript servie par l'API | UI 100 % Python (NiceGUI, Streamlit) | Acceptée (T-006) |
 | 010 | Graphiques : spécifications Vega-Lite (JSON) + vl-convert, agrégation côté serveur | Plotly, ECharts | À valider (S3) |
 | 011 | Authentification maison sur argon2id + sessions serveur ; jeton de lancement en local | Bibliothèque d'auth couplée à l'ORM | Proposée |
 | 012 | Distribution : lanceur + navigateur d'abord, puis PyInstaller + pywebview ; Docker en ligne | Electron, Tauri | À valider (S4) |
@@ -84,7 +84,7 @@ Critères appliqués à chaque choix : fonctionnement hors ligne, maturité, lic
 
 **Écartées.** NiceGUI, Streamlit, Dash : démarrage très rapide, mais mal adaptés aux onglets multiples, à un éditeur de pipelines, à l'accessibilité et à l'i18n fines. Electron, Tauri : coque lourde ou seconde chaîne d'outils (Node, Rust).
 
-**Risque.** Le front-end est le plus gros poste de travail pour un développeur seul. Parades : six écrans seulement jusqu'à la phase 3 ; API d'abord (l'interface reste remplaçable) ; formulaires de paramètres générés depuis le JSON Schema des modules (aucun code d'interface par module) ; plan B NiceGUI pour un prototype si la SPA bloque. **À confirmer par le propriétaire.**
+**Risque.** Le front-end est le plus gros poste de travail pour un développeur seul. Parades : six écrans seulement jusqu'à la phase 3 ; API d'abord (l'interface reste remplaçable) ; formulaires de paramètres générés depuis le JSON Schema des modules (aucun code d'interface par module) ; plan B NiceGUI pour un prototype si la SPA bloque. **Choix React + TypeScript + Vite confirmé par le propriétaire et accepté dans ADR-009.**
 
 ### 4.2 API (ADR-003)
 
@@ -677,7 +677,7 @@ Typage : mypy en mode strict sur `sdk`, `domain` et `application` ; ruff partout
 | T-007 | Spike S1 : générateur de données synthétiques, Parquet + DuckDB, benchmark 1 M et 10 M, ADR-005 et ADR-006 | 2 |
 | T-008 | Spike S2 : file d'exécutions, annulation, orphelins, limites mémoire Windows et Linux, ADR-007 | 2 |
 | T-009 | Spike S3 : dix familles Vega-Lite, export SVG et PDF, latence de zoom, ADR-010 | 2 |
-| T-010 | Revue G0 : statuts des ADR, valeurs du §17, décision sur ADR-009, plan des phases 1 à 3 | 1 |
+| T-010 | Revue G0 : statuts des ADR, valeurs du §17, plan des phases 1 à 3 | 1 |
 
 ## 16. Jalons et séances
 
@@ -740,4 +740,4 @@ Ces critères sont des **objectifs à resserrer après S1**, pas des promesses :
 | Dérive de périmètre | registre des décisions, PARKING.md, jalons | tâche sans critère d'acceptation |
 | Changements d'API des dépendances | uv.lock, mises à jour planifiées, tests de référence | échec de CI après une mise à jour |
 
-**Prochaine décision à prendre : ADR-009** (interface React/TypeScript, ou 100 % Python pour la première version). Elle conditionne T-006 et la charge de travail des phases 1 à 3.
+**Prochaine étape : T-007, spike S1** (générateur de données synthétiques, Parquet + DuckDB, benchmark 1 M et 10 M, ADR-005 et ADR-006).

@@ -109,6 +109,7 @@ def test_health_authentication_problems_and_openapi(
             workspace_path = schema["paths"]["/api/v1/workspaces"]
             assert "get" in workspace_path
             assert "post" in workspace_path
+            assert "post" in schema["paths"]["/api/v1/local/session"]
             assert (
                 "application/problem+json" in workspace_path["post"]["responses"]["422"]["content"]
             )
@@ -117,6 +118,29 @@ def test_health_authentication_problems_and_openapi(
             ]["schema"]
             assert "type" in problem_schema["properties"]
             assert "code" in problem_schema["properties"]
+    finally:
+        store.close()
+
+
+def test_serves_the_compiled_package_bundle_when_available(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    app = create_app(store)
+    if not app.state.web_available:
+        store.close()
+        pytest.skip("Le bundle web n'est pas construit.")
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            index = client.get("/")
+            favicon = client.get("/assets/favicon.svg")
+
+        assert index.status_code == 200
+        assert 'href="/assets/favicon.svg"' in index.text
+        assert favicon.status_code == 200
+        assert "<svg" in favicon.text
     finally:
         store.close()
 
@@ -175,9 +199,14 @@ def test_launch_token_authenticates_the_persisted_local_owner(
     try:
         with TestClient(app, base_url="http://127.0.0.1:8000") as client:
             missing = client.get("/api/v1/workspaces")
-            client.cookies.set("sensoriq_launch", "incorrect-token")
-            incorrect = client.get("/api/v1/workspaces")
-            client.cookies.set("sensoriq_launch", launch_token)
+            incorrect = client.post(
+                "/api/v1/local/session",
+                json={"token": "x" * 43},
+            )
+            exchanged = client.post(
+                "/api/v1/local/session",
+                json={"token": launch_token},
+            )
             authenticated = client.get(
                 "/api/v1/workspaces",
                 headers={"origin": "http://127.0.0.1:8000"},
@@ -185,8 +214,48 @@ def test_launch_token_authenticates_the_persisted_local_owner(
 
         assert missing.status_code == 401
         assert incorrect.status_code == 401
+        assert incorrect.json()["code"] == "auth.launch_invalid"
+        assert exchanged.status_code == 204
+        cookie = exchanged.headers["set-cookie"].lower()
+        assert "httponly" in cookie
+        assert "samesite=strict" in cookie
+        assert "path=/api/v1" in cookie
         assert authenticated.status_code == 200
         assert authenticated.json() == []
+    finally:
+        store.close()
+
+
+def test_serves_compiled_web_bundle_without_changing_api_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    web_root = tmp_path / "web"
+    assets_root = web_root / "assets"
+    assets_root.mkdir(parents=True)
+    (web_root / "index.html").write_text(
+        '<html><script src="/assets/app.js"></script></html>',
+        encoding="utf-8",
+    )
+    (assets_root / "app.js").write_text("console.log('SensorIQ');", encoding="utf-8")
+    app = create_app(store, web_root=web_root)
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            index = client.get("/")
+            asset = client.get("/assets/app.js")
+            unauthorized = client.get("/api/v1/workspaces")
+            missing = client.get("/not-found")
+
+        assert index.status_code == 200
+        assert "/assets/app.js" in index.text
+        assert asset.status_code == 200
+        assert asset.text == "console.log('SensorIQ');"
+        assert unauthorized.status_code == 401
+        assert unauthorized.headers["content-type"] == "application/problem+json"
+        assert missing.status_code == 404
+        assert missing.headers["content-type"] == "application/problem+json"
     finally:
         store.close()
 

@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from importlib.resources import files
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import FastAPI, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from starlette.middleware.base import RequestResponseEndpoint
 
 from sensoriq import __version__
+from sensoriq.api.local_session import router as local_session_router
 from sensoriq.api.problems import install_problem_handlers, problem_response
 from sensoriq.api.workspaces import router as workspaces_router
 from sensoriq.application.metadata_store import MetadataStore
@@ -69,6 +73,7 @@ def create_app(
     *,
     launch_token: str | None = None,
     local_owner_id: UUID | None = None,
+    web_root: Path | None = None,
 ) -> FastAPI:
     """Construit l'API autour du port fourni par la racine de composition."""
     app = FastAPI(
@@ -81,6 +86,7 @@ def create_app(
     app.state.local_owner_id = local_owner_id
     install_problem_handlers(app)
     app.include_router(workspaces_router)
+    app.include_router(local_session_router)
 
     @app.middleware("http")
     async def enforce_local_request_security(
@@ -103,5 +109,20 @@ def create_app(
     @app.get("/health", response_model=HealthResponse, tags=["système"])
     def health() -> HealthResponse:
         return HealthResponse(status="ok")
+
+    static_root = web_root or Path(str(files("sensoriq").joinpath("_web")))
+    index_path = static_root / "index.html"
+    assets_path = static_root / "assets"
+    app.state.web_available = index_path.is_file() and assets_path.is_dir()
+    if app.state.web_available:
+        app.mount(
+            "/assets",
+            StaticFiles(directory=str(assets_path)),
+            name="web-assets",
+        )
+
+        @app.get("/", include_in_schema=False)
+        def web_index() -> FileResponse:
+            return FileResponse(index_path)
 
     return app
