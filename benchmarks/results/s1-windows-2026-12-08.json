@@ -1,0 +1,4509 @@
+{
+  "benchmark": "SensorIQ T-007 S1",
+  "profile": {
+    "os": "Windows-11-10.0.22631-SP0",
+    "python": "3.12.16",
+    "duckdb": "2.0.1",
+    "psutil": "7.2.2",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "physical_cpu_count": 4,
+    "logical_cpu_count": 8,
+    "total_ram_bytes": 16905961472,
+    "available_ram_at_start_bytes": 4185251840,
+    "duckdb_threads": 4,
+    "duckdb_memory_limit_mib": 2395,
+    "rss_measurement": "psutil RSS du processus principal, échantillonné toutes les 20 ms"
+  },
+  "seed": 20261208,
+  "repeats": 1,
+  "cases": [
+    {
+      "rows": 1000000,
+      "columns": 5,
+      "missing_percent": 0,
+      "seed": 20261208,
+      "source_csv_size_bytes": 45067915,
+      "generation_seconds": 0.649274700001115,
+      "generation_peak_rss_bytes": 54251520,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 0.24797729999409057,
+          "csv_scan_peak_rss_bytes": 103890944,
+          "parquet_write_seconds": 0.6915093999996316,
+          "parquet_write_peak_rss_bytes": 132132864,
+          "summarize_seconds": 0.29160699999920325,
+          "summarize_peak_rss_bytes": 92672000,
+          "time_aggregation_seconds": 0.05899529999442166,
+          "time_aggregation_peak_rss_bytes": 78630912,
+          "parquet_size_bytes": 5757734,
+          "parquet_sha256": "c7dc5156f0ff0c670835d8796dc7427f6c4cbb6c06357b19ca7201e0641f7052",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 3,
+            "null_count_per_measurement_column": 0,
+            "missing_percent": 0,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 5,
+      "missing_percent": 5,
+      "seed": 20261208,
+      "source_csv_size_bytes": 44323465,
+      "generation_seconds": 0.7716271999961464,
+      "generation_peak_rss_bytes": 60977152,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 0.21578969999973197,
+          "csv_scan_peak_rss_bytes": 107368448,
+          "parquet_write_seconds": 0.561068900002283,
+          "parquet_write_peak_rss_bytes": 138432512,
+          "summarize_seconds": 0.2866887999989558,
+          "summarize_peak_rss_bytes": 94654464,
+          "time_aggregation_seconds": 0.051572100004705135,
+          "time_aggregation_peak_rss_bytes": 84250624,
+          "parquet_size_bytes": 5394174,
+          "parquet_sha256": "4febd0a291f19991738a92cfc4823e811988dd4681d5b243392f76d81e82a6e7",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 3,
+            "null_count_per_measurement_column": 50000,
+            "missing_percent": 5,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 5,
+      "missing_percent": 30,
+      "seed": 20261208,
+      "source_csv_size_bytes": 40521215,
+      "generation_seconds": 0.7225882999991882,
+      "generation_peak_rss_bytes": 62443520,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 0.1989501999996719,
+          "csv_scan_peak_rss_bytes": 104361984,
+          "parquet_write_seconds": 0.5104939000011655,
+          "parquet_write_peak_rss_bytes": 140341248,
+          "summarize_seconds": 0.22360150000167778,
+          "summarize_peak_rss_bytes": 91680768,
+          "time_aggregation_seconds": 0.051804100003209896,
+          "time_aggregation_peak_rss_bytes": 80089088,
+          "parquet_size_bytes": 4939413,
+          "parquet_sha256": "0dc41b2a25168e3c3610687486529d4f1b26545ca6d88a48ef60fe5bc626ee98",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 3,
+            "null_count_per_measurement_column": 300000,
+            "missing_percent": 30,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 20,
+      "missing_percent": 0,
+      "seed": 20261208,
+      "source_csv_size_bytes": 156383990,
+      "generation_seconds": 2.865071899999748,
+      "generation_peak_rss_bytes": 67575808,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 0.5391030999962823,
+          "csv_scan_peak_rss_bytes": 189825024,
+          "parquet_write_seconds": 1.5735876000035205,
+          "parquet_write_peak_rss_bytes": 307511296,
+          "summarize_seconds": 0.8812223000059021,
+          "summarize_peak_rss_bytes": 153817088,
+          "time_aggregation_seconds": 0.043539699996472336,
+          "time_aggregation_peak_rss_bytes": 87621632,
+          "parquet_size_bytes": 17540568,
+          "parquet_sha256": "46e71af62744c1041d5b351f6f8ee323c195199364ece662c430a2970878c85c",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 18,
+            "null_count_per_measurement_column": 0,
+            "missing_percent": 0,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 20,
+      "missing_percent": 5,
+      "seed": 20261208,
+      "source_csv_size_bytes": 150861740,
+      "generation_seconds": 3.0129247000004398,
+      "generation_peak_rss_bytes": 68026368,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 0.4527574999956414,
+          "csv_scan_peak_rss_bytes": 219979776,
+          "parquet_write_seconds": 1.6033054999934393,
+          "parquet_write_peak_rss_bytes": 289177600,
+          "summarize_seconds": 0.8380649000027915,
+          "summarize_peak_rss_bytes": 153419776,
+          "time_aggregation_seconds": 0.04487939999671653,
+          "time_aggregation_peak_rss_bytes": 85499904,
+          "parquet_size_bytes": 15293961,
+          "parquet_sha256": "fe05fea697879b873f7fbc49922f6c52f7fe7a9284466772aca662b15a04ea4a",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 18,
+            "null_count_per_measurement_column": 50000,
+            "missing_percent": 5,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 20,
+      "missing_percent": 30,
+      "seed": 20261208,
+      "source_csv_size_bytes": 122970490,
+      "generation_seconds": 2.247419600003923,
+      "generation_peak_rss_bytes": 69136384,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 0.36859450000338256,
+          "csv_scan_peak_rss_bytes": 190128128,
+          "parquet_write_seconds": 1.3865850000001956,
+          "parquet_write_peak_rss_bytes": 278142976,
+          "summarize_seconds": 1.0295465999952285,
+          "summarize_peak_rss_bytes": 139968512,
+          "time_aggregation_seconds": 0.045194999998784624,
+          "time_aggregation_peak_rss_bytes": 110804992,
+          "parquet_size_bytes": 12243747,
+          "parquet_sha256": "8a332456f89ccccfc8c33c60dcb5e89b218ff33e5a2b906737150fcf48384f0f",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 18,
+            "null_count_per_measurement_column": 300000,
+            "missing_percent": 30,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 100,
+      "missing_percent": 0,
+      "seed": 20261208,
+      "source_csv_size_bytes": 740364390,
+      "generation_seconds": 17.947802899994713,
+      "generation_peak_rss_bytes": 91836416,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 2.374903000003542,
+          "csv_scan_peak_rss_bytes": 268349440,
+          "parquet_write_seconds": 12.910918100002164,
+          "parquet_write_peak_rss_bytes": 664113152,
+          "summarize_seconds": 5.040378400000918,
+          "summarize_peak_rss_bytes": 491532288,
+          "time_aggregation_seconds": 0.04441429999860702,
+          "time_aggregation_peak_rss_bytes": 230289408,
+          "parquet_size_bytes": 73480953,
+          "parquet_sha256": "9c71fd8074693ebbdb7dcbce321cec8afe076affd1eeabab3d468a010de1bcdb",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c021",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c022",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c023",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c024",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c025",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c026",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c027",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c028",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c029",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c030",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c031",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c032",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c033",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c034",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c035",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c036",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c037",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c038",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c039",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c040",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c041",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c042",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c043",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c044",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c045",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c046",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c047",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c048",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c049",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c050",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c051",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c052",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c053",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c054",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c055",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c056",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c057",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c058",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c059",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c060",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c061",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c062",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c063",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c064",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c065",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c066",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c067",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c068",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c069",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c070",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c071",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c072",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c073",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c074",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c075",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c076",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c077",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c078",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c079",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c080",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c081",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c082",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c083",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c084",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c085",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c086",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c087",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c088",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c089",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c090",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c091",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c092",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c093",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c094",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c095",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c096",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c097",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c098",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c099",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c100",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 98,
+            "null_count_per_measurement_column": 0,
+            "missing_percent": 0,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020",
+              "c021",
+              "c022",
+              "c023",
+              "c024",
+              "c025",
+              "c026",
+              "c027",
+              "c028",
+              "c029",
+              "c030",
+              "c031",
+              "c032",
+              "c033",
+              "c034",
+              "c035",
+              "c036",
+              "c037",
+              "c038",
+              "c039",
+              "c040",
+              "c041",
+              "c042",
+              "c043",
+              "c044",
+              "c045",
+              "c046",
+              "c047",
+              "c048",
+              "c049",
+              "c050",
+              "c051",
+              "c052",
+              "c053",
+              "c054",
+              "c055",
+              "c056",
+              "c057",
+              "c058",
+              "c059",
+              "c060",
+              "c061",
+              "c062",
+              "c063",
+              "c064",
+              "c065",
+              "c066",
+              "c067",
+              "c068",
+              "c069",
+              "c070",
+              "c071",
+              "c072",
+              "c073",
+              "c074",
+              "c075",
+              "c076",
+              "c077",
+              "c078",
+              "c079",
+              "c080",
+              "c081",
+              "c082",
+              "c083",
+              "c084",
+              "c085",
+              "c086",
+              "c087",
+              "c088",
+              "c089",
+              "c090",
+              "c091",
+              "c092",
+              "c093",
+              "c094",
+              "c095",
+              "c096",
+              "c097",
+              "c098",
+              "c099",
+              "c100"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 100,
+      "missing_percent": 5,
+      "seed": 20261208,
+      "source_csv_size_bytes": 709873165,
+      "generation_seconds": 20.71631079999497,
+      "generation_peak_rss_bytes": 95072256,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 1.9175628000011784,
+          "csv_scan_peak_rss_bytes": 269422592,
+          "parquet_write_seconds": 12.888556400001107,
+          "parquet_write_peak_rss_bytes": 660901888,
+          "summarize_seconds": 5.56749170000694,
+          "summarize_peak_rss_bytes": 481304576,
+          "time_aggregation_seconds": 0.046987100002297666,
+          "time_aggregation_peak_rss_bytes": 242434048,
+          "parquet_size_bytes": 67754283,
+          "parquet_sha256": "793eb30cae7012e3b6bc940a829e8f643fe84f915da1cdcb3150d556ed4a64f7",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c021",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c022",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c023",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c024",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c025",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c026",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c027",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c028",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c029",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c030",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c031",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c032",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c033",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c034",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c035",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c036",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c037",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c038",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c039",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c040",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c041",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c042",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c043",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c044",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c045",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c046",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c047",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c048",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c049",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c050",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c051",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c052",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c053",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c054",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c055",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c056",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c057",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c058",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c059",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c060",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c061",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c062",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c063",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c064",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c065",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c066",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c067",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c068",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c069",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c070",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c071",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c072",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c073",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c074",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c075",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c076",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c077",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c078",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c079",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c080",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c081",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c082",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c083",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c084",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c085",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c086",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c087",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c088",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c089",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c090",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c091",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c092",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c093",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c094",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c095",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c096",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c097",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c098",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c099",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c100",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 98,
+            "null_count_per_measurement_column": 50000,
+            "missing_percent": 5,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020",
+              "c021",
+              "c022",
+              "c023",
+              "c024",
+              "c025",
+              "c026",
+              "c027",
+              "c028",
+              "c029",
+              "c030",
+              "c031",
+              "c032",
+              "c033",
+              "c034",
+              "c035",
+              "c036",
+              "c037",
+              "c038",
+              "c039",
+              "c040",
+              "c041",
+              "c042",
+              "c043",
+              "c044",
+              "c045",
+              "c046",
+              "c047",
+              "c048",
+              "c049",
+              "c050",
+              "c051",
+              "c052",
+              "c053",
+              "c054",
+              "c055",
+              "c056",
+              "c057",
+              "c058",
+              "c059",
+              "c060",
+              "c061",
+              "c062",
+              "c063",
+              "c064",
+              "c065",
+              "c066",
+              "c067",
+              "c068",
+              "c069",
+              "c070",
+              "c071",
+              "c072",
+              "c073",
+              "c074",
+              "c075",
+              "c076",
+              "c077",
+              "c078",
+              "c079",
+              "c080",
+              "c081",
+              "c082",
+              "c083",
+              "c084",
+              "c085",
+              "c086",
+              "c087",
+              "c088",
+              "c089",
+              "c090",
+              "c091",
+              "c092",
+              "c093",
+              "c094",
+              "c095",
+              "c096",
+              "c097",
+              "c098",
+              "c099",
+              "c100"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "columns": 100,
+      "missing_percent": 30,
+      "seed": 20261208,
+      "source_csv_size_bytes": 555896915,
+      "generation_seconds": 16.736206800000218,
+      "generation_peak_rss_bytes": 94642176,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 2.6437874999974156,
+          "csv_scan_peak_rss_bytes": 271896576,
+          "parquet_write_seconds": 9.460630000001402,
+          "parquet_write_peak_rss_bytes": 749318144,
+          "summarize_seconds": 4.791416500003834,
+          "summarize_peak_rss_bytes": 382418944,
+          "time_aggregation_seconds": 0.0348638000068604,
+          "time_aggregation_peak_rss_bytes": 205996032,
+          "parquet_size_bytes": 50416934,
+          "parquet_sha256": "92751f4665690313d7b9bccf5d744a98ccfd79d4f6edc4a60c82bcbf460b14ce",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c021",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c022",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c023",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c024",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c025",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c026",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c027",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c028",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c029",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c030",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c031",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c032",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c033",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c034",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c035",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c036",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c037",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c038",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c039",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c040",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c041",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c042",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c043",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c044",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c045",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c046",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c047",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c048",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c049",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c050",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c051",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c052",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c053",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c054",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c055",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c056",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c057",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c058",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c059",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c060",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c061",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c062",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c063",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c064",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c065",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c066",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c067",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c068",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c069",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c070",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c071",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c072",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c073",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c074",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c075",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c076",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c077",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c078",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c079",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c080",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c081",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c082",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c083",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c084",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c085",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c086",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c087",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c088",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c089",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c090",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c091",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c092",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c093",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c094",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c095",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c096",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c097",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c098",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c099",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c100",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 1000000,
+            "measurement_columns": 98,
+            "null_count_per_measurement_column": 300000,
+            "missing_percent": 30,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020",
+              "c021",
+              "c022",
+              "c023",
+              "c024",
+              "c025",
+              "c026",
+              "c027",
+              "c028",
+              "c029",
+              "c030",
+              "c031",
+              "c032",
+              "c033",
+              "c034",
+              "c035",
+              "c036",
+              "c037",
+              "c038",
+              "c039",
+              "c040",
+              "c041",
+              "c042",
+              "c043",
+              "c044",
+              "c045",
+              "c046",
+              "c047",
+              "c048",
+              "c049",
+              "c050",
+              "c051",
+              "c052",
+              "c053",
+              "c054",
+              "c055",
+              "c056",
+              "c057",
+              "c058",
+              "c059",
+              "c060",
+              "c061",
+              "c062",
+              "c063",
+              "c064",
+              "c065",
+              "c066",
+              "c067",
+              "c068",
+              "c069",
+              "c070",
+              "c071",
+              "c072",
+              "c073",
+              "c074",
+              "c075",
+              "c076",
+              "c077",
+              "c078",
+              "c079",
+              "c080",
+              "c081",
+              "c082",
+              "c083",
+              "c084",
+              "c085",
+              "c086",
+              "c087",
+              "c088",
+              "c089",
+              "c090",
+              "c091",
+              "c092",
+              "c093",
+              "c094",
+              "c095",
+              "c096",
+              "c097",
+              "c098",
+              "c099",
+              "c100"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 5,
+      "missing_percent": 0,
+      "seed": 20261208,
+      "source_csv_size_bytes": 460678915,
+      "generation_seconds": 9.035478199999488,
+      "generation_peak_rss_bytes": 73461760,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 1.4664032000000589,
+          "csv_scan_peak_rss_bytes": 269262848,
+          "parquet_write_seconds": 5.299492399994051,
+          "parquet_write_peak_rss_bytes": 469655552,
+          "summarize_seconds": 2.525791499996558,
+          "summarize_peak_rss_bytes": 395542528,
+          "time_aggregation_seconds": 0.6835756000000401,
+          "time_aggregation_peak_rss_bytes": 377647104,
+          "parquet_size_bytes": 56895260,
+          "parquet_sha256": "4ba59665866e6708ce43b51f9f5deaa393f7a4095f074867303d112691b0a3d3",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 3,
+            "null_count_per_measurement_column": 0,
+            "missing_percent": 0,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 5,
+      "missing_percent": 5,
+      "seed": 20261208,
+      "source_csv_size_bytes": 453234415,
+      "generation_seconds": 7.162055699998746,
+      "generation_peak_rss_bytes": 73166848,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 1.1904212000008556,
+          "csv_scan_peak_rss_bytes": 268771328,
+          "parquet_write_seconds": 3.711279999995895,
+          "parquet_write_peak_rss_bytes": 488939520,
+          "summarize_seconds": 2.033723000000464,
+          "summarize_peak_rss_bytes": 409903104,
+          "time_aggregation_seconds": 0.7686451999979909,
+          "time_aggregation_peak_rss_bytes": 387956736,
+          "parquet_size_bytes": 53686695,
+          "parquet_sha256": "429587870a641e0120682f10d839c6957a23697ae9321e4b3f04b03dfaa4ff6b",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 3,
+            "null_count_per_measurement_column": 500000,
+            "missing_percent": 5,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 5,
+      "missing_percent": 30,
+      "seed": 20261208,
+      "source_csv_size_bytes": 415211915,
+      "generation_seconds": 6.654012400002102,
+      "generation_peak_rss_bytes": 72499200,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 1.091605299996445,
+          "csv_scan_peak_rss_bytes": 267837440,
+          "parquet_write_seconds": 3.5048536000031163,
+          "parquet_write_peak_rss_bytes": 480555008,
+          "summarize_seconds": 2.0537475000019185,
+          "summarize_peak_rss_bytes": 407130112,
+          "time_aggregation_seconds": 0.4358637999976054,
+          "time_aggregation_peak_rss_bytes": 386224128,
+          "parquet_size_bytes": 48972432,
+          "parquet_sha256": "73ffe50a737aabe892e2121911fa2cda972432618c5aa846a8accd0327443b26",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 3,
+            "null_count_per_measurement_column": 3000000,
+            "missing_percent": 30,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 20,
+      "missing_percent": 0,
+      "seed": 20261208,
+      "source_csv_size_bytes": 1573838990,
+      "generation_seconds": 36.73185250000097,
+      "generation_peak_rss_bytes": 79994880,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 4.148951099996339,
+          "csv_scan_peak_rss_bytes": 272564224,
+          "parquet_write_seconds": 14.226724100000865,
+          "parquet_write_peak_rss_bytes": 552173568,
+          "summarize_seconds": 10.721403499999724,
+          "summarize_peak_rss_bytes": 247885824,
+          "time_aggregation_seconds": 0.6256152999994811,
+          "time_aggregation_peak_rss_bytes": 169627648,
+          "parquet_size_bytes": 174634594,
+          "parquet_sha256": "bfb919a9ad7bda77b71c471c51fb0e992114d6af87d7944208b101ea0cb937cc",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 18,
+            "null_count_per_measurement_column": 0,
+            "missing_percent": 0,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 20,
+      "missing_percent": 5,
+      "seed": 20261208,
+      "source_csv_size_bytes": 1518616490,
+      "generation_seconds": 36.25300850000349,
+      "generation_peak_rss_bytes": 78475264,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 3.4938657999955467,
+          "csv_scan_peak_rss_bytes": 271474688,
+          "parquet_write_seconds": 17.839706499995373,
+          "parquet_write_peak_rss_bytes": 578899968,
+          "summarize_seconds": 9.6822061999992,
+          "summarize_peak_rss_bytes": 246050816,
+          "time_aggregation_seconds": 0.4515207000004011,
+          "time_aggregation_peak_rss_bytes": 113758208,
+          "parquet_size_bytes": 152202849,
+          "parquet_sha256": "c1328c4dcb2731bfdfe3fa9871d02c12c3205b0800b10dd038d41294ac7b9f1d",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 18,
+            "null_count_per_measurement_column": 500000,
+            "missing_percent": 5,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 20,
+      "missing_percent": 30,
+      "seed": 20261208,
+      "source_csv_size_bytes": 1239703990,
+      "generation_seconds": 33.75391749999835,
+      "generation_peak_rss_bytes": 77848576,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 3.705958099999407,
+          "csv_scan_peak_rss_bytes": 272326656,
+          "parquet_write_seconds": 15.047871099995973,
+          "parquet_write_peak_rss_bytes": 705937408,
+          "summarize_seconds": 8.370619200002693,
+          "summarize_peak_rss_bytes": 217399296,
+          "time_aggregation_seconds": 0.36117960000410676,
+          "time_aggregation_peak_rss_bytes": 157683712,
+          "parquet_size_bytes": 122390714,
+          "parquet_sha256": "692ef45983cf4864d1e70608fe2666dd9b23d0f3b3ce2664d5d2f8506557f922",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 18,
+            "null_count_per_measurement_column": 3000000,
+            "missing_percent": 30,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 100,
+      "missing_percent": 0,
+      "seed": 20261208,
+      "source_csv_size_bytes": 7413639390,
+      "generation_seconds": 166.0459450999988,
+      "generation_peak_rss_bytes": 102735872,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 18.50812940000469,
+          "csv_scan_peak_rss_bytes": 280727552,
+          "parquet_write_seconds": 90.62274430000252,
+          "parquet_write_peak_rss_bytes": 1365606400,
+          "summarize_seconds": 40.44438480000099,
+          "summarize_peak_rss_bytes": 796712960,
+          "time_aggregation_seconds": 0.4707851999992272,
+          "time_aggregation_peak_rss_bytes": 143962112,
+          "parquet_size_bytes": 732814295,
+          "parquet_sha256": "43f053317b0a25f2ae800424e4e3bc00e584fe2a30138d9f642494e7f45a2eec",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c021",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c022",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c023",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c024",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c025",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c026",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c027",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c028",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c029",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c030",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c031",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c032",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c033",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c034",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c035",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c036",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c037",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c038",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c039",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c040",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c041",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c042",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c043",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c044",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c045",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c046",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c047",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c048",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c049",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c050",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c051",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c052",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c053",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c054",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c055",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c056",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c057",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c058",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c059",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c060",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c061",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c062",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c063",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c064",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c065",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c066",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c067",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c068",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c069",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c070",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c071",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c072",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c073",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c074",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c075",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c076",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c077",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c078",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c079",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c080",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c081",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c082",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c083",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c084",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c085",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c086",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c087",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c088",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c089",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c090",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c091",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c092",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c093",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c094",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c095",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c096",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c097",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c098",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c099",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c100",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 98,
+            "null_count_per_measurement_column": 0,
+            "missing_percent": 0,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020",
+              "c021",
+              "c022",
+              "c023",
+              "c024",
+              "c025",
+              "c026",
+              "c027",
+              "c028",
+              "c029",
+              "c030",
+              "c031",
+              "c032",
+              "c033",
+              "c034",
+              "c035",
+              "c036",
+              "c037",
+              "c038",
+              "c039",
+              "c040",
+              "c041",
+              "c042",
+              "c043",
+              "c044",
+              "c045",
+              "c046",
+              "c047",
+              "c048",
+              "c049",
+              "c050",
+              "c051",
+              "c052",
+              "c053",
+              "c054",
+              "c055",
+              "c056",
+              "c057",
+              "c058",
+              "c059",
+              "c060",
+              "c061",
+              "c062",
+              "c063",
+              "c064",
+              "c065",
+              "c066",
+              "c067",
+              "c068",
+              "c069",
+              "c070",
+              "c071",
+              "c072",
+              "c073",
+              "c074",
+              "c075",
+              "c076",
+              "c077",
+              "c078",
+              "c079",
+              "c080",
+              "c081",
+              "c082",
+              "c083",
+              "c084",
+              "c085",
+              "c086",
+              "c087",
+              "c088",
+              "c089",
+              "c090",
+              "c091",
+              "c092",
+              "c093",
+              "c094",
+              "c095",
+              "c096",
+              "c097",
+              "c098",
+              "c099",
+              "c100"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 100,
+      "missing_percent": 5,
+      "seed": 20261208,
+      "source_csv_size_bytes": 7108727140,
+      "generation_seconds": 133.13894240000081,
+      "generation_peak_rss_bytes": 104820736,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 16.77515449999919,
+          "csv_scan_peak_rss_bytes": 282767360,
+          "parquet_write_seconds": 82.25556720000168,
+          "parquet_write_peak_rss_bytes": 1231077376,
+          "summarize_seconds": 39.11433090000355,
+          "summarize_peak_rss_bytes": 788160512,
+          "time_aggregation_seconds": 0.4989272000020719,
+          "time_aggregation_peak_rss_bytes": 144109568,
+          "parquet_size_bytes": 675228743,
+          "parquet_sha256": "82529a36f73b248b5a21c2cdc6cde85b27f8ac1fd7008f1a07d9db35250ac1cf",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c021",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c022",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c023",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c024",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c025",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c026",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c027",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c028",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c029",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c030",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c031",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c032",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c033",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c034",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c035",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c036",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c037",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c038",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c039",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c040",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c041",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c042",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c043",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c044",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c045",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c046",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c047",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c048",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c049",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c050",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c051",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c052",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c053",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c054",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c055",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c056",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c057",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c058",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c059",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c060",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c061",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c062",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c063",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c064",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c065",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c066",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c067",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c068",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c069",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c070",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c071",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c072",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c073",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c074",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c075",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c076",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c077",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c078",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c079",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c080",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c081",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c082",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c083",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c084",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c085",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c086",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c087",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c088",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c089",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c090",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c091",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c092",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c093",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c094",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c095",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c096",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c097",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c098",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c099",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c100",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 98,
+            "null_count_per_measurement_column": 500000,
+            "missing_percent": 5,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020",
+              "c021",
+              "c022",
+              "c023",
+              "c024",
+              "c025",
+              "c026",
+              "c027",
+              "c028",
+              "c029",
+              "c030",
+              "c031",
+              "c032",
+              "c033",
+              "c034",
+              "c035",
+              "c036",
+              "c037",
+              "c038",
+              "c039",
+              "c040",
+              "c041",
+              "c042",
+              "c043",
+              "c044",
+              "c045",
+              "c046",
+              "c047",
+              "c048",
+              "c049",
+              "c050",
+              "c051",
+              "c052",
+              "c053",
+              "c054",
+              "c055",
+              "c056",
+              "c057",
+              "c058",
+              "c059",
+              "c060",
+              "c061",
+              "c062",
+              "c063",
+              "c064",
+              "c065",
+              "c066",
+              "c067",
+              "c068",
+              "c069",
+              "c070",
+              "c071",
+              "c072",
+              "c073",
+              "c074",
+              "c075",
+              "c076",
+              "c077",
+              "c078",
+              "c079",
+              "c080",
+              "c081",
+              "c082",
+              "c083",
+              "c084",
+              "c085",
+              "c086",
+              "c087",
+              "c088",
+              "c089",
+              "c090",
+              "c091",
+              "c092",
+              "c093",
+              "c094",
+              "c095",
+              "c096",
+              "c097",
+              "c098",
+              "c099",
+              "c100"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 100,
+      "missing_percent": 30,
+      "seed": 20261208,
+      "source_csv_size_bytes": 5568964640,
+      "generation_seconds": 109.16806250000081,
+      "generation_peak_rss_bytes": 102035456,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 12.617938299998059,
+          "csv_scan_peak_rss_bytes": 282447872,
+          "parquet_write_seconds": 69.8120385000002,
+          "parquet_write_peak_rss_bytes": 1331871744,
+          "summarize_seconds": 32.168484399997396,
+          "summarize_peak_rss_bytes": 574492672,
+          "time_aggregation_seconds": 0.36485450000327546,
+          "time_aggregation_peak_rss_bytes": 131325952,
+          "parquet_size_bytes": 504050983,
+          "parquet_sha256": "a2a3650b1460176c4680abb41d7e3cf0584b06832c187f82dc363d5325674828",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c011",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c012",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c013",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c014",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c015",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c016",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c017",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c018",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c019",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c020",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c021",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c022",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c023",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c024",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c025",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c026",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c027",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c028",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c029",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c030",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c031",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c032",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c033",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c034",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c035",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c036",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c037",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c038",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c039",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c040",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c041",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c042",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c043",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c044",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c045",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c046",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c047",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c048",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c049",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c050",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c051",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c052",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c053",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c054",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c055",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c056",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c057",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c058",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c059",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c060",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c061",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c062",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c063",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c064",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c065",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c066",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c067",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c068",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c069",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c070",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c071",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c072",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c073",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c074",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c075",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c076",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c077",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c078",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c079",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c080",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c081",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c082",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c083",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c084",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c085",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c086",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c087",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c088",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c089",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c090",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c091",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c092",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c093",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c094",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c095",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c096",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c097",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c098",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c099",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c100",
+              "data_type": "VARCHAR"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 98,
+            "null_count_per_measurement_column": 3000000,
+            "missing_percent": 30,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010",
+              "c011",
+              "c012",
+              "c013",
+              "c014",
+              "c015",
+              "c016",
+              "c017",
+              "c018",
+              "c019",
+              "c020",
+              "c021",
+              "c022",
+              "c023",
+              "c024",
+              "c025",
+              "c026",
+              "c027",
+              "c028",
+              "c029",
+              "c030",
+              "c031",
+              "c032",
+              "c033",
+              "c034",
+              "c035",
+              "c036",
+              "c037",
+              "c038",
+              "c039",
+              "c040",
+              "c041",
+              "c042",
+              "c043",
+              "c044",
+              "c045",
+              "c046",
+              "c047",
+              "c048",
+              "c049",
+              "c050",
+              "c051",
+              "c052",
+              "c053",
+              "c054",
+              "c055",
+              "c056",
+              "c057",
+              "c058",
+              "c059",
+              "c060",
+              "c061",
+              "c062",
+              "c063",
+              "c064",
+              "c065",
+              "c066",
+              "c067",
+              "c068",
+              "c069",
+              "c070",
+              "c071",
+              "c072",
+              "c073",
+              "c074",
+              "c075",
+              "c076",
+              "c077",
+              "c078",
+              "c079",
+              "c080",
+              "c081",
+              "c082",
+              "c083",
+              "c084",
+              "c085",
+              "c086",
+              "c087",
+              "c088",
+              "c089",
+              "c090",
+              "c091",
+              "c092",
+              "c093",
+              "c094",
+              "c095",
+              "c096",
+              "c097",
+              "c098",
+              "c099",
+              "c100"
+            ]
+          },
+          "performance_targets": null,
+          "repeat": 1
+        }
+      ]
+    },
+    {
+      "rows": 10000000,
+      "columns": 10,
+      "missing_percent": 0,
+      "seed": 20261208,
+      "source_csv_size_bytes": 862468940,
+      "generation_seconds": 12.618444100000488,
+      "generation_peak_rss_bytes": 78159872,
+      "repetitions": [
+        {
+          "csv_scan_seconds": 1.7297255000012228,
+          "csv_scan_peak_rss_bytes": 275247104,
+          "parquet_write_seconds": 6.101740499994776,
+          "parquet_write_peak_rss_bytes": 601137152,
+          "summarize_seconds": 4.20066890000453,
+          "summarize_peak_rss_bytes": 524001280,
+          "time_aggregation_seconds": 0.36503230000380427,
+          "time_aggregation_peak_rss_bytes": 497631232,
+          "parquet_size_bytes": 90563872,
+          "parquet_sha256": "9ac75912d3686d74f16bb96ed59c9a09fe32ee997fe3c7542821090aa5167690",
+          "schema": [
+            {
+              "physical_id": "c001",
+              "data_type": "BIGINT"
+            },
+            {
+              "physical_id": "c002",
+              "data_type": "TIMESTAMP"
+            },
+            {
+              "physical_id": "c003",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c004",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c005",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c006",
+              "data_type": "DATE"
+            },
+            {
+              "physical_id": "c007",
+              "data_type": "DOUBLE"
+            },
+            {
+              "physical_id": "c008",
+              "data_type": "VARCHAR"
+            },
+            {
+              "physical_id": "c009",
+              "data_type": "BOOLEAN"
+            },
+            {
+              "physical_id": "c010",
+              "data_type": "DATE"
+            }
+          ],
+          "metadata_rename_preserves_parquet_sha256": true,
+          "validation": {
+            "row_count": 10000000,
+            "measurement_columns": 8,
+            "null_count_per_measurement_column": 0,
+            "missing_percent": 0,
+            "physical_column_ids": [
+              "c001",
+              "c002",
+              "c003",
+              "c004",
+              "c005",
+              "c006",
+              "c007",
+              "c008",
+              "c009",
+              "c010"
+            ]
+          },
+          "performance_targets": {
+            "csv_to_parquet_under_180_seconds": true,
+            "summarize_under_30_seconds": true,
+            "import_peak_rss_under_1_5_gib": true
+          },
+          "repeat": 1
+        }
+      ]
+    }
+  ]
+}

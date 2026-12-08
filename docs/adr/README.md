@@ -10,8 +10,8 @@ Un ADR n'a son propre fichier qu'une fois accepté ; avant cela, sa description 
 | [002](0002-python-uv-typage-strict.md) | Python 3.12, uv, typage strict (mypy), ruff | Acceptée (T-001) |
 | 003 | API REST /api/v1 en FastAPI + Pydantic ; SSE et WebSocket | Proposée |
 | [004](0004-stockage-metadonnees.md) | Métadonnées : SQLite (local) / PostgreSQL (en ligne) via SQLAlchemy 2 + Alembic | Acceptée (T-003) |
-| 005 | Données tabulaires : Parquet immuable adressé par contenu, interrogé par un DuckDB éphémère | À valider (S1) |
-| 006 | Schéma dynamique : colonnes physiques à identifiants stables (c001...) | À valider (S1) |
+| [005](0005-stockage-tabulaire-parquet-duckdb.md) | Données tabulaires : Parquet immuable adressé par contenu, interrogé par un DuckDB éphémère | Acceptée (T-007) |
+| [006](0006-schema-dynamique-identifiants-stables.md) | Schéma dynamique : colonnes physiques à identifiants stables (c001...) | Acceptée (T-007) |
 | 007 | Exécutions : file en base + workers en processus, annulation coopérative | À valider (S2) |
 | 008 | Contrat de module (SDK) + tests de contrat communs | Proposée |
 | [009](0009-interface-spa-react-typescript.md) | Interface : SPA React + TypeScript servie par l'API | Acceptée (T-006) |
