@@ -257,6 +257,55 @@ def test_workspace_list_pagination_is_optional_bounded_and_stable(
         store.close()
 
 
+
+def test_workspace_creation_enforces_body_and_metadata_limits(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("bounded-workspace-owner")
+    store.create_user(owner)
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            oversized_body = client.post(
+                "/api/v1/workspaces",
+                content=b" " * (256 * 1024 + 1),
+                headers={"content-type": "application/json"},
+            )
+
+            oversized_metadata_payload = _payload("oversized-metadata")
+            oversized_metadata_payload["settings"] = {"blob": "x" * (64 * 1024)}
+            oversized_metadata = client.post(
+                "/api/v1/workspaces",
+                json=oversized_metadata_payload,
+            )
+
+            deeply_nested: dict[str, object] = {"leaf": True}
+            for _ in range(16):
+                deeply_nested = {"nested": deeply_nested}
+            complex_metadata_payload = _payload("complex-metadata")
+            complex_metadata_payload["settings"] = deeply_nested
+            complex_metadata = client.post(
+                "/api/v1/workspaces",
+                json=complex_metadata_payload,
+            )
+
+        assert oversized_body.status_code == 413
+        assert oversized_body.headers["content-type"] == "application/problem+json"
+        assert oversized_body.json()["code"] == "request.body_too_large"
+        assert UUID(oversized_body.headers["x-correlation-id"])
+        assert oversized_body.headers["x-content-type-options"] == "nosniff"
+        assert oversized_metadata.status_code == 422
+        assert oversized_metadata.json()["code"] == "request.validation_failed"
+        assert complex_metadata.status_code == 422
+        assert complex_metadata.json()["code"] == "request.validation_failed"
+    finally:
+        store.close()
+
+
 def test_launch_token_authenticates_the_persisted_local_owner(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
