@@ -8,7 +8,7 @@
 - HEAD de `main` : `a704fce9daf252b48dc6b8d46466d10d05feb5d3` (renommage de `Architecture_V2.md` en `architecture_V2.md`).
 - T-001 à T-007 sont annoncées terminées ; ADR-004, ADR-005, ADR-006 et ADR-009 sont acceptées.
 - Dernière CI `main` observée : run `48788768924`, succès.
-- PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`, commit `71ee9d47ade0f10020a962d69fe75cdcfa58875e`. Elle ajoute uniquement `deploy/compose.yaml`.
+- PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`. Elle contient maintenant le compose, `.env.example` et le guide `deploy/README.md` ; consulter la tête courante sur GitHub.
 - PR #1 : brouillon T-008, ouvert ; branche `spike/t-008-s2-execution-queue`, commit `333b81acae4676f8d31d43255c5041307a77ccd3`. Elle contient une fiche T-008, pas le moteur d'exécution.
 - PR #3 : passe corrective documentaire/qualité/API, brouillon ouvert ; branche `chore/stabilization-pass` ; consulter la tête courante et l'état CI sur GitHub.
 - PR #2 a été complétée sur sa branche avec `deploy/.env.example`, `deploy/README.md` et retrait du nom de conteneur fixe ; CI de cette mise à jour encore en cours.
