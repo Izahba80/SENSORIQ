@@ -53,6 +53,7 @@ void i18n.use(initReactI18next).init({
         navigation: {
           workspace: "Espace de travail",
           main: "Navigation principale",
+          skipToContent: "Aller au contenu principal",
           workspaces: "Espaces",
           localMode: "Mode local",
         },
