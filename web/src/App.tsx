@@ -91,6 +91,9 @@ function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        {t("navigation.skipToContent")}
+      </a>
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="SensorIQ">
           <span className="brand-mark" aria-hidden="true">
