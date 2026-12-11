@@ -23,9 +23,9 @@ SECRET_KEY_PARTS = (
     "cookie",
 )
 INLINE_SECRET_PATTERN = re.compile(
-    r"(?i)\\b(password|secret|token|api[_-]?key|authorization|cookie)(\\s*[:=]\\s*)([^\\s,;]+)"
+    r"(?i)\b(password|secret|token|api[_-]?key|authorization|cookie)(\s*[:=]\s*)([^\s,;]+)"
 )
-BEARER_PATTERN = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*")
+BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 LOG_LEVELS = {
     "DEBUG": logging.DEBUG,
     "INFO": logging.INFO,
@@ -35,8 +35,8 @@ LOG_LEVELS = {
 
 
 def _redact_text(value: str) -> str:
-    value = INLINE_SECRET_PATTERN.sub(r"\\1\\2***", value)
-    return BEARER_PATTERN.sub("Bearer ***", value)
+    value = BEARER_PATTERN.sub("Bearer ***", value)
+    return INLINE_SECRET_PATTERN.sub(r"\1\2***", value)
 
 
 def _redact(value: object) -> object:
