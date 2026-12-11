@@ -153,7 +153,7 @@ function App() {
           </div>
         </header>
 
-        <main id="main-content">
+        <main id="main-content" tabIndex={-1}>
           <section className="page-heading" aria-labelledby="page-title">
             <p className="eyebrow">{t("workspace.eyebrow")}</p>
             <h1 id="page-title">{t("workspace.title")}</h1>
