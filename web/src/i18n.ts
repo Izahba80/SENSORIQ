@@ -8,6 +8,7 @@ void i18n.use(initReactI18next).init({
         navigation: {
           workspace: "Workspace",
           main: "Main navigation",
+          skipToContent: "Skip to main content",
           workspaces: "Workspaces",
           localMode: "Local mode",
         },
