@@ -28,6 +28,13 @@ class UnusedMetadataStore:
     def create_workspace(self, workspace: Workspace) -> None:
         raise AssertionError(f"Accès inattendu pour {workspace.id}.")
 
+    def create_workspace_with_audit_event(
+        self,
+        workspace: Workspace,
+        event: AuditEvent,
+    ) -> None:
+        raise AssertionError(f"Accès inattendu pour {workspace.id} / {event.id}.")
+
     def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
         raise AssertionError(f"Accès inattendu pour {owner_id}.")
 
