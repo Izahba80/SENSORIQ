@@ -1,0 +1,72 @@
+# Registre de revue corrective — SensorIQ Next
+
+**Périmètre :** stabilisation et correction de l'existant avant toute nouvelle fonctionnalité.  
+**Référence auditée :** dépôt Izahba80/SENSORIQ, main au commit a704fce9daf252b48dc6b8d46466d10d05feb5d3.  
+**Date de l'audit :** 11 décembre 2026.
+
+## 1. Corrections réalisées sur la branche de stabilisation
+
+| ID | Priorité | Constat | Correction | Validation |
+|---|---|---|---|---|
+| DOC-01 | P1 | README décrivait encore la phase 0, présentait T-005/T-006 comme futures et ne distinguait pas le socle livré des fonctionnalités absentes. | README réécrit : état T-001 à T-007, périmètre livré, démarrage, commandes, architecture et décisions. | Relecture et CI requises. |
+| DOC-02 | P1 | HANDOFF référençait le commit T-007 831f44e au lieu du commit de clôture 1e7fb03730364a41b3e4af059fe0c611f8bb316d. | Référence corrigée ; HEAD main, runs CI, PR ouvertes, contraintes et backlog consignés. | Comparaison GitHub effectuée. |
+| DOC-03 | P1 | docs/architecture/README.md pointait vers architecture-v2.md et demandait un export alors que architecture_V2.md existe déjà. | Lien et description corrigés ; écarts ADR rappelés. | Chemin vérifié dans l'arbre Git. |
+| DOC-04 | P2 | PARKING contenait une action d'architecture à réaliser avec T-002/T-003/T-004, déjà terminées. | Élément reclassé comme point à vérifier lors du futur pipeline d'import. | Relecture requise. |
+| API-01 | P1 | Le gestionnaire HTTP convertissait les erreurs Starlette en RFC 9457 mais perdait les en-têtes standard, notamment Allow pour HTTP 405. | Conservation des en-têtes d'origine ; assertion ajoutée au test API. | Test ajouté, exécution locale/CI requise. |
+
+## 2. Corrections prioritaires restantes
+
+| ID | Priorité | Domaine | Constat / action requise | Preuve ou critère de clôture |
+|---|---|---|---|---|
+| DB-01 | P1 | Persistance | Vérifier transactions SQLite, contention, erreurs de verrouillage et équivalence des invariants PostgreSQL. | Tests concurrents et intégration reproductibles sur les deux moteurs. |
+| DB-02 | P1 | Modèle de données | Le modèle livré est limité à utilisateur, espace et audit ; la persistance des jeux de données, versions, définitions de colonnes et correspondance c001... ↔ métadonnées n'est pas réalisée. | Comparaison modèle/migrations/ADR-005/006 ; plan correctif avant pipeline d'import. |
+| SEC-01 | P1 | API/sécurité | Revoir protections de l'API locale, en-têtes, cycle de vie du jeton, origines et erreurs inattendues. La CSP n'est pas définie dans le middleware actuel. | Analyse de menace, tests Host/Origin/cookies, CSP compatible SPA et documentation API, aucune fuite de jeton. |
+| SEC-02 | P2 | Journaux | Le filtre masque les champs dont le nom contient des termes sensibles, mais les messages libres et chaînes d'exception peuvent encore contenir des secrets si les appelants les y placent. | Politique de journalisation testée ; aucun jeton, cookie, mot de passe ni contenu scientifique dans les journaux. |
+| API-02 | P2 | API | Définir et tester le contrat des erreurs 500 inattendues, sans exposer les détails internes. | Réponse RFC 9457 stable et journal interne corrélé, testée sans fuite d'exception. |
+| API-03 | P2 | API | Évaluer pagination et limites de taille pour les listes et futures routes d'import. | Contrats explicites et tests de limites avant exposition de grands volumes. |
+| WEB-01 | P1 | Frontend | La SPA est un squelette : échange du jeton, affichage des espaces, chargement et erreurs ; ce n'est pas une interface d'analyse complète. | Documentation exacte ; tests UI et parcours navigateur documentés. |
+| WEB-02 | P2 | Frontend | Ajouter une vérification d'accessibilité automatisée et manuelle : clavier, focus, contrastes, lecteur d'écran et responsive. | Rapport axe ou équivalent et checklist WCAG pertinente. |
+| WEB-03 | P2 | Frontend | Tester bootstrap de session, absence de fragment, jeton invalide, redémarrage, réponses API invalides et annulation de requêtes. | Tests automatisés navigateur ou composants. |
+| TEST-01 | P1 | Qualité | pytest-cov est présent mais aucun rapport ni seuil de couverture n'est intégré à just check ou à la CI. | Mesurer la couverture par package ; fixer des seuils progressifs fondés sur les résultats. |
+| TEST-02 | P1 | Packaging | Le workflow CI ne construit pas explicitement la roue Python ni ne teste son installation dans un environnement propre. | Construire la roue, l'installer hors arbre source, vérifier CLI, migrations et bundle web. |
+| TEST-03 | P2 | Qualité | Renforcer les tests des chemins d'échec, propriétés, concurrence et migrations depuis une base existante ; distinguer tests exécutés et ignorés. | Matrice des risques couverte par tests et rapports CI. |
+| SUP-01 | P1 | Dépendances | Le workflow installe uv sans version explicitement épinglée ; les actions GitHub sont référencées par tags majeurs. | Évaluer pinning, mises à jour contrôlées et stratégie de maintenance. |
+| SUP-02 | P2 | Sécurité supply-chain | Aucun audit de vulnérabilités des dépendances Python n'est visible ; seul npm audit couvre le frontend. | Audit Python reproductible avec politique de sévérité et exceptions documentées. |
+| DEP-01 | P1 | PostgreSQL local | PR #2 ajoute le compose avec deploy/.env obligatoire ; procédure utilisateur et modèle sans secret absents de main. | Guide de démarrage, .env.example non secret, docker compose config, test de connexion et nettoyage. |
+| CI-01 | P2 | CI | just check couvre le backend Python ; contrôles web séparés dans CI et pas de commande locale complète clairement documentée. | Commandes cohérentes et documentation sans surpromesse. |
+| DOC-05 | P1 | Documentation | PR #1 contient déjà une fiche T-008 de 71 lignes ; une deuxième branche documentaire T-008 existe. Risque de divergence. | Consolider une seule fiche sur PR #1 et abandonner la branche redondante après vérification. |
+| DOC-06 | P2 | Documentation | Vérifier statuts des actions ADR-005/006 ; ne pas confondre validation S1 et intégration stockage/import produit. | Matrice de traçabilité tâche ↔ ADR ↔ code ↔ test. |
+
+## 3. Lacunes fonctionnelles connues — hors passe corrective
+
+Ces éléments restent au backlog global, mais ne doivent pas être développés pendant la stabilisation sauf correction d'un défaut bloquant existant :
+
+- Pipeline d'import complet CSV/XLS/XLSX/JSON et validation des formats.
+- Persistance du schéma de jeu de données et correspondance des identifiants physiques avec les métadonnées.
+- Modules scientifiques et suites de référence indépendantes.
+- Exploration, transformation, visualisation, modélisation et rapports dans la SPA.
+- Moteur d'exécution/queue/worker de production après décision ADR-007 et tâche T-008.
+- Contrat SDK des modules (ADR-008), graphiques (ADR-010), distribution (ADR-012) et autres ADR différées/proposées selon le plan de jalons.
+
+## 4. Décisions et précautions
+
+- Les ADR acceptées ne sont pas modifiées implicitement par cette revue.
+- ADR-007 reste « À valider » ; PR #1 est un brouillon documentaire et ne prouve pas la faisabilité S2.
+- PR #2 reste ouverte et non fusionnée ; examiner sa configuration, ses tests et sa documentation avant toute fusion.
+- Les modifications locales du propriétaire dans docs/tasks/T-002.md et docs/tasks/T-007.md doivent être préservées.
+- Aucun résultat de test n'est déclaré réussi parce qu'un test a seulement été ajouté.
+- Aucune modification directe de main. Les corrections passent par branches et PR.
+- Les spécifications v1.0 ne sont pas réécrites sans ADR ; ordre de référence : ADR acceptée > architecture v2.0 > specs v1.0.
+
+## 5. Séquence de stabilisation
+
+1. Terminer la revue statique de tous les packages et des deux PR ouvertes.
+2. Finaliser les corrections documentaires et vérifier les liens.
+3. Exécuter localement les contrôles Python, frontend, PostgreSQL et packaging.
+4. Corriger les défauts P1 prouvés, un domaine par PR si le périmètre est large.
+5. Exécuter CI Windows/Linux/PostgreSQL et contrôles de sécurité.
+6. Traiter les P2 selon risque et coût ; documenter les risques acceptés.
+7. Mettre à jour HANDOFF et ce registre avec commits, tests, résultats et tâches restantes.
+8. Reprendre les fonctionnalités uniquement après clôture formelle de la passe corrective.
+
+**État actuel :** revue documentaire et correction API initiale commitées sur une branche de travail ; tests locaux et CI de cette branche restent à exécuter.
