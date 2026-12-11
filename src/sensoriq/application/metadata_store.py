@@ -41,8 +41,14 @@ class MetadataStore(Protocol):
         """Enregistre un espace et son événement d'audit dans une transaction."""
         ...
 
-    def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
-        """Liste uniquement les espaces appartenant au propriétaire demandé."""
+    def list_workspaces(
+        self,
+        owner_id: UUID,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> tuple[Workspace, ...]:
+        """Liste les espaces du propriétaire avec pagination facultative."""
         ...
 
     def append_audit_event(self, event: AuditEvent) -> None:
