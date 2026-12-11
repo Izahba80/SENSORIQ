@@ -108,7 +108,8 @@ def test_health_authentication_problems_and_openapi(
             assert unsupported_method.json()["code"] == "http.method_not_allowed"
             assert "GET" in unsupported_method.headers["allow"]
 
-            # Les pages interactives FastAPI utilisent des CDN publics par défaut ; SensorIQ est hors ligne.
+            # Les pages interactives FastAPI utilisent des CDN publics par défaut.
+            # SensorIQ doit rester utilisable hors ligne.
             docs = client.get("/docs")
             redoc = client.get("/redoc")
             assert docs.status_code == 404
