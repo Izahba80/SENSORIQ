@@ -38,6 +38,7 @@ Ne pas commencer T-008 ni un nouveau module scientifique avant la revue correcti
 ## Écarts déjà identifiés à suivre
 
 - README de `main` était resté en « phase 0 » et décrivait T-005/T-006 comme futures ; correction engagée dans la branche `docs/readme-status-sync`.
+- Les pages Swagger/ReDoc FastAPI par défaut chargeaient des ressources CDN ; elles sont désactivées dans la passe corrective pour respecter le mode hors ligne. Le schéma reste accessible sur `/openapi.json`.
 - `docs/architecture/README.md` pointe encore vers `architecture-v2.md` et demande un export qui existe déjà sous `architecture_V2.md`.
 - `docs/PARKING.md` conserve une action de contrat d'import à ajouter avec T-002/T-003/T-004 alors que ces tâches sont terminées ; réévaluer et reclasser.
 - Ce HANDOFF référençait à tort le commit `831f44e` comme publication finale T-007 ; le commit de clôture sur `main` est `1e7fb03730364a41b3e4af059fe0c611f8bb316d`.
