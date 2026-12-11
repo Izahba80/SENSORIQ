@@ -306,7 +306,6 @@ def test_postgresql_concurrent_workspace_name_conflict_is_atomic(
         store.close()
 
 
-
 def _assert_concurrent_audit_appends(
     store: SQLAlchemyMetadataStore,
     actor: str,
