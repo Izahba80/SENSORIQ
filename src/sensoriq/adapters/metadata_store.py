@@ -288,13 +288,24 @@ class SQLAlchemyMetadataStore(MetadataStore):
                 raise WorkspaceOwnerNotFoundError from error
             raise
 
-    def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
+    def list_workspaces(
+        self,
+        owner_id: UUID,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> tuple[Workspace, ...]:
+        """Liste les espaces du propriétaire avec un ordre stable et une pagination facultative."""
+        statement = (
+            select(WorkspaceRow)
+            .where(WorkspaceRow.owner_id == owner_id)
+            .order_by(WorkspaceRow.created_at, WorkspaceRow.id)
+            .offset(offset)
+        )
+        if limit is not None:
+            statement = statement.limit(limit)
         with self._read_session() as session:
-            rows = session.scalars(
-                select(WorkspaceRow)
-                .where(WorkspaceRow.owner_id == owner_id)
-                .order_by(WorkspaceRow.created_at, WorkspaceRow.id)
-            )
+            rows = session.scalars(statement)
             return tuple(_to_workspace(row) for row in rows)
 
     def append_audit_event(self, event: AuditEvent) -> None:
