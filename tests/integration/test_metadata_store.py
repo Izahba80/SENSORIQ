@@ -306,6 +306,69 @@ def test_postgresql_concurrent_workspace_name_conflict_is_atomic(
         store.close()
 
 
+
+def _assert_concurrent_audit_appends(store: SQLAlchemyMetadataStore, actor: str) -> None:
+    events = tuple(
+        AuditEvent(
+            id=new_id(),
+            ts=FIXED_TIME,
+            actor=actor,
+            workspace_id=None,
+            action="concurrency.test",
+            resource_kind=None,
+            resource_id=str(index),
+            outcome="success",
+            context={"sequence": index},
+        )
+        for index in range(8)
+    )
+    barrier = Barrier(len(events))
+
+    def append(event: AuditEvent) -> None:
+        barrier.wait(timeout=5)
+        store.append_audit_event(event)
+
+    with ThreadPoolExecutor(max_workers=len(events)) as executor:
+        list(executor.map(append, events))
+
+    with store._engine.connect() as connection:
+        stored_ids = {
+            UUID(str(row[0]))
+            for row in connection.execute(
+                text("SELECT id FROM audit_event WHERE actor = :actor"),
+                {"actor": actor},
+            )
+        }
+    assert stored_ids == {event.id for event in events}
+
+
+def test_sqlite_concurrent_audit_appends_preserve_all_events(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _database_url(tmp_path / "concurrent-audit.db")
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    actor = f"concurrent-audit:{new_id()}"
+    try:
+        _assert_concurrent_audit_appends(store, actor)
+    finally:
+        store.close()
+
+
+def test_postgresql_concurrent_audit_appends_preserve_all_events(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _safe_postgres_test_url()
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    actor = f"concurrent-audit:{new_id()}"
+    try:
+        _assert_concurrent_audit_appends(store, actor)
+    finally:
+        store.close()
+
+
 def test_postgresql_migration_store_jsonb_and_audit_trigger(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
