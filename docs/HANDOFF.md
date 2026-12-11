@@ -10,7 +10,7 @@
 - Dernière CI `main` observée : run `48788768924`, succès.
 - PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`. Elle contient maintenant le compose, `.env.example` et le guide `deploy/README.md` ; consulter la tête courante sur GitHub.
 - PR #1 : brouillon T-008, ouvert ; branche `spike/t-008-s2-execution-queue`, commit `333b81acae4676f8d31d43255c5041307a77ccd3`. Elle contient une fiche T-008, pas le moteur d'exécution.
-- PR #3 : passe corrective documentaire/qualité/API, brouillon ouvert ; branche `chore/stabilization-pass` ; consulter la tête courante et l'état CI sur GitHub.
+- PR #3 : passe corrective documentaire/qualité/API/sécurité/accessibilité, brouillon ouvert ; branche `chore/stabilization-pass` ; consulter la tête courante et l'état CI sur GitHub.
 - PR #2 a été complétée sur sa branche avec `deploy/.env.example`, `deploy/README.md` et retrait du nom de conteneur fixe ; CI de cette mise à jour encore en cours.
 - Une branche documentaire `docs/t-008-s2-spike-spec` a aussi été créée séparément ; éviter de maintenir deux fiches T-008 divergentes. Consolider la version retenue dans la PR #1.
 
@@ -39,6 +39,8 @@ Ne pas commencer T-008 ni un nouveau module scientifique avant la revue correcti
 
 - README de `main` était resté en « phase 0 » et décrivait T-005/T-006 comme futures ; correction engagée dans la branche `docs/readme-status-sync`.
 - Les pages Swagger/ReDoc FastAPI par défaut chargeaient des ressources CDN ; elles sont désactivées dans la passe corrective pour respecter le mode hors ligne. Le schéma reste accessible sur `/openapi.json`.
+- Les erreurs inattendues sont désormais destinées à suivre un contrat RFC 9457 `http.internal_error`, avec réponse sans détail interne et en-têtes de sécurité ; test d'intégration ajouté, CI de la nouvelle série en attente.
+- Le filtre des journaux couvre désormais les secrets intégrés dans les messages libres (`clé=valeur` et jetons Bearer) ; test unitaire ajouté, CI en attente. Ne jamais journaliser directement le texte d'une exception.
 - Une politique CSP restrictive (scripts/styles/connexions same-origin, objets interdits, anti-framing) a été ajoutée aux réponses ; vérifier sa compatibilité avec le bundle compilé via la CI.
 - Un lien d'évitement FR/EN vers le contenu principal a été ajouté, avec cible focusable ; l'audit d'accessibilité complet reste à faire.
 - La CI de cette branche épingle uv à 0.13.13, construit la distribution Python et publie un rapport de couverture sans seuil ; vérifier le run final.
@@ -70,4 +72,4 @@ PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base local
 
 ## Prochaine action
 
-Terminer la revue des fichiers et PR existants, établir le registre correctif priorisé, puis appliquer les corrections documentaires déjà prouvées avant les corrections de code. Aucun développement de nouvelle fonctionnalité pendant cette phase.
+Vérifier la CI du dernier commit de PR #3, corriger les échecs éventuels et examiner les journaux produits par le test HTTP 500. Ensuite poursuivre l'audit des erreurs, des limites d'API et de la persistance. Aucun développement de nouvelle fonctionnalité pendant cette phase.
