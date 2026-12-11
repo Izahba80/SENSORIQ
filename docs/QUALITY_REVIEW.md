@@ -13,6 +13,7 @@
 | DOC-03 | P1 | docs/architecture/README.md pointait vers architecture-v2.md et demandait un export alors que architecture_V2.md existe déjà. | Lien et description corrigés ; écarts ADR rappelés. | Chemin vérifié dans l'arbre Git. |
 | DOC-04 | P2 | PARKING contenait une action d'architecture à réaliser avec T-002/T-003/T-004, déjà terminées. | Élément reclassé comme point à vérifier lors du futur pipeline d'import. | Relecture requise. |
 | API-01 | P1 | Le gestionnaire HTTP convertissait les erreurs Starlette en RFC 9457 mais perdait les en-têtes standard, notamment Allow pour HTTP 405. | Conservation des en-têtes d'origine ; assertion ajoutée au test API. | Test ajouté, exécution locale/CI requise. |
+| SEC-03 | P1 | Les pages Swagger/ReDoc par défaut de FastAPI chargent leurs scripts/styles depuis un CDN public, en contradiction avec l'exigence hors ligne. | Pages CDN désactivées ; endpoint OpenAPI JSON local conservé ; tests ajoutés. | Vérifier la CI et le comportement /openapi.json. |
 
 ## 2. Corrections prioritaires restantes
 
