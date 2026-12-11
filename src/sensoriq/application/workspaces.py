@@ -30,9 +30,15 @@ class WorkspaceView:
 def list_owned_workspaces(
     store: MetadataStore,
     owner_id: UUID,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> tuple[WorkspaceView, ...]:
-    """Liste les espaces appartenant exclusivement au propriétaire fourni."""
-    return tuple(_to_view(workspace) for workspace in store.list_workspaces(owner_id))
+    """Liste les espaces du propriétaire, avec pagination facultative."""
+    return tuple(
+        _to_view(workspace)
+        for workspace in store.list_workspaces(owner_id, limit=limit, offset=offset)
+    )
 
 
 def create_owned_workspace(
