@@ -80,6 +80,10 @@ def create_app(
         title="SensorIQ API",
         version=__version__,
         description="API versionnée de SensorIQ Next.",
+        # FastAPI's default Swagger/ReDoc pages load JavaScript and CSS from public CDNs.
+        # Keep the OpenAPI schema local, but disable those pages to preserve offline operation.
+        docs_url=None,
+        redoc_url=None,
     )
     app.state.metadata_store = metadata_store
     app.state.launch_token = launch_token
