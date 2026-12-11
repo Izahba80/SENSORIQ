@@ -8,6 +8,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -94,6 +95,20 @@ def create_app(
     app.state.launch_token = launch_token
     app.state.local_owner_id = local_owner_id
     install_problem_handlers(app)
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, error: Exception) -> Response:
+        structlog.get_logger(__name__).error(
+            "http.unhandled_exception",
+            error_type=type(error).__name__,
+            method=request.method,
+            path=request.url.path,
+        )
+        response = problem_response(500, "http.internal_error")
+        for header, value in SECURITY_HEADERS.items():
+            response.headers[header] = value
+        return response
+
     app.include_router(workspaces_router)
     app.include_router(local_session_router)
 
