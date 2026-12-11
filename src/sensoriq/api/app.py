@@ -104,6 +104,7 @@ class RequestCorrelationMiddleware:
         finally:
             structlog.contextvars.reset_contextvars(**tokens)
 
+
 def create_app(
     metadata_store: MetadataStore,
     *,
