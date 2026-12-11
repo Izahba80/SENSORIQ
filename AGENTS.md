@@ -14,13 +14,13 @@ En cas de contradiction : **ADR accepté > architecture v2.0 > specs v1.0**. Si 
 ## 2. Commandes
 
 ```bash
-uv sync        # environnement reproductible (uv.lock)
+uv sync --locked  # respecte exactement uv.lock sans le modifier
 just check     # format, analyse, types, architecture, tests : AVANT et APRÈS chaque tâche
 just fmt       # formate le code
 just test      # tests seuls
 ```
 
-Sans `just` : `uv run ruff format --check`, `uv run ruff check`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`.
+Sans `just` : `uv run ruff format --check`, `uv run ruff check`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`. Pour l'interface, depuis `web/` : `npm ci`, `npm run lint`, `npm run build`, `npm audit`.
 
 ## 3. Architecture (vérifiée par `just arch`, ADR-001)
 
