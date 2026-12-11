@@ -86,7 +86,7 @@ def create_app(
         version=__version__,
         description="API versionnée de SensorIQ Next.",
         # Les pages Swagger/ReDoc par défaut chargent scripts et styles depuis des CDN publics.
-        # Le schéma OpenAPI reste local ; désactiver ces pages préserve le fonctionnement hors ligne.
+        # Le schéma OpenAPI reste local. Ces pages désactivées préservent le mode hors ligne.
         docs_url=None,
         redoc_url=None,
     )
