@@ -10,7 +10,7 @@
 - Dernière CI `main` observée : run `48788768924`, succès.
 - PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`, commit `71ee9d47ade0f10020a962d69fe75cdcfa58875e`. Elle ajoute uniquement `deploy/compose.yaml`.
 - PR #1 : brouillon T-008, ouvert ; branche `spike/t-008-s2-execution-queue`, commit `333b81acae4676f8d31d43255c5041307a77ccd3`. Elle contient une fiche T-008, pas le moteur d'exécution.
-- PR #3 : passe corrective documentaire/qualité/API, brouillon ouvert ; branche `chore/stabilization-pass`, tête actuelle `a70905f92bef386e95c80633a4a72d06c1a0425e`. CI en attente sur cette tête.
+- PR #3 : passe corrective documentaire/qualité/API, brouillon ouvert ; branche `chore/stabilization-pass` ; consulter la tête courante et l'état CI sur GitHub.
 - PR #2 a été complétée sur sa branche avec `deploy/.env.example`, `deploy/README.md` et retrait du nom de conteneur fixe ; CI de cette mise à jour encore en cours.
 - Une branche documentaire `docs/t-008-s2-spike-spec` a aussi été créée séparément ; éviter de maintenir deux fiches T-008 divergentes. Consolider la version retenue dans la PR #1.
 
