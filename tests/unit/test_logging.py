@@ -65,3 +65,17 @@ def test_unbound_logs_reuse_a_generated_context_correlation_id() -> None:
     records = [json.loads(line) for line in stream.getvalue().splitlines()]
     assert records[0]["correlation_id"]
     assert records[0]["correlation_id"] == records[1]["correlation_id"]
+
+def test_inline_secrets_are_redacted_from_free_form_log_messages() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error(
+        "request failed token=secret-value Authorization:Bearer abc.def.ghi"
+    )
+
+    record = json.loads(stream.getvalue())
+    assert "secret-value" not in record["event"]
+    assert "abc.def.ghi" not in record["event"]
+    assert "token=***" in record["event"]
+    assert "Authorization:***" in record["event"]
