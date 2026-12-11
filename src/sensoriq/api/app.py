@@ -74,6 +74,36 @@ def _origin_authority(origin: str) -> tuple[str, int | None] | None:
     return _local_authority(parsed.netloc)
 
 
+class RequestCorrelationMiddleware:
+    """Associe un identifiant isolé à chaque requête HTTP."""
+
+    def __init__(self, app: object) -> None:
+        self.app = app
+
+    async def __call__(self, scope: object, receive: object, send: object) -> None:
+        if not isinstance(scope, dict) or scope.get("type") != "http":
+            await self.app(scope, receive, send)  # type: ignore[operator]
+            return
+
+        correlation_id = str(UUID(int=__import__("uuid").uuid4().int))
+        state = scope.setdefault("state", {})
+        state["correlation_id"] = correlation_id
+        tokens = structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
+
+        async def send_with_correlation(message: dict[str, object]) -> None:
+            if message.get("type") == "http.response.start":
+                headers = list(message.get("headers", []))
+                if not any(name.lower() == b"x-correlation-id" for name, _ in headers):
+                    headers.append((b"x-correlation-id", correlation_id.encode("ascii")))
+                message = {**message, "headers": headers}
+            await send(message)  # type: ignore[operator]
+
+        try:
+            await self.app(scope, receive, send_with_correlation)  # type: ignore[operator]
+        finally:
+            structlog.contextvars.reset_contextvars(**tokens)
+
+
 def create_app(
     metadata_store: MetadataStore,
     *,
@@ -103,8 +133,10 @@ def create_app(
             error_type=type(error).__name__,
             method=request.method,
             path=request.url.path,
+            correlation_id=request.state.correlation_id,
         )
         response = problem_response(500, "http.internal_error")
+        response.headers["X-Correlation-ID"] = request.state.correlation_id
         for header, value in SECURITY_HEADERS.items():
             response.headers[header] = value
         return response
@@ -129,6 +161,10 @@ def create_app(
         for header, value in SECURITY_HEADERS.items():
             response.headers[header] = value
         return response
+
+    # Placé à l'extérieur du middleware HTTP pour couvrir toutes les réponses normales.
+    # Le gestionnaire 500 ajoute lui-même l'en-tête car ServerErrorMiddleware est extérieur.
+    app.add_middleware(RequestCorrelationMiddleware)
 
     @app.get("/health", response_model=HealthResponse, tags=["système"])
     def health() -> HealthResponse:
