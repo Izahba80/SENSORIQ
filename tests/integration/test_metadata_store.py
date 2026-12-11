@@ -179,14 +179,20 @@ def _assert_workspace_creation_audit_is_atomic(
     store.create_workspace_with_audit_event(workspace, event)
 
     with store._engine.connect() as connection:
-        assert connection.scalar(
-            text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
-            {"id": event.id},
-        ) == 1
-        assert connection.scalar(
-            text("SELECT COUNT(*) FROM workspace WHERE id = :id"),
-            {"id": workspace.id},
-        ) == 1
+        assert (
+            connection.scalar(
+                text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+                {"id": event.id},
+            )
+            == 1
+        )
+        assert (
+            connection.scalar(
+                text("SELECT COUNT(*) FROM workspace WHERE id = :id"),
+                {"id": workspace.id},
+            )
+            == 1
+        )
 
     rollback_workspace = _make_workspace(owner.id, f"rollback-{new_id()}")
     duplicate_event = replace(
@@ -203,10 +209,13 @@ def _assert_workspace_creation_audit_is_atomic(
     with pytest.raises(WorkspaceNameConflictError):
         store.create_workspace_with_audit_event(conflicting_workspace, conflicting_event)
     with store._engine.connect() as connection:
-        assert connection.scalar(
-            text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
-            {"id": conflicting_event.id},
-        ) == 0
+        assert (
+            connection.scalar(
+                text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+                {"id": conflicting_event.id},
+            )
+            == 0
+        )
 
 
 def test_sqlite_store_scopes_workspaces_and_audit_is_append_only(
