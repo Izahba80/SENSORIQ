@@ -1,59 +1,80 @@
 # SensorIQ Next
 
-Plateforme d'analyse de données scientifiques et instrumentales : import, exploration, qualité, modélisation, rapports. Elle fonctionne **hors ligne** en local (Windows et Linux) et, plus tard, en ligne.
+Plateforme modulaire d'analyse de données scientifiques et instrumentales : import, exploration, contrôle qualité, modélisation et rapports. Cible Windows et Linux ; fonctionnement local et hors ligne par défaut.
 
-> **État : phase 0 (cadrage et squelette).** Rien d'utilisable pour l'analyse n'existe encore. L'avancement est dans [`docs/HANDOFF.md`](docs/HANDOFF.md).
+> **État du projet :** le socle initial T-001 à T-007 est terminé. Il comprend l'architecture modulaire, la persistance des métadonnées, l'API locale sécurisée, le squelette de l'interface React/TypeScript et les spikes S1 de stockage tabulaire (Parquet/DuckDB) et de schéma dynamique. Les modules scientifiques et le pipeline complet d'import ne sont pas encore implémentés. Voir [docs/HANDOFF.md](docs/HANDOFF.md) pour l'état exact.
 
-## Démarrage rapide (moins de 5 minutes)
+## Prérequis
 
-Prérequis : [uv](https://docs.astral.sh/uv/) et Git. Facultatif : [just](https://github.com/casey/just).
+- Python 3.12 et [uv](https://docs.astral.sh/uv/)
+- Git
+- Node.js 22 et npm pour travailler sur l'interface
+- [just](https://github.com/casey/just), facultatif
 
-```bash
-uv sync                      # crée l'environnement et installe les dépendances verrouillées
-uv run sensoriq --version    # première réussite : affiche la version
-uv run pytest                # lance les tests
-uv run sensoriq serve        # démarre l'API sur 127.0.0.1:8000
-```
+## Installation et démarrage
 
-## Commandes
+    uv sync --locked
+    uv run sensoriq --version
+    uv run pytest
+    uv run sensoriq serve
 
-| Commande | Rôle |
-|---|---|
-| `just check` | format, analyse statique, types, contrats d'architecture et tests : à lancer avant et après chaque tâche |
-| `just fmt` | formate le code |
-| `just test` | lance les tests seuls |
-| `uv run sensoriq info` | affiche la version, l'environnement et les réglages actifs |
-| `uv run sensoriq info --json` | affiche les mêmes informations en JSON |
-| `uv run sensoriq serve [--data-root CHEMIN]` | migre la base locale et démarre l'API sur `127.0.0.1:8000` |
+Le serveur reste lié à `127.0.0.1:8000`. L'interface compilée est servie par FastAPI ; OpenAPI est disponible sur `/docs` et le contrôle de vie sur `/health`. Utiliser le démarrage `sensoriq serve` pour le bootstrap de session locale. Ne pas exposer directement le serveur sur une interface réseau.
 
-Sans `just`, les équivalents sont dans le fichier `justfile` (chaque recette est une commande `uv run ...`).
+## Contrôles Python
 
-La documentation interactive est disponible sur `http://127.0.0.1:8000/docs` et le contrôle de
-santé sur `http://127.0.0.1:8000/health`. Les routes `/api/v1/workspaces` exigent une identité ;
-elles répondent `401` jusqu'à l'ajout du jeton local prévu en T-005.
+    just check
+
+Sans `just` :
+
+    uv run ruff format --check
+    uv run ruff check
+    uv run mypy
+    uv run lint-imports
+    uv run pytest
+
+`just check` couvre le code Python (format, lint, typage, architecture et tests). La CI exécute aussi les contrôles front-end et les tests d'intégration PostgreSQL.
+
+## Interface web
+
+Depuis `web/` :
+
+    npm ci
+    npm run lint
+    npm run build
+    npm audit
+
+Le build génère le client TypeScript depuis le schéma OpenAPI et produit le bundle intégré au paquet Python sous `src/sensoriq/_web/`. Aucun CDN n'est requis à l'exécution.
 
 ## Structure
 
-```
-src/sensoriq/   sdk · domain · application · adapters · modules · api · cli
-tests/          unit · architecture · integration · scientific · performance · security · e2e
-docs/           HANDOFF.md · adr/ · tasks/ · specs/ · architecture/
-web/            interface (à partir de T-006)
-```
+    src/sensoriq/   sdk · domain · application · adapters · modules · api · cli
+    tests/          unit · architecture · integration · scientific · performance · security · e2e
+    docs/           HANDOFF.md · adr/ · architecture/ · specs/ · tasks/
+    migrations/     migrations Alembic
+    benchmarks/     spikes et résultats reproductibles
+    web/            React + TypeScript + Vite
 
-Les règles de dépendance entre sous-paquets sont vérifiées automatiquement (`just arch`) : voir [`docs/adr/0001-monolithe-modulaire.md`](docs/adr/0001-monolithe-modulaire.md).
+SensorIQ suit un monolithe modulaire. Les contrats d'import sont vérifiés par `lint-imports` ; voir [ADR-001](docs/adr/0001-monolithe-modulaire.md).
 
-## Documentation
+## Décisions d'architecture
 
-- [`docs/HANDOFF.md`](docs/HANDOFF.md) : état courant et prochaine tâche.
-- [`docs/adr/README.md`](docs/adr/README.md) : registre des décisions d'architecture et leur statut.
-- [`docs/tasks/`](docs/tasks/) : fiches de tâches (comportement attendu, tests, critères d'acceptation).
-- [`docs/specs/`](docs/specs/) : cadrage v1.0 (cahier des charges, règles métier, architectures, modèle de données, plan, stratégie de test).
+- Métadonnées : SQLite local / PostgreSQL en ligne, SQLAlchemy 2 et Alembic ([ADR-004](docs/adr/0004-stockage-metadonnees.md)).
+- Données tabulaires : Parquet immuable et DuckDB éphémère ([ADR-005](docs/adr/0005-stockage-tabulaire-parquet-duckdb.md)).
+- Colonnes : identifiants physiques stables et métadonnées séparées ([ADR-006](docs/adr/0006-schema-dynamique-identifiants-stables.md)).
+- Interface : SPA React + TypeScript servie par l'API ([ADR-009](docs/adr/0009-interface-spa-react-typescript.md)).
+- File d'exécutions/workers : ADR-007 reste à valider par le spike S2 (T-008). Ne pas considérer cette architecture comme acceptée avant la conclusion du spike.
 
-## Contribuer
+## Documentation de référence
 
-Une séance = une tâche terminée, testée et documentée. Le rituel et les règles (y compris pour les assistants de code) sont dans [`AGENTS.md`](AGENTS.md).
+- [État courant et prochaine tâche](docs/HANDOFF.md)
+- [Registre des ADR](docs/adr/README.md)
+- [Architecture technique v2.0](docs/architecture/architecture_V2.md)
+- [Fiches de tâches](docs/tasks/)
+- [Spécifications fonctionnelles v1.0](docs/specs/)
+- [Consignes contributeurs et assistants](AGENTS.md)
+
+En cas de contradiction : ADR acceptée > architecture technique v2.0 > spécifications v1.0. Une tâche est terminée uniquement lorsque code, tests, contrôles et documentation sont cohérents.
 
 ## Licence
 
-À décider avant la première distribution publique. Le paquet est marqué « Private :: Do Not Upload » pour éviter toute publication accidentelle.
+Licence à décider avant toute distribution publique. Le paquet est marqué `Private :: Do Not Upload` pour éviter une publication accidentelle.
