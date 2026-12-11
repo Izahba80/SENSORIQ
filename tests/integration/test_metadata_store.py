@@ -182,14 +182,14 @@ def _assert_workspace_creation_audit_is_atomic(
         assert (
             connection.scalar(
                 text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
-                {"id": event.id},
+                {"id": str(event.id)},
             )
             == 1
         )
         assert (
             connection.scalar(
                 text("SELECT COUNT(*) FROM workspace WHERE id = :id"),
-                {"id": workspace.id},
+                {"id": str(workspace.id)},
             )
             == 1
         )
@@ -212,7 +212,7 @@ def _assert_workspace_creation_audit_is_atomic(
         assert (
             connection.scalar(
                 text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
-                {"id": conflicting_event.id},
+                {"id": str(conflicting_event.id)},
             )
             == 0
         )
