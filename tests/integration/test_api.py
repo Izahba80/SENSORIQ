@@ -208,7 +208,6 @@ def test_workspace_routes_only_read_and_create_for_injected_owner(
         store.close()
 
 
-
 def test_workspace_list_pagination_is_optional_bounded_and_stable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
