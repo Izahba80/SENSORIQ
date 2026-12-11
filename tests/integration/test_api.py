@@ -88,6 +88,8 @@ def test_health_authentication_problems_and_openapi(
             assert health.headers["referrer-policy"] == "no-referrer"
             assert health.headers["x-content-type-options"] == "nosniff"
             assert health.headers["x-frame-options"] == "DENY"
+            assert "default-src 'self'" in health.headers["content-security-policy"]
+            assert "frame-ancestors 'none'" in health.headers["content-security-policy"]
 
             unauthorized = client.get("/api/v1/workspaces")
             assert unauthorized.status_code == 401
