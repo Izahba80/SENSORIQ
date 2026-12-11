@@ -156,6 +156,59 @@ def test_sqlite_migration_constraints_wal_defaults_and_downgrade(
         engine.dispose()
 
 
+def _make_workspace_created_event(workspace: Workspace) -> AuditEvent:
+    return AuditEvent(
+        id=new_id(),
+        ts=FIXED_TIME,
+        actor=f"user:{workspace.owner_id}",
+        workspace_id=workspace.id,
+        action="workspace.created",
+        resource_kind="workspace",
+        resource_id=str(workspace.id),
+        outcome="success",
+        context=None,
+    )
+
+
+def _assert_workspace_creation_audit_is_atomic(
+    store: SQLAlchemyMetadataStore,
+    owner: User,
+) -> None:
+    workspace = _make_workspace(owner.id, f"audited-{new_id()}")
+    event = _make_workspace_created_event(workspace)
+    store.create_workspace_with_audit_event(workspace, event)
+
+    with store._engine.connect() as connection:
+        assert connection.scalar(
+            text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+            {"id": event.id},
+        ) == 1
+        assert connection.scalar(
+            text("SELECT COUNT(*) FROM workspace WHERE id = :id"),
+            {"id": workspace.id},
+        ) == 1
+
+    rollback_workspace = _make_workspace(owner.id, f"rollback-{new_id()}")
+    duplicate_event = replace(
+        event,
+        workspace_id=rollback_workspace.id,
+        resource_id=str(rollback_workspace.id),
+    )
+    with pytest.raises(IntegrityError):
+        store.create_workspace_with_audit_event(rollback_workspace, duplicate_event)
+    assert store.list_workspaces(owner.id) == (workspace,)
+
+    conflicting_workspace = _make_workspace(owner.id, workspace.name)
+    conflicting_event = _make_workspace_created_event(conflicting_workspace)
+    with pytest.raises(WorkspaceNameConflictError):
+        store.create_workspace_with_audit_event(conflicting_workspace, conflicting_event)
+    with store._engine.connect() as connection:
+        assert connection.scalar(
+            text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+            {"id": conflicting_event.id},
+        ) == 0
+
+
 def test_sqlite_store_scopes_workspaces_and_audit_is_append_only(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -202,6 +255,21 @@ def test_sqlite_store_scopes_workspaces_and_audit_is_append_only(
         store.close()
 
     _assert_audit_is_append_only(url, event.id)
+
+
+def test_sqlite_workspace_creation_and_audit_are_atomic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _database_url(tmp_path / "workspace-audit.db")
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    owner = _make_user("workspace-audit-owner")
+    try:
+        store.create_user(owner)
+        _assert_workspace_creation_audit_is_atomic(store, owner)
+    finally:
+        store.close()
 
 
 def test_sqlite_rejects_duplicate_users_workspaces_and_unknown_owner(
@@ -367,6 +435,20 @@ def test_postgresql_concurrent_audit_appends_preserve_all_events(
     actor = f"concurrent-audit:{new_id()}"
     try:
         _assert_concurrent_audit_appends(store, actor)
+    finally:
+        store.close()
+
+
+def test_postgresql_workspace_creation_and_audit_are_atomic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _safe_postgres_test_url()
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    owner = _make_user(f"workspace-audit-owner-{new_id()}")
+    try:
+        store.create_user(owner)
+        _assert_workspace_creation_audit_is_atomic(store, owner)
     finally:
         store.close()
 

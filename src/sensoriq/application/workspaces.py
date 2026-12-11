@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sensoriq.application.identifiers import new_id
 from sensoriq.application.metadata_store import MetadataStore
+from sensoriq.domain.audit_event import AuditEvent
 from sensoriq.domain.workspace import Workspace
 
 
@@ -56,7 +57,18 @@ def create_owned_workspace(
         created_at=now,
         updated_at=now,
     )
-    store.create_workspace(workspace)
+    audit_event = AuditEvent(
+        id=new_id(),
+        ts=now,
+        actor=f"user:{owner_id}",
+        workspace_id=workspace.id,
+        action="workspace.created",
+        resource_kind="workspace",
+        resource_id=str(workspace.id),
+        outcome="success",
+        context=None,
+    )
+    store.create_workspace_with_audit_event(workspace, audit_event)
     return _to_view(workspace)
 
 

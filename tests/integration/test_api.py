@@ -12,7 +12,7 @@ import structlog
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import URL
+from sqlalchemy import URL, text
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import create_app
@@ -178,6 +178,20 @@ def test_workspace_routes_only_read_and_create_for_injected_owner(
             assert created.json()["owner_id"] == str(owner.id)
             assert created.json()["name"] == "owned"
             assert created.json()["retention_policy"] == {"retention": "explicit"}
+            with store._engine.connect() as connection:
+                audit_event = connection.execute(
+                    text(
+                        "SELECT actor, action, outcome, resource_id "
+                        "FROM audit_event WHERE resource_id = :resource_id"
+                    ),
+                    {"resource_id": created.json()["id"]},
+                ).one()
+            assert audit_event == (
+                f"user:{owner.id}",
+                "workspace.created",
+                "success",
+                created.json()["id"],
+            )
 
             listed = client.get("/api/v1/workspaces")
             assert [workspace["name"] for workspace in listed.json()] == ["owned"]

@@ -33,6 +33,14 @@ class MetadataStore(Protocol):
         """Enregistre un espace de travail."""
         ...
 
+    def create_workspace_with_audit_event(
+        self,
+        workspace: Workspace,
+        event: AuditEvent,
+    ) -> None:
+        """Enregistre un espace et son événement d'audit dans une transaction."""
+        ...
+
     def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
         """Liste uniquement les espaces appartenant au propriétaire demandé."""
         ...

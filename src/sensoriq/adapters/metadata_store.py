@@ -236,6 +236,58 @@ class SQLAlchemyMetadataStore(MetadataStore):
                 raise WorkspaceOwnerNotFoundError from error
             raise
 
+    def create_workspace_with_audit_event(
+        self,
+        workspace: Workspace,
+        event: AuditEvent,
+    ) -> None:
+        """Crée un espace et son événement d'audit dans la même transaction."""
+        try:
+            with self._write_session() as session:
+                session.add(
+                    WorkspaceRow(
+                        id=workspace.id,
+                        owner_id=workspace.owner_id,
+                        name=workspace.name,
+                        description=workspace.description,
+                        state=workspace.state,
+                        retention_policy=workspace.retention_policy,
+                        settings=workspace.settings,
+                        created_at=workspace.created_at,
+                        updated_at=workspace.updated_at,
+                    )
+                )
+                session.add(
+                    AuditEventRow(
+                        id=event.id,
+                        ts=event.ts,
+                        actor=event.actor,
+                        workspace_id=event.workspace_id,
+                        action=event.action,
+                        resource_kind=event.resource_kind,
+                        resource_id=event.resource_id,
+                        outcome=event.outcome,
+                        context=event.context,
+                    )
+                )
+                session.flush()
+        except DBAPIError as error:
+            constraint_name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            message = str(error.orig)
+            if (
+                constraint_name == "uq_workspace_owner_name"
+                or "uq_workspace_owner_name" in message
+                or "UNIQUE constraint failed: workspace.owner_id, workspace.name" in message
+            ):
+                raise WorkspaceNameConflictError from error
+            if (
+                constraint_name == "workspace_owner_id_fkey"
+                or "workspace_owner_id_fkey" in message
+                or "FOREIGN KEY constraint failed" in message
+            ):
+                raise WorkspaceOwnerNotFoundError from error
+            raise
+
     def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
         with self._read_session() as session:
             rows = session.scalars(
