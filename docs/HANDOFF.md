@@ -1,23 +1,67 @@
-# Note de passation
+# Note de passation — SensorIQ Next
 
-À lire au début de chaque séance, à réécrire à la fin.
+À lire au début de chaque séance et à réécrire après chaque tâche terminée.
 
-## État
+## Référence distante vérifiée le 11 décembre 2026
 
-- **Fait** : T-001 à T-007 implémentées ; ADR-004, ADR-005, ADR-006 et ADR-009 acceptées.
-- **Validé localement sous Windows** : `uv sync --locked`, format Ruff, Ruff, mypy strict,
-  import-linter ; 43 tests réussis et 1 test PostgreSQL ignoré faute d'URL locale. Le smoke test
-  de la CLI S1 a également produit et validé son rapport JSON. Interface : `npm ci`, lint, build et
-  `npm audit` réussis ; roue Python vérifiée avec le bundle inclus.
-- **Validé en CI** : T-006, run 13, et T-007, run 14, verts sur Windows, Ubuntu et PostgreSQL.
-- **Publication** : T-007 est sur `main`, commit `831f44e`.
-- **Prochaine tâche** : T-008, spike S2 (file d'exécutions, annulation, orphelins et limites mémoire
-  Windows/Linux, ADR-007).
-- **Décisions/pièges** : React + TypeScript + Vite confirmé par le propriétaire ; Vite 7.3.7 est
-  verrouillé pour respecter la politique de licences et l'audit sécurité. Parquet + DuckDB sont
-  retenus pour les tables ; les temps S1 sont propres au poste mesuré et ne sont pas des garanties.
-  Le bundle compilé est dans `src/sensoriq/_web/` (ignoré par Git, inclus dans la roue). Dans
-  PowerShell, utiliser `npm.cmd`. Aucun serveur utilisateur n'a été arrêté.
-- **Commandes** : `uv sync --locked` · `uv run ruff format --check` · `uv run ruff check`
-  · `uv run mypy` · `uv run lint-imports` · `uv run pytest` · `cd web; npm ci; npm run lint;
-  npm run build; npm audit`.
+- Dépôt : `Izahba80/SENSORIQ` ; branche principale : `main`.
+- HEAD de `main` : `a704fce9daf252b48dc6b8d46466d10d05feb5d3` (renommage de `Architecture_V2.md` en `architecture_V2.md`).
+- T-001 à T-007 sont annoncées terminées ; ADR-004, ADR-005, ADR-006 et ADR-009 sont acceptées.
+- Dernière CI `main` observée : run `48788768924`, succès.
+- PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`, commit `71ee9d47ade0f10020a962d69fe75cdcfa58875e`. Elle ajoute uniquement `deploy/compose.yaml`.
+- PR #1 : brouillon T-008, ouvert ; branche `spike/t-008-s2-execution-queue`, commit `333b81acae4676f8d31d43255c5041307a77ccd3`. Elle contient une fiche T-008, pas le moteur d'exécution.
+- Une branche documentaire `docs/t-008-s2-spike-spec` a aussi été créée séparément ; éviter de maintenir deux fiches T-008 divergentes. Consolider la version retenue dans la PR #1.
+
+## État technique connu
+
+- Validations locales précédemment rapportées : 43 tests réussis, 1 ignoré lorsque l'URL PostgreSQL n'est pas définie ; 4 tests PostgreSQL réussis lorsque le service local est actif.
+- CI T-006/T-007 et CI récente de `main` observées vertes sur Windows, Ubuntu et PostgreSQL selon les runs enregistrés.
+- T-007 : spike S1 terminé. Mesures Windows 11 / Python 3.12.16 / DuckDB 2.0.1 : 10 M × 10, CSV→Parquet 6,10 s, `SUMMARIZE` 4,20 s, RSS 0,56 Gio ; 10 M × 100, conversion 90,62 s, résumé 40,44 s, RSS 1,27 Gio. Une répétition sur un seul poste : ne pas généraliser.
+- ADR-005/006 acceptées, mais la persistance réelle de la correspondance identifiant physique ↔ métadonnées reste à implémenter dans la phase d'import.
+- PostgreSQL 16 local a été démarré et testé via Docker sur la machine du propriétaire.
+
+## Priorité de travail actuelle : stabilisation corrective avant nouvelles fonctionnalités
+
+Ne pas commencer T-008 ni un nouveau module scientifique avant la revue corrective globale et la résolution des écarts prioritaires.
+
+1. Corriger les documents désynchronisés : README, HANDOFF, `docs/architecture/README.md`, PARKING et références de commits/runs.
+2. Examiner PR #1 et PR #2 ; éviter doublons, ne fusionner aucune PR sans revue du diff, CI et décision explicite du propriétaire.
+3. Réaliser un audit de sécurité et de robustesse du backend/API, de la persistance, des migrations et des sessions locales.
+4. Vérifier le frontend, le client OpenAPI, l'accessibilité, les erreurs et les contrats API.
+5. Vérifier les tests, leur couverture réelle, la parité Windows/Linux/SQLite/PostgreSQL et la reproductibilité des builds.
+6. Vérifier packaging, configuration, journaux, dépendances/licences, Docker et CI.
+7. Produire un registre priorisé des corrections avec preuve, fichiers concernés, tests et statut.
+8. Appliquer les corrections sur branches isolées, une série cohérente à la fois ; exécuter les contrôles et obtenir CI verte avant PR.
+
+## Écarts déjà identifiés à suivre
+
+- README de `main` était resté en « phase 0 » et décrivait T-005/T-006 comme futures ; correction engagée dans la branche `docs/readme-status-sync`.
+- `docs/architecture/README.md` pointe encore vers `architecture-v2.md` et demande un export qui existe déjà sous `architecture_V2.md`.
+- `docs/PARKING.md` conserve une action de contrat d'import à ajouter avec T-002/T-003/T-004 alors que ces tâches sont terminées ; réévaluer et reclasser.
+- Ce HANDOFF référençait à tort le commit `831f44e` comme publication finale T-007 ; le commit de clôture sur `main` est `1e7fb03730364a41b3e4af059fe0c611f8bb316d`.
+- Le dépôt ne contient pas encore de pipeline d'import complet CSV/XLS/XLSX/JSON ni de modules scientifiques réels ; ces éléments sont des lacunes fonctionnelles connues, mais ne doivent pas être implémentés pendant la passe de stabilisation sans décision de jalon.
+- La SPA actuelle est un squelette de liste des espaces ; ne pas la présenter comme une interface d'analyse terminée.
+- Couverture de tests : `pytest-cov` est une dépendance de développement, mais aucun seuil/rapport de couverture n'est défini dans `just check` ou le workflow CI ; mesurer avant de fixer un seuil.
+- Le workflow CI ne construit pas explicitement la roue Python ; vérifier packaging et installation de la roue lors de la passe corrective.
+- PR #2 utilise `deploy/.env` obligatoire mais aucun guide/`.env.example` n'est visible dans `main` ; vérifier la procédure de démarrage et documenter sans versionner de secret.
+- Les modifications locales antérieures de `docs/tasks/T-002.md` et `docs/tasks/T-007.md` doivent être préservées ; ne pas les écraser par les versions distantes.
+
+## Règles de travail
+
+- Préserver ADR acceptées et les contraintes de `AGENTS.md`.
+- Ne pas modifier `docs/specs/` sans ADR.
+- Ne pas inventer de résultats de tests : distinguer tests exécutés localement, CI, et tests encore à faire.
+- Une correction doit avoir un test ou une justification documentée ; pas de refactor massif non vérifié.
+- Garder la base de référence et les modifications utilisateur intactes ; ne jamais pousser directement sur `main`.
+
+## Commandes de validation
+
+Python : `uv sync --locked`, `uv run ruff format --check`, `uv run ruff check`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`.
+
+Web : depuis `web/`, `npm ci`, `npm run lint`, `npm run build`, `npm audit`.
+
+PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base locale dédiée `sensoriq_test`, puis lancer `uv run pytest tests/integration -m integration`.
+
+## Prochaine action
+
+Terminer la revue des fichiers et PR existants, établir le registre correctif priorisé, puis appliquer les corrections documentaires déjà prouvées avant les corrections de code. Aucun développement de nouvelle fonctionnalité pendant cette phase.
