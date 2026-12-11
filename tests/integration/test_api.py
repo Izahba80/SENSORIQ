@@ -236,10 +236,15 @@ def test_workspace_list_pagination_is_optional_bounded_and_stable(
             excessive_limit = client.get("/api/v1/workspaces", params={"limit": 101})
             invalid_offset = client.get("/api/v1/workspaces", params={"offset": -1})
 
-        expected = [first.name, second.name] if (
-            first.created_at,
-            str(first.id),
-        ) < (second.created_at, str(second.id)) else [second.name, first.name]
+        expected = (
+            [first.name, second.name]
+            if (
+                first.created_at,
+                str(first.id),
+            )
+            < (second.created_at, str(second.id))
+            else [second.name, first.name]
+        )
         assert complete.status_code == 200
         assert [item["name"] for item in complete.json()] == expected
         assert [item["name"] for item in first_page.json()] == expected[:1]
