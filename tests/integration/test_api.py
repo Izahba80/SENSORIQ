@@ -208,6 +208,51 @@ def test_workspace_routes_only_read_and_create_for_injected_owner(
         store.close()
 
 
+
+def test_workspace_list_pagination_is_optional_bounded_and_stable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("pagination-owner")
+    store.create_user(owner)
+    first = _workspace(owner.id, "first")
+    second = _workspace(owner.id, "second")
+    store.create_workspace(first)
+    store.create_workspace(second)
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            complete = client.get("/api/v1/workspaces")
+            first_page = client.get("/api/v1/workspaces", params={"limit": 1})
+            second_page = client.get(
+                "/api/v1/workspaces",
+                params={"limit": 1, "offset": 1},
+            )
+            offset_only = client.get("/api/v1/workspaces", params={"offset": 1})
+            invalid_limit = client.get("/api/v1/workspaces", params={"limit": 0})
+            excessive_limit = client.get("/api/v1/workspaces", params={"limit": 101})
+            invalid_offset = client.get("/api/v1/workspaces", params={"offset": -1})
+
+        expected = [first.name, second.name] if (
+            first.created_at,
+            str(first.id),
+        ) < (second.created_at, str(second.id)) else [second.name, first.name]
+        assert complete.status_code == 200
+        assert [item["name"] for item in complete.json()] == expected
+        assert [item["name"] for item in first_page.json()] == expected[:1]
+        assert [item["name"] for item in second_page.json()] == expected[1:]
+        assert [item["name"] for item in offset_only.json()] == expected[1:]
+        for response in (invalid_limit, excessive_limit, invalid_offset):
+            assert response.status_code == 422
+            assert response.headers["content-type"] == "application/problem+json"
+            assert response.json()["code"] == "request.validation_failed"
+    finally:
+        store.close()
+
+
 def test_launch_token_authenticates_the_persisted_local_owner(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
