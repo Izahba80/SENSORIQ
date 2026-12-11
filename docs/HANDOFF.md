@@ -41,6 +41,8 @@ Ne pas commencer T-008 ni un nouveau module scientifique avant la revue correcti
 - Les pages Swagger/ReDoc FastAPI par défaut chargeaient des ressources CDN ; elles sont désactivées dans la passe corrective pour respecter le mode hors ligne. Le schéma reste accessible sur `/openapi.json`.
 - Les erreurs inattendues sont désormais destinées à suivre un contrat RFC 9457 `http.internal_error`, avec réponse sans détail interne et en-têtes de sécurité ; test d'intégration ajouté, CI de la nouvelle série en attente.
 - Le filtre des journaux couvre désormais les secrets intégrés dans les messages libres (`clé=valeur` et jetons Bearer) ; test unitaire ajouté, CI en attente. Ne jamais journaliser directement le texte d'une exception.
+- La revue API a confirmé l'absence de pagination sur `GET /api/v1/workspaces`, l'absence de plafond explicite sur les dictionnaires JSON `settings`/`retention_policy` et l'absence de limite de corps au niveau de la frontière HTTP ; ne pas choisir de seuil arbitraire sans cadrage.
+- Le `correlation_id` structlog actuel est généré puis réutilisé dans le contexte ; il ne constitue pas encore un identifiant isolé par requête HTTP. Correction à concevoir avec middleware request-scoped et tests concurrents.
 - Une politique CSP restrictive (scripts/styles/connexions same-origin, objets interdits, anti-framing) a été ajoutée aux réponses ; vérifier sa compatibilité avec le bundle compilé via la CI.
 - Un lien d'évitement FR/EN vers le contenu principal a été ajouté, avec cible focusable ; l'audit d'accessibilité complet reste à faire.
 - La CI de cette branche épingle uv à 0.13.13, construit la distribution Python et publie un rapport de couverture sans seuil ; vérifier le run final.
@@ -72,4 +74,4 @@ PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base local
 
 ## Prochaine action
 
-Vérifier la CI du dernier commit de PR #3, corriger les échecs éventuels et examiner les journaux produits par le test HTTP 500. Ensuite poursuivre l'audit des erreurs, des limites d'API et de la persistance. Aucun développement de nouvelle fonctionnalité pendant cette phase.
+Vérifier la CI de la tête actuelle de PR #3. Ensuite concevoir la pagination/les limites API sans casser le contrat existant, puis traiter l'identifiant de corrélation request-scoped avant de poursuivre l'audit des transactions et de la concurrence. Aucun développement de nouvelle fonctionnalité pendant cette phase.
