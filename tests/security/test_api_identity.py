@@ -35,8 +35,14 @@ class UnusedMetadataStore:
     ) -> None:
         raise AssertionError(f"Accès inattendu pour {workspace.id} / {event.id}.")
 
-    def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
-        raise AssertionError(f"Accès inattendu pour {owner_id}.")
+    def list_workspaces(
+        self,
+        owner_id: UUID,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> tuple[Workspace, ...]:
+        raise AssertionError(f"Accès inattendu pour {owner_id}, limit={limit}, offset={offset}.")
 
     def append_audit_event(self, event: AuditEvent) -> None:
         raise AssertionError(f"Accès inattendu pour {event.id}.")
