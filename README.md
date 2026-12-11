@@ -18,7 +18,7 @@ Plateforme modulaire d'analyse de données scientifiques et instrumentales : imp
     uv run pytest
     uv run sensoriq serve
 
-Le serveur reste lié à `127.0.0.1:8000`. L'interface compilée est servie par FastAPI ; OpenAPI est disponible sur `/docs` et le contrôle de vie sur `/health`. Utiliser le démarrage `sensoriq serve` pour le bootstrap de session locale. Ne pas exposer directement le serveur sur une interface réseau.
+Le serveur reste lié à `127.0.0.1:8000`. L'interface compilée est servie par FastAPI ; le schéma OpenAPI est disponible localement sur `/openapi.json` et le contrôle de vie sur `/health`. Les pages Swagger/ReDoc par défaut sont désactivées car elles chargent des ressources depuis un CDN, incompatible avec le fonctionnement hors ligne. Utiliser le démarrage `sensoriq serve` pour le bootstrap de session locale. Ne pas exposer directement le serveur sur une interface réseau.
 
 ## Contrôles Python
 
