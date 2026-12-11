@@ -2,7 +2,7 @@
 
 À lire au début de chaque séance et à réécrire après chaque tâche terminée.
 
-## Référence distante vérifiée le 11 décembre 2026
+## Référence distante vérifiée le 12 décembre 2026
 
 - Dépôt : `Izahba80/SENSORIQ` ; branche principale : `main`.
 - HEAD de `main` : `a704fce9daf252b48dc6b8d46466d10d05feb5d3` (renommage de `Architecture_V2.md` en `architecture_V2.md`).
@@ -74,4 +74,6 @@ PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base local
 
 ## Prochaine action
 
-La CI de PR #3 est verte sur `588e07b` (run `48892455282`) : Windows, Ubuntu et PostgreSQL. L'audit de persistance a confirmé les transactions SQLAlchemy, SQLite WAL + `busy_timeout=5000` + `BEGIN IMMEDIATE`, les contraintes uniques/propriétaires et l'append-only de l'audit. Les tests existants vérifient ces invariants séquentiellement, mais aucun test concurrent explicite n'a été trouvé. Prochaine étape : concevoir et ajouter des tests de concurrence déterministes SQLite/PostgreSQL avant de décider si une stratégie de retry est nécessaire. Ensuite cadrer pagination et limites API sans casser le contrat existant. Aucun développement de nouvelle fonctionnalité pendant cette phase.
+La CI de PR #3 est verte sur le commit `65c8c6d19482820a1e127047eb20a8d3ed621735` (run `48894069655`) : Ubuntu, Windows et PostgreSQL integration, tous en succès. Les tests concurrents ajoutés couvrent la création simultanée d'espaces de même propriétaire/nom (un seul gagnant) et huit insertions simultanées d'événements d'audit, sur SQLite et PostgreSQL. Les tests ne prouvent pas l'absence de toute contention : SQLite conserve un `busy_timeout` de 5 s et l'erreur DBAPI remonte après expiration ; aucune stratégie de retry n'est introduite sans test démontrant qu'elle est nécessaire.
+
+Audit complémentaire à poursuivre : tracer le cycle de création d'espace et la politique attendue d'événements d'audit. Le code API observé appelle `create_owned_workspace`, qui persiste l'espace via `store.create_workspace`; aucun appel d'audit n'apparaît dans ce chemin. Le port `MetadataStore` expose séparément `append_audit_event`, mais l'obligation d'auditer la création d'espace doit être confirmée dans les ADR/contrats avant toute correction. Ensuite, cadrer pagination et limites API sans casser le contrat existant. PR #3 reste ouverte et non fusionnée ; aucun développement de nouvelle fonctionnalité pendant cette phase.
