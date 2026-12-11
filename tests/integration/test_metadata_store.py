@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Barrier
 from typing import cast
 from uuid import UUID
 
@@ -225,6 +227,38 @@ def test_sqlite_rejects_duplicate_users_workspaces_and_unknown_owner(
         store.close()
 
 
+def test_sqlite_concurrent_workspace_name_conflict_is_atomic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _database_url(tmp_path / "concurrent.db")
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    owner = _make_user("concurrent-owner")
+    store.create_user(owner)
+    workspaces = (
+        _make_workspace(owner.id, "same-name"),
+        _make_workspace(owner.id, "same-name"),
+    )
+    barrier = Barrier(len(workspaces))
+
+    def create(workspace: Workspace) -> str:
+        barrier.wait(timeout=5)
+        try:
+            store.create_workspace(workspace)
+        except WorkspaceNameConflictError:
+            return "conflict"
+        return "created"
+
+    try:
+        with ThreadPoolExecutor(max_workers=len(workspaces)) as executor:
+            results = list(executor.map(create, workspaces))
+        assert sorted(results) == ["conflict", "created"]
+        assert len(store.list_workspaces(owner.id)) == 1
+    finally:
+        store.close()
+
+
 def _safe_postgres_test_url() -> str:
     value = os.environ.get("SENSORIQ_TEST_POSTGRES_URL")
     if value is None:
@@ -239,6 +273,37 @@ def _safe_postgres_test_url() -> str:
             "Les tests PostgreSQL exigent localhost et une base dédiée nommée sensoriq_test."
         )
     return value
+
+
+def test_postgresql_concurrent_workspace_name_conflict_is_atomic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _safe_postgres_test_url()
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    owner = _make_user(f"concurrent-owner-{new_id()}")
+    store.create_user(owner)
+    workspaces = (
+        _make_workspace(owner.id, "same-name"),
+        _make_workspace(owner.id, "same-name"),
+    )
+    barrier = Barrier(len(workspaces))
+
+    def create(workspace: Workspace) -> str:
+        barrier.wait(timeout=5)
+        try:
+            store.create_workspace(workspace)
+        except WorkspaceNameConflictError:
+            return "conflict"
+        return "created"
+
+    try:
+        with ThreadPoolExecutor(max_workers=len(workspaces)) as executor:
+            results = list(executor.map(create, workspaces))
+        assert sorted(results) == ["conflict", "created"]
+        assert len(store.list_workspaces(owner.id)) == 1
+    finally:
+        store.close()
 
 
 def test_postgresql_migration_store_jsonb_and_audit_trigger(
