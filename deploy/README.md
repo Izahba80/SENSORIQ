@@ -21,6 +21,16 @@ python -c "import secrets; print(secrets.token_hex(32))"
 Remplacer la valeur de POSTGRES_PASSWORD dans `deploy/.env` par le secret généré.
 Ne jamais committer `deploy/.env`, ni partager son contenu.
 
+Sous Linux/macOS (depuis la racine du dépôt) :
+
+```bash
+cp deploy/.env.example deploy/.env
+python -c 'import secrets; print(secrets.token_hex(32))'
+```
+
+Copier le secret généré dans `deploy/.env`, puis utiliser les mêmes commandes Docker Compose
+ci-dessous. Ne jamais committer `deploy/.env`, ni partager son contenu.
+
 ## Démarrer et vérifier
 
 Depuis la racine du dépôt :
