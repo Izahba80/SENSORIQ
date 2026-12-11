@@ -66,6 +66,7 @@ def test_unbound_logs_reuse_a_generated_context_correlation_id() -> None:
     assert records[0]["correlation_id"]
     assert records[0]["correlation_id"] == records[1]["correlation_id"]
 
+
 def test_inline_secrets_are_redacted_from_free_form_log_messages() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
