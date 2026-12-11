@@ -74,4 +74,4 @@ PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base local
 
 ## Prochaine action
 
-Vérifier la CI de la nouvelle tête de PR #3, notamment le middleware ASGI et les tests SEC-04/API-02. Si elle est verte, poursuivre l'audit des transactions et de la concurrence SQLite/PostgreSQL, puis cadrer pagination et limites API sans casser le contrat existant. Aucun développement de nouvelle fonctionnalité pendant cette phase.
+La CI de PR #3 est verte sur `588e07b` (run `48892455282`) : Windows, Ubuntu et PostgreSQL. L'audit de persistance a confirmé les transactions SQLAlchemy, SQLite WAL + `busy_timeout=5000` + `BEGIN IMMEDIATE`, les contraintes uniques/propriétaires et l'append-only de l'audit. Les tests existants vérifient ces invariants séquentiellement, mais aucun test concurrent explicite n'a été trouvé. Prochaine étape : concevoir et ajouter des tests de concurrence déterministes SQLite/PostgreSQL avant de décider si une stratégie de retry est nécessaire. Ensuite cadrer pagination et limites API sans casser le contrat existant. Aucun développement de nouvelle fonctionnalité pendant cette phase.
