@@ -113,4 +113,7 @@ def install_problem_handlers(app: FastAPI) -> None:
             code = "http.method_not_allowed"
         else:
             code = "http.error"
-        return problem_response(error.status_code, code)
+        response = problem_response(error.status_code, code)
+        for header, value in (error.headers or {}).items():
+            response.headers[header] = value
+        return response
