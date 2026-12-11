@@ -271,6 +271,38 @@ def test_serves_compiled_web_bundle_without_changing_api_errors(
         store.close()
 
 
+def test_unexpected_exception_returns_safe_problem_and_security_headers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    app = create_app(store)
+
+    @app.get("/test/unexpected-error")
+    def unexpected_error() -> None:
+        raise RuntimeError("sensitive internal diagnostic")
+
+    try:
+        with TestClient(
+            app,
+            base_url="http://127.0.0.1:8000",
+            raise_server_exceptions=False,
+        ) as client:
+            response = client.get("/test/unexpected-error")
+
+        assert response.status_code == 500
+        assert response.headers["content-type"] == "application/problem+json"
+        assert response.json()["code"] == "http.internal_error"
+        assert response.json()["status"] == 500
+        assert "sensitive internal diagnostic" not in response.text
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    finally:
+        store.close()
+
+
 def test_invalid_workspace_request_returns_problem_without_echoing_input(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
