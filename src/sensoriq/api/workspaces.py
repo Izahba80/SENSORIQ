@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from sensoriq.api.dependencies import get_current_owner_id, get_metadata_store
@@ -67,9 +67,14 @@ class WorkspaceResponse(BaseModel):
 def list_workspaces(
     owner_id: Annotated[UUID, Depends(get_current_owner_id)],
     store: Annotated[MetadataStore, Depends(get_metadata_store)],
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> tuple[WorkspaceView, ...]:
-    """Liste les espaces du seul propriétaire authentifié."""
-    return list_owned_workspaces(store, owner_id)
+    """Liste les espaces du propriétaire authentifié, avec pagination facultative.
+
+    Sans paramètres, le contrat historique (liste complète) est conservé.
+    """
+    return list_owned_workspaces(store, owner_id, limit=limit, offset=offset)
 
 
 @router.post(
