@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from sensoriq.api.dependencies import get_current_owner_id, get_metadata_store
 from sensoriq.api.problems import ApiProblemError, problem_documentation
@@ -29,6 +30,7 @@ PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: problem_documentation("Identité absente ou invalide."),
     409: problem_documentation("Un espace porte déjà ce nom."),
     422: problem_documentation("Requête invalide."),
+    413: problem_documentation("Corps de requête trop volumineux."),
 }
 
 
@@ -41,6 +43,36 @@ class WorkspaceCreate(BaseModel):
     description: str | None
     retention_policy: dict[str, object]
     settings: dict[str, object]
+
+    @model_validator(mode="after")
+    def validate_metadata_bounds(self) -> WorkspaceCreate:
+        """Borne la taille et la complexité des objets de configuration."""
+        for field_name in ("retention_policy", "settings"):
+            value = getattr(self, field_name)
+            try:
+                encoded = json.dumps(
+                    value,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            except (TypeError, ValueError) as error:
+                raise ValueError("metadata must contain finite JSON values") from error
+            if len(encoded) > 64 * 1024:
+                raise ValueError("metadata object exceeds 64 KiB")
+
+            pending: list[tuple[object, int]] = [(value, 1)]
+            node_count = 0
+            while pending:
+                node, depth = pending.pop()
+                node_count += 1
+                if depth > 16 or node_count > 4096:
+                    raise ValueError("metadata object is too complex")
+                if isinstance(node, dict):
+                    pending.extend((child, depth + 1) for child in node.values())
+                elif isinstance(node, list):
+                    pending.extend((child, depth + 1) for child in node)
+        return self
 
 
 class WorkspaceResponse(BaseModel):
