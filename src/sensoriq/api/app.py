@@ -6,7 +6,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import structlog
 from fastapi import FastAPI, Request
@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from starlette.middleware.base import RequestResponseEndpoint
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sensoriq import __version__
 from sensoriq.api.local_session import router as local_session_router
@@ -77,32 +78,31 @@ def _origin_authority(origin: str) -> tuple[str, int | None] | None:
 class RequestCorrelationMiddleware:
     """Associe un identifiant isolé à chaque requête HTTP."""
 
-    def __init__(self, app: object) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope: object, receive: object, send: object) -> None:
-        if not isinstance(scope, dict) or scope.get("type") != "http":
-            await self.app(scope, receive, send)  # type: ignore[operator]
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
             return
 
-        correlation_id = str(UUID(int=__import__("uuid").uuid4().int))
+        correlation_id = str(uuid4())
         state = scope.setdefault("state", {})
         state["correlation_id"] = correlation_id
         tokens = structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
 
-        async def send_with_correlation(message: dict[str, object]) -> None:
-            if message.get("type") == "http.response.start":
+        async def send_with_correlation(message: Message) -> None:
+            if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 if not any(name.lower() == b"x-correlation-id" for name, _ in headers):
                     headers.append((b"x-correlation-id", correlation_id.encode("ascii")))
-                message = {**message, "headers": headers}
-            await send(message)  # type: ignore[operator]
+                message["headers"] = headers
+            await send(message)
 
         try:
-            await self.app(scope, receive, send_with_correlation)  # type: ignore[operator]
+            await self.app(scope, receive, send_with_correlation)
         finally:
             structlog.contextvars.reset_contextvars(**tokens)
-
 
 def create_app(
     metadata_store: MetadataStore,
