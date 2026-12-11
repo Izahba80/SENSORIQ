@@ -104,6 +104,7 @@ def test_health_authentication_problems_and_openapi(
             assert unsupported_method.status_code == 405
             assert unsupported_method.headers["content-type"] == "application/problem+json"
             assert unsupported_method.json()["code"] == "http.method_not_allowed"
+            assert "GET" in unsupported_method.headers["allow"]
 
             schema = client.get("/openapi.json").json()
             workspace_path = schema["paths"]["/api/v1/workspaces"]
