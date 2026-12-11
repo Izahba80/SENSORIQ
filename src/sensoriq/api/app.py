@@ -75,6 +75,63 @@ def _origin_authority(origin: str) -> tuple[str, int | None] | None:
     return _local_authority(parsed.netloc)
 
 
+class RequestBodyLimitMiddleware:
+    """Limite le corps JSON de création d'espace sans affecter les imports futurs."""
+
+    def __init__(self, app: ASGIApp, *, max_body_bytes: int) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "POST"
+            or scope["path"] != "/api/v1/workspaces"
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        content_lengths = [
+            value
+            for name, value in scope.get("headers", [])
+            if name.lower() == b"content-length"
+        ]
+        if content_lengths:
+            try:
+                declared_length = int(content_lengths[0])
+            except ValueError:
+                declared_length = 0
+            if declared_length > self.max_body_bytes:
+                await self._reject(scope, receive, send)
+                return
+
+        received_bytes = 0
+
+        async def receive_limited() -> Message:
+            nonlocal received_bytes
+            message = await receive()
+            if message["type"] == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > self.max_body_bytes:
+                    raise _RequestBodyTooLarge
+            return message
+
+        try:
+            await self.app(scope, receive_limited, send)
+        except _RequestBodyTooLarge:
+            await self._reject(scope, receive, send)
+
+    async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response = problem_response(413, "request.body_too_large")
+        for header, value in SECURITY_HEADERS.items():
+            response.headers[header] = value
+        await response(scope, receive, send)
+
+
+class _RequestBodyTooLarge(Exception):
+    """Signal interne : le corps dépasse la limite configurée."""
+
+
 class RequestCorrelationMiddleware:
     """Associe un identifiant isolé à chaque requête HTTP."""
 
@@ -165,6 +222,7 @@ def create_app(
 
     # Placé à l'extérieur du middleware HTTP pour couvrir toutes les réponses normales.
     # Le gestionnaire 500 ajoute lui-même l'en-tête car ServerErrorMiddleware est extérieur.
+    app.add_middleware(RequestBodyLimitMiddleware, max_body_bytes=256 * 1024)
     app.add_middleware(RequestCorrelationMiddleware)
 
     @app.get("/health", response_model=HealthResponse, tags=["système"])
