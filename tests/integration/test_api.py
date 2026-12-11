@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+import structlog
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
@@ -271,6 +272,35 @@ def test_serves_compiled_web_bundle_without_changing_api_errors(
         store.close()
 
 
+def test_correlation_id_is_unique_and_bound_for_each_request(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    app = create_app(store)
+
+    @app.get("/test/correlation")
+    def correlation() -> dict[str, str]:
+        correlation_id = structlog.contextvars.get_contextvars().get("correlation_id")
+        assert isinstance(correlation_id, str)
+        return {"correlation_id": correlation_id}
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            first = client.get("/test/correlation")
+            second = client.get("/test/correlation")
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        first_id = UUID(first.headers["x-correlation-id"])
+        second_id = UUID(second.headers["x-correlation-id"])
+        assert first_id != second_id
+        assert first.json()["correlation_id"] == str(first_id)
+        assert second.json()["correlation_id"] == str(second_id)
+    finally:
+        store.close()
+
+
 def test_unexpected_exception_returns_safe_problem_and_security_headers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -295,6 +325,7 @@ def test_unexpected_exception_returns_safe_problem_and_security_headers(
         assert response.json()["code"] == "http.internal_error"
         assert response.json()["status"] == 500
         assert "sensitive internal diagnostic" not in response.text
+        assert UUID(response.headers["x-correlation-id"])
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["x-content-type-options"] == "nosniff"
         assert response.headers["x-frame-options"] == "DENY"
