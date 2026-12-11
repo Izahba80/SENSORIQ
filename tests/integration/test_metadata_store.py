@@ -307,7 +307,10 @@ def test_postgresql_concurrent_workspace_name_conflict_is_atomic(
 
 
 
-def _assert_concurrent_audit_appends(store: SQLAlchemyMetadataStore, actor: str) -> None:
+def _assert_concurrent_audit_appends(
+    store: SQLAlchemyMetadataStore,
+    actor: str,
+) -> None:
     events = tuple(
         AuditEvent(
             id=new_id(),
