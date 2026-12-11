@@ -67,6 +67,7 @@ SensorIQ suit un monolithe modulaire. Les contrats d'import sont vérifiés par 
 ## Documentation de référence
 
 - [État courant et prochaine tâche](docs/HANDOFF.md)
+- [Registre de revue corrective et stabilisation](docs/QUALITY_REVIEW.md)
 - [Registre des ADR](docs/adr/README.md)
 - [Architecture technique v2.0](docs/architecture/architecture_V2.md)
 - [Fiches de tâches](docs/tasks/)
