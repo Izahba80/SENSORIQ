@@ -13,7 +13,7 @@
 | DOC-03 | P1 | docs/architecture/README.md pointait vers architecture-v2.md et demandait un export alors que architecture_V2.md existe déjà. | Lien et description corrigés ; écarts ADR rappelés. | Chemin vérifié dans l'arbre Git. |
 | DOC-04 | P2 | PARKING contenait une action d'architecture à réaliser avec T-002/T-003/T-004, déjà terminées. | Élément reclassé comme point à vérifier lors du futur pipeline d'import. | Relecture requise. |
 | API-01 | P1 | Le gestionnaire HTTP convertissait les erreurs Starlette en RFC 9457 mais perdait les en-têtes standard, notamment Allow pour HTTP 405. | Conservation des en-têtes d'origine ; assertion ajoutée au test API. | Test ajouté, exécution locale/CI requise. |
-| SEC-03 | P1 | Les pages Swagger/ReDoc par défaut de FastAPI chargent leurs scripts/styles depuis un CDN public, en contradiction avec l'exigence hors ligne. | Pages CDN désactivées ; endpoint OpenAPI JSON local conservé ; tests ajoutés. | Vérifier la CI et le comportement /openapi.json. |
+| SEC-03 | P1 | Les pages Swagger/ReDoc par défaut de FastAPI chargent leurs scripts/styles depuis un CDN public, en contradiction avec l'exigence hors ligne. | Pages CDN désactivées ; endpoint OpenAPI JSON local conservé ; tests ajoutés. | CI Windows/Linux/PostgreSQL verte sur le commit 0b6b7a9 ; /docs et /redoc testés en 404, /openapi.json en 200. |
 
 ## 2. Corrections prioritaires restantes
 
@@ -26,8 +26,9 @@
 | API-02 | P2 | API | Définir et tester le contrat des erreurs 500 inattendues, sans exposer les détails internes. | Réponse RFC 9457 stable et journal interne corrélé, testée sans fuite d'exception. |
 | API-03 | P2 | API | Évaluer pagination et limites de taille pour les listes et futures routes d'import. | Contrats explicites et tests de limites avant exposition de grands volumes. |
 | WEB-01 | P1 | Frontend | La SPA est un squelette : échange du jeton, affichage des espaces, chargement et erreurs ; ce n'est pas une interface d'analyse complète. | Documentation exacte ; tests UI et parcours navigateur documentés. |
-| WEB-02 | P2 | Frontend | Un lien d'évitement FR/EN avec cible focusable a été ajouté ; l'audit global d'accessibilité reste à réaliser (clavier, focus, contrastes, lecteur d'écran et responsive). | Vérifier le build et réaliser une revue axe/WCAG automatisée et manuelle. |
+| WEB-02 | P2 | Frontend | Un lien d'évitement FR/EN avec cible focusable est présent ; l'audit global d'accessibilité reste à réaliser (clavier, focus, lecteur d'écran et responsive). | Réaliser une revue axe/WCAG automatisée et manuelle. |
 | WEB-03 | P2 | Frontend | Tester bootstrap de session, absence de fragment, jeton invalide, redémarrage, réponses API invalides et annulation de requêtes. | Tests automatisés navigateur ou composants. |
+| WEB-04 | P1 | Accessibilité | Les couleurs muted et accent du thème clair ne respectaient pas toutes le contraste WCAG AA de 4,5:1 ; le focus utilisait une couleur insuffisante sur certains fonds clairs et le conteneur principal n'avait pas de style de focus explicite. | Ajustement des tokens muted/accent, focus différencié clair/sombre et indicateur `main:focus-visible`. | Contrastes calculés : muted 4,87:1 sur blanc et 4,65:1 sur surface douce ; accent 5,57:1 sur blanc et 4,91:1 sur accent-soft ; focus 5,56:1 sur fond clair et 7,42:1 sur surface sombre. Build CI à confirmer. |
 | TEST-01 | P1 | Qualité | Un rapport de couverture sans seuil est maintenant ajouté au workflow de la branche de stabilisation ; aucune couverture minimale n'est encore définie. | Vérifier le rapport CI, analyser les zones faibles et définir ensuite des seuils progressifs fondés sur les résultats. |
 | TEST-02 | P1 | Packaging | Une étape uv build est ajoutée au workflow de la branche de stabilisation ; l'installation de la roue dans un environnement propre reste à tester. | Vérifier le build CI, puis installer la roue hors arbre source et tester CLI, migrations et bundle web. |
 | TEST-03 | P2 | Qualité | Renforcer les tests des chemins d'échec, propriétés, concurrence et migrations depuis une base existante ; distinguer tests exécutés et ignorés. | Matrice des risques couverte par tests et rapports CI. |
@@ -70,4 +71,4 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 7. Mettre à jour HANDOFF et ce registre avec commits, tests, résultats et tâches restantes.
 8. Reprendre les fonctionnalités uniquement après clôture formelle de la passe corrective.
 
-**État actuel :** revue documentaire et correction API initiale commitées sur une branche de travail ; tests locaux et CI de cette branche restent à exécuter.
+**État actuel au 11 décembre 2026 :** PR #3 reste ouverte et en brouillon. La CI Windows, Ubuntu et PostgreSQL est verte sur le commit `0b6b7a9` (run `48887777736`). La correction de contraste/focus WEB-04 est committée ensuite sur la branche ; son build et ses contrôles CI doivent encore être confirmés. Les contrôles locaux n'ont pas été exécutés par l'assistant.
