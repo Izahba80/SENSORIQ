@@ -84,7 +84,7 @@ jobs:
         with:
           python-version-file: .python-version
       - name: Installer uv
-        run: python -m pip install uv
+        run: python -m pip install uv==0.13.13
       - name: Dépendances (verrouillées)
         run: uv sync --locked
       - name: Tests d'intégration PostgreSQL
