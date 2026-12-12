@@ -588,3 +588,9 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Ajout de aria-label localisés (« Français » / « Anglais », « French » / « English ») tout en conservant les abréviations visuelles et l'état aria-pressed.
 - Le test Chromium vérifie les noms accessibles, l'état sélectionné et le parcours clavier.
 - Validation CI requise sur le nouveau SHA.
+
+
+### Validation CI — noms accessibles des langues
+
+- CI #222, commit 14f87d5aad8e81650d238b1ef632dc0d9c08aef5 : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
+- Le test Chromium confirme les noms localisés Français/Anglais, les états aria-pressed et le parcours clavier complet vérifié sur la page d'espaces.

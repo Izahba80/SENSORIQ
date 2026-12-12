@@ -603,3 +603,9 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Les boutons FR/EN gardent leur apparence, mais exposent désormais les noms localisés Français/Anglais (French/English en anglais) via aria-label.
 - Le test vérifie les noms, aria-pressed et la navigation clavier.
 - CI à vérifier sur le nouveau commit. Aucun changement métier.
+
+
+## Validation — noms accessibles des langues
+
+- CI #222 sur 14f87d5aad8e81650d238b1ef632dc0d9c08aef5 : 4/4 réussis.
+- Les noms accessibles Français/Anglais et les états aria-pressed passent dans Chromium ; navigation clavier toujours verte.
