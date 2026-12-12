@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import subprocess
 import tempfile
 import venv
-from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _run(command: list[str], *, cwd: Path) -> None:
-    subprocess.run(command, cwd=cwd, check=True)
+    # Commands use fixed arguments and paths created by this script, never user input.
+    subprocess.run(command, cwd=cwd, check=True)  # noqa: S603
 
 
 def main() -> int:
