@@ -513,3 +513,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Aucun changement serveur, cookie, route métier, délai de production ou politique d'autorisation.
 - CI du nouveau commit à vérifier sur les quatre jobs (Windows, Ubuntu, PostgreSQL, Chromium). SEC-01 reste partiel jusqu'aux scénarios d'expiration idle/absolue et retour au premier plan.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; ne pas modifier main.
+
+
+## Passation — SEC-01, expirations réelles Chromium (12 décembre 2026)
+
+- HEAD de départ : 16bc14a875f01ca35b0aa3dcde9661a940aca924. PR #3 reste ouverte en brouillon et non fusionnée ; main reste inchangée.
+- Le serveur E2E peut maintenant émettre une nouvelle session de test par scénario, en réinitialisant son gestionnaire uniquement dans le processus de test local lié à loopback.
+- Scénario idle : délai court 8 s, absolu 60 s ; Chromium masque l'onglet, attend au-delà de l'inactivité, le remet au premier plan et vérifie l'invalidation UI + réponse API 401.
+- Scénario absolu : délai idle 60 s, absolu 8 s ; vérifie l'invalidation UI + réponse API 401.
+- Le scénario E2E par défaut conserve les délais 120 s / 600 s. Les défauts production restent inchangés (1800 s / 43200 s).
+- Les tests Chromium nouvellement ajoutés doivent être exécutés et observés avant toute conclusion. SEC-01 reste ouvert jusqu'à CI 4/4.

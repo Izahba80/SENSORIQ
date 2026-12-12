@@ -6,6 +6,7 @@ import secrets
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 import uvicorn
@@ -14,6 +15,7 @@ from alembic.config import Config
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import create_app
+from sensoriq.api.session_manager import LocalSessionManager
 from sensoriq.domain.user import User
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +23,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     """Construit une application temporaire sans lancer la CLI utilisateur."""
-    # Le serveur génère et conserve le jeton ; le test le demande ensuite
-    # par une route locale réservée à ce processus E2E éphémère.
-    launch_token = secrets.token_urlsafe(32)
-
     web_root = ROOT / "src" / "sensoriq" / "_web"
     if not (web_root / "index.html").is_file():
         raise RuntimeError("Production web bundle is missing; run npm run build first")
@@ -53,15 +51,32 @@ def main() -> None:
         )
         app = create_app(
             store,
-            launch_token=launch_token,
+            launch_token=None,
             local_owner_id=owner_id,
             web_root=web_root,
             session_idle_timeout_seconds=120,
             session_absolute_timeout_seconds=600,
         )
 
-        async def provide_launch_token() -> dict[str, str]:
-            """Fournit le jeton au test local, jamais à l'application livrée."""
+        async def provide_launch_token(
+            scenario: Literal["default", "idle-expiry", "absolute-expiry"] = "default",
+        ) -> dict[str, str]:
+            """Émet une session isolée pour un scénario Playwright local."""
+            launch_token = secrets.token_urlsafe(32)
+            short_timeout = 8
+            long_timeout = 60
+            idle_timeout, absolute_timeout = {
+                "default": (120, 600),
+                "idle-expiry": (short_timeout, long_timeout),
+                "absolute-expiry": (long_timeout, short_timeout),
+            }[scenario]
+            # Le worker Playwright est séquentiel : chaque scénario reçoit un gestionnaire
+            # neuf. Cette réinitialisation n'existe que dans le serveur E2E éphémère.
+            app.state.local_session_manager = LocalSessionManager(
+                launch_token,
+                idle_timeout_seconds=idle_timeout,
+                absolute_timeout_seconds=absolute_timeout,
+            )
             return {"token": launch_token}
 
         # Cette route n'existe que dans le serveur E2E lié à l'interface loopback.

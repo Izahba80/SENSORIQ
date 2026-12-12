@@ -499,3 +499,13 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Test unitaire ajouté pour l'invalidation reçue avant la première réponse authentifiée.
 - Test Chromium étendu : troisième onglet, réponse authentifiée retenue après le serveur, déconnexion dans le premier onglet, puis libération de la réponse ; l'interface du troisième onglet doit rester fermée et ne pas réafficher l'espace.
 - Cette correction ne modifie ni le serveur, ni les cookies, ni les délais de production, ni les autorisations API. Validation CI requise sur le nouveau SHA ; SEC-01 reste partiellement ouvert pour les expirations idle/absolue réelles et le retour au premier plan.
+
+
+## 33. SEC-01 — expirations réelles dans Chromium (12 décembre 2026)
+
+- Ajout d'un endpoint de préparation réservé au serveur E2E éphémère : chaque scénario reçoit un jeton de lancement et un gestionnaire de sessions neufs. Il ne modifie pas les routes ni les paramètres de l'application livrée.
+- Les durées courtes sont limitées au harness : 8 s / 60 s pour le scénario d'inactivité et 60 s / 8 s pour le scénario de durée absolue. Le scénario par défaut du test multi-onglets conserve 120 s / 600 s.
+- Test Chromium d'inactivité : l'onglet authentifié passe en arrière-plan au-delà de l'échéance, puis revient au premier plan. L'interface doit être invalidée et l'API protégée doit répondre 401.
+- Test Chromium de durée absolue : la session doit être fermée à l'échéance absolue alors que sa limite d'inactivité est plus longue ; l'API protégée doit répondre 401.
+- Les valeurs de production (1800 s d'inactivité et 43200 s absolues par défaut) ne sont pas modifiées.
+- Validation CI requise sur le nouveau SHA. SEC-01 ne sera clôturé qu'après réussite de ces scénarios Chromium et examen des éventuelles courses restantes.
