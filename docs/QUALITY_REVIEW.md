@@ -100,3 +100,14 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - AUD-01 reste partiel : seul `workspace.created` est produit atomiquement. Les opérations de suppression/restauration ne sont pas encore exposées comme cas d'usage dans la surface API actuelle ; le catalogue doit être aligné sur les fonctions réellement implémentées avant d'ajouter des producteurs fictifs.
 
 **Prochaine séquence :** consolider les deux spécifications T-008 en une fiche canonique, puis compléter le catalogue d'audit en fonction des opérations métier effectivement livrées.
+
+## 8. T-008 — consolidation de la spécification S2 (12 décembre 2026)
+
+- Comparaison terminée entre la fiche courte de PR #1 et la fiche S2 étendue de la branche docs/t-008-s2-spike-spec.
+- La fiche canonique est maintenant consolidée sur la branche de PR #1, dans docs/tasks/T-008.md (commit 7caee4588ce2a9b65c048cb3a392be9b8475be50). Elle reprend les scénarios S2-01 à S2-10 et ajoute les exigences oubliées de la fiche courte : état paused, au moins 100 tâches courtes, absence de relance implicite des tâches non idempotentes et nettoyage des processus enfants.
+- Paramètres reproductibles proposés : 10 répétitions par configuration de concurrence, 100 tâches minimum par répétition, 1 producteur + 4 workers, charge courte calibrée 50–200 ms, deux tâches lourdes maximum, fixture lourde à 10 % de la RAM disponible pendant 5 s, budget global 60 %, ressources minimales 4 cœurs logiques / 8 Gio RAM / 2 Gio libres.
+- Confinement : cgroups v2 par worker sous Linux ; Job Object dédié par worker sous Windows, avec limite mémoire par processus et fermeture tuant les enfants. Une mesure RSS seule ne prouve pas une limite stricte.
+- PR #1 reste ouverte, en brouillon et non fusionnée. Le dernier run connu (#48542371979) valide l'ancien commit documentaire ; aucun nouveau run CI n'a encore validé le commit consolidé. La branche secondaire docs/t-008-s2-spike-spec est conservée, sans suppression.
+- Le protocole reste à faire approuver avant les mesures et avant toute implémentation de production. Les paramètres sont des choix de protocole, pas des résultats expérimentaux.
+
+**Point de contrôle suivant :** faire valider le protocole T-008, puis préparer le spike isolé seulement après cette validation. Aucun moteur de production n'est démarré.

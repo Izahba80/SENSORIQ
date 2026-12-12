@@ -116,3 +116,14 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte, brouillon et non fusionnée ; `main` inchangée.
 
 **Prochaine action :** comparer la fiche T-008 courte de PR #1 et la fiche S2 étendue de la branche documentaire, puis consolider les critères de test et les paramètres expérimentaux dans une seule spécification canonique. Ne pas démarrer l'implémentation de production de la queue avant validation du protocole S2.
+
+## Mise à jour de passation — T-008 consolidé (12 décembre 2026)
+
+- La comparaison des deux versions T-008 est terminée. La fiche canonique est désormais dans PR #1, branche spike/t-008-s2-execution-queue, commit 7caee4588ce2a9b65c048cb3a392be9b8475be50.
+- Consolidation : scénarios S2-01 à S2-10, état paused, au moins 100 tâches courtes par répétition, aucune relance implicite de tâche non idempotente, nettoyage des processus enfants.
+- Protocole fixé pour préparer les mesures : 10 répétitions par configuration, 100 tâches courtes minimum par répétition, 1 producteur + 4 workers, deux tâches lourdes maximum ; fixture lourde définie par allocation/touch de 10 % de RAM disponible pendant 5 s ; budget global 60 % ; minimum 4 cœurs logiques, 8 Gio RAM, 2 Gio libres. Cibles de calibrage et mesures réelles doivent être distinguées.
+- Limites mémoire : cgroups v2 dédiés par worker sous Linux ; Job Object dédié par worker sous Windows, limite par processus et fermeture tuant les enfants. RSS seul n'est pas une preuve de limite stricte.
+- PR #1 demeure ouverte et en brouillon. Le run connu #48542371979 est vert sur l'ancien commit 333b81a, pas sur la nouvelle fiche 7caee45. La branche secondaire de spécification est conservée, non supprimée.
+- Aucune implémentation de production de la queue n'est autorisée avant validation du protocole et réalisation du spike expérimental.
+
+**Prochaine action :** faire valider le protocole S2 avant toute expérimentation. Ensuite, exécuter le spike en deux séances et décider ADR-007 sur preuves.
