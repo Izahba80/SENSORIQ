@@ -95,3 +95,13 @@ Le test ASGI de corps fragmenté sans en-tête `Content-Length` et de non-régre
 - Les anciennes références de HEAD et de CI dans les sections historiques ci-dessus sont conservées comme historique ; pour l'état courant, cette section prévaut.
 
 Prochaine action : poursuivre la revue des erreurs API et de la persistance, puis consolider les fiches T-008 dans une seule référence sans démarrer le moteur de production avant validation du protocole S2.
+
+
+## Mise à jour de passation — 12 décembre 2026 (revue API)
+
+- Revue statique du contrat d'erreur HTTP et de la journalisation terminée : 401/404/405/409/413/422 et 500 sont couverts par les handlers/tests disponibles ; l'en-tête `Allow` est conservé sur 405 ; les 500 ne divulguent pas le message interne ; corrélation et en-têtes de sécurité sont appliqués.
+- Aucun défaut de code démontré dans ce périmètre : pas de changement applicatif effectué. Point d'amélioration non bloquant : ajouter ultérieurement une capture de sortie de journal pour verrouiller explicitement l'absence du texte d'exception.
+- CI #99 (run `48964515841`) : 3/3 jobs réussis sur le code `58b3aee67ec87e009385b5f855095c7c598ca41e`. Cette validation n'est pas à présenter comme une exécution sur les commits documentaires plus récents.
+- État de la PR #3 au moment de cette mise à jour : ouverte, brouillon, non fusionnée ; `main` inchangée.
+
+**Prochaine action :** poursuivre l'audit de persistance (traduction des erreurs SQLAlchemy, rollback et intégrité des opérations métier), puis compléter le catalogue des événements d'audit. Ne pas introduire de retry SQLite sans caractérisation de la contention et de l'idempotence.
