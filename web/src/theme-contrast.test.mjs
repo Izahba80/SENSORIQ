@@ -77,3 +77,4 @@ test("language controls meet the WCAG 2.2 minimum target height", () => {
     Number(minHeight[1]) >= 24,
     "Language button target height must be at least 24px, received " + minHeight[1] + "px",
   );
+});
