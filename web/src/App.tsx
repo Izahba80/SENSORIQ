@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import { exchangeLaunchToken } from "./api/bootstrap";
+import { sessionCoordinator } from "./api/session";
 import type { components } from "./api/schema";
 
 type Theme = "light" | "dark";
@@ -55,6 +56,24 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const invalidateSession = () => {
+      setWorkspaces([]);
+      setSession("closed");
+      setLoading(false);
+      setErrorCode(undefined);
+    };
+    const checkSessionExpiry = () => {
+      if (document.visibilityState === "visible") sessionCoordinator.checkExpiry();
+    };
+    window.addEventListener("sensoriq:session-invalidated", invalidateSession);
+    document.addEventListener("visibilitychange", checkSessionExpiry);
+    return () => {
+      window.removeEventListener("sensoriq:session-invalidated", invalidateSession);
+      document.removeEventListener("visibilitychange", checkSessionExpiry);
+    };
+  }, []);
+
+  useEffect(() => {
     if (session !== "ready") return;
     const controller = new AbortController();
     void api
@@ -90,10 +109,7 @@ function App() {
         credentials: "same-origin",
       });
       if (!response.ok) throw new Error("session.logoutFailed");
-      setWorkspaces([]);
-      setSession("closed");
-      setLoading(false);
-      setErrorCode(undefined);
+      sessionCoordinator.invalidate();
     } catch {
       setErrorCode("session.logoutFailed");
     }

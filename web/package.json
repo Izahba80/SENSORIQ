@@ -10,7 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false",
-    "test": "node --test src/api/bootstrap-core.test.mjs src/theme-contrast.test.mjs"
+    "test": "node --test src/api/bootstrap-core.test.mjs src/api/session-coordination.test.mjs src/theme-contrast.test.mjs"
   },
   "dependencies": {
     "i18next": "27.2.11",

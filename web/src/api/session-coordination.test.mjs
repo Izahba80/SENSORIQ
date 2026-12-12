@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { createSessionCoordinator } from "./session-coordination.mjs";
+
+function createHarness() {
+  let currentTime = 1_000;
+  let nextTimerId = 0;
+  const timers = new Map();
+  const messages = [];
+  const listeners = new Set();
+  let invalidations = 0;
+  const channel = {
+    postMessage: (message) => messages.push(message),
+    addEventListener: (_type, listener) => listeners.add(listener),
+    removeEventListener: (_type, listener) => listeners.delete(listener),
+    deliver: (data) => {
+      for (const listener of listeners) listener({ data });
+    },
+  };
+  const coordinator = createSessionCoordinator({
+    channel,
+    onInvalidate: () => {
+      invalidations += 1;
+    },
+    now: () => currentTime,
+    setTimer: (callback, delay) => {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, at: currentTime + delay });
+      return id;
+    },
+    clearTimer: (id) => timers.delete(id),
+  });
+  return {
+    coordinator,
+    channel,
+    messages,
+    timers,
+    get invalidations() {
+      return invalidations;
+    },
+    advance(milliseconds) {
+      currentTime += milliseconds;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= currentTime) {
+          timers.delete(id);
+          timer.callback();
+        }
+      }
+    },
+  };
+}
+
+function response(sessionId, idleSeconds = "60", absoluteSeconds = "600") {
+  return {
+    headers: new Headers({
+      "X-SensorIQ-Session-Id": sessionId,
+      "X-SensorIQ-Session-Idle-Expires-In": idleSeconds,
+      "X-SensorIQ-Session-Absolute-Expires-In": absoluteSeconds,
+    }),
+  };
+}
+
+test("expires locally at the earliest server-provided session deadline", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-a", "20", "600"));
+
+  harness.advance(19_999);
+  assert.equal(harness.invalidations, 0);
+
+  harness.advance(1);
+  assert.equal(harness.invalidations, 1);
+  assert.deepEqual(harness.messages, [
+    { type: "session-invalidated", sessionId: "session-a" },
+  ]);
+});
+
+test("accepts refreshed deadlines from a later authenticated response", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-a", "20", "600"));
+  harness.advance(10_000);
+  harness.coordinator.observeResponse(response("session-a", "30", "600"));
+  harness.advance(20_000);
+
+  assert.equal(harness.invalidations, 0);
+  harness.advance(10_000);
+  assert.equal(harness.invalidations, 1);
+});
+
+test("ignores stale cross-tab invalidation messages for another session", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-new"));
+
+  harness.channel.deliver({ type: "session-invalidated", sessionId: "session-old" });
+
+  assert.equal(harness.invalidations, 0);
+});
+
+test("matching cross-tab invalidation clears the session without rebroadcasting", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-a"));
+
+  harness.channel.deliver({ type: "session-invalidated", sessionId: "session-a" });
+
+  assert.equal(harness.invalidations, 1);
+  assert.equal(harness.messages.length, 0);
+  assert.equal(harness.timers.size, 0);
+});
+
+test("does not broadcast an invalidation before a session identity is known", () => {
+  const harness = createHarness();
+  harness.coordinator.invalidate();
+
+  assert.equal(harness.invalidations, 1);
+  assert.equal(harness.messages.length, 0);
+});
+
+test("ignores malformed or missing server deadline headers", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse({
+    headers: new Headers({ "X-SensorIQ-Session-Id": "session-a" }),
+  });
+
+  assert.equal(harness.timers.size, 0);
+  assert.equal(harness.invalidations, 0);
+});
