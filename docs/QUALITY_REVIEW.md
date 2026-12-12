@@ -490,3 +490,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Test de régression ajouté : invalider avant de connaître l'identifiant, puis livrer une réponse authentifiée tardive ; vérifier qu'aucun identifiant, échéance ou message de synchronisation n'est rétabli.
 - Aucun changement de `App.tsx`, du serveur, des cookies, des routes métier ou du contrat d'authentification.
 - Validation CI requise sur le nouveau SHA : les quatre jobs Windows, Ubuntu, PostgreSQL et Chromium doivent réussir. SEC-01 reste partiellement ouvert ; les tests Chromium d'expiration et de réponse tardive intégrée restent à compléter.
+
+
+## 32. SEC-01 — invalidation inter-onglets avant la première réponse (12 décembre 2026)
+
+- Nouvelle course identifiée à la relecture : un onglet qui n'a pas encore reçu sa première réponse authentifiée ne connaît pas son identifiant de session. Il ignorait donc le message d'invalidation émis par un autre onglet. Une réponse déjà autorisée par le serveur, mais retardée dans le réseau, pouvait alors établir l'identité locale après la déconnexion.
+- Correction ciblée dans web/src/api/session-coordination.mjs : lorsqu'un document sans identité reçoit une invalidation inter-onglets portant un identifiant, il invalide également son état local et ignore toute réponse tardive. Un onglet qui connaît déjà un autre identifiant continue d'ignorer les messages obsolètes.
+- Test unitaire ajouté pour l'invalidation reçue avant la première réponse authentifiée.
+- Test Chromium étendu : troisième onglet, réponse authentifiée retenue après le serveur, déconnexion dans le premier onglet, puis libération de la réponse ; l'interface du troisième onglet doit rester fermée et ne pas réafficher l'espace.
+- Cette correction ne modifie ni le serveur, ni les cookies, ni les délais de production, ni les autorisations API. Validation CI requise sur le nouveau SHA ; SEC-01 reste partiellement ouvert pour les expirations idle/absolue réelles et le retour au premier plan.

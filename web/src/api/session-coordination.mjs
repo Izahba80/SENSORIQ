@@ -54,12 +54,21 @@ export function createSessionCoordinator({
 
   const receiveMessage = (event) => {
     const message = event.data;
-    if (message?.sessionId !== sessionId || typeof sessionId !== "string") return;
-
-    if (message.type === "session-invalidated") {
-      invalidate({ broadcast: false });
+    if (message?.type === "session-invalidated" && typeof message.sessionId === "string") {
+      if (sessionId === undefined) {
+        // L'onglet peut encore attendre sa première réponse authentifiée.
+        // Le cookie étant partagé entre les onglets, cette invalidation concerne
+        // aussi sa requête en vol : fermer ce document empêche son résultat tardif
+        // de rétablir un état authentifié.
+        retiredSessionIds.add(message.sessionId);
+        invalidate({ broadcast: false });
+        return;
+      }
+      if (message.sessionId === sessionId) invalidate({ broadcast: false });
       return;
     }
+
+    if (message?.sessionId !== sessionId || typeof sessionId !== "string") return;
 
     if (
       message.type === "session-deadline" &&

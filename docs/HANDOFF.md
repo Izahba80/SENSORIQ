@@ -502,3 +502,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - PR #3 doit rester ouverte, en brouillon et non fusionnée ; ne pas modifier `main`.
 
 **Prochaine action :** vérifier les quatre jobs CI sur le nouveau SHA avant toute autre correction.
+
+
+## Passation — SEC-01, invalidation avant la première réponse d'un onglet (12 décembre 2026)
+
+- HEAD de départ : f67a31c13de59a0dcfa7e810979b866152df30f5; PR #3 ouverte en brouillon, non fusionnée ; main inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3.
+- La relecture a révélé une course non couverte : un onglet sans identifiant de session connu ignorait l'invalidation BroadcastChannel envoyée par un autre onglet. Une réponse authentifiée retardée pouvait donc encore établir son état local.
+- Correctif limité au coordinateur : un onglet sans identité se ferme à la réception d'une invalidation inter-onglets valide ; une réponse en vol ne peut ensuite pas rétablir sa session. Les messages portant un ancien identifiant restent ignorés par un onglet qui connaît déjà un identifiant différent.
+- Tests ajoutés : test unitaire du message reçu avant la première réponse ; scénario Chromium avec troisième onglet et réponse HTTP authentifiée retardée pendant la déconnexion du premier.
+- Aucun changement serveur, cookie, route métier, délai de production ou politique d'autorisation.
+- CI du nouveau commit à vérifier sur les quatre jobs (Windows, Ubuntu, PostgreSQL, Chromium). SEC-01 reste partiel jusqu'aux scénarios d'expiration idle/absolue et retour au premier plan.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; ne pas modifier main.

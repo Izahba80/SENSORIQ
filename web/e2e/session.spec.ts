@@ -77,5 +77,41 @@ test("revoking a local session clears protected data in every tab", async ({ con
   });
   expect(protectedStatus).toBe(401);
 
+  // Un troisième onglet reçoit une réponse authentifiée retardée : il n'a pas
+  // encore observé son identifiant de session lorsque le premier onglet se déconnecte.
+  let releaseDelayedResponse!: () => void;
+  let signalDelayedResponseCaptured!: () => void;
+  const delayedResponseGate = new Promise<void>((resolve) => {
+    releaseDelayedResponse = resolve;
+  });
+  const delayedResponseCaptured = new Promise<void>((resolve) => {
+    signalDelayedResponseCaptured = resolve;
+  });
+  const thirdPage = await context.newPage();
+  await thirdPage.route("**/api/v1/workspaces", async (route) => {
+    const response = await route.fetch();
+    const body = await response.body();
+    signalDelayedResponseCaptured();
+    await delayedResponseGate;
+    await route.fulfill({
+      status: response.status(),
+      headers: response.headers(),
+      body,
+    });
+  });
+  const delayedNavigation = thirdPage.goto("/");
+  await delayedResponseCaptured;
+
+  await page.getByRole("button", { name: "Déconnexion" }).click();
+  await expect(secondPage.getByText("Vous êtes déconnecté.")).toBeVisible();
+  releaseDelayedResponse();
+  await delayedNavigation;
+
+  await expect(thirdPage.getByText("Vous êtes déconnecté.")).toBeVisible();
+  await expect(
+    thirdPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
+  ).toHaveCount(0);
+
+  await thirdPage.close();
   await secondPage.close();
 });

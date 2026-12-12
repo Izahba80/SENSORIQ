@@ -142,6 +142,18 @@ test("matching cross-tab invalidation clears the session without rebroadcasting"
   assert.equal(harness.timers.size, 0);
 });
 
+test("cross-tab invalidation closes a tab before its first authenticated response", () => {
+  const harness = createHarness();
+
+  harness.channel.deliver({ type: "session-invalidated", sessionId: "session-a" });
+  harness.coordinator.observeResponse(response("session-a"));
+
+  assert.equal(harness.coordinator.getSessionId(), undefined);
+  assert.equal(harness.invalidations, 1);
+  assert.equal(harness.timers.size, 0);
+  assert.equal(harness.messages.length, 0);
+});
+
 test("does not broadcast an invalidation before a session identity is known", () => {
   const harness = createHarness();
   harness.coordinator.invalidate();
