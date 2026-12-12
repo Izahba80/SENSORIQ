@@ -3,46 +3,50 @@
 from __future__ import annotations
 
 import os
-import pathlib
 import subprocess
 import tempfile
 import venv
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _run(command: list[str], *, cwd: pathlib.Path) -> None:
+def _run(command: list[str], *, cwd: str) -> None:
     # Commands use fixed arguments and paths created by this script, never user input.
     subprocess.run(command, cwd=cwd, check=True)  # noqa: S603
 
 
 def main() -> int:
-    wheels = sorted((ROOT / "dist").glob("sensoriq-*.whl"))
+    distribution_dir = os.path.join(ROOT, "dist")
+    wheels = sorted(
+        os.path.join(distribution_dir, name)
+        for name in os.listdir(distribution_dir)
+        if name.startswith("sensoriq-") and name.endswith(".whl")
+    )
     if len(wheels) != 1:
         raise RuntimeError(
             f"Une seule roue SensorIQ est attendue dans dist/, trouvé : {len(wheels)}"
         )
 
     with tempfile.TemporaryDirectory(prefix="sensoriq-wheel-smoke-") as temporary:
-        environment = pathlib.Path(temporary) / "venv"
+        environment = os.path.join(temporary, "venv")
         venv.EnvBuilder(with_pip=True).create(environment)
-        scripts = environment / ("Scripts" if os.name == "nt" else "bin")
-        python = scripts / ("python.exe" if os.name == "nt" else "python")
-        executable = scripts / ("sensoriq.exe" if os.name == "nt" else "sensoriq")
+        scripts = os.path.join(environment, "Scripts" if os.name == "nt" else "bin")
+        python = os.path.join(scripts, "python.exe" if os.name == "nt" else "python")
+        executable = os.path.join(scripts, "sensoriq.exe" if os.name == "nt" else "sensoriq")
 
         _run(
             [
-                str(python),
+                python,
                 "-m",
                 "pip",
                 "install",
                 "--disable-pip-version-check",
-                str(wheels[0]),
+                wheels[0],
             ],
-            cwd=pathlib.Path(temporary),
+            cwd=temporary,
         )
-        _run([str(executable), "--version"], cwd=pathlib.Path(temporary))
+        _run([executable, "--version"], cwd=temporary)
 
         smoke = r"""
 from importlib.resources import files
@@ -77,7 +81,7 @@ with TemporaryDirectory(prefix="sensoriq-installed-migration-") as temporary:
 
 print("Wheel smoke test passed: CLI, web bundle and Alembic migration.")
 """
-        _run([str(python), "-c", smoke], cwd=pathlib.Path(temporary))
+        _run([python, "-c", smoke], cwd=temporary)
 
     return 0
 
