@@ -6,26 +6,43 @@ on:
       - chore/stabilization-pass
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   generate-npm-lock:
-    name: Generate Playwright npm lockfile
+    name: Generate and validate Playwright npm manifests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       - name: Generate dependency manifests with npm
         working-directory: web
         run: npm install --save-dev @playwright/test
-      - name: Upload generated manifests
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: playwright-npm-manifests
-          path: |
-            web/package.json
-            web/package-lock.json
-          if-no-files-found: error
-          retention-days: 1
+      - name: Verify lockfile reproducibility
+        working-directory: web
+        run: npm ci
+      - name: Audit npm dependencies
+        working-directory: web
+        run: npm audit
+      - name: Frontend lint
+        working-directory: web
+        run: npm run lint
+      - name: Frontend unit tests
+        working-directory: web
+        run: npm test
+      - name: Frontend typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: Commit npm-generated manifests
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/package.json web/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "build: add Playwright test dependency"
+            git push origin HEAD:chore/stabilization-pass
+          fi
