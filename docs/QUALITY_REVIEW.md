@@ -565,3 +565,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les 4 tests Chromium réussissent, dont la matrice de débordement à 9 largeurs (320–1280 px) et le parcours clavier avec focus visible.
 - Le débordement détecté à 521 px est corrigé par la compaction des actions sur toute la plage tablette jusqu'à 800 px.
 - L'audit manuel lecteur d'écran et l'inspection visuelle sur appareils réels restent à faire.
+
+
+## 40. PKG-01 — smoke test du bundle servi depuis la roue installée (12 décembre 2026)
+
+- La revue de scripts/package_smoke.py a confirmé l'installation isolée, le CLI, la migration Alembic et l'existence de index.html, mais n'assertait pas que create_app reconnaissait l'interface complète ni que le répertoire assets contenait les fichiers JS/CSS.
+- Renforcement du smoke test de roue : après installation isolée et migration, instancier SQLAlchemyMetadataStore et create_app depuis le package installé ; exiger web_available, la route racine, le montage /assets et la présence d'au moins un fichier JS et CSS dans les ressources packagées.
+- Cela vérifie la composition de l'application et les ressources frontend de la roue, sans démarrer un serveur ni modifier le runtime.
+- Validation CI requise sur le nouveau SHA.

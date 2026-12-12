@@ -581,3 +581,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Commit dc510bf5b4a26c3a389d4ec08852c9ea457186e6, CI #218 : 4/4 réussis.
 - Les quatre tests Chromium réussissent ; le test accessibilité couvre neuf largeurs et le parcours clavier. Le correctif compact des boutons jusqu'à 800 px supprime le débordement mesuré à 521 px.
 - Restent à faire : test manuel lecteur d'écran, navigation clavier complète de toutes les vues futures et vérification sur appareils physiques.
+
+
+## Passation — PKG-01, contrôle des ressources frontend de la roue
+
+- CI #219 sur 0a7615a : 4/4 réussis (Windows, Ubuntu, PostgreSQL, Chromium).
+- Lacune identifiée dans scripts/package_smoke.py : le test installait la roue et vérifiait index.html, mais ne contrôlait pas la composition create_app ni les assets JS/CSS montés.
+- Smoke test renforcé : créer le MetadataStore depuis le package installé, instancier create_app, vérifier web_available, les routes / et /assets, puis les fichiers .js et .css.
+- Validation CI requise. Aucun changement de code applicatif de production.

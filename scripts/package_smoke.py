@@ -54,6 +54,9 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import URL, create_engine, inspect
 
+from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
+from sensoriq.api.app import create_app
+
 migration_root = files("migrations")
 assert migration_root.joinpath("versions", "0001_metadata.py").is_file()
 assert files("sensoriq").joinpath("_web", "index.html").is_file()
@@ -76,7 +79,25 @@ with TemporaryDirectory(prefix="sensoriq-installed-migration-") as temporary:
     finally:
         engine.dispose()
 
-print("Wheel smoke test passed: CLI, web bundle and Alembic migration.")
+    store = SQLAlchemyMetadataStore.from_url(database_url)
+    try:
+        app = create_app(store)
+        assert app.state.web_available
+        route_paths = {getattr(route, "path", None) for route in app.routes}
+        assert "/" in route_paths
+        assert "/assets" in route_paths
+
+        assets_root = files("sensoriq").joinpath("_web", "assets")
+        assert assets_root.is_dir()
+        asset_names = {
+            asset.name for asset in assets_root.iterdir() if asset.is_file()
+        }
+        assert any(name.endswith(".js") for name in asset_names)
+        assert any(name.endswith(".css") for name in asset_names)
+    finally:
+        store.close()
+
+print("Wheel smoke test passed: CLI, web assets, app routes and Alembic migration.")
 """
         _run([python, "-c", smoke], cwd=temporary)
 
