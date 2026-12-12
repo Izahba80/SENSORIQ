@@ -105,3 +105,14 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - État de la PR #3 au moment de cette mise à jour : ouverte, brouillon, non fusionnée ; `main` inchangée.
 
 **Prochaine action :** poursuivre l'audit de persistance (traduction des erreurs SQLAlchemy, rollback et intégrité des opérations métier), puis compléter le catalogue des événements d'audit. Ne pas introduire de retry SQLite sans caractérisation de la contention et de l'idempotence.
+
+
+## Mise à jour de passation — 12 décembre 2026 (persistance)
+
+- CI #100 (run `48967818615`) : **3/3 jobs réussis** sur le commit `48158cd191ac128a1eabd0c2adac1dec5df303a3` : Ubuntu, Windows et PostgreSQL. Le test ajoutant le rollback si le propriétaire de l'espace n'existe pas est validé.
+- Revue statique migration/mapping/tests : contraintes, types portables, UTC, WAL/timeout SQLite, transactions PostgreSQL et append-only audit cohérents dans le périmètre inspecté. Création espace + `workspace.created` atomique ; rollback couvert en cas de conflit de nom, propriétaire absent et erreur sur l'événement.
+- Pas de nouveau défaut de persistance démontré. DB-01 reste ouvert : SQLite remonte l'erreur après le délai de 5 s ; pas de retry tant que l'idempotence et la politique ne sont pas spécifiées.
+- AUD-01 reste partiel : le seul producteur métier livré est `workspace.created`. Le catalogue des événements doit suivre les opérations métier réellement disponibles.
+- PR #3 reste ouverte, brouillon et non fusionnée ; `main` inchangée.
+
+**Prochaine action :** comparer la fiche T-008 courte de PR #1 et la fiche S2 étendue de la branche documentaire, puis consolider les critères de test et les paramètres expérimentaux dans une seule spécification canonique. Ne pas démarrer l'implémentation de production de la queue avant validation du protocole S2.

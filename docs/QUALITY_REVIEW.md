@@ -87,3 +87,16 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - Les journaux de panne inattendue ne consignent que le type d'exception, la méthode, le chemin et l'identifiant de corrélation. Le filtre de secrets traite les champs imbriqués, les secrets intégrés aux messages et les jetons Bearer. Aucun défaut bloquant démontré dans ce périmètre ; **aucune modification de code non justifiée**.
 - Limite résiduelle : le test 500 vérifie l'absence de fuite dans la réponse HTTP, mais il ne teste pas directement par capture que le texte d'exception est absent des sorties de journal. Le gestionnaire actuel ne transmet pas ce texte au logger ; ajouter un test de capture lors d'une prochaine passe dédiée si le harnais de journalisation le permet sans couplage fragile.
 - Cette revue est statique et s'appuie sur les tests présents. Elle ne constitue pas une nouvelle exécution locale. La CI #99 reste la validation de code connue : 3/3 jobs sur le commit `58b3aee67ec87e009385b5f855095c7c598ca41e` ; elle ne valide pas les commits documentaires ultérieurs.
+
+
+## 7. Persistance — vérification complémentaire (12 décembre 2026)
+
+- Migration `0001_metadata` et mapping SQLAlchemy comparés : tables utilisateur/espace/audit, contraintes d'unicité et d'état, clé étrangère espace→propriétaire, index d'audit, types UUID/JSON portables et horodatages UTC cohérents sur SQLite/PostgreSQL ; déclencheurs append-only présents sur les deux moteurs.
+- Les opérations d'écriture utilisent le gestionnaire transactionnel SQLAlchemy ; SQLite active WAL, `busy_timeout=5000` et `BEGIN IMMEDIATE`. PostgreSQL repose sur transactions et contraintes natives.
+- La création `workspace.created` est atomique avec la création de l'espace. Les tests d'intégration couvrent succès conjoint, conflit de nom, propriétaire absent, identifiant d'audit dupliqué et rollback associé. Les scénarios partagés s'exécutent sur SQLite et PostgreSQL.
+- CI #100 (run `48967818615`) : **3/3 jobs réussis** sur le commit `48158cd191ac128a1eabd0c2adac1dec5df303a3` — Windows, Ubuntu et intégration PostgreSQL. Le test de rollback propriétaire absent est donc validé sur les deux moteurs.
+- Aucun défaut bloquant supplémentaire démontré dans le périmètre inspecté ; aucune modification applicative additionnelle nécessaire.
+- Risque encore ouvert DB-01 : après expiration du délai SQLite de 5 s, l'erreur DBAPI remonte ; aucune politique de reprise n'est définie. Ne pas ajouter de retry générique sans définir idempotence, nombre de tentatives et réponse API.
+- AUD-01 reste partiel : seul `workspace.created` est produit atomiquement. Les opérations de suppression/restauration ne sont pas encore exposées comme cas d'usage dans la surface API actuelle ; le catalogue doit être aligné sur les fonctions réellement implémentées avant d'ajouter des producteurs fictifs.
+
+**Prochaine séquence :** consolider les deux spécifications T-008 en une fiche canonique, puis compléter le catalogue d'audit en fonction des opérations métier effectivement livrées.
