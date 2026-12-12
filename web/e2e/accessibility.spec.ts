@@ -59,6 +59,16 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   await page.keyboard.press("Shift+Tab");
   await expect(page.getByRole("link", { name: "SensorIQ" })).toBeFocused();
 
+  const workspaceLink = page.getByRole("link", { name: "Espaces" });
+  const localModeLabel = page.getByText("Mode local", { exact: true });
+  for (const width of [320, 390, 520, 521, 600, 800]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(localModeLabel).toBeAttached();
+    await expect(localModeLabel).toHaveCSS("display", "inline");
+    await expect(localModeLabel).toHaveCSS("position", "absolute");
+    await expect(workspaceLink).toHaveAttribute("title", "Espaces");
+  }
+
   for (const width of [320, 390, 520, 521, 600, 800, 801, 1024, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     const hasOverflow = await page.evaluate(
@@ -76,6 +86,10 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
     page.getByRole("heading", { name: "Workspaces", level: 1, exact: true }),
   ).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("link", { name: "Workspaces" })).toHaveAttribute(
+    "title",
+    "Workspaces",
+  );
 
   await page.locator(".language-switch button").nth(0).click();
   await expect(page.getByRole("button", { name: "Français" })).toHaveAttribute(
@@ -84,4 +98,8 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   );
   await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page.getByRole("link", { name: "Espaces" })).toHaveAttribute(
+    "title",
+    "Espaces",
+  );
 });

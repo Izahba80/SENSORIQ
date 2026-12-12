@@ -660,3 +660,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - ADR-005/006 acceptées pour faisabilité S1. Le rapport reste une seule répétition sur un poste Windows avec données synthétiques ; pas de garantie de performance générale.
 - À faire avant les objectifs de production : 3–5 répétitions, médiane/dispersion, Linux, données réelles, mesures froides/chaudes. Le cas 10 M × 100 dépasse 30 s pour SUMMARIZE (40,44 s), hors cible définie 10 M × 10.
 - Aucun correctif immédiat. CI #229 sur b14ed027 : 4/4 réussis.
+
+
+## Passation — WEB-A11Y, libellé local accessible et titre de navigation (12 décembre 2026)
+
+- HEAD de départ : `fce16f64003c9a57fb52ccdf07b60d23581e5ec2`. CI #230 : 4/4 réussis (Windows, Ubuntu, PostgreSQL, Chromium).
+- Défauts confirmés dans la revue responsive : « Mode local » était masqué par `display:none` à 800 px et moins ; le lien actif « Espaces » ne fournissait pas de `title`.
+- Correctif limité à `web/src/App.tsx`, `web/src/App.css` et `web/e2e/accessibility.spec.ts` : texte local conservé dans l'arbre d'accessibilité avec masquage visuel accessible ; titre du lien synchronisé avec la langue active ; assertions aux six largeurs compactes et après bascule FR/EN.
+- `docs/QUALITY_REVIEW.md` et `docs/HANDOFF.md` actualisés. Aucun changement du backend, des sessions ou des règles de sécurité.
+- La CI du commit correctif reste à vérifier sur le SHA exact. PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** vérifier les quatre jobs CI sur le nouveau SHA avant de poursuivre l'audit.

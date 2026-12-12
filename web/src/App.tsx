@@ -146,7 +146,12 @@ function App() {
 
         <p className="nav-caption">{t("navigation.workspace")}</p>
         <nav aria-label={t("navigation.main")}>
-          <a className="nav-item active" href="#workspaces" aria-current="page">
+          <a
+            className="nav-item active"
+            href="#workspaces"
+            aria-current="page"
+            title={t("navigation.workspaces")}
+          >
             <span className="nav-symbol" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
                 <rect x="3" y="3" width="8" height="8" rx="1.5" />
@@ -161,7 +166,7 @@ function App() {
 
         <div className="sidebar-footer">
           <span className="connection-dot" aria-hidden="true" />
-          <span>{t("navigation.localMode")}</span>
+          <span className="local-mode-label">{t("navigation.localMode")}</span>
         </div>
       </aside>
 

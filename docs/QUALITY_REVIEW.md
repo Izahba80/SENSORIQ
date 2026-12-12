@@ -649,3 +649,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Limite importante confirmée : rapport de référence = une répétition par cas, un seul poste Windows et données synthétiques. Le résultat est reproductible, mais ne fournit ni médiane/variance ni qualification multi-matériel ou données réelles.
 - À prévoir avant de figer les objectifs de production : au moins 3–5 répétitions par cas cible, médiane et dispersion, exécution Linux, données représentatives, mesures froides/chaudes et suivi du pic RSS/disque. Les cas 10 M × 100 montrent déjà que SUMMARIZE dépasse 30 s (40,44 s) ; la cible < 30 s ne s'applique qu'au cas 10 M × 10.
 - Aucun changement de code requis maintenant : il s'agit d'un spike validé, pas d'une performance contractuelle. CI #229, commit b14ed0273762fc02eed3f813069028805c98be27 : 4/4 réussis.
+
+
+## 47. WEB-A11Y — libellé du mode local et infobulle de navigation compacte (12 décembre 2026)
+
+- Revue au HEAD `fce16f64003c9a57fb52ccdf07b60d23581e5ec2` : à 800 px et moins, le sélecteur responsive appliquait `display: none` au libellé « Mode local », le retirant de l'arbre d'accessibilité ; le lien actif « Espaces » n'avait pas de `title`.
+- Correction ciblée : le libellé du mode local reste dans le DOM et est visuellement masqué avec une technique de texte accessible (positionnement/clipping), sans masquer le point d'état décoratif. Le lien actif reçoit un `title` traduit via i18next.
+- Test Chromium étendu aux largeurs compactes 320, 390, 520, 521, 600 et 800 px ; vérification du libellé présent et non `display:none`, et du titre du lien en français et en anglais.
+- CI #230 sur le HEAD précédent : 4/4 réussis. Le présent correctif doit encore être validé par une nouvelle CI sur son propre SHA.
+- Aucun changement des sessions, de l'authentification, des autorisations ou des fonctions métier. Revue lecteur d'écran réelle et appareils physiques toujours à effectuer.
