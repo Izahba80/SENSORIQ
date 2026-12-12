@@ -4,6 +4,7 @@ import { api } from "./api/client";
 import { exchangeLaunchToken } from "./api/bootstrap";
 import { sessionCoordinator } from "./api/session";
 import type { components } from "./api/schema";
+import { SessionNotice } from "./api/session-notice.mjs";
 
 type Theme = "light" | "dark";
 type Workspace = components["schemas"]["WorkspaceResponse"];
@@ -225,13 +226,7 @@ function App() {
             )}
 
             {errorMessage && (
-              <div className="status-panel error-panel" role="alert">
-                <span className="status-icon" aria-hidden="true">!</span>
-                <div>
-                  <strong>{t("workspaces.errorTitle")}</strong>
-                  <p>{errorMessage}</p>
-                </div>
-              </div>
+              <SessionNotice title={t("workspaces.errorTitle")} message={errorMessage} />
             )}
 
             {!loading && !errorMessage && workspaces.length === 0 && (

@@ -183,3 +183,35 @@ test("a 401 for the current session invalidates it", () => {
   assert.equal(harness.coordinator.getSessionId(), undefined);
   assert.equal(harness.invalidations, 1);
 });
+
+test("native BroadcastChannel propagates invalidation between coordinators", async () => {
+  const channelName = `sensoriq-session-test-${crypto.randomUUID()}`;
+  const firstChannel = new BroadcastChannel(channelName);
+  const secondChannel = new BroadcastChannel(channelName);
+  let secondInvalidations = 0;
+  const first = createSessionCoordinator({
+    channel: firstChannel,
+    onInvalidate: () => undefined,
+  });
+  const second = createSessionCoordinator({
+    channel: secondChannel,
+    onInvalidate: () => {
+      secondInvalidations += 1;
+    },
+  });
+
+  try {
+    first.observeResponse(response("shared-session"));
+    second.observeResponse(response("shared-session"));
+    first.invalidate();
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(secondInvalidations, 1);
+    assert.equal(second.getSessionId(), undefined);
+  } finally {
+    first.dispose();
+    second.dispose();
+    firstChannel.close();
+    secondChannel.close();
+  }
+});
