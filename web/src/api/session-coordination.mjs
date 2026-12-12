@@ -115,6 +115,14 @@ export function createSessionCoordinator({
         absoluteExpiresAt,
       });
     },
+    getSessionId() {
+      return sessionId;
+    },
+    invalidateIfCurrent(expectedSessionId) {
+      if (sessionId !== undefined && expectedSessionId !== sessionId) return false;
+      invalidate();
+      return true;
+    },
     invalidate() {
       invalidate();
     },

@@ -159,3 +159,27 @@ test("ignores malformed or missing server deadline headers", () => {
   assert.equal(harness.timers.size, 0);
   assert.equal(harness.invalidations, 0);
 });
+
+test("a stale 401 from an earlier session cannot invalidate the current session", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-old"));
+  assert.equal(harness.coordinator.getSessionId(), "session-old");
+
+  harness.coordinator.observeResponse(response("session-current"));
+  const invalidated = harness.coordinator.invalidateIfCurrent("session-old");
+
+  assert.equal(invalidated, false);
+  assert.equal(harness.coordinator.getSessionId(), "session-current");
+  assert.equal(harness.invalidations, 0);
+});
+
+test("a 401 for the current session invalidates it", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-current"));
+
+  const invalidated = harness.coordinator.invalidateIfCurrent("session-current");
+
+  assert.equal(invalidated, true);
+  assert.equal(harness.coordinator.getSessionId(), undefined);
+  assert.equal(harness.invalidations, 1);
+});

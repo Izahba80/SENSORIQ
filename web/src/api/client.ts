@@ -8,7 +8,12 @@ export const api = createClient<paths>({
 });
 
 api.use({
-  onResponse: async ({ response }) => {
+  onRequest: ({ request }) => {
+    const sessionId = sessionCoordinator.getSessionId();
+    if (sessionId !== undefined) request.headers.set("X-SensorIQ-Session-Id", sessionId);
+    return request;
+  },
+  onResponse: async ({ request, response }) => {
     sessionCoordinator.observeResponse(response);
     if (response.status === 401) {
       const problem: unknown = await response.clone().json().catch(() => undefined);
@@ -18,7 +23,9 @@ api.use({
         "code" in problem &&
         problem.code === "auth.required"
       ) {
-        sessionCoordinator.invalidate();
+        sessionCoordinator.invalidateIfCurrent(
+          request.headers.get("X-SensorIQ-Session-Id") ?? undefined,
+        );
       }
     }
     return response;

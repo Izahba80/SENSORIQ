@@ -11,6 +11,8 @@ export function createSessionCoordinator(options: {
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void;
 }): {
   observeResponse(response: { headers: Pick<Headers, "get"> }): void;
+  getSessionId(): string | undefined;
+  invalidateIfCurrent(expectedSessionId: string | undefined): boolean;
   invalidate(): void;
   checkExpiry(): void;
   dispose(): void;
