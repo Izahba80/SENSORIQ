@@ -10,7 +10,7 @@
 - Dernière CI `main` observée : run `48788768924`, succès.
 - PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`. Elle contient maintenant le compose, `.env.example` et le guide `deploy/README.md` ; consulter la tête courante sur GitHub.
 - PR #1 : brouillon T-008, ouvert ; branche `spike/t-008-s2-execution-queue`, commit `333b81acae4676f8d31d43255c5041307a77ccd3`. Elle contient une fiche T-008, pas le moteur d'exécution.
-- PR #3 : passe corrective documentaire/qualité/API/sécurité/accessibilité, brouillon ouvert ; branche `chore/stabilization-pass` ; HEAD `21a8e7b9cbb9426122e3026400e4eb51d825233a`, CI #96 Windows/Ubuntu/PostgreSQL verte (run `48963392722`).
+- PR #3 : passe corrective documentaire/qualité/API/sécurité/accessibilité, brouillon ouvert ; branche `chore/stabilization-pass` ; HEAD `98a5f5cc5d5568c51a34e323fc194fd9268a2884`, CI #97 Windows/Ubuntu/PostgreSQL verte (run `48964020298`).
 - PR #2 a été complétée sur sa branche avec `deploy/.env.example`, `deploy/README.md` et retrait du nom de conteneur fixe ; CI de cette mise à jour encore en cours.
 - Une branche documentaire `docs/t-008-s2-spike-spec` a aussi été créée séparément ; éviter de maintenir deux fiches T-008 divergentes. Consolider la version retenue dans la PR #1.
 
@@ -74,7 +74,7 @@ PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base local
 
 ## Prochaine action
 
-État vérifié le 12 décembre 2026 : PR #3 est toujours ouverte, en brouillon et non fusionnée. HEAD confirmé : `21a8e7b9cbb9426122e3026400e4eb51d825233a`. CI #96 (run `48963392722`) est verte sur Ubuntu, Windows et PostgreSQL. La correction Ruff de l'expression `next(...)` dans `tests/integration/test_api.py` est validée.
+État vérifié le 12 décembre 2026 : PR #3 est toujours ouverte, en brouillon et non fusionnée. HEAD confirmé : `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL. La correction Ruff de l'expression `next(...)` dans `tests/integration/test_api.py` est validée.
 
 La revue API confirme :
 - pagination facultative des espaces : `limit` 1–100, `offset` >= 0, tri stable ; liste complète conservée sans paramètres ;
@@ -82,4 +82,4 @@ La revue API confirme :
 - `settings` et `retention_policy` limités chacun à 64 Kio, profondeur 16 et 4 096 nœuds ;
 - middleware de taille limité à cette route, pour ne pas bloquer les futurs imports scientifiques.
 
-Le test ASGI de corps fragmenté sans en-tête `Content-Length` et de non-régression sur une route distincte est validé par CI #96. La CI #96 (run `48963392722`) est verte sur Ubuntu, Windows et PostgreSQL pour le commit `21a8e7b9cbb9426122e3026400e4eb51d825233a`. La correction de format Ruff a été appliquée à `tests/integration/test_api.py`. Prochaine étape : reprendre la revue des contrats d'erreur API et de la sécurité des sessions. AUD-01 reste partiel : seul `workspace.created` est actuellement produit atomiquement. DB-01 reste ouvert : SQLite remonte l'erreur DBAPI après le délai de 5 s, sans stratégie de retry. Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
+Le test ASGI de corps fragmenté sans en-tête `Content-Length` et de non-régression sur une route distincte est validé par CI #96 ; la CI #97 a ensuite revalidé l'ensemble du HEAD documentaire. La CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL pour le HEAD `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. La correction de format Ruff a été appliquée à `tests/integration/test_api.py`. Prochaine étape : reprendre la revue des contrats d'erreur API et de la sécurité des sessions. AUD-01 reste partiel : seul `workspace.created` est actuellement produit atomiquement. DB-01 reste ouvert : SQLite remonte l'erreur DBAPI après le délai de 5 s, sans stratégie de retry. Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
