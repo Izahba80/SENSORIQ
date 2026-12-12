@@ -93,5 +93,5 @@ test("la durée absolue ferme la session malgré une longue limite d'inactivité
 
   // La limite absolue est de 8 s et l'inactivité de 60 s dans ce scénario isolé.
   await expect(page.getByRole("alert")).toBeVisible({ timeout: 12_000 });
-  await expectSessionExpired(page);
+  await expectSessionExpired(page, workspaceName);
 });
