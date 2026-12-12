@@ -28,6 +28,8 @@ def test_json_logging_has_utc_timestamp_correlation_and_redacted_secrets() -> No
     redacted_value = "*" * 3
     details = {
         "api_key": "test-key",
+        "apiKey": "test-camel-key",
+        "api-key": "test-hyphen-key",
         "nested": [{"CookieHeader": "test-cookie", "value": "visible"}],
     }
 
@@ -49,6 +51,8 @@ def test_json_logging_has_utc_timestamp_correlation_and_redacted_secrets() -> No
     assert record["correlation_id"] == "request-123"
     assert record[password_field] == redacted_value
     assert record["details"]["api_key"] == redacted_value
+    assert record["details"]["apiKey"] == redacted_value
+    assert record["details"]["api-key"] == redacted_value
     assert record["details"]["nested"][0]["CookieHeader"] == redacted_value
     assert record["details"]["nested"][0]["value"] == "visible"
     assert details["api_key"] == "test-key"
