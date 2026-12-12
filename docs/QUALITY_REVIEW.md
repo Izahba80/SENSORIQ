@@ -411,3 +411,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le test couvre le parcours de révocation multi-onglets. Il ne couvre pas encore expiration idle/absolue, retour au premier plan ni réponses réseau tardives en navigateur. SEC-01 reste partiellement ouvert.
 
 **Prochaine étape :** vérifier la CI complète (4 jobs) sur le HEAD courant. En cas d'échec, examiner les logs Chromium/harness et corriger uniquement la cause démontrée.
+
+
+## 23. SEC-01 — diagnostic premier run Chromium (12 décembre 2026)
+
+- CI #198 (run `49000710971`) sur le commit `81ba3aa9d096e1a8a386a16b90de03f75b786c30` : Ubuntu, Windows et PostgreSQL réussis ; Browser E2E (Chromium) en échec.
+- Le log Playwright échoue sur l'attente du titre français « Vos espaces ». Le composant utilise les traductions i18next sélectionnées depuis `navigator.language` ; la configuration Chromium ne fixait pas la locale. Le test dépendait donc implicitement de la langue par défaut du runner.
+- Correction ciblée : fixer `locale: "fr-FR"` dans le contexte navigateur Playwright, cohérent avec les libellés français utilisés dans les assertions. Aucun code de session ou métier n'est modifié.
+- Statut : correctif poussé, validation du nouveau commit par les quatre jobs CI en attente. SEC-01 reste partiellement ouvert jusqu'à preuve E2E verte.

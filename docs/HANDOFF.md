@@ -416,3 +416,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Scénario attendu : échange du jeton, création d'un espace, deuxième onglet, déconnexion, disparition de l'espace dans le second onglet et réponse API 401.
 - **Validation du nouveau harness en attente** : la prochaine CI doit réussir les quatre jobs sur le même commit. Si le job Chromium échoue, corriger à partir des logs avant d'étendre le périmètre.
 - SEC-01 demeure partiel jusqu'à preuve Chromium réussie puis couverture des expirations idle/absolue et des réponses tardives. Aucun test manuel sur le poste Windows n'est déclaré effectué.
+
+
+## Passation — correction locale Playwright (12 décembre 2026)
+
+- Diagnostic CI #198 (`49000710971`) : trois jobs standards réussis ; Browser E2E échoue en attendant le titre « Vos espaces ».
+- Cause démontrée par le code i18n : la langue de l'interface suit `navigator.language` ; le contexte Chromium n'imposait pas le français alors que le test utilise des libellés FR.
+- Correctif ciblé : `locale: "fr-FR"` dans `web/playwright.config.ts`. Aucun changement de l'authentification/session n'est requis.
+- La CI complète sur le nouveau SHA doit confirmer le résultat avant de déclarer le parcours navigateur valide. SEC-01 reste partiellement ouvert.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

@@ -14,6 +14,7 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:8000",
     browserName: "chromium",
+    locale: "fr-FR",
     headless: true,
     trace: "retain-on-failure",
   },
