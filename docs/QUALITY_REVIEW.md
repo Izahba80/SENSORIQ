@@ -712,3 +712,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Cause précise : l'assertion du rejet d'un nombre JSON non fini utilisait `pytest.raises(ValueError)` sans `match`, ce qui déclenche PT011. Il ne s'agit pas d'un échec fonctionnel observé dans le code de production.
 - Le message d'erreur est vérifié dans l'implémentation : `json.dumps(..., allow_nan=False)` lève `ValueError` avec le texte `Out of range float values are not JSON compliant`. Le test est resserré sur ce message exact.
 - Correctif limité au test et à la traçabilité ; aucun changement du code applicatif ou de la configuration Ruff. La CI du nouveau SHA doit confirmer les quatre jobs avant de clôturer cette action.
+
+
+### Suivi TEST-01 — correction des erreurs Mypy strict dans les tests SQL (13 décembre 2026)
+
+- CI #237 sur le commit `4311a33e5409d3246a46affbfe3584c30cb0674a` : PostgreSQL et Chromium réussissent ; Windows et Ubuntu échouent tous deux à l’étape Mypy, après réussite de Ruff.
+- Les cinq diagnostics sont confinés à `tests/unit/test_db_types.py` : trois appels au constructeur `sqlite.dialect()` non annoté dans les stubs SQLAlchemy, et deux incompatibilités d’invariance de `dict` causées par l’inférence du dictionnaire JSON de test.
+- Correction : obtenir le dialecte SQLite via `create_engine("sqlite://").dialect` (API typée ; aucune connexion n’est ouverte et le moteur est libéré), puis annoter explicitement le document comme `dict[str, object]`. Les appels PostgreSQL existants ne déclenchaient aucun diagnostic et sont conservés.
+- Aucun assouplissement de `mypy strict`, aucune exclusion, aucun `type: ignore`, aucune modification du code de production ou des dépendances. Validation attendue sur le nouveau SHA : Ruff, Mypy, tests unitaires et quatre jobs CI.

@@ -4,16 +4,26 @@ from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Text
-from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy import Text, create_engine
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.engine import Dialect
 
 from sensoriq.adapters.db_types import JSONDocument, UTCDateTime, UUIDText
 
 
+def _sqlite_dialect() -> Dialect:
+    """Obtient le dialecte SQLite via l’API SQLAlchemy typée, sans connexion."""
+    engine = create_engine("sqlite://")
+    try:
+        return engine.dialect
+    finally:
+        engine.dispose()
+
+
 def test_uuid_text_handles_sqlite_postgresql_and_null_values() -> None:
-    sqlite_dialect = sqlite.dialect()
+    sqlite_dialect = _sqlite_dialect()
     postgres_dialect = postgresql.dialect()
     column_type = UUIDText()
     identifier = uuid4()
@@ -30,7 +40,7 @@ def test_uuid_text_handles_sqlite_postgresql_and_null_values() -> None:
 
 
 def test_utc_datetime_normalizes_offsets_and_rejects_naive_values() -> None:
-    sqlite_dialect = sqlite.dialect()
+    sqlite_dialect = _sqlite_dialect()
     postgres_dialect = postgresql.dialect()
     column_type = UTCDateTime()
     local_time = datetime(2026, 12, 13, 12, 0, tzinfo=timezone(timedelta(hours=-5)))
@@ -54,10 +64,10 @@ def test_utc_datetime_normalizes_offsets_and_rejects_naive_values() -> None:
 
 
 def test_json_document_supports_sqlite_text_and_postgresql_jsonb() -> None:
-    sqlite_dialect = sqlite.dialect()
+    sqlite_dialect = _sqlite_dialect()
     postgres_dialect = postgresql.dialect()
     column_type = JSONDocument()
-    document = {"station": "N'Djamena", "quality": {"valid": True}}
+    document: dict[str, object] = {"station": "N'Djamena", "quality": {"valid": True}}
 
     assert isinstance(column_type.load_dialect_impl(sqlite_dialect), Text)
     assert isinstance(column_type.load_dialect_impl(postgres_dialect), JSONB)
@@ -74,7 +84,7 @@ def test_json_document_supports_sqlite_text_and_postgresql_jsonb() -> None:
 
 def test_json_document_rejects_non_object_values_and_non_finite_numbers() -> None:
     column_type = JSONDocument()
-    sqlite_dialect = sqlite.dialect()
+    sqlite_dialect = _sqlite_dialect()
 
     with pytest.raises(TypeError, match="objet"):
         column_type.process_result_value(b'{"value": 1}', sqlite_dialect)

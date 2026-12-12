@@ -727,3 +727,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Vérification de la source : `JSONDocument.process_bind_param` utilise `json.dumps(..., allow_nan=False)`. Le test cible maintenant le message précis `Out of range float values are not JSON compliant`.
 - Modification limitée à l'assertion de test ; mise à jour de `QUALITY_REVIEW.md` et de cette passation. Aucun code de production, règle de sécurité, migration ou dépendance modifié.
 - Vérifier les quatre jobs CI sur le nouveau SHA. Ne pas fusionner la PR et ne pas modifier `main`.
+
+
+## Passation — correction Mypy strict des tests SQL (13 décembre 2026)
+
+- HEAD de départ vérifié : `4311a33e5409d3246a46affbfe3584c30cb0674a`. PR #3 ouverte en brouillon, non fusionnée ; `main` inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- CI #237 (run `49041879608`) : PostgreSQL et Browser E2E Chromium réussissent ; Ubuntu et Windows échouent à Mypy après réussite de Ruff. Les cinq diagnostics sont identiques sur les deux plateformes et tous localisés dans `tests/unit/test_db_types.py`.
+- Cause 1 : les stubs SQLAlchemy exposent `sqlite.dialect()` comme un appel non typé. Remplacement par un helper utilisant `create_engine("sqlite://").dialect`, API typée sans ouvrir de connexion ; le moteur est explicitement libéré.
+- Cause 2 : Mypy infère un type trop étroit/incompatible pour le dictionnaire JSON hétérogène. Annotation explicite `dict[str, object]` ajoutée au document de test.
+- Aucun changement de `src/`, aucune modification de `mypy strict`, aucun `type: ignore`, aucune dépendance ni migration touchée. Le correctif reste à valider par la CI du nouveau SHA.
+- PR #3 doit rester ouverte, en brouillon et non fusionnée ; ne pas modifier `main`.
