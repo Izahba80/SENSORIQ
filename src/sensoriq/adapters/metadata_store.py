@@ -27,6 +27,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sess
 from sensoriq.adapters.db_types import JSONDocument, UTCDateTime, UUIDText
 from sensoriq.application.metadata_store import (
     MetadataStore,
+    MetadataStoreUnavailableError,
     WorkspaceNameConflictError,
     WorkspaceOwnerNotFoundError,
 )
@@ -246,6 +247,12 @@ class SQLAlchemyMetadataStore(MetadataStore):
                 or "UNIQUE constraint failed: workspace.owner_id, workspace.name" in message
             ):
                 raise WorkspaceNameConflictError from error
+            if (
+                self._engine.dialect.name == "sqlite"
+                and isinstance(error.orig, sqlite3.OperationalError)
+                and "locked" in message.casefold()
+            ):
+                raise MetadataStoreUnavailableError from error
             if (
                 constraint_name == "workspace_owner_id_fkey"
                 or "workspace_owner_id_fkey" in message
