@@ -558,3 +558,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Correction sur App.tsx / App.css : icônes SVG pour déconnexion, thème, navigation et espaces ; noms accessibles aria-label et title pour les boutons icon-only.
 - Test E2E ajouté à 320 px : boutons et icônes visibles, pas de scroll horizontal, lien skip-to-content premier focus clavier, focus main-content après activation.
 - Validation CI requise sur le nouveau SHA. L'audit lecteur d'écran, navigation complète et responsive aux autres breakpoints reste ouvert.
+
+
+## Passation — parcours clavier et seuils responsive
+
+- La correction mobile initiale a passé CI #216 (4/4).
+- Le test E2E accessibilité est étendu pour vérifier la séquence clavier inverse (main → thème → déconnexion → EN → FR → navigation → marque) et le focus visible.
+- Le débordement horizontal est contrôlé à 9 largeurs de 320 à 1280 px, avec les seuils CSS de 520/800 px inclus.
+- CI requise sur le nouveau commit. Lecteur d'écran et audit manuel restent ouverts.

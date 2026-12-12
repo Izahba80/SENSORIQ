@@ -543,3 +543,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction : icône SVG visible pour déconnexion et thème, aria-label et title explicites ; remplacement des glyphes de navigation et de carte d'espace par des SVG décoratifs. Aucun caractère pictographique n'est requis pour comprendre les commandes.
 - Nouveau test Chromium à 320 px : boutons déconnexion/thème visibles et nommés, SVG visibles, absence de débordement horizontal, premier arrêt clavier sur le lien d'évitement, puis focus sur main-content.
 - Les styles de focus visibles existants sont conservés. Vérifier CI avant de poursuivre l'audit WCAG clavier/lecteur d'écran.
+
+
+## 38. WEB-A11Y — parcours clavier et seuils responsive (12 décembre 2026)
+
+- Extension du test Chromium : après le lien d'évitement et le focus du contenu, le parcours clavier inverse vérifie le focus visible sur thème, déconnexion, EN, FR, navigation et marque.
+- Contrôle de débordement horizontal aux largeurs 320, 390, 520, 521, 600, 800, 801, 1024 et 1280 px afin de couvrir les seuils CSS de 520 et 800 px.
+- Validation CI requise. Le contrôle actuel ne remplace pas un audit manuel lecteur d'écran ni une vérification des contrastes de tous les composants futurs.

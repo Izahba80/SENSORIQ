@@ -32,4 +32,28 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   await expect(skipLink).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
   await expect(page.locator("#main-content")).toBeFocused();
+
+  // Vérifie le parcours clavier inverse depuis le contenu vers les commandes.
+  await page.keyboard.press("Shift+Tab");
+  await expect(themeButton).toBeFocused();
+  await expect(themeButton).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Shift+Tab");
+  await expect(logoutButton).toBeFocused();
+  await expect(logoutButton).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "EN" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("button", { name: "FR" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("link", { name: "Espaces" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("link", { name: "SensorIQ" })).toBeFocused();
+
+  for (const width of [320, 390, 520, 521, 600, 800, 801, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(hasOverflow, `horizontal overflow at viewport width ${width}px`).toBe(false);
+  }
 });
