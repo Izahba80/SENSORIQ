@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import threading
 
+import pytest
+
 from sensoriq.api.session_manager import LocalSessionManager
 
 
@@ -20,25 +22,25 @@ class FakeClock:
 
 def test_launch_token_is_consumed_once_and_session_token_is_distinct() -> None:
     clock = FakeClock()
-    manager = LocalSessionManager("launch-secret-token", clock=clock)
+    manager = LocalSessionManager("bootstrap-value-for-test", clock=clock)
 
-    session_token = manager.exchange("launch-secret-token")
+    session_token = manager.exchange("bootstrap-value-for-test")
 
     assert session_token is not None
-    assert session_token != "launch-secret-token"
+    assert session_token != "bootstrap-value-for-test"
     assert manager.authenticate(session_token)
-    assert manager.exchange("launch-secret-token") is None
+    assert manager.exchange("bootstrap-value-for-test") is None
 
 
 def test_concurrent_launch_exchange_creates_exactly_one_session() -> None:
-    manager = LocalSessionManager("launch-secret-token")
+    manager = LocalSessionManager("bootstrap-value-for-test")
     barrier = threading.Barrier(8)
     results: list[str | None] = []
     result_lock = threading.Lock()
 
     def exchange() -> None:
         barrier.wait()
-        result = manager.exchange("launch-secret-token")
+        result = manager.exchange("bootstrap-value-for-test")
         with result_lock:
             results.append(result)
 
@@ -54,12 +56,12 @@ def test_concurrent_launch_exchange_creates_exactly_one_session() -> None:
 def test_idle_expiration_is_sliding_and_enforced_at_boundary() -> None:
     clock = FakeClock()
     manager = LocalSessionManager(
-        "launch-secret-token",
+        "bootstrap-value-for-test",
         idle_timeout_seconds=30,
         absolute_timeout_seconds=120,
         clock=clock,
     )
-    token = manager.exchange("launch-secret-token")
+    token = manager.exchange("bootstrap-value-for-test")
     assert token is not None
 
     clock.advance(20)
@@ -74,12 +76,12 @@ def test_idle_expiration_is_sliding_and_enforced_at_boundary() -> None:
 def test_absolute_expiration_is_not_extended_by_activity() -> None:
     clock = FakeClock()
     manager = LocalSessionManager(
-        "launch-secret-token",
+        "bootstrap-value-for-test",
         idle_timeout_seconds=30,
         absolute_timeout_seconds=60,
         clock=clock,
     )
-    token = manager.exchange("launch-secret-token")
+    token = manager.exchange("bootstrap-value-for-test")
     assert token is not None
 
     clock.advance(20)
@@ -92,8 +94,8 @@ def test_absolute_expiration_is_not_extended_by_activity() -> None:
 
 
 def test_revocation_is_immediate_and_idempotent() -> None:
-    manager = LocalSessionManager("launch-secret-token")
-    token = manager.exchange("launch-secret-token")
+    manager = LocalSessionManager("bootstrap-value-for-test")
+    token = manager.exchange("bootstrap-value-for-test")
     assert token is not None
 
     manager.revoke(token)
@@ -104,13 +106,9 @@ def test_revocation_is_immediate_and_idempotent() -> None:
 
 def test_invalid_session_timeout_values_are_rejected() -> None:
     for idle_timeout, absolute_timeout in ((0, 60), (30, 0)):
-        try:
+        with pytest.raises(ValueError, match="positives"):
             LocalSessionManager(
-                "launch-secret-token",
+                "bootstrap-value-for-test",
                 idle_timeout_seconds=idle_timeout,
                 absolute_timeout_seconds=absolute_timeout,
             )
-        except ValueError as error:
-            assert "positives" in str(error)
-        else:
-            raise AssertionError("Les durées non positives doivent être refusées.")

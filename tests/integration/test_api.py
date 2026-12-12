@@ -441,7 +441,8 @@ def test_launch_token_authenticates_the_persisted_local_owner(
         assert "samesite=strict" in cookie
         assert "path=/api/v1" in cookie
         assert "max-age=43200" in cookie
-        assert session_token is not None and session_token != launch_token
+        assert session_token is not None
+        assert session_token != launch_token
         assert authenticated.status_code == 200
         assert authenticated.json() == []
         assert logged_out.status_code == 204
