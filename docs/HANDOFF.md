@@ -589,3 +589,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Lacune identifiée dans scripts/package_smoke.py : le test installait la roue et vérifiait index.html, mais ne contrôlait pas la composition create_app ni les assets JS/CSS montés.
 - Smoke test renforcé : créer le MetadataStore depuis le package installé, instancier create_app, vérifier web_available, les routes / et /assets, puis les fichiers .js et .css.
 - Validation CI requise. Aucun changement de code applicatif de production.
+
+
+## Validation — PKG-01, roue installée et ressources frontend
+
+- Commit f35eee512ae3e37087491dc27ab674a54e2371ce, CI #220 : 4/4 réussis.
+- Le smoke test isolé fonctionne sur Windows et Ubuntu et vérifie désormais l'instanciation de create_app, le montage des routes racine/assets et les fichiers frontend JS/CSS depuis la roue installée.
+- PKG-01 est clôturé pour ce périmètre ; démarrage serveur réel et packaging de déploiement restent des tâches distinctes.

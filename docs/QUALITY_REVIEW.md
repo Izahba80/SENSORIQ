@@ -573,3 +573,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Renforcement du smoke test de roue : après installation isolée et migration, instancier SQLAlchemyMetadataStore et create_app depuis le package installé ; exiger web_available, la route racine, le montage /assets et la présence d'au moins un fichier JS et CSS dans les ressources packagées.
 - Cela vérifie la composition de l'application et les ressources frontend de la roue, sans démarrer un serveur ni modifier le runtime.
 - Validation CI requise sur le nouveau SHA.
+
+
+### Validation CI — PKG-01
+
+- CI #220, commit f35eee512ae3e37087491dc27ab674a54e2371ce : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
+- Le smoke test de la roue s'exécute avec succès sur Windows et Ubuntu ; il vérifie maintenant le CLI, la migration, la création de l'application installée, web_available, les routes / et /assets et les fichiers JS/CSS packagés.
+- PKG-01 est clôturé pour la validation de composition du package et des ressources frontend. Le lancement réel du serveur installé et les tests de déploiement restent à traiter dans la phase packaging/déploiement.
