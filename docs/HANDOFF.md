@@ -221,3 +221,6 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - Un test Node vérifie la règle CSS afin d'éviter une régression.
 - La revue globale WCAG 2.2 AA reste ouverte : parcours clavier, lecteur d'écran, responsive et vérification automatisée/visuelle à compléter.
 - CI de la branche à recontrôler après ce changement.
+
+
+- Le premier run après ajout du test de taille des cibles a échoué au lint (parenthèse fermante manquante dans le fichier de test), sans atteindre les tests applicatifs. Correction syntaxique commitée ; vérifier le nouveau run CI avant clôture.

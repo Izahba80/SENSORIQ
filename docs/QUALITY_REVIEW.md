@@ -209,3 +209,6 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 
 
 - Contrôle complémentaire WEB-02 : les boutons FR/EN mesuraient moins de 24 px de hauteur estimée ; une hauteur minimale de 32 px est maintenant imposée et testée. Ce correctif cible WCAG 2.2 AA 2.5.8 (taille minimale 24 × 24 CSS px), sans prétendre clôturer l'audit d'accessibilité complet.
+
+
+- CI #140 (run `48974470280`) a détecté une erreur de syntaxe dans le nouveau test de taille des cibles (parenthèse fermante manquante) ; le lint l'a correctement bloqué avant les autres étapes. Correction appliquée, nouvelle CI requise sur le HEAD suivant.
