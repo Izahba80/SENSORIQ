@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function openSession(page: Page, scenario: "idle-expiry" | "absolute-expiry") {
+async function openSession(
+  page: Page,
+  scenario: "idle-expiry" | "absolute-expiry",
+): Promise<string> {
   const tokenResponse = await page.request.get(
     `http://127.0.0.1:8000/__e2e/launch-token?scenario=${scenario}`,
   );
@@ -12,10 +15,33 @@ async function openSession(page: Page, scenario: "idle-expiry" | "absolute-expir
   await page.goto(`/#launch=${encodeURIComponent(token)}`);
   await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
   await expect(page.locator(".empty-panel, .workspace-list")).toBeVisible();
+
+  const workspaceName = `SEC-01-${scenario}`;
+  const creationStatus = await page.evaluate(async (name) => {
+    const response = await fetch("/api/v1/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        description: "Espace protégé pour le test d'expiration",
+        retention_policy: {},
+        settings: {},
+      }),
+    });
+    return response.status;
+  }, workspaceName);
+  expect(creationStatus).toBe(201);
+
+  // Le hash de lancement a été retiré : le rechargement réutilise le cookie
+  // HttpOnly et vérifie que l'espace est réellement rendu par l'interface.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: workspaceName })).toBeVisible();
+  return workspaceName;
 }
 
-async function expectSessionExpired(page: Page) {
+async function expectSessionExpired(page: Page, workspaceName: string) {
   await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("heading", { name: workspaceName })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
   const protectedStatus = await page.evaluate(async () => {
     const response = await fetch("/api/v1/workspaces");
@@ -41,7 +67,7 @@ test("une session inactive est fermée au retour d'un onglet en arrière-plan", 
       get: () => document.documentElement?.dataset.e2eVisibility ?? "visible",
     });
   });
-  await openSession(page, "idle-expiry");
+  const workspaceName = await openSession(page, "idle-expiry");
 
   await page.evaluate(() => {
     document.documentElement.dataset.e2eVisibility = "hidden";
@@ -56,14 +82,14 @@ test("une session inactive est fermée au retour d'un onglet en arrière-plan", 
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
-  await expectSessionExpired(page);
+  await expectSessionExpired(page, workspaceName);
 });
 
 test("la durée absolue ferme la session malgré une longue limite d'inactivité", async ({
   page,
 }) => {
   test.setTimeout(30_000);
-  await openSession(page, "absolute-expiry");
+  const workspaceName = await openSession(page, "absolute-expiry");
 
   // La limite absolue est de 8 s et l'inactivité de 60 s dans ce scénario isolé.
   await expect(page.getByRole("alert")).toBeVisible({ timeout: 12_000 });

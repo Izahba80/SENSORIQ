@@ -517,3 +517,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction du harness Playwright : simuler explicitement le cycle hidden → visible et suspendre uniquement le minuteur client long du scénario pendant la phase masquée. Au retour visible, l'événement visibilitychange doit provoquer checkExpiry() et fermer la session expirée.
 - Le gestionnaire serveur conserve le délai idle de 8 s / absolu 60 s pour ce scénario. Le code produit, les délais de production et le coordinateur ne sont pas modifiés.
 - Nouvelle validation CI requise sur le commit de correction.
+
+
+## 35. SEC-01 — effacement de données réellement affichées après expiration (12 décembre 2026)
+
+- Renforcement des deux tests Chromium d'expiration : chaque scénario crée un espace protégé via l'API, recharge l'application avec le cookie HttpOnly existant, puis attend que le nom de cet espace soit réellement affiché.
+- Après expiration idle ou absolue, le test exige simultanément l'alerte de session fermée, la disparition du titre de l'espace protégé, l'absence du bouton de déconnexion et une réponse 401 de l'API protégée.
+- Le test couvre ainsi le chemin UI de nettoyage des données et la protection côté serveur, pas seulement le minuteur local.
+- Aucun changement de code produit ni de configuration de session de production. Validation CI requise sur le nouveau SHA.
