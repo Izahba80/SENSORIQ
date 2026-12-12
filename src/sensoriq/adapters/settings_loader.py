@@ -25,10 +25,22 @@ from sensoriq.application.settings import (
     SettingsInvalidValueError,
 )
 
-SettingName = Literal["data_root", "log_level", "log_format", "session_idle_timeout_seconds", "session_absolute_timeout_seconds"]
+SettingName = Literal[
+    "data_root",
+    "log_level",
+    "log_format",
+    "session_idle_timeout_seconds",
+    "session_absolute_timeout_seconds",
+]
 SettingSource = Literal["défaut", "fichier", "environnement", "ligne de commande"]
 
-SETTING_NAMES: tuple[SettingName, ...] = ("data_root", "log_level", "log_format", "session_idle_timeout_seconds", "session_absolute_timeout_seconds")
+SETTING_NAMES: tuple[SettingName, ...] = (
+    "data_root",
+    "log_level",
+    "log_format",
+    "session_idle_timeout_seconds",
+    "session_absolute_timeout_seconds",
+)
 ENVIRONMENT_NAMES: dict[str, SettingName] = {
     "SENSORIQ_DATA_ROOT": "data_root",
     "SENSORIQ_LOG_LEVEL": "log_level",

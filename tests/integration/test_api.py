@@ -421,10 +421,13 @@ def test_launch_token_authenticates_the_persisted_local_owner(
                 headers={"origin": "http://127.0.0.1:8000"},
             )
             logged_out = client.delete("/api/v1/local/session")
-            after_logout = client.get(
-                "/api/v1/workspaces",
-                cookies={"sensoriq_launch": session_token or ""},
+            client.cookies.set(
+                "sensoriq_launch",
+                session_token or "",
+                domain="127.0.0.1",
+                path="/api/v1",
             )
+            after_logout = client.get("/api/v1/workspaces")
 
         assert missing.status_code == 401
         assert incorrect.status_code == 401
