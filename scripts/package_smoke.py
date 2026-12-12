@@ -43,7 +43,7 @@ def main() -> int:
         )
         _run([str(executable), "--version"], cwd=Path(temporary))
 
-        smoke = r'''
+        smoke = r"""
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -75,7 +75,7 @@ with TemporaryDirectory(prefix="sensoriq-installed-migration-") as temporary:
         engine.dispose()
 
 print("Wheel smoke test passed: CLI, web bundle and Alembic migration.")
-'''
+"""
         _run([str(python), "-c", smoke], cwd=Path(temporary))
 
     return 0
