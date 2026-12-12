@@ -192,3 +192,16 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - Prochaine revue : front-end — accessibilité, couverture des composants et tests UI ; ne pas ajouter de fonctionnalité produit.
 
 **Prochaine action :** audit front-end en lecture seule, identifier seulement les défauts démontrables et noter les tests manquants. La validation locale PostgreSQL viendra après la fin des corrections GitHub.
+
+
+## Mise à jour de passation — front-end StrictMode et état d'erreur (12 décembre 2026)
+
+- HEAD PR #3 : `ea6cb2d98659b3bb9af13dde345032952e3b4f96`. CI #110 (run `48973846290`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL.
+- Correction StrictMode : l'échange du jeton local est maintenant idempotent ; plusieurs appels pendant le bootstrap partagent la même promesse et ne déclenchent pas de POST en double.
+- Trois tests Node natifs passent : échange partagé, absence de jeton, échec sans nouvelle requête. Pas de nouvelle dépendance.
+- Correction d'état UI : l'échec du bootstrap de session remet `loading` à faux, évitant l'affichage simultané du spinner et de l'alerte.
+- Accessibilité : ratios WCAG AA calculés sur les paires de couleurs principales et styles de focus validés par build CI. L'audit clavier/lecteur d'écran/responsive reste à faire.
+- La couverture App/browser reste partielle ; les tests actuels ciblent le cœur d'échange de jeton, pas les parcours complets de l'interface.
+- PR #3 reste ouverte et en brouillon ; PR #2 reste ouverte et prête pour revue ; `main` inchangée.
+
+**Prochaine action :** poursuivre l'audit accessibilité et des états UI sans introduire de gros framework de test ; préparer ensuite le passage aux validations locales PostgreSQL.
