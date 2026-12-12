@@ -257,7 +257,6 @@ def test_workspace_list_pagination_is_optional_bounded_and_stable(
         store.close()
 
 
-
 def test_workspace_creation_enforces_body_and_metadata_limits(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

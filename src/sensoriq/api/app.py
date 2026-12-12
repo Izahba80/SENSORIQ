@@ -92,9 +92,7 @@ class RequestBodyLimitMiddleware:
             return
 
         content_lengths = [
-            value
-            for name, value in scope.get("headers", [])
-            if name.lower() == b"content-length"
+            value for name, value in scope.get("headers", []) if name.lower() == b"content-length"
         ]
         if content_lengths:
             try:
