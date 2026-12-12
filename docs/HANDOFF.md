@@ -262,4 +262,15 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - Documentation qualité actualisée dans `docs/QUALITY_REVIEW.md` (SEC-02 clôturé, DB-01 conservé ouvert).
 - PR #3 demeure ouverte, en brouillon et non fusionnée. `main` demeure inchangée. Aucune fusion autorisée sans demande explicite.
 
-**Prochaine étape :** poursuivre l'audit ciblé du bootstrap `local-owner` et des erreurs de persistance ; établir un test de contention SQLite reproductible avant toute décision sur DB-01. Ensuite actualiser cette fiche et le registre qualité. Ne pas implémenter de nouvelle fonctionnalité produit.
+**Prochaine étape :** le test de contention SQLite est maintenant ajouté et validé ; poursuivre l'examen du contrat API après expiration du délai et du chemin atomique création espace + audit sous verrou, puis terminer l'audit du bootstrap `local-owner`. Ne pas implémenter de retry avant décision documentée.
+
+
+## Passation — caractérisation du timeout SQLite (12 décembre 2026)
+
+- HEAD de référence : `f182446d186277492a15e34ff5a1c1204f12c728`.
+- Ajout d'un test d'intégration qui maintient un verrou SQLite `BEGIN IMMEDIATE` pendant une écriture concurrente. Après le délai de 5 s, l'adaptateur remonte `sqlite3.OperationalError: database is locked` ; le test vérifie qu'aucun événement d'audit partiel n'est persisté.
+- CI #160 (run `48981216458`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL. Le job d'intégration rapporte 22 tests réussis, 1 ignoré et 3 désélectionnés en 9,23 s.
+- DB-01 reste ouvert, mais le délai et le comportement d'échec sont désormais caractérisés. Décision provisoire : aucun retry automatique ; examiner encore le statut HTTP approprié et le chemin création espace + audit avant clôture.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` inchangée. Pas de fusion sans autorisation explicite.
+
+**Suite :** auditer la traduction HTTP d'une contention prolongée, le rollback du chemin espace + audit sous verrou, puis le bootstrap concurrent `local-owner`. Actualiser les deux fiches après la validation suivante.
