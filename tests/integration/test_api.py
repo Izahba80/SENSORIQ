@@ -307,7 +307,6 @@ def test_workspace_creation_enforces_body_and_metadata_limits(
         store.close()
 
 
-
 def test_request_body_limit_handles_streamed_body_without_content_length() -> None:
     async def exercise(path: str, chunks: tuple[bytes, ...]) -> int:
         messages = iter(
@@ -353,9 +352,7 @@ def test_request_body_limit_handles_streamed_body_without_content_length() -> No
         middleware = RequestBodyLimitMiddleware(downstream, max_body_bytes=3)
         await middleware(scope, receive, send)
         return next(
-            message["status"]
-            for message in sent
-            if message["type"] == "http.response.start"
+            message["status"] for message in sent if message["type"] == "http.response.start"
         )
 
     async def run() -> tuple[int, int]:
