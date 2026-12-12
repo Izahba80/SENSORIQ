@@ -454,3 +454,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction ciblée : le processus de configuration Playwright écrit le jeton aléatoire dans un fichier temporaire privé ; le worker du test lit exactement ce fichier. Le serveur continue de recevoir le jeton via son environnement. Le fichier est supprimé après le test. Le serveur existant n'est plus réutilisé, car il pourrait avoir été démarré avec un jeton différent.
 - Correction Ruff : imports regroupés dans l'ordre attendu.
 - Validation en attente : nouvelle CI sur le SHA résultant. SEC-01 reste ouvert jusqu'à réussite du parcours Chromium multi-onglets et des quatre jobs sur le même commit.
+
+
+## 28. SEC-01 — transmission du jeton via l'environnement du runner Playwright (12 décembre 2026)
+
+- CI #204 (run `49006085336`) sur `7d7b82a3715c839d3f0a8878eaafb0684953bfc7` : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue avant la navigation. Le diagnostic indique `manager_token_matches_server=true`, `token_already_consumed=false`, mais `provided_token_matches_server=false`.
+- Le fichier temporaire partagé n'a donc pas fourni au worker la valeur attendue par le serveur. Le résultat confirme un défaut de transmission côté harness ; il ne justifie aucune modification de l'authentification de production.
+- Correction ciblée : le processus de configuration Playwright définit désormais `SENSORIQ_E2E_LAUNCH_TOKEN` dans son propre environnement. Le worker de test lit cette variable héritée ; le serveur éphémère reçoit explicitement la même valeur dans `webServer.env`. Le fichier temporaire et sa logique de suppression sont supprimés.
+- Le jeton reste aléatoire à chaque exécution et le serveur existant n'est pas réutilisé. La route de diagnostic reste temporairement présente dans le seul serveur E2E pour vérifier la transmission ; elle n'est pas ajoutée à l'application de production.
+- Validation requise : les quatre jobs doivent réussir sur le même SHA avant de considérer le harness fiable. SEC-01 reste ouvert.

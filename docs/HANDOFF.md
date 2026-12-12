@@ -464,3 +464,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Imports de `scripts/e2e_server.py` remis dans l'ordre Ruff.
 - La CI doit encore valider ce correctif. Ne pas considérer SEC-01 clos avant succès du parcours Chromium multi-onglets et des quatre jobs sur le même SHA.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — nouvelle correction de transmission du jeton E2E (12 décembre 2026)
+
+- HEAD de départ : `7d7b82a3715c839d3f0a8878eaafb0684953bfc7`. CI #204 (`49006085336`) : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue sur le diagnostic préalable à la navigation. Le worker lit un jeton différent de celui du serveur, tandis que le gestionnaire serveur est correctement configuré et que le jeton n'est pas consommé.
+- Le partage par fichier temporaire n'a pas résolu la divergence. Nouveau correctif limité au harness : définir le jeton aléatoire dans `process.env` du runner Playwright ; le worker hérite de cette variable et le serveur reçoit la même valeur via `webServer.env`. Retrait du fichier temporaire.
+- Aucun changement de l'authentification, des cookies ou des contrôles de sécurité de production. La route de diagnostic reste uniquement dans le serveur E2E jusqu'à validation.
+- CI complète à contrôler sur le nouveau commit. SEC-01 reste ouvert jusqu'au succès Chromium multi-onglets et des quatre jobs sur le même SHA. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

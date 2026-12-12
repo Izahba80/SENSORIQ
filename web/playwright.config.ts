@@ -1,15 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const launchToken = randomBytes(32).toString("base64url");
-const launchTokenFile = join(tmpdir(), "sensoriq-e2e-launch-token.txt");
-
-// Le fichier temporaire partage la valeur avec le worker Playwright sans
-// dépendre de la propagation de process.env entre le processus de config et le worker.
-writeFileSync(launchTokenFile, launchToken, { encoding: "utf8", mode: 0o600 });
+// Le worker Playwright hérite de l'environnement du processus runner.
+process.env.SENSORIQ_E2E_LAUNCH_TOKEN = launchToken;
 
 export default defineConfig({
   testDir: "./e2e",
