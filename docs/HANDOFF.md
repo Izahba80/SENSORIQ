@@ -394,3 +394,14 @@ PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704
 - SEC-01 reste partiellement ouvert : pas encore de preuve Chromium multi-onglets. Prochaine étape : rendre possible une installation npm réelle de Playwright, puis créer un serveur E2E isolé utilisant `create_app` et le build Vite de production. Le jeton de lancement doit rester limité au processus de test et ne jamais apparaître dans les logs.
 
 Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
+
+
+## Passation — dépendance Playwright verrouillée, sans test navigateur (12 décembre 2026)
+
+- HEAD de départ : `5c714f2a54745cf602e33ee04b7beb697205d8c5`, après ajout de `@playwright/test` **1.66.0** dans `web/package.json` et génération npm du `web/package-lock.json`.
+- Génération effectuée par npm sur runner GitHub Actions Node 22. Les vérifications de cette étape ont réussi dans le run #2 (`48999757599`) : `npm ci`, `npm audit` (0 vulnérabilité), `npm run lint`, `npm test` et `npm run typecheck`.
+- Le lockfile est authentiquement produit par npm ; aucune édition manuelle. Les manifestes doivent encore être validés par la CI standard sur le HEAD final, incluant Windows, Ubuntu et PostgreSQL.
+- Aucun test Playwright, navigateur Chromium, serveur E2E ou harness n'est encore livré. **SEC-01 reste partiellement ouvert** ; ne pas présenter cette dépendance comme une preuve de test navigateur.
+- Le workflow de préparation temporaire est supprimé après la génération ; la CI permanente ne doit conserver que le job E2E final une fois son architecture validée.
+
+**Prochaine étape :** inspecter le harness de test à ajouter (application FastAPI injectée, SQLite temporaire, build Vite de production, jeton de test non journalisé), puis implémenter un scénario Chromium minimal : deux onglets, logout, effacement des données protégées dans le second et réponse API 401.

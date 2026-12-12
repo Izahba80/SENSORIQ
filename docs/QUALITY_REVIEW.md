@@ -388,3 +388,14 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun code applicatif, dépendance ou lockfile n'a été modifié dans ce commit ; il documente uniquement la conception E2E.
 
 **Statut :** SEC-01 reste partiellement ouvert jusqu'à l'exécution réelle d'un test navigateur multi-onglets. La prochaine étape technique demeure l'installation contrôlée de Playwright avec npm dans un environnement ayant accès au registre, puis le serveur E2E isolé et le premier scénario logout/401. Ne pas fabriquer le lockfile.
+
+
+## 21. SEC-01 — dépendance Playwright verrouillée, tests navigateur à implémenter (12 décembre 2026)
+
+- La dépendance de test `@playwright/test` a été ajoutée par `npm install --save-dev` exécuté sur un runner GitHub Actions Node 22 ; version résolue : **1.66.0** (`package.json` déclare `^1.66.0`, le lockfile fixe la résolution exacte).
+- Le `package-lock.json` a été généré par npm, jamais édité manuellement.
+- Run de préparation #2 (`48999757599`) : génération npm, `npm ci`, `npm audit`, lint frontend, tests Node et typecheck réussis. `npm audit` signale zéro vulnérabilité. La CI standard doit encore valider les manifestes committés sur le HEAD final, sur Windows, Ubuntu et PostgreSQL.
+- Aucun test navigateur, configuration Playwright, installation Chromium ni serveur E2E n'est encore ajouté. SEC-01 reste partiellement ouvert.
+- Le workflow temporaire de génération sera retiré après cette étape ; il ne fait pas partie de l'architecture CI permanente.
+
+**Prochaine action :** concevoir le serveur E2E isolé et le premier test Chromium multi-onglets, puis ajouter un job navigateur permanent seulement après revue du harness et de ses limites.
