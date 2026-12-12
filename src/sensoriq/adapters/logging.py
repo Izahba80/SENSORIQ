@@ -46,7 +46,11 @@ def _redact(value: object) -> object:
         redacted: dict[str, object] = {}
         for key, nested_value in value.items():
             field_name = str(key)
-            if any(part in field_name.casefold() for part in SECRET_KEY_PARTS):
+            normalized_field_name = re.sub(r"[^a-z0-9]", "", field_name.casefold())
+            if any(
+                re.sub(r"[^a-z0-9]", "", part) in normalized_field_name
+                for part in SECRET_KEY_PARTS
+            ):
                 redacted[field_name] = "***"
             else:
                 redacted[field_name] = _redact(nested_value)
