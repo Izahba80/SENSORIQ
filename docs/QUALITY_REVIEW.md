@@ -445,3 +445,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - SEC-01 reste ouvert jusqu'à réussite du scénario Chromium multi-onglets. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée.
 
 **Prochaine action :** lire les trois résultats du diagnostic dans la CI, corriger uniquement la cause confirmée, puis exiger les quatre jobs verts sur le même commit.
+
+
+## 27. SEC-01 — transmission fiable du jeton au worker Playwright (12 décembre 2026)
+
+- CI #202 (run `49004829903`) sur le commit `526b95e8d008cc6e9808963102fe3b1d13f333a4` : PostgreSQL réussi ; Windows et Ubuntu échouent sur Ruff (ordre des imports dans `scripts/e2e_server.py`) ; Chromium échoue avant la navigation.
+- Le diagnostic Chromium établit que `manager_token_matches_server=true` et `token_already_consumed=false`, mais `provided_token_matches_server=false`. La divergence se situe donc entre la valeur lue par le test Playwright et celle injectée dans le serveur éphémère ; ce résultat ne justifie aucun changement de l'authentification de production.
+- Correction ciblée : le processus de configuration Playwright écrit le jeton aléatoire dans un fichier temporaire privé ; le worker du test lit exactement ce fichier. Le serveur continue de recevoir le jeton via son environnement. Le fichier est supprimé après le test. Le serveur existant n'est plus réutilisé, car il pourrait avoir été démarré avec un jeton différent.
+- Correction Ruff : imports regroupés dans l'ordre attendu.
+- Validation en attente : nouvelle CI sur le SHA résultant. SEC-01 reste ouvert jusqu'à réussite du parcours Chromium multi-onglets et des quatre jobs sur le même commit.

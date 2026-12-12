@@ -10,11 +10,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from alembic import command
+from alembic.config import Config
 import uvicorn
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from alembic import command
-from alembic.config import Config
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import create_app

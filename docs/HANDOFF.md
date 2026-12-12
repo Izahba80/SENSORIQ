@@ -455,3 +455,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine action :** lire les trois booléens du diagnostic dans le nouveau run, puis corriger la cause démontrée.
+
+
+## Passation — transmission du jeton Playwright corrigée (12 décembre 2026)
+
+- HEAD de départ : `526b95e8d008cc6e9808963102fe3b1d13f333a4`. CI #202 (`49004829903`) : PostgreSQL réussi ; Windows et Ubuntu échouent sur l'ordre des imports Ruff ; Chromium prouve que le jeton lu par le test diffère de celui du serveur (`provided_token_matches_server=false`), alors que le gestionnaire est correctement configuré et que le jeton n'est pas consommé.
+- Correction préparée : partage du jeton via un fichier temporaire privé commun au processus de configuration et au worker Playwright ; suppression après le test ; désactivation de la réutilisation d'un serveur existant afin d'éviter un décalage de jeton. Aucun changement du code d'authentification de production.
+- Imports de `scripts/e2e_server.py` remis dans l'ordre Ruff.
+- La CI doit encore valider ce correctif. Ne pas considérer SEC-01 clos avant succès du parcours Chromium multi-onglets et des quatre jobs sur le même SHA.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

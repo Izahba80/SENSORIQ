@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-const launchToken = process.env.SENSORIQ_E2E_LAUNCH_TOKEN;
+const launchTokenFile = join(tmpdir(), "sensoriq-e2e-launch-token.txt");
+const launchToken = readFileSync(launchTokenFile, "utf8");
+
+test.afterAll(() => {
+  rmSync(launchTokenFile, { force: true });
+});
 
 test("revoking a local session clears protected data in every tab", async ({ context, page }) => {
   expect(launchToken, "Playwright must provide an isolated launch token").toBeTruthy();
