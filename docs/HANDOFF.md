@@ -539,3 +539,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Renforcement des scénarios d'expiration : création d'un espace protégé, rechargement pour vérifier son rendu réel, puis assertion que son titre disparaît après expiration idle/absolue ; l'API doit également répondre 401.
 - Le but est de vérifier l'effacement UI des données réelles et non seulement l'affichage d'une alerte.
 - Nouveau SHA à valider en CI 4/4. PR #3 reste ouverte en brouillon et non fusionnée ; main inchangée.
+
+
+## Passation — clôture SEC-01 (12 décembre 2026)
+
+- HEAD de référence : bac62cc9b687916d40c003d1d0aed370240c2203.
+- CI #214 : 4/4 réussis sur le même SHA — Windows, Ubuntu, PostgreSQL, Browser E2E Chromium.
+- Tests navigateur : idle (cycle hidden/visible et throttling simulés en headless), expiration absolue, révocation multi-onglets avec réponse HTTP retardée. Les scénarios d'expiration vérifient l'affichage d'un espace protégé avant expiration, sa disparition après expiration et le statut API 401.
+- SEC-01 est clôturé pour les scénarios d'acceptation testés. Limite explicitement conservée : Chromium headless simule la visibilité et le throttling ; ce n'est pas une validation exhaustive de tous les navigateurs.
+- Délais de production inchangés (1800 s idle / 43200 s absolu par défaut). Pas de changement des autorisations serveur.
+- PR #3 reste ouverte en brouillon, non fusionnée. main reste à a704fce9daf252b48dc6b8d46466d10d05feb5d3.
+- Prochaine priorité d'audit : revue accessibilité clavier/focus/lecteur d'écran et responsive, puis contrôle packaging wheel en environnement propre et matrice performance Parquet/DuckDB (ces sujets restent ouverts séparément).

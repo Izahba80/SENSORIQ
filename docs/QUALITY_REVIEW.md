@@ -525,3 +525,13 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Après expiration idle ou absolue, le test exige simultanément l'alerte de session fermée, la disparition du titre de l'espace protégé, l'absence du bouton de déconnexion et une réponse 401 de l'API protégée.
 - Le test couvre ainsi le chemin UI de nettoyage des données et la protection côté serveur, pas seulement le minuteur local.
 - Aucun changement de code produit ni de configuration de session de production. Validation CI requise sur le nouveau SHA.
+
+
+## 36. SEC-01 — clôture des scénarios d'acceptation (12 décembre 2026)
+
+- Validation finale sur le commit bac62cc9b687916d40c003d1d0aed370240c2203, CI #214 : Windows, Ubuntu, PostgreSQL et Browser E2E Chromium réussis (4/4).
+- Trois tests Chromium réussis : expiration idle avec simulation du cycle de visibilité hidden → visible et throttling du minuteur ; expiration absolue malgré une limite idle plus longue ; révocation multi-onglets avec réponse authentifiée retardée.
+- Les deux scénarios d'expiration créent un espace réellement persisté et affiché, puis vérifient sa disparition de l'interface, la disparition du bouton de déconnexion, l'alerte de session fermée et le refus API HTTP 401.
+- Le scénario multi-onglets vérifie également qu'une réponse protégée retardée ne réintroduit pas l'espace après révocation.
+- Conclusion : SEC-01 est clôturé pour les scénarios d'acceptation définis et testés sous Chromium. Ce statut n'est pas une certification générale de sécurité ni une validation de tous les navigateurs ; l'automatisation du cycle de visibilité est simulée en headless pour tester le comportement de reprise.
+- Les valeurs de production restent inchangées (1800 s idle / 43200 s absolu par défaut). Aucun changement des règles d'autorisation serveur.
