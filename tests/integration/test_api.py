@@ -362,6 +362,7 @@ def test_request_body_limit_handles_streamed_body_without_content_length() -> No
 
     assert asyncio.run(run()) == (413, 204)
 
+
 def test_launch_token_authenticates_the_persisted_local_owner(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
