@@ -58,7 +58,7 @@ assert migration_root.joinpath("versions", "0001_metadata.py").is_file()
 assert files("sensoriq").joinpath("_web", "index.html").is_file()
 
 with TemporaryDirectory(prefix="sensoriq-installed-migration-") as temporary:
-    database = pathlib.Path(temporary) / "metadata.db"
+    database = Path(temporary) / "metadata.db"
     database_url = URL.create("sqlite", database=str(database)).render_as_string(
         hide_password=False
     )
