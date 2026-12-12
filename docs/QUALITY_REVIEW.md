@@ -608,3 +608,9 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - CI #224 : l'E2E de bascule de langue a échoué car le sélecteur "Workspaces" correspondait à plusieurs titres dont le texte contenait ce terme.
 - Correction du test : exiger le titre exact au niveau 1, sans modifier l'interface ni les traductions.
 - Les tests session et les autres jobs de CI ont réussi sur ce run ; nouvelle validation CI requise.
+
+
+### Validation CI — sélecteur de titre anglais
+
+- CI #225, commit 5b66fcefdbcbef5eebd598e550ab5ce4b4db5eda : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
+- Les quatre tests Chromium réussissent ; la bascule de langue Français → English → Français valide les noms accessibles, aria-pressed, le titre H1 et l'attribut lang.

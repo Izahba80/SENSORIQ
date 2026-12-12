@@ -623,3 +623,9 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - CI #224 : seul le test d'accessibilité de langue a échoué sur un sélecteur de titre ambigu (plusieurs headings contenaient "Workspaces").
 - Le sélecteur vise désormais le h1 exact. Pas de changement applicatif.
 - Nouvelle CI à vérifier avant de poursuivre.
+
+
+## Validation — test de bascule de langue
+
+- CI #225 sur 5b66fcefdbcbef5eebd598e550ab5ce4b4db5eda : 4/4 réussis.
+- Le test Chromium confirme la bascule Français → English → Français et la mise à jour des noms accessibles et de l'attribut lang.
