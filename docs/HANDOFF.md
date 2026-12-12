@@ -284,3 +284,15 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - CI #162 (run `48981480261`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL — sur le HEAD documentaire `5b77df68745020d0d74f472e57976fa4ba808f96`.
 
 **Suite :** auditer le statut HTTP d'une contention SQLite prolongée et le rollback de la création espace + audit sous verrou. CLI-01 reste différé ; ne pas introduire de fonctionnalité multi-instance.
+
+
+## Passation — DB-01 clôturé après CI verte (12 décembre 2026)
+
+- HEAD PR #3 : `59b89e58c3367669538c292af3563ccdea9d0490`.
+- DB-01 clôturé sur le périmètre de la contention SQLite : l'erreur `database is locked` après le délai de 5 s devient `MetadataStoreUnavailableError` ; la création d'espace renvoie HTTP 503 `storage.temporarily_unavailable` au format RFC 9457.
+- Le test de contention vérifie le rollback complet de la transaction création espace + audit : aucune ligne `workspace` ni `audit_event` partielle n'est conservée. Le test API vérifie le contrat 503 et l'absence de fuite du diagnostic SQLite.
+- Aucun retry automatique n'est introduit. Les erreurs SQLite autres que le verrou ciblé ne sont pas reclassées comme indisponibilité temporaire.
+- CI #168 (run `48983394259`) : **3/3 jobs réussis** — Ubuntu, Windows et PostgreSQL — sur le HEAD exact ci-dessus.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` demeure inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine étape :** reprendre l'audit session/API et persistance en lecture seule, identifier le prochain défaut démontrable, puis corriger uniquement celui-ci. La validation sur l'ordinateur local reste à effectuer par l'utilisateur ; aucune exécution locale n'est revendiquée ici.
