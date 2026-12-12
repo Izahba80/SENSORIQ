@@ -704,3 +704,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Action ciblée ajoutée dans le commit en cours : tests unitaires des conversions et cas limites de `UUIDText`, `UTCDateTime` et `JSONDocument`, sans modifier le code de production ni fixer de seuil arbitraire. Les résultats doivent être confirmés par la CI sur le nouveau SHA.
 - Les autres taux (logging 85 %, session_manager 87 %, CLI 87 %) seront analysés après cette vérification, selon les risques fonctionnels et non par simple optimisation du pourcentage.
 - TEST-01 reste ouvert jusqu'à l'analyse du rapport complet et à la décision sur l'archivage HTML/XML. Aucun seuil global n'est adopté à ce stade.
+
+
+### Suivi TEST-01 — correction de la règle Ruff PT011 (13 décembre 2026)
+
+- CI #236 sur le commit `111ae52861400e7498adb079cfb10de8926fb6a0` : PostgreSQL et Chromium réussissent ; Windows et Ubuntu échouent tous deux à l'étape Ruff.
+- Cause précise : l'assertion du rejet d'un nombre JSON non fini utilisait `pytest.raises(ValueError)` sans `match`, ce qui déclenche PT011. Il ne s'agit pas d'un échec fonctionnel observé dans le code de production.
+- Le message d'erreur est vérifié dans l'implémentation : `json.dumps(..., allow_nan=False)` lève `ValueError` avec le texte `Out of range float values are not JSON compliant`. Le test est resserré sur ce message exact.
+- Correctif limité au test et à la traçabilité ; aucun changement du code applicatif ou de la configuration Ruff. La CI du nouveau SHA doit confirmer les quatre jobs avant de clôturer cette action.

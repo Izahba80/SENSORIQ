@@ -80,5 +80,5 @@ def test_json_document_rejects_non_object_values_and_non_finite_numbers() -> Non
         column_type.process_result_value(b'{"value": 1}', sqlite_dialect)
     with pytest.raises(TypeError, match="objet"):
         column_type.process_result_value("[1, 2]", sqlite_dialect)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Out of range float values are not JSON compliant"):
         column_type.process_bind_param({"value": float("nan")}, sqlite_dialect)

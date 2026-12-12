@@ -718,3 +718,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - La revue identifie `src/sensoriq/adapters/db_types.py` comme priorité de test (74 %) en raison des conversions UUID, datetime UTC et JSON entre SQLite/PostgreSQL.
 - Ajout ciblé : tests unitaires des branches de conversion et des entrées invalides de ces trois types dans `tests/unit/test_db_types.py`, sans toucher au code de production. Le commit et la CI doivent être vérifiés avant clôture.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — correction Ruff PT011 dans le test JSON (13 décembre 2026)
+
+- HEAD de départ : `111ae52861400e7498adb079cfb10de8926fb6a0`, PR #3 ouverte en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- CI #236 (run `49040094763`) : PostgreSQL et Chromium réussissent ; Windows et Ubuntu échouent au lint Ruff, tous deux sur PT011 dans `tests/unit/test_db_types.py`, ligne de l'assertion `pytest.raises(ValueError)` trop large.
+- Vérification de la source : `JSONDocument.process_bind_param` utilise `json.dumps(..., allow_nan=False)`. Le test cible maintenant le message précis `Out of range float values are not JSON compliant`.
+- Modification limitée à l'assertion de test ; mise à jour de `QUALITY_REVIEW.md` et de cette passation. Aucun code de production, règle de sécurité, migration ou dépendance modifié.
+- Vérifier les quatre jobs CI sur le nouveau SHA. Ne pas fusionner la PR et ne pas modifier `main`.
