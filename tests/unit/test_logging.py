@@ -85,9 +85,7 @@ def test_quoted_inline_secrets_with_spaces_are_fully_redacted() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
 
-    structlog.get_logger().error(
-        "request failed password=\"two words\" token='secret phrase'"
-    )
+    structlog.get_logger().error("request failed password=\"two words\" token='secret phrase'")
 
     record = json.loads(stream.getvalue())
     assert "two words" not in record["event"]
