@@ -296,3 +296,16 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` demeure inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine étape :** reprendre l'audit session/API et persistance en lecture seule, identifier le prochain défaut démontrable, puis corriger uniquement celui-ci. La validation sur l'ordinateur local reste à effectuer par l'utilisateur ; aucune exécution locale n'est revendiquée ici.
+
+
+## Passation — SEC-01, cycle de vie de la session locale (12 décembre 2026)
+
+- Correctif livré sur la branche chore/stabilization-pass, commit applicatif initial ce0fcfc0ea7bc0105c521c93a72245d125813d55, puis ajustements de tests jusqu'au HEAD ce52afe3acaa16bb4a2ca57ddcd8959bed4cbea7.
+- Jeton de lancement à usage unique, consommation atomique, session distincte aléatoire ; seuls les condensats SHA-256 sont conservés côté serveur. Expiration glissante 30 min et absolue 12 h, configurable par TOML et variables d'environnement. Déconnexion via DELETE /api/v1/local/session, révocation serveur et suppression du cookie.
+- La SPA affiche une action de déconnexion FR/EN. Au redémarrage du processus, le registre de sessions en mémoire est recréé et les anciennes sessions deviennent invalides. Le serveur demeure en loopback HTTP ; le cookie Secure reste désactivé pour cette configuration locale.
+- Tests déterministes avec horloge simulée pour les deux expirations, tests de concurrence sur l'échange unique, révocation, cookie et parcours API après déconnexion. Aucun sleep de longue durée.
+- CI #174 (run 48986073190) : 3/3 jobs réussis sur le HEAD exact ce52afe3acaa16bb4a2ca57ddcd8959bed4cbea7 — Ubuntu 63 passés / 4 ignorés ; Windows 63 passés / 4 ignorés ; PostgreSQL 24 passés / 1 ignoré / 3 désélectionnés. Formatage, analyse statique, typage, contrats d'architecture, audit de dépendances, lint/build frontend et smoke test de roue réussis.
+- SEC-01 est clôturé pour le cycle de session locale. Limites : stockage de sessions en mémoire, un seul processus local ; le redémarrage invalide les sessions ; aucun support multi-instance. La vérification manuelle du lancement, de l'expiration réelle et de la déconnexion sur le Dell reste à effectuer par l'utilisateur lors de la phase locale.
+- PR #3 demeure ouverte, en brouillon et non fusionnée. main reste inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3. Ne pas fusionner sans autorisation explicite.
+
+Suite : poursuivre le reste de l'audit de stabilisation (contrôles sécurité restants, puis validation locale sur le poste Windows) sans démarrer de nouvelle fonctionnalité.
