@@ -630,3 +630,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - CI #227, commit ce6cb8d76bc4babab1bfebccbe866fdfda15d6ce : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
 - Les tests frontend vérifient le contraste du texte principal et secondaire, des focus rings sur page/surface/accent-soft, l'icône d'erreur, et les cibles interactives réelles de 24 × 24 px minimum.
 - Les quatre tests Chromium réussissent.
+
+
+## 45. DB-01 — revue complémentaire concurrence et atomicité (12 décembre 2026)
+
+- Relecture de src/sensoriq/adapters/metadata_store.py et tests/integration/test_metadata_store.py : aucune anomalie supplémentaire identifiée dans le périmètre actuel.
+- Couverture confirmée : SQLite WAL, foreign_keys, busy_timeout 5000 ms ; BEGIN IMMEDIATE pour les écritures ; création espace + événement d'audit atomique ; conflit de nom sous concurrence SQLite et PostgreSQL ; huit ajouts d'audit concurrents sans perte ; timeout de verrou SQLite sans événement partiel ; rollback complet espace + audit lors du timeout.
+- PostgreSQL : migration, JSONB/UUID/timestamps timezone-aware, trigger append-only et concurrence de création/audit couverts par les tests d'intégration.
+- Aucun correctif requis à cette étape. Limites restantes : stress prolongé multi-processus, crash/reprise après arrêt brutal, restauration/sauvegarde et scénarios d'indisponibilité PostgreSQL prolongée ; à traiter avec les tests de résilience avant déploiement.
+- CI #228, commit 2d7b701aac57a1421757116b2568d9359508e187 : 4/4 réussis.

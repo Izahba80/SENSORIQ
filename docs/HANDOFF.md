@@ -644,3 +644,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - CI #227 sur ce6cb8d76bc4babab1bfebccbe866fdfda15d6ce : 4/4 réussis.
 - Tests de contraste étendus au texte principal, focus ring sur accent-soft et icône d'erreur ; contrôles E2E des cibles interactives >= 24 × 24 px.
 - Les quatre tests Chromium passent.
+
+
+## Passation — revue complémentaire DB-01
+
+- Revue du store SQLAlchemy et de ses tests : atomicité espace/audit, conflits concurrents SQLite/PostgreSQL, huit ajouts audit concurrents, timeout SQLite 5 s et rollback sans données partielles sont couverts.
+- Pas de correction supplémentaire justifiée par les éléments inspectés.
+- Restent à prévoir avant déploiement : stress multi-processus prolongé, crash/reprise, sauvegarde/restauration et indisponibilité PostgreSQL longue.
+- CI #228 sur 2d7b701 : 4/4 réussis.
