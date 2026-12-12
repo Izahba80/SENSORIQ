@@ -435,3 +435,13 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le test ne prend plus la présence d'un bouton traduit comme preuve de synchronisation. Il attend la réponse réelle `POST /api/v1/local/session`, vérifie le statut `204`, puis attend le cookie `sensoriq_launch` et contrôle uniquement ses attributs non secrets.
 - Cette modification rend le point de défaillance observable : si l'échange échoue, l'assertion indique directement son statut HTTP ; si l'échange réussit, le test continue avec la session établie.
 - Aucun changement des contrôles de sécurité ni de l'authentification de production. Validation CI du nouveau SHA requise ; SEC-01 reste ouvert.
+
+## 26. SEC-01 — diagnostic isolé du jeton E2E (12 décembre 2026)
+
+- CI #201 (run `49003469535`) sur `66fc2e0f86f65f672196b511f76684c6998f913a` : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue sur `POST /api/v1/local/session` avec HTTP 401 au lieu de 204.
+- Le code de session indique que ce statut signifie que le jeton ne correspond pas au jeton attendu ou qu'il a déjà été consommé. Le journal CI ne permet pas de départager ces possibilités ni de prouver que Playwright et le serveur E2E utilisent la même valeur.
+- Diagnostic ajouté uniquement à `scripts/e2e_server.py`, serveur éphémère réservé aux tests : avant la navigation, le test compare le jeton reçu à celui du serveur et au condensat configuré dans le gestionnaire, puis vérifie qu'il n'est pas déjà consommé. La réponse ne contient que trois booléens ; aucun jeton ni condensat n'est exposé. Cette route n'existe pas dans l'application de production.
+- Aucun changement de l'authentification de production, des cookies ou des règles d'accès. Le diagnostic n'est pas une correction : il doit être validé par la CI sur le nouveau SHA.
+- SEC-01 reste ouvert jusqu'à réussite du scénario Chromium multi-onglets. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée.
+
+**Prochaine action :** lire les trois résultats du diagnostic dans la CI, corriger uniquement la cause confirmée, puis exiger les quatre jobs verts sur le même commit.

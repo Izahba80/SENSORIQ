@@ -445,3 +445,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - SEC-01 reste ouvert jusqu'à réussite du parcours navigateur multi-onglets. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine action :** contrôler le statut HTTP de l'échange et les quatre jobs sur le nouveau SHA.
+
+## Passation — diagnostic isolé du jeton E2E (12 décembre 2026)
+
+- HEAD de départ : `66fc2e0f86f65f672196b511f76684c6998f913a` ; CI #201 (`49003469535`) : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue sur l'échange du jeton (`POST /api/v1/local/session`, HTTP 401 au lieu de 204).
+- Le journal prouve le statut 401, mais ne départage pas un jeton différent d'un jeton déjà consommé. Le code de production n'a pas été modifié.
+- Diagnostic ajouté uniquement au serveur éphémère `scripts/e2e_server.py` : le test demande trois booléens non secrets (jeton du test identique au jeton du serveur, gestionnaire configuré avec ce même jeton, jeton déjà consommé ou non) avant de lancer le navigateur. Aucun jeton ni condensat n'est retourné. La route n'est pas montée par l'application livrée.
+- Résultat attendu : le prochain job Chromium permettra d'identifier précisément à quelle étape la valeur ou l'état diverge. Ne pas déclarer SEC-01 corrigé avant réussite du test multi-onglets.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** lire les trois booléens du diagnostic dans le nouveau run, puis corriger la cause démontrée.

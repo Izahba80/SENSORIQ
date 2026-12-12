@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import secrets
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 import uvicorn
+from fastapi import Request
+from fastapi.responses import JSONResponse
 from alembic import command
 from alembic.config import Config
 
@@ -58,6 +62,38 @@ def main() -> None:
             web_root=web_root,
             session_idle_timeout_seconds=120,
             session_absolute_timeout_seconds=600,
+        )
+
+        async def diagnose_launch_token(request: Request) -> JSONResponse:
+            """Expose uniquement des booléens au harness E2E local."""
+            payload = await request.json()
+            provided_token = payload.get("token") if isinstance(payload, dict) else None
+            server_digest = hashlib.sha256(launch_token.encode("ascii")).hexdigest()
+            provided_digest = (
+                hashlib.sha256(provided_token.encode("ascii")).hexdigest()
+                if isinstance(provided_token, str) and provided_token.isascii()
+                else ""
+            )
+            manager = app.state.local_session_manager
+            manager_digest = manager._launch_token_digest or ""
+            return JSONResponse(
+                {
+                    "provided_token_matches_server": secrets.compare_digest(
+                        provided_digest, server_digest
+                    ),
+                    "manager_token_matches_server": secrets.compare_digest(
+                        manager_digest, server_digest
+                    ),
+                    "token_already_consumed": manager._launch_token_consumed,
+                }
+            )
+
+        # Route réservée à ce serveur éphémère de tests, jamais à l'application livrée.
+        app.add_api_route(
+            "/__e2e/diagnostics/launch-token",
+            diagnose_launch_token,
+            methods=["POST"],
+            include_in_schema=False,
         )
         try:
             uvicorn.run(

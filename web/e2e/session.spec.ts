@@ -5,6 +5,17 @@ const launchToken = process.env.SENSORIQ_E2E_LAUNCH_TOKEN;
 test("revoking a local session clears protected data in every tab", async ({ context, page }) => {
   expect(launchToken, "Playwright must provide an isolated launch token").toBeTruthy();
 
+  const diagnosticResponse = await page.request.post(
+    "http://127.0.0.1:8000/__e2e/diagnostics/launch-token",
+    { data: { token: launchToken } },
+  );
+  expect(diagnosticResponse.status()).toBe(200);
+  expect(await diagnosticResponse.json()).toEqual({
+    provided_token_matches_server: true,
+    manager_token_matches_server: true,
+    token_already_consumed: false,
+  });
+
   const exchangeResponsePromise = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/v1/local/session") &&
