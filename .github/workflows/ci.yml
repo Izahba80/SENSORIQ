@@ -98,3 +98,9 @@ jobs:
         run: uv sync --locked
       - name: Tests d'intégration PostgreSQL
         run: uv run pytest tests/integration -m integration
+      - name: Vérifier le cycle de migration PostgreSQL
+        run: |
+          export SENSORIQ_DATABASE_URL="${SENSORIQ_TEST_POSTGRES_URL}"
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic current
