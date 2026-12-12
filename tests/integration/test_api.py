@@ -14,6 +14,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, text
+from starlette.types import Message, Receive, Scope, Send
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import RequestBodyLimitMiddleware, create_app
@@ -319,15 +320,15 @@ def test_request_body_limit_handles_streamed_body_without_content_length() -> No
                 for index, chunk in enumerate(chunks)
             ]
         )
-        sent: list[dict[str, object]] = []
+        sent: list[Message] = []
 
-        async def receive() -> dict[str, object]:
+        async def receive() -> Message:
             return next(messages)
 
-        async def send(message: dict[str, object]) -> None:
+        async def send(message: Message) -> None:
             sent.append(message)
 
-        async def downstream(scope, receive, send) -> None:
+        async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
             while True:
                 message = await receive()
                 if not message.get("more_body", False):
