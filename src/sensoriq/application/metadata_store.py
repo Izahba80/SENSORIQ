@@ -18,6 +18,10 @@ class WorkspaceOwnerNotFoundError(Exception):
     """Le propriétaire demandé n'existe pas dans le dépôt."""
 
 
+class MetadataStoreUnavailableError(Exception):
+    """Le stockage est temporairement indisponible."""
+
+
 class MetadataStore(Protocol):
     """Opérations de persistance nécessaires au bootstrap et aux espaces."""
 
