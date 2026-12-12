@@ -6,13 +6,21 @@ export function createSessionCoordinator({
   clearTimer = clearTimeout,
 }) {
   let sessionId;
-  let expiresAt;
+  let idleExpiresAt;
+  let absoluteExpiresAt;
   let timer;
   let invalidated = false;
 
   const cancelTimer = () => {
     if (timer !== undefined) clearTimer(timer);
     timer = undefined;
+  };
+
+  const scheduleExpiry = () => {
+    cancelTimer();
+    if (idleExpiresAt === undefined || absoluteExpiresAt === undefined) return;
+    const expiresAt = Math.min(idleExpiresAt, absoluteExpiresAt);
+    timer = setTimer(checkExpiry, Math.max(0, expiresAt - now()));
   };
 
   const invalidate = ({ broadcast = true } = {}) => {
@@ -25,24 +33,43 @@ export function createSessionCoordinator({
       });
     }
     sessionId = undefined;
-    expiresAt = undefined;
+    idleExpiresAt = undefined;
+    absoluteExpiresAt = undefined;
     cancelTimer();
     invalidated = true;
     onInvalidate();
   };
 
   const checkExpiry = () => {
-    if (expiresAt !== undefined && now() >= expiresAt) invalidate();
+    if (
+      idleExpiresAt !== undefined &&
+      absoluteExpiresAt !== undefined &&
+      now() >= Math.min(idleExpiresAt, absoluteExpiresAt)
+    ) {
+      invalidate();
+    }
   };
 
   const receiveMessage = (event) => {
     const message = event.data;
-    if (
-      message?.type === "session-invalidated" &&
-      typeof message.sessionId === "string" &&
-      message.sessionId === sessionId
-    ) {
+    if (message?.sessionId !== sessionId || typeof sessionId !== "string") return;
+
+    if (message.type === "session-invalidated") {
       invalidate({ broadcast: false });
+      return;
+    }
+
+    if (
+      message.type === "session-deadline" &&
+      Number.isFinite(message.idleExpiresAt) &&
+      Number.isFinite(message.absoluteExpiresAt)
+    ) {
+      idleExpiresAt = Math.max(idleExpiresAt ?? 0, message.idleExpiresAt);
+      absoluteExpiresAt = Math.min(
+        absoluteExpiresAt ?? Number.POSITIVE_INFINITY,
+        message.absoluteExpiresAt,
+      );
+      scheduleExpiry();
     }
   };
 
@@ -65,11 +92,28 @@ export function createSessionCoordinator({
         return;
       }
 
-      sessionId = nextSessionId;
-      expiresAt = now() + Math.min(idleSeconds, absoluteSeconds) * 1000;
+      const observedAt = now();
+      const nextIdleExpiresAt = observedAt + idleSeconds * 1000;
+      const nextAbsoluteExpiresAt = observedAt + absoluteSeconds * 1000;
+      if (sessionId !== nextSessionId) {
+        sessionId = nextSessionId;
+        idleExpiresAt = nextIdleExpiresAt;
+        absoluteExpiresAt = nextAbsoluteExpiresAt;
+      } else {
+        idleExpiresAt = Math.max(idleExpiresAt ?? 0, nextIdleExpiresAt);
+        absoluteExpiresAt = Math.min(
+          absoluteExpiresAt ?? Number.POSITIVE_INFINITY,
+          nextAbsoluteExpiresAt,
+        );
+      }
       invalidated = false;
-      cancelTimer();
-      timer = setTimer(checkExpiry, Math.max(0, expiresAt - now()));
+      scheduleExpiry();
+      channel?.postMessage({
+        type: "session-deadline",
+        sessionId,
+        idleExpiresAt,
+        absoluteExpiresAt,
+      });
     },
     invalidate() {
       invalidate();

@@ -70,9 +70,7 @@ test("expires locally at the earliest server-provided session deadline", () => {
 
   harness.advance(1);
   assert.equal(harness.invalidations, 1);
-  assert.deepEqual(harness.messages, [
-    { type: "session-invalidated", sessionId: "session-a" },
-  ]);
+  assert.equal(harness.messages.at(-1).type, "session-invalidated");
 });
 
 test("accepts refreshed deadlines from a later authenticated response", () => {
@@ -87,11 +85,48 @@ test("accepts refreshed deadlines from a later authenticated response", () => {
   assert.equal(harness.invalidations, 1);
 });
 
-test("ignores stale cross-tab invalidation messages for another session", () => {
+test("another tab's authenticated activity refreshes the idle deadline", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-a", "20", "600"));
+  harness.advance(10_000);
+  harness.channel.deliver({
+    type: "session-deadline",
+    sessionId: "session-a",
+    idleExpiresAt: 41_000,
+    absoluteExpiresAt: 601_000,
+  });
+  harness.advance(20_000);
+
+  assert.equal(harness.invalidations, 0);
+  harness.advance(10_000);
+  assert.equal(harness.invalidations, 1);
+});
+
+test("a deadline message cannot extend the absolute deadline", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-a", "60", "20"));
+  harness.channel.deliver({
+    type: "session-deadline",
+    sessionId: "session-a",
+    idleExpiresAt: 100_000,
+    absoluteExpiresAt: 100_000,
+  });
+
+  harness.advance(20_000);
+  assert.equal(harness.invalidations, 1);
+});
+
+test("ignores stale cross-tab messages for another session", () => {
   const harness = createHarness();
   harness.coordinator.observeResponse(response("session-new"));
 
   harness.channel.deliver({ type: "session-invalidated", sessionId: "session-old" });
+  harness.channel.deliver({
+    type: "session-deadline",
+    sessionId: "session-old",
+    idleExpiresAt: 100_000,
+    absoluteExpiresAt: 200_000,
+  });
 
   assert.equal(harness.invalidations, 0);
 });
@@ -103,7 +138,7 @@ test("matching cross-tab invalidation clears the session without rebroadcasting"
   harness.channel.deliver({ type: "session-invalidated", sessionId: "session-a" });
 
   assert.equal(harness.invalidations, 1);
-  assert.equal(harness.messages.length, 0);
+  assert.equal(harness.messages.filter((message) => message.type === "session-invalidated").length, 0);
   assert.equal(harness.timers.size, 0);
 });
 
