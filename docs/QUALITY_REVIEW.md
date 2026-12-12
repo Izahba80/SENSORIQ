@@ -265,3 +265,14 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - Décision provisoire : ne pas ajouter de retry automatique. Le timeout et l'absence d'écriture partielle sont désormais caractérisés. Le contrat API d'une contention prolongée et le chemin combiné création espace + audit sous verrou restent à examiner ; DB-01 demeure ouvert jusqu'à cette décision.
 
 **Prochaine action :** vérifier le traitement API d'une contention SQLite prolongée et tester le chemin atomique espace + audit sous verrou, puis terminer l'audit du bootstrap `local-owner`. Ne pas modifier le délai de 5 s ni ajouter de retry sans justification mesurée.
+
+
+## 9. Mise à jour de revue — bootstrap du propriétaire local (12 décembre 2026)
+
+- Revue statique de `src/sensoriq/cli/main.py` et des tests CLI/intégration : `_ensure_local_owner` recherche le compte fixe `local-owner`, le crée s'il est absent, puis réutilise son identifiant aux démarrages séquentiels.
+- Le test `test_serve_runs_migrations_before_starting_loopback_server` vérifie deux démarrages successifs sur le même `data_root` : même identifiant de propriétaire, jeton de lancement renouvelé, migrations présentes et serveur limité à `127.0.0.1:8000`.
+- Le cas de deux démarrages réellement simultanés conserve le risque CLI-01 : lecture suivie d'une insertion unique, donc un des démarrages peut échouer sur conflit d'unicité. Aucun risque de double propriétaire ou de corruption n'est identifié ; un seul serveur sur le port fixe est le mode pris en charge.
+- Décision : ne pas introduire de get-or-create concurrent tant que le multi-instance n'est pas un scénario supporté. CLI-01 reste P2 différé, sans correction applicative.
+- CI #162 (run `48981480261`) : **3/3 réussis** — Ubuntu, Windows et PostgreSQL — sur le HEAD documentaire `5b77df68745020d0d74f472e57976fa4ba808f96`.
+
+**Prochaine action :** terminer la caractérisation du contrat HTTP en cas de contention SQLite prolongée et couvrir le chemin création espace + audit sous verrou. CLI-01 demeure différé tant que le multi-instance n'est pas requis.
