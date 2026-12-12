@@ -127,3 +127,7 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - Aucune implémentation de production de la queue n'est autorisée avant validation du protocole et réalisation du spike expérimental.
 
 **Prochaine action :** faire valider le protocole S2 avant toute expérimentation. Ensuite, exécuter le spike en deux séances et décider ADR-007 sur preuves.
+## Catalogue d'audit — décision de périmètre
+
+- Revue croisée des règles métier et des cas d'usage livrés : seuls workspace.created et l'échange de session locale existent actuellement comme flux pertinents ; les imports, versions, pipelines, exécutions, suppressions et restaurations ne sont pas encore des opérations API implémentées.
+- AUD-02 ajouté au registre : ne pas produire des événements fictifs pour des fonctionnalités absentes. Définir le catalogue progressivement avec chaque cas d'usage réel ; liste blanche de contexte et exclusion des secrets/jetons/contenus. Préserver l'atomicité métier + audit ou prévoir une outbox si l'opération devient asynchrone.
