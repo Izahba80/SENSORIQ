@@ -111,12 +111,12 @@ class RequestBodyLimitMiddleware:
             if message["type"] == "http.request":
                 received_bytes += len(message.get("body", b""))
                 if received_bytes > self.max_body_bytes:
-                    raise _RequestBodyTooLarge
+                    raise _RequestBodyTooLargeError
             return message
 
         try:
             await self.app(scope, receive_limited, send)
-        except _RequestBodyTooLarge:
+        except _RequestBodyTooLargeError:
             await self._reject(scope, receive, send)
 
     async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -126,7 +126,7 @@ class RequestBodyLimitMiddleware:
         await response(scope, receive, send)
 
 
-class _RequestBodyTooLarge(Exception):
+class _RequestBodyTooLargeError(Exception):
     """Signal interne : le corps dépasse la limite configurée."""
 
 
