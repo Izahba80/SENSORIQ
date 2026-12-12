@@ -22,14 +22,15 @@ class FakeClock:
 
 def test_launch_token_is_consumed_once_and_session_token_is_distinct() -> None:
     clock = FakeClock()
-    manager = LocalSessionManager("bootstrap-value-for-test", clock=clock)
+    launch_value = "bootstrap-value-for-test"
+    manager = LocalSessionManager(launch_value, clock=clock)
 
     session_token = manager.exchange("bootstrap-value-for-test")
 
     assert session_token is not None
-    assert session_token != "bootstrap-value-for-test"
+    assert session_token != launch_value
     assert manager.authenticate(session_token)
-    assert manager.exchange("bootstrap-value-for-test") is None
+    assert manager.exchange(launch_value) is None
 
 
 def test_concurrent_launch_exchange_creates_exactly_one_session() -> None:
