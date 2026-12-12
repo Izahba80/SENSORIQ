@@ -639,3 +639,13 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - PostgreSQL : migration, JSONB/UUID/timestamps timezone-aware, trigger append-only et concurrence de création/audit couverts par les tests d'intégration.
 - Aucun correctif requis à cette étape. Limites restantes : stress prolongé multi-processus, crash/reprise après arrêt brutal, restauration/sauvegarde et scénarios d'indisponibilité PostgreSQL prolongée ; à traiter avec les tests de résilience avant déploiement.
 - CI #228, commit 2d7b701aac57a1421757116b2568d9359508e187 : 4/4 réussis.
+
+
+## 46. T-007 / ADR-005 / ADR-006 — revue du benchmark S1 (12 décembre 2026)
+
+- Relecture de benchmarks/s1.py, benchmarks/s1_engine.py, tests/integration/test_s1_benchmark.py, du rapport JSON et des ADR-005/006 : le générateur est déterministe (seed), la matrice couvre 18 combinaisons + le cas cible 10 M × 10, les contrôles valident lignes, colonnes, types et taux de valeurs manquantes.
+- Le banc isole ses fichiers dans un répertoire temporaire hors dépôt, vérifie l'espace disque, fixe threads/mémoire, désactive l'auto-chargement d'extensions et écrit le rapport JSON de façon atomique après chaque cas.
+- Aucun défaut de correction ou de sécurité identifié dans le périmètre du spike. Les ADR restent acceptées pour la faisabilité S1.
+- Limite importante confirmée : rapport de référence = une répétition par cas, un seul poste Windows et données synthétiques. Le résultat est reproductible, mais ne fournit ni médiane/variance ni qualification multi-matériel ou données réelles.
+- À prévoir avant de figer les objectifs de production : au moins 3–5 répétitions par cas cible, médiane et dispersion, exécution Linux, données représentatives, mesures froides/chaudes et suivi du pic RSS/disque. Les cas 10 M × 100 montrent déjà que SUMMARIZE dépasse 30 s (40,44 s) ; la cible < 30 s ne s'applique qu'au cas 10 M × 10.
+- Aucun changement de code requis maintenant : il s'agit d'un spike validé, pas d'une performance contractuelle. CI #229, commit b14ed0273762fc02eed3f813069028805c98be27 : 4/4 réussis.

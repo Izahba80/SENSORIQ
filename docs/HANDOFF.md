@@ -652,3 +652,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Pas de correction supplémentaire justifiée par les éléments inspectés.
 - Restent à prévoir avant déploiement : stress multi-processus prolongé, crash/reprise, sauvegarde/restauration et indisponibilité PostgreSQL longue.
 - CI #228 sur 2d7b701 : 4/4 réussis.
+
+
+## Passation — revue benchmark S1 / ADR-005 / ADR-006
+
+- Le spike S1 est reproductible : seed fixe, 19 cas, validation schéma/données, rapport JSON atomique, fichiers temporaires hors dépôt et garde-fous espace disque/mémoire.
+- ADR-005/006 acceptées pour faisabilité S1. Le rapport reste une seule répétition sur un poste Windows avec données synthétiques ; pas de garantie de performance générale.
+- À faire avant les objectifs de production : 3–5 répétitions, médiane/dispersion, Linux, données réelles, mesures froides/chaudes. Le cas 10 M × 100 dépasse 30 s pour SUMMARIZE (40,44 s), hors cible définie 10 M × 10.
+- Aucun correctif immédiat. CI #229 sur b14ed027 : 4/4 réussis.
