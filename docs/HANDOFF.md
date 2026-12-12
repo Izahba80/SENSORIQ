@@ -239,3 +239,14 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 ouverte et en brouillon ; PR #2 ouverte et prête pour revue ; `main` inchangée. Aucune fusion.
 
 **Prochaine action :** audit accessibilité global en lecture seule, puis audit des scénarios session/API et préparation de la validation PostgreSQL locale. Ne pas fusionner sans autorisation explicite.
+
+## Mise à jour de passation — audit responsive (12 décembre 2026)
+
+- Revue statique de la SPA : lien d'évitement, landmarks, annonces de chargement/erreur, focus visible, langue du document et réduction des animations sont présents.
+- Un risque de débordement du header aux très petites largeurs (320 px) a été identifié : sidebar fixe + espacements du header. Correctif ciblé dans `web/src/App.css` : gap mobile 8 px et breadcrumb contractible (`min-width: 0`).
+- Test Node de non-régression ajouté pour ces règles CSS, sans dépendance supplémentaire. Il ne remplace pas la mesure dans un navigateur réel.
+- Commit `db6bfc523269edfe910e7dfbb88a73e3924050a3`. CI du commit à contrôler ; la validation immédiatement précédente sur `1924f1a` était verte (run `48975153898`, Windows/Ubuntu/PostgreSQL).
+- WEB-02 demeure ouvert pour la validation clavier, lecteur d'écran, zoom/réflow et responsive navigateur ; WEB-03 demeure ouvert pour les tests de rendu et parcours App complets.
+- PR #3 reste ouverte et en brouillon ; aucune fusion ni modification de `main`.
+
+**Prochaine action :** vérifier la CI du correctif responsive, puis poursuivre l'audit des journaux et des scénarios de session/API.

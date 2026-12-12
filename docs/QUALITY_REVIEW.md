@@ -227,3 +227,15 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - PR #3 reste ouverte et en brouillon ; `main` inchangée.
 
 **Suite :** finir la revue accessibilité globale sans changer les comportements validés ; ensuite reprendre l'audit des scénarios session/erreurs et préparer la validation locale PostgreSQL.
+
+## 17. Revue responsive et navigation — correctif ciblé (12 décembre 2026)
+
+- Revue statique de `App.tsx`, `App.css`, `index.css`, `main.tsx` et des ressources i18n.
+- Points positifs confirmés dans le code : lien d'évitement vers `main` focusable, régions `nav` nommée et `main` unique, états de chargement/erreur annoncés (`role=status` / `role=alert`), focus visible, attribut `lang` synchronisé avec la langue active, respect de `prefers-reduced-motion`.
+- Défaut responsive identifié par calcul de largeur minimale : à la largeur CSS minimale prise en charge (320 px), le header mobile conservait un espacement horizontal de 20 px entre breadcrumb et toolbar, alors que la sidebar fixe réduit déjà la largeur disponible. Le contenu intrinsèque du breadcrumb et de la toolbar pouvait dépasser la largeur intérieure.
+- Correctif sur `web/src/App.css` : espacement du header réduit à 8 px au breakpoint 520 px et `min-width: 0` ajouté au breadcrumb pour autoriser sa contraction.
+- Test Node de non-régression ajouté : vérifie les règles mobiles de gap et de contraction. Il protège le contrat CSS, mais ne remplace pas un test navigateur mesurant le débordement réel.
+- **État de validation :** le HEAD précédent `1924f1a487a5dd42875e159426d63f44448d9304` est vert sur Windows, Ubuntu et PostgreSQL (run `48975153898`). Le correctif est commit `db6bfc523269edfe910e7dfbb88a73e3924050a3` ; sa CI propre doit être vérifiée avant clôture.
+- WEB-02 reste ouvert : audit manuel clavier/lecteur d'écran, zoom/réflow et vérification responsive sur navigateur réel. WEB-03 reste ouvert pour les tests de rendu et parcours complets App/browser.
+
+**Suite :** vérifier la CI du commit `db6bfc5`, puis poursuivre l'audit des erreurs de session et des journaux. Aucun framework UI supplémentaire ni fonctionnalité produit ajouté.
