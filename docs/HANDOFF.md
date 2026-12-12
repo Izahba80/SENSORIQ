@@ -574,3 +574,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Cause : les boutons revenaient en libellés complets juste après 520 px alors que la sidebar restait compacte jusqu'à 800 px.
 - Correction : boutons icon-only à toute largeur <= 800 px, avec SVG, aria-label et title accessibles. La matrice de test continue de couvrir les seuils 520/521 et 800/801.
 - CI 4/4 requise sur le nouveau commit.
+
+
+## Validation — correction responsive 521 px
+
+- Commit dc510bf5b4a26c3a389d4ec08852c9ea457186e6, CI #218 : 4/4 réussis.
+- Les quatre tests Chromium réussissent ; le test accessibilité couvre neuf largeurs et le parcours clavier. Le correctif compact des boutons jusqu'à 800 px supprime le débordement mesuré à 521 px.
+- Restent à faire : test manuel lecteur d'écran, navigation clavier complète de toutes les vues futures et vérification sur appareils physiques.

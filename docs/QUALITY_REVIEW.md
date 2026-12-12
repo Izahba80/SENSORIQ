@@ -557,3 +557,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - CI #217 : le test keyboard passe, mais le contrôle responsive détecte un débordement horizontal à 521 px. Le breakpoint mobile était fixé à 520 px ; à 521 px, les boutons Déconnexion et thème retrouvaient leurs libellés longs alors que la barre latérale restait compacte jusqu'à 800 px.
 - Correction : appliquer la disposition compacte des boutons à toute la plage tablette (max-width: 800 px), avec icônes SVG visibles, aria-label et title conservés. Le breakpoint 520 px ne porte plus seul la compaction des actions.
 - Le test conserve les contrôles à 320, 390, 520, 521, 600, 800, 801, 1024 et 1280 px. Validation CI requise.
+
+
+### Validation CI — WEB-A11Y responsive
+
+- CI #218, commit dc510bf5b4a26c3a389d4ec08852c9ea457186e6 : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
+- Les 4 tests Chromium réussissent, dont la matrice de débordement à 9 largeurs (320–1280 px) et le parcours clavier avec focus visible.
+- Le débordement détecté à 521 px est corrigé par la compaction des actions sur toute la plage tablette jusqu'à 800 px.
+- L'audit manuel lecteur d'écran et l'inspection visuelle sur appareils réels restent à faire.
