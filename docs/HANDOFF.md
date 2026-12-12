@@ -596,3 +596,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Commit f35eee512ae3e37087491dc27ab674a54e2371ce, CI #220 : 4/4 réussis.
 - Le smoke test isolé fonctionne sur Windows et Ubuntu et vérifie désormais l'instanciation de create_app, le montage des routes racine/assets et les fichiers frontend JS/CSS depuis la roue installée.
 - PKG-01 est clôturé pour ce périmètre ; démarrage serveur réel et packaging de déploiement restent des tâches distinctes.
+
+
+## Passation — noms accessibles des boutons de langue
+
+- Les boutons FR/EN gardent leur apparence, mais exposent désormais les noms localisés Français/Anglais (French/English en anglais) via aria-label.
+- Le test vérifie les noms, aria-pressed et la navigation clavier.
+- CI à vérifier sur le nouveau commit. Aucun changement métier.

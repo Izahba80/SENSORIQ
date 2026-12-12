@@ -176,6 +176,7 @@ function App() {
             <div className="language-switch" role="group" aria-label={t("settings.language")}>
               <button
                 type="button"
+                aria-label={t("settings.french")}
                 aria-pressed={i18n.resolvedLanguage === "fr"}
                 onClick={() => void i18n.changeLanguage("fr")}
               >
@@ -183,6 +184,7 @@ function App() {
               </button>
               <button
                 type="button"
+                aria-label={t("settings.english")}
                 aria-pressed={i18n.resolvedLanguage === "en"}
                 onClick={() => void i18n.changeLanguage("en")}
               >

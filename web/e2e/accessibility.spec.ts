@@ -16,6 +16,10 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
 
   const logoutButton = page.getByRole("button", { name: "Déconnexion" });
   const themeButton = page.getByRole("button", { name: "Mode sombre" });
+  const frenchButton = page.getByRole("button", { name: "Français" });
+  const englishButton = page.getByRole("button", { name: "Anglais" });
+  await expect(frenchButton).toHaveAttribute("aria-pressed", "true");
+  await expect(englishButton).toHaveAttribute("aria-pressed", "false");
   await expect(logoutButton).toBeVisible();
   await expect(logoutButton.locator("svg")).toBeVisible();
   await expect(themeButton).toBeVisible();
@@ -41,9 +45,9 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   await expect(logoutButton).toBeFocused();
   await expect(logoutButton).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Shift+Tab");
-  await expect(page.getByRole("button", { name: "EN" })).toBeFocused();
+  await expect(englishButton).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(page.getByRole("button", { name: "FR" })).toBeFocused();
+  await expect(frenchButton).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(page.getByRole("link", { name: "Espaces" })).toBeFocused();
   await page.keyboard.press("Shift+Tab");

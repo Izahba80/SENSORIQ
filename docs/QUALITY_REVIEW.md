@@ -580,3 +580,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - CI #220, commit f35eee512ae3e37087491dc27ab674a54e2371ce : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
 - Le smoke test de la roue s'exécute avec succès sur Windows et Ubuntu ; il vérifie maintenant le CLI, la migration, la création de l'application installée, web_available, les routes / et /assets et les fichiers JS/CSS packagés.
 - PKG-01 est clôturé pour la validation de composition du package et des ressources frontend. Le lancement réel du serveur installé et les tests de déploiement restent à traiter dans la phase packaging/déploiement.
+
+
+## 41. WEB-A11Y — noms accessibles des sélecteurs de langue (12 décembre 2026)
+
+- Les boutons de langue exposaient seulement les libellés visibles « FR » et « EN ». Le groupe était correctement nommé « Langue » et aria-pressed indiquait la sélection, mais les noms des boutons n'étaient pas explicites pour les technologies d'assistance.
+- Ajout de aria-label localisés (« Français » / « Anglais », « French » / « English ») tout en conservant les abréviations visuelles et l'état aria-pressed.
+- Le test Chromium vérifie les noms accessibles, l'état sélectionné et le parcours clavier.
+- Validation CI requise sur le nouveau SHA.

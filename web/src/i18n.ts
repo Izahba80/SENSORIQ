@@ -14,6 +14,8 @@ void i18n.use(initReactI18next).init({
         },
         settings: {
           language: "Language",
+          french: "French",
+          english: "English",
           darkMode: "Dark mode",
           lightMode: "Light mode",
         },
@@ -62,6 +64,8 @@ void i18n.use(initReactI18next).init({
         },
         settings: {
           language: "Langue",
+          french: "Français",
+          english: "Anglais",
           darkMode: "Mode sombre",
           lightMode: "Mode clair",
         },
