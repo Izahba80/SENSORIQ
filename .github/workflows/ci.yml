@@ -107,3 +107,33 @@ jobs:
           uv run alembic downgrade base
           uv run alembic upgrade head
           uv run alembic current
+
+  browser-e2e:
+    name: Browser E2E (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Installer uv
+        run: python -m pip install uv==0.13.13
+      - name: Dépendances Python verrouillées
+        run: uv sync --locked
+      - name: Dépendances web verrouillées
+        run: npm ci
+        working-directory: web
+      - name: Construire le bundle de production
+        run: npm run build
+        working-directory: web
+      - name: Installer Chromium et ses dépendances système
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Tests navigateur multi-onglets
+        run: npm run test:e2e
+        working-directory: web

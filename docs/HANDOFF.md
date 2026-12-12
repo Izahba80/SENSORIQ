@@ -405,3 +405,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le workflow de préparation temporaire est supprimé après la génération ; la CI permanente ne doit conserver que le job E2E final une fois son architecture validée.
 
 **Prochaine étape :** inspecter le harness de test à ajouter (application FastAPI injectée, SQLite temporaire, build Vite de production, jeton de test non journalisé), puis implémenter un scénario Chromium minimal : deux onglets, logout, effacement des données protégées dans le second et réponse API 401.
+
+
+## Mise à jour de passation — 12 décembre 2026 (Playwright / SEC-01)
+
+- HEAD de référence avant ajout du harness : `1142eb76f5e12820f198e3266b0248f56c46c06e`; CI #197 (run `48999947697`) : 3/3 jobs standards réussis sur Ubuntu, Windows et PostgreSQL.
+- PR #3 reste ouverte, en brouillon et non fusionnée. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Le premier harness Playwright est ajouté : `scripts/e2e_server.py`, `web/playwright.config.ts`, `web/e2e/session.spec.ts`, script `test:e2e` et job CI `Browser E2E (Chromium)`.
+- Le serveur de test utilise une base SQLite temporaire et un propriétaire/jeton isolés ; il sert le bundle Vite de production et n'invoque pas la CLI interactive.
+- Scénario attendu : échange du jeton, création d'un espace, deuxième onglet, déconnexion, disparition de l'espace dans le second onglet et réponse API 401.
+- **Validation du nouveau harness en attente** : la prochaine CI doit réussir les quatre jobs sur le même commit. Si le job Chromium échoue, corriger à partir des logs avant d'étendre le périmètre.
+- SEC-01 demeure partiel jusqu'à preuve Chromium réussie puis couverture des expirations idle/absolue et des réponses tardives. Aucun test manuel sur le poste Windows n'est déclaré effectué.

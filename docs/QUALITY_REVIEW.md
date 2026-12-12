@@ -399,3 +399,15 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le workflow temporaire de génération sera retiré après cette étape ; il ne fait pas partie de l'architecture CI permanente.
 
 **Prochaine action :** concevoir le serveur E2E isolé et le premier test Chromium multi-onglets, puis ajouter un job navigateur permanent seulement après revue du harness et de ses limites.
+
+
+## 22. SEC-01 — premier harness Playwright multi-onglets ajouté (12 décembre 2026)
+
+- La dépendance `@playwright/test` est déjà verrouillée dans `web/package-lock.json`. Le script `npm run test:e2e`, la configuration Chromium et le premier scénario navigateur sont maintenant ajoutés.
+- `scripts/e2e_server.py` démarre une application FastAPI dédiée avec une base SQLite créée dans un répertoire temporaire, migrations Alembic appliquées, propriétaire local dédié et jeton de lancement fourni uniquement par l'environnement du processus de test. La CLI utilisateur n'est pas appelée et aucune donnée utilisateur n'est réutilisée.
+- Le test ouvre l'application avec le jeton à usage unique, crée un espace via l'API authentifiée, ouvre un second onglet dans le même contexte Chromium, déclenche la déconnexion depuis le premier onglet, vérifie l'effacement de la donnée protégée dans le second et exige un HTTP 401 sur l'API.
+- Le workflow ajoute un job isolé Ubuntu/Chromium ; les jobs Windows, Ubuntu et PostgreSQL existants restent inchangés. Le navigateur et ses dépendances sont installés par Playwright dans le runner.
+- **Statut au moment de la préparation : code ajouté, validation CI en attente.** Ne pas présenter le scénario E2E comme réussi avant la réussite du nouveau job sur le même SHA que les trois jobs standards.
+- Le test couvre le parcours de révocation multi-onglets. Il ne couvre pas encore expiration idle/absolue, retour au premier plan ni réponses réseau tardives en navigateur. SEC-01 reste partiellement ouvert.
+
+**Prochaine étape :** vérifier la CI complète (4 jobs) sur le HEAD courant. En cas d'échec, examiner les logs Chromium/harness et corriger uniquement la cause démontrée.
