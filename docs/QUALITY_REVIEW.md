@@ -14,6 +14,7 @@
 | DOC-04 | P2 | PARKING contenait une action d'architecture à réaliser avec T-002/T-003/T-004, déjà terminées. | Élément reclassé comme point à vérifier lors du futur pipeline d'import. | Relecture requise. |
 | API-01 | P1 | Le gestionnaire HTTP convertissait les erreurs Starlette en RFC 9457 mais perdait les en-têtes standard, notamment Allow pour HTTP 405. | Conservation des en-têtes d'origine ; assertion ajoutée au test API. | Test ajouté, exécution locale/CI requise. |
 | SEC-03 | P1 | Les pages Swagger/ReDoc par défaut de FastAPI chargent leurs scripts/styles depuis un CDN public, en contradiction avec l'exigence hors ligne. | Pages CDN désactivées ; endpoint OpenAPI JSON local conservé ; tests ajoutés. | CI Windows/Linux/PostgreSQL verte sur le commit 0b6b7a9 ; /docs et /redoc testés en 404, /openapi.json en 200. |
+| SEC-02 | P2 | Journaux : le filtrage initial ne couvrait pas les secrets dans les messages libres, les clés JSON entre guillemets et toutes les variantes de noms de champs API key. | Filtrage des valeurs key=value et Bearer ; prise en charge des clés JSON citées ; normalisation des noms de champs (api_key, apiKey, api-key) dans les mappings imbriqués. | Tests unitaires de non-régression ; CI #156 (run `48980641779`) verte 3/3 sur Ubuntu, Windows et PostgreSQL au HEAD `e2a331be81d06e052509dc994d550682e1bc0994`. |
 
 ## 2. Corrections prioritaires restantes
 
@@ -26,7 +27,7 @@
 | AUD-02 | P2 | Catalogue d'événements | Les règles métier prévoient la traçabilité des suppressions/restaurations et des opérations sensibles, mais la surface applicative actuelle ne livre encore que la création d'espace et l'échange de session locale ; imports, versions, pipelines et exécutions ne sont pas implémentés. Ne pas créer de producteurs pour des cas d'usage absents. Définir le catalogue au fil des fonctions réellement livrées, avec liste blanche de contexte (identifiants, résultat, code de motif, corrélation) et exclusion stricte des mots de passe, jetons, contenus de fichiers et secrets. | Compléter le catalogue lors de l'ajout de chaque cas d'usage ; écrire l'événement dans la même transaction que l'opération métier lorsque possible, sinon concevoir une outbox transactionnelle. |
 | DB-02 | P1 | Modèle de données | Le modèle livré est limité à utilisateur, espace et audit ; la persistance des jeux de données, versions, définitions de colonnes et correspondance c001... ↔ métadonnées n'est pas réalisée. | Comparaison modèle/migrations/ADR-005/006 ; plan correctif avant pipeline d'import. |
 | SEC-01 | P1 | API/sécurité | Les protections Host/Origin et les en-têtes de base existent ; une CSP restrictive a été ajoutée dans la branche de stabilisation. Le cycle de vie du jeton et les erreurs inattendues restent à approfondir. | Vérifier CI et compatibilité de la CSP avec le bundle SPA ; analyse de menace et tests Host/Origin/cookies, aucune fuite de jeton. |
-| SEC-02 | P2 | Journaux | Le filtrage des champs ne couvrait pas les secrets intégrés dans les messages libres. | Filtrage des paires clé=valeur et des jetons Bearer ajouté ; test unitaire ajouté. CI en attente ; les chaînes d'exception ne sont jamais journalisées par le gestionnaire HTTP générique. |
+
 | API-02 | P2 | API | Les exceptions inattendues n'avaient pas de gestionnaire dédié et pouvaient contourner les en-têtes de sécurité du middleware. | Gestionnaire 500 RFC 9457 ajouté ; détails internes exclus de la réponse ; journal limité au type, méthode, chemin et identifiant de corrélation ; en-têtes de sécurité réappliqués. Test d'intégration ajouté ; CI à confirmer. |
 | API-04 | P2 | API / HTTP | Les réponses d'authentification 401 au format RFC 9457 ne fournissaient pas de défi `WWW-Authenticate`, requis par la sémantique HTTP 401. | Ajout du défi local `SensorIQ realm="local"` au constructeur central des réponses 401 ; tests d'intégration sur l'accès non authentifié et l'échange de jeton invalide. **CI #99 verte** sur Ubuntu, Windows et PostgreSQL au commit `58b3aee67ec87e009385b5f855095c7c598ca41e`. |
 | SEC-04 | P2 | Journaux / traçabilité | Le contexte structlog réutilisait un identifiant entre requêtes HTTP. | Middleware ASGI request-scoped ajouté : UUID généré côté serveur, liaison/déliaison du contexte par tokens, propagation à `X-Correlation-ID` et aux événements de journal ; le gestionnaire 500 reprend l'identifiant depuis `request.state`. Test d'intégration de deux requêtes successives et vérification de l'identifiant sur la réponse 500. CI à confirmer. |
@@ -239,3 +240,16 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - WEB-02 reste ouvert : audit manuel clavier/lecteur d'écran, zoom/réflow et vérification responsive sur navigateur réel. WEB-03 reste ouvert pour les tests de rendu et parcours complets App/browser.
 
 **Suite :** vérifier la CI du commit `db6bfc5`, puis poursuivre l'audit des erreurs de session et des journaux. Aucun framework UI supplémentaire ni fonctionnalité produit ajouté.
+
+
+## 7. Mise à jour de validation — SEC-02 et revue sécurité (12 décembre 2026)
+
+- SEC-02 est clôturé sur le HEAD `e2a331be81d06e052509dc994d550682e1bc0994`.
+- Le filtre de journalisation masque les valeurs libres au format `clé=valeur`, les jetons Bearer, les secrets dans les chaînes JSON à clés entre guillemets et les valeurs de mappings structurés dont les noms sont écrits en snake_case, camelCase ou avec tirets (ex. `api_key`, `apiKey`, `api-key`).
+- Tests unitaires ajoutés pour les valeurs citées contenant des espaces, les clés JSON et les variantes de noms de champs API key. Le filtre conserve les données source non mutées.
+- CI #153 (run `48980326858`) : 3/3 réussis pour la couverture des clés JSON citées. CI #156 (run `48980641779`) : **3/3 réussis** sur le HEAD final — Ubuntu, Windows et PostgreSQL ; Format, types, tests/couverture, packaging et migrations validés.
+- Revue statique complémentaire de l'authentification locale : jeton de lancement aléatoire, comparaison constante, cookie HttpOnly/SameSite=Strict, contrôles Host/Origin et identifiant de corrélation par requête. Aucun défaut supplémentaire démontré dans ce périmètre ; aucune modification applicative.
+- DB-01 reste ouvert : comportement de contention SQLite après expiration du délai de 5 s à caractériser ; pas de retry ajouté sans contrat d'idempotence.
+- PR #3 reste ouverte et en brouillon, non fusionnée. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** poursuivre l'audit des erreurs de persistance et du bootstrap local-owner ; distinguer les risques démontrés des améliorations différées. Aucune fonctionnalité produit ni fusion.
