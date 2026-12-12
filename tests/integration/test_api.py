@@ -20,6 +20,7 @@ from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import RequestBodyLimitMiddleware, create_app
 from sensoriq.api.dependencies import get_current_owner_id
 from sensoriq.application.identifiers import new_id
+from sensoriq.application.metadata_store import MetadataStoreUnavailableError
 from sensoriq.domain.audit_event import AuditEvent
 from sensoriq.domain.user import User
 from sensoriq.domain.workspace import Workspace
@@ -549,5 +550,34 @@ def test_invalid_workspace_request_returns_problem_without_echoing_input(
             assert response.json()["parameters"] == {
                 "fields": [{"field": "body.name", "reason": "invalid"}]
             }
+    finally:
+        store.close()
+
+
+
+def test_workspace_creation_returns_503_when_storage_is_temporarily_unavailable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("storage-unavailable-owner")
+    store.create_user(owner)
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    def unavailable(_workspace: Workspace, _event: AuditEvent) -> None:
+        raise MetadataStoreUnavailableError
+
+    monkeypatch.setattr(store, "create_workspace_with_audit_event", unavailable)
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            response = client.post("/api/v1/workspaces", json=_payload("temporary"))
+            assert response.status_code == 503
+            assert response.headers["content-type"] == "application/problem+json"
+            assert response.json()["code"] == "storage.temporarily_unavailable"
+            assert response.json()["status"] == 503
+            assert "locked" not in response.text.casefold()
+            schema = client.get("/openapi.json").json()
+            assert "503" in schema["paths"]["/api/v1/workspaces"]["post"]["responses"]
     finally:
         store.close()
