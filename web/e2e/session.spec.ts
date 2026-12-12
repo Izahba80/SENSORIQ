@@ -63,20 +63,6 @@ test("revoking a local session clears protected data in every tab", async ({ con
     secondPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Déconnexion" }).click();
-
-  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible();
-  await expect(secondPage.getByText("Vous êtes déconnecté.")).toBeVisible();
-  await expect(
-    secondPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
-  ).toHaveCount(0);
-
-  const protectedStatus = await secondPage.evaluate(async () => {
-    const response = await fetch("/api/v1/workspaces");
-    return response.status;
-  });
-  expect(protectedStatus).toBe(401);
-
   // Un troisième onglet reçoit une réponse authentifiée retardée : il n'a pas
   // encore observé son identifiant de session lorsque le premier onglet se déconnecte.
   let releaseDelayedResponse!: () => void;
@@ -103,14 +89,24 @@ test("revoking a local session clears protected data in every tab", async ({ con
   await delayedResponseCaptured;
 
   await page.getByRole("button", { name: "Déconnexion" }).click();
+  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible();
   await expect(secondPage.getByText("Vous êtes déconnecté.")).toBeVisible();
+  await expect(
+    secondPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
+  ).toHaveCount(0);
+
   releaseDelayedResponse();
   await delayedNavigation;
-
   await expect(thirdPage.getByText("Vous êtes déconnecté.")).toBeVisible();
   await expect(
     thirdPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
   ).toHaveCount(0);
+
+  const protectedStatus = await secondPage.evaluate(async () => {
+    const response = await fetch("/api/v1/workspaces");
+    return response.status;
+  });
+  expect(protectedStatus).toBe(401);
 
   await thirdPage.close();
   await secondPage.close();
