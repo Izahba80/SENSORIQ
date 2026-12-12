@@ -10,6 +10,7 @@ export function createSessionCoordinator({
   let absoluteExpiresAt;
   let timer;
   let invalidated = false;
+  const retiredSessionIds = new Set();
 
   const cancelTimer = () => {
     if (timer !== undefined) clearTimer(timer);
@@ -26,6 +27,7 @@ export function createSessionCoordinator({
   const invalidate = ({ broadcast = true } = {}) => {
     if (invalidated) return;
     const previousSessionId = sessionId;
+    if (previousSessionId !== undefined) retiredSessionIds.add(previousSessionId);
     if (broadcast && previousSessionId !== undefined) {
       channel?.postMessage({
         type: "session-invalidated",
@@ -91,11 +93,13 @@ export function createSessionCoordinator({
       ) {
         return;
       }
+      if (retiredSessionIds.has(nextSessionId)) return;
 
       const observedAt = now();
       const nextIdleExpiresAt = observedAt + idleSeconds * 1000;
       const nextAbsoluteExpiresAt = observedAt + absoluteSeconds * 1000;
       if (sessionId !== nextSessionId) {
+        if (sessionId !== undefined) retiredSessionIds.add(sessionId);
         sessionId = nextSessionId;
         idleExpiresAt = nextIdleExpiresAt;
         absoluteExpiresAt = nextAbsoluteExpiresAt;

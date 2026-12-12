@@ -215,3 +215,28 @@ test("native BroadcastChannel propagates invalidation between coordinators", asy
     secondChannel.close();
   }
 });
+
+test("a late authenticated response cannot resurrect an invalidated session", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-a"));
+  harness.coordinator.invalidate();
+  const messageCountAfterInvalidation = harness.messages.length;
+
+  harness.coordinator.observeResponse(response("session-a"));
+
+  assert.equal(harness.coordinator.getSessionId(), undefined);
+  assert.equal(harness.invalidations, 1);
+  assert.equal(harness.messages.length, messageCountAfterInvalidation);
+  assert.equal(harness.timers.size, 0);
+});
+
+test("a late response from a superseded session cannot replace the current session", () => {
+  const harness = createHarness();
+  harness.coordinator.observeResponse(response("session-old"));
+  harness.coordinator.observeResponse(response("session-current"));
+
+  harness.coordinator.observeResponse(response("session-old"));
+
+  assert.equal(harness.coordinator.getSessionId(), "session-current");
+  assert.equal(harness.invalidations, 0);
+});
