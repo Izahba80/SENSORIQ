@@ -658,3 +658,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Test Chromium étendu aux largeurs compactes 320, 390, 520, 521, 600 et 800 px ; vérification du libellé présent et non `display:none`, et du titre du lien en français et en anglais.
 - CI #230 sur le HEAD précédent : 4/4 réussis. Le présent correctif doit encore être validé par une nouvelle CI sur son propre SHA.
 - Aucun changement des sessions, de l'authentification, des autorisations ou des fonctions métier. Revue lecteur d'écran réelle et appareils physiques toujours à effectuer.
+
+
+### Ajustement du test WEB-A11Y — assertion CSS calculée (12 décembre 2026)
+
+- CI #231 sur `22cdd5d33f012a121470639192bf44f9737b490a` : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue uniquement parce que le test attendait `display: inline`, alors que le navigateur calcule `display: block` pour le `span`.
+- Le journal confirme que le libellé « Mode local » est bien attaché au DOM ; l'échec concerne la valeur attendue par le test, pas sa présence ni son positionnement absolu.
+- Ajustement du test : attendre la valeur CSS calculée `block`, conserver l'assertion `position: absolute` et les vérifications de titre localisé. Aucun changement du CSS ou du code applicatif.
+- Nouvelle CI requise sur le nouveau SHA avant de considérer cette correction validée.

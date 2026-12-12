@@ -671,3 +671,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - La CI du commit correctif reste à vérifier sur le SHA exact. PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine action :** vérifier les quatre jobs CI sur le nouveau SHA avant de poursuivre l'audit.
+
+
+## Passation — assertion CSS du libellé local (12 décembre 2026)
+
+- CI #231 sur `22cdd5d33f012a121470639192bf44f9737b490a` : Windows, Ubuntu et PostgreSQL réussis ; seul Browser E2E échoue.
+- Cause exacte : le test exigeait `display: inline` pour le `span.local-mode-label`, mais Chromium calcule `display: block`. Le journal confirme que le libellé est présent dans le DOM ; le test n'atteint pas encore les assertions suivantes.
+- Correction limitée au test : attente de `display: block`, conservation du contrôle `position: absolute` et des vérifications du titre FR/EN. Aucun changement du style, de l'application, des sessions ou de la sécurité.
+- CI du correctif à vérifier sur les quatre jobs du nouveau SHA. PR #3 reste ouverte en brouillon, non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** contrôler les quatre jobs CI sur le nouveau SHA.

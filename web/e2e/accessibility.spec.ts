@@ -64,7 +64,7 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   for (const width of [320, 390, 520, 521, 600, 800]) {
     await page.setViewportSize({ width, height: 720 });
     await expect(localModeLabel).toBeAttached();
-    await expect(localModeLabel).toHaveCSS("display", "inline");
+    await expect(localModeLabel).toHaveCSS("display", "block");
     await expect(localModeLabel).toHaveCSS("position", "absolute");
     await expect(workspaceLink).toHaveAttribute("title", "Espaces");
   }
