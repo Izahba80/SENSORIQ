@@ -436,3 +436,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Correctif en attente de validation CI sur le nouveau SHA ; SEC-01 reste ouvert jusqu'à preuve E2E multi-onglets réussie. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine action :** contrôler les quatre jobs CI du nouveau commit ; si Chromium échoue encore, examiner la trace et les cookies sans affaiblir les contrôles d'accès.
+
+## Passation — synchronisation sur la réponse d'échange (12 décembre 2026)
+
+- HEAD de départ : `5e9a99cad1a7c09b2b5f45ff602020352b478f57` ; CI #200 (`49002876010`) : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue sur l'attente du bouton « Déconnexion » (élément absent après 5 s). Le log ne prouve pas à lui seul si l'échange du jeton a échoué ou si l'état/libellé UI est en cause.
+- Correction du test : attendre la vraie réponse `POST /api/v1/local/session`, exiger HTTP 204, puis attendre le cookie `sensoriq_launch` et vérifier ses attributs non secrets. Le test ne dépend plus d'un libellé traduit pour synchroniser le bootstrap.
+- Si le prochain run échoue, le statut HTTP de l'échange localisera immédiatement le problème. Aucun changement du code de sécurité de production.
+- SEC-01 reste ouvert jusqu'à réussite du parcours navigateur multi-onglets. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** contrôler le statut HTTP de l'échange et les quatre jobs sur le nouveau SHA.

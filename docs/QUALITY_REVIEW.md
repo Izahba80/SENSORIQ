@@ -428,3 +428,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction ciblée du test : attendre le bouton « Déconnexion », visible seulement après la résolution du bootstrap ; vérifier le cookie `sensoriq_launch` et ses attributs non secrets (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`) ; préciser `credentials: "same-origin"` sur le POST.
 - Aucun changement du code d'authentification/session ni des contrôles de sécurité de production. `locale: fr-FR` reste nécessaire pour les libellés français.
 - Validation du correctif en attente d'une CI complète sur le nouveau SHA. SEC-01 reste ouvert jusqu'à réussite du parcours Chromium multi-onglets.
+
+## 25. SEC-01 — synchronisation du test sur l'échange HTTP (12 décembre 2026)
+
+- CI #200 (run `49002876010`) sur `5e9a99cad1a7c09b2b5f45ff602020352b478f57` : Ubuntu, Windows et PostgreSQL réussis ; Chromium échoue car le bouton « Déconnexion » n'est pas trouvé dans les 5 secondes. Le journal ne permet pas de conclure si l'échange du jeton a échoué ou si seul l'état d'interface/son libellé diffère.
+- Le test ne prend plus la présence d'un bouton traduit comme preuve de synchronisation. Il attend la réponse réelle `POST /api/v1/local/session`, vérifie le statut `204`, puis attend le cookie `sensoriq_launch` et contrôle uniquement ses attributs non secrets.
+- Cette modification rend le point de défaillance observable : si l'échange échoue, l'assertion indique directement son statut HTTP ; si l'échange réussit, le test continue avec la session établie.
+- Aucun changement des contrôles de sécurité ni de l'authentification de production. Validation CI du nouveau SHA requise ; SEC-01 reste ouvert.

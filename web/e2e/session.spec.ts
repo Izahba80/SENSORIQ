@@ -5,11 +5,25 @@ const launchToken = process.env.SENSORIQ_E2E_LAUNCH_TOKEN;
 test("revoking a local session clears protected data in every tab", async ({ context, page }) => {
   expect(launchToken, "Playwright must provide an isolated launch token").toBeTruthy();
 
+  const exchangeResponsePromise = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/local/session") &&
+      response.request().method() === "POST",
+  );
   await page.goto(`/#launch=${encodeURIComponent(launchToken ?? "")}`);
   await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
 
-  // Le titre est statique : attendre ce bouton prouve que le bootstrap est terminé.
-  await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
+  // Synchroniser sur l'échange HTTP réel, pas sur un libellé React dépendant de l'i18n.
+  const exchangeResponse = await exchangeResponsePromise;
+  expect(
+    exchangeResponse.status(),
+    "L'échange du jeton de lancement doit répondre 204.",
+  ).toBe(204);
+  await expect
+    .poll(async () =>
+      (await context.cookies()).some((cookie) => cookie.name === "sensoriq_launch"),
+    )
+    .toBe(true);
   const sessionCookie = (await context.cookies()).find(
     (cookie) => cookie.name === "sensoriq_launch",
   );
