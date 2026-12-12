@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import URL, text
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
-from sensoriq.api.app import create_app
+from sensoriq.api.app import RequestBodyLimitMiddleware, create_app
 from sensoriq.api.dependencies import get_current_owner_id
 from sensoriq.application.identifiers import new_id
 from sensoriq.domain.user import User
@@ -304,6 +305,64 @@ def test_workspace_creation_enforces_body_and_metadata_limits(
     finally:
         store.close()
 
+
+
+def test_request_body_limit_handles_streamed_body_without_content_length() -> None:
+    async def exercise(path: str, chunks: tuple[bytes, ...]) -> int:
+        messages = iter(
+            [
+                {
+                    "type": "http.request",
+                    "body": chunk,
+                    "more_body": index < len(chunks) - 1,
+                }
+                for index, chunk in enumerate(chunks)
+            ]
+        )
+        sent: list[dict[str, object]] = []
+
+        async def receive() -> dict[str, object]:
+            return next(messages)
+
+        async def send(message: dict[str, object]) -> None:
+            sent.append(message)
+
+        async def downstream(scope, receive, send) -> None:
+            while True:
+                message = await receive()
+                if not message.get("more_body", False):
+                    break
+            await send({"type": "http.response.start", "status": 204, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode("ascii"),
+            "query_string": b"",
+            "headers": [(b"host", b"localhost")],
+            "server": ("localhost", 8000),
+            "client": ("127.0.0.1", 12345),
+            "root_path": "",
+        }
+        middleware = RequestBodyLimitMiddleware(downstream, max_body_bytes=3)
+        await middleware(scope, receive, send)
+        return next(
+            message["status"]
+            for message in sent
+            if message["type"] == "http.response.start"
+        )
+
+    async def run() -> tuple[int, int]:
+        limited_route = await exercise("/api/v1/workspaces", (b"ab", b"cd"))
+        unrelated_route = await exercise("/api/v1/datasets/import", (b"abcd",))
+        return limited_route, unrelated_route
+
+    assert asyncio.run(run()) == (413, 204)
 
 def test_launch_token_authenticates_the_persisted_local_owner(
     tmp_path: Path,
