@@ -167,3 +167,16 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte, en brouillon et non fusionnée ; main inchangée.
 
 **Prochaine action :** valider les runs CI des branches PR #3 et PR #2, puis terminer la revue des migrations et du contrat de configuration Compose. Ne pas fusionner sans autorisation explicite.
+
+
+## Mise à jour de passation — CI actions, Dependabot et Compose (12 décembre 2026)
+
+- PR #3 HEAD `820a0778925cd84ee0cc88d5bb1a3492f4cda14d` ; CI #107 (run `48972390540`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL.
+- Les actions GitHub sont épinglées par SHA complet : checkout v7.0.1, setup-python v7.1.0, setup-node v7.1.0 ; Node 24. Les avertissements Node 20 ont disparu.
+- Le commit utilisateur `820a077` ajoute `.github/dependabot.yml` avec mises à jour hebdomadaires groupées pour GitHub Actions, uv, npm, pre-commit et Docker Compose. Pas de fusion automatique.
+- Attention à l'ordre de fusion : le manifeste `deploy/compose.yaml` est dans PR #2, tandis que la configuration Dependabot est dans PR #3. Garder PR #2 avant PR #3 si l'entrée `docker-compose` est conservée.
+- PR #2 HEAD `ea63382d1db1b91c4a6b3b84a9c721bb3d5fd083` ; CI #108 (run `48972332963`) : **3/3 réussis**. Le workflow valide `docker compose --env-file deploy/.env.example -f deploy/compose.yaml config --quiet` sur Ubuntu.
+- Le contrôle Compose ne lit pas le vrai `.env` local. La validation manuelle sur le Dell reste à faire : démarrage, healthcheck, persistance après redémarrage, arrêt. Ne pas demander/afficher le secret.
+- PR #2 ouverte, prête pour revue ; PR #3 ouverte, en brouillon ; `main` inchangée. Aucune fusion effectuée.
+
+**Prochaine action :** vérifier le démarrage PostgreSQL réel sur l'ordinateur local lorsque le travail GitHub est terminé, puis continuer l'audit bootstrap/migrations. Ne pas fusionner sans autorisation explicite.
