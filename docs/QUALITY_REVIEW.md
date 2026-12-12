@@ -319,3 +319,18 @@ Statut : SEC-01 est clôturé pour le cycle de vie de la session locale et ses t
 - CI de référence du HEAD documentaire précédent `0e06f3395dbfd360defc4b724d750093ebf03801` : run #175 (`48986436178`), 3/3 jobs terminés avec succès — PostgreSQL integration, check Ubuntu, check Windows. Cela valide le HEAD précédent, pas une future correction du comportement SPA.
 
 **Statut :** le cycle serveur SEC-01 reste couvert par ses tests et la CI #174 ; le contrôle global de session est réouvert/étendu jusqu'à correction et tests du comportement SPA multi-onglets. La décision de navigation et le contrat de page fixe sont enregistrés, sans implémentation de nouvelles vues pendant cette passe corrective.
+
+## 15. Exigences UX à conserver pour la phase d'interface — 12 décembre 2026
+
+Les exigences ci-dessous sont des critères de conception à planifier après la stabilisation ; elles ne constituent pas une autorisation d'élargir la passe corrective actuelle.
+
+- Navigation SPA dans la même fenêtre par défaut ; chaque section possède son espace et son URL/historique propres. Les liens doivent rester ouvrables explicitement dans un nouvel onglet via les comportements natifs du navigateur ; aucun nouvel onglet/fenêtre automatique au clic.
+- Plusieurs onglets navigateur doivent garder leur état de navigation indépendant, tout en partageant correctement l'état d'authentification et la propagation de révocation/expiration.
+- Shell d'application (sidebar, topbar, footer) ajusté au viewport et fixe, sans défilement global du document ; le panneau de contenu est la zone défilante lorsqu'un contenu dépasse.
+- Panneaux de données, tableaux et graphiques repliables/dépliables, avec état visuel et accessibilité clavier/lecteur d'écran.
+- Pagination réelle dans les vues de tableaux : taille de page, navigation, position et total ; l'API workspaces possède déjà limit/offset, mais cela ne prouve pas une pagination UI.
+- Prévoir recherche, tri, filtres, zoom/plein écran et export des graphiques ou tableaux lorsque le besoin fonctionnel est défini ; ne pas ajouter de contrôles sans action réelle.
+- Icônes graphiques réelles via une bibliothèque cohérente (par exemple Lucide React après vérification de dépendance/licence), pas d'emojis ni de glyphes Unicode décoratifs à la place d'icônes. Chaque bouton icon-only doit avoir un nom accessible et une infobulle utile.
+- Les contrôles doivent rester utilisables en petit écran, en zoom/réflow, avec de grands volumes ; le repli visuel ne doit jamais supprimer les données.
+
+Constats statiques actuels : `App.css` contraint encore le shell par `min-height: 100vh`, sans `height: 100dvh` ni overflow de panneau ; la SPA ne contient qu'une entrée de navigation réelle ; `App.tsx` utilise des glyphes pour certains symboles ; aucune dépendance d'icônes n'est déclarée dans `web/package.json`. Ces points restent des écarts UX à traiter dans la phase dédiée, pas dans le correctif session prioritaire.
