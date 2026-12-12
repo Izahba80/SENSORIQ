@@ -675,3 +675,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - CI #232 sur le HEAD précédent : 4/4 réussis (Windows, Ubuntu, PostgreSQL, Chromium). Cette validation ne couvre pas encore le changement de sélection Python ; la nouvelle CI doit valider le nouveau SHA.
 - TEST-01 reste ouvert : la couverture est affichée dans les logs en format `term-missing`, sans seuil arbitraire ; l'archivage d'un rapport HTML/XML et l'analyse des zones faibles restent à décider.
 - L'audit manuel avec lecteur d'écran et sur appareils réels reste hors de portée de la CI headless.
+
+
+### Correction CI — version Python disponible sur Windows (13 décembre 2026)
+
+- CI #233 sur le HEAD `0546d0787c23d3bf16010c6a448f540fb1c0686c` : Ubuntu, PostgreSQL et Browser E2E réussis ; Windows échoue avant l'installation des dépendances et avant les tests.
+- Cause exacte dans les logs `actions/setup-python` : le runner `windows-2025` ne dispose pas de Python 3.12.16 x64 dans son cache/manifeste. Le job s'arrête à l'étape de sélection de l'interpréteur ; aucun test Windows n'a été exécuté.
+- Le correctif précédent avait centralisé la sélection sur `.python-version`, mais la valeur 3.12.16 n'était pas installable sur ce runner. La version 3.12.10 avait déjà été utilisée avec succès par le job Windows dans la CI #232.
+- Ajustement minimal : `.python-version` passe à `3.12.10`. Les quatre jobs continuent à lire ce fichier via `python-version-file`, ce qui conserve une source unique et une version commune. Aucun changement de code applicatif, de dépendances verrouillées, de `requires-python` ou de tests.
+- Ce choix doit être confirmé par la CI déclenchée sur le nouveau SHA, en particulier Windows ; ne pas déclarer la correction validée avant 4/4 jobs réussis sur le même SHA.

@@ -690,3 +690,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le workflow est ajusté pour lire `.python-version` dans les quatre jobs via `python-version-file`. Aucun changement de code applicatif, de dépendances ou de contrainte de compatibilité Python.
 - La nouvelle CI doit confirmer la correction sur son propre SHA. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 - Prochaine revue après CI : rapport de couverture TEST-01 et inspection des risques non couverts ; l'audit lecteur d'écran réel et appareils physiques reste à programmer.
+
+
+## Passation — correction de disponibilité Python sur Windows (13 décembre 2026)
+
+- HEAD de départ : `0546d0787c23d3bf16010c6a448f540fb1c0686c`. CI #233 : Ubuntu, PostgreSQL et Chromium réussis ; Windows échoue dès `actions/setup-python`, avant toute installation ou exécution des tests.
+- Cause vérifiée dans les logs : Python 3.12.16 x64 n'est pas disponible dans le runner GitHub `windows-2025`. Le job Windows avait déjà utilisé Python 3.12.10 avec succès dans la CI #232.
+- Correction ciblée : `.python-version` est ramené à `3.12.10`. Les quatre jobs continuent d'utiliser `python-version-file: .python-version` ; la version est donc commune aux quatre environnements.
+- Aucun changement du code métier, de la sécurité, des tests, des dépendances ni de la contrainte Python du projet. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3` ; PR #3 reste ouverte, en brouillon et non fusionnée.
+- La CI du nouveau SHA doit être vérifiée avant de considérer ce correctif comme validé.
