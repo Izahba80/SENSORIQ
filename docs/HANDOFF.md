@@ -155,3 +155,15 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte et en brouillon ; aucune fusion, aucune modification de `main`.
 
 **Prochaine action :** examiner le pinning SHA des actions GitHub, la politique de mises à jour de l'outillage, puis les tests de démarrage concurrent du bootstrap local-owner si ce cas d'usage est retenu. Pas de fusion sans autorisation explicite.
+
+
+## Mise à jour de passation — actions immuables et dépendances (12 décembre 2026)
+
+- HEAD PR #3 au début de cette mise à jour : 3b78b0c985d865c2b99fe811bafee534eb065854. CI #106 (run 48972031222) : 3/3 jobs réussis sur le commit précédent 0bc43c3ffba6324a58ebbbd74ea2c4fe92c23b21. CI du pinning en cours.
+- Les actions GitHub du workflow sont maintenant référencées par SHA complet vérifié : checkout v7, setup-python v7.1.0, setup-node v7.1.0. Les fichiers action.yml des SHA retenus utilisent Node 24.
+- Ajout de .github/dependabot.yml : suivi hebdomadaire de GitHub Actions, uv, npm, pre-commit et Docker Compose. Les mises à jour seront proposées en PR, sans fusion automatique.
+- Revue bootstrap local-owner : un conflit d'unicité est possible lors de deux démarrages simultanés sur le même data_root ; pas de corruption, mais un démarrage peut échouer. Le serveur sur port fixe ne documente pas le multi-instance. CLI-01 classé P2 et différé jusqu'à décision contraire.
+- PR #2 : la validation docker compose config est ajoutée au workflow de la branche PR #2 ; son run CI est en cours.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; main inchangée.
+
+**Prochaine action :** valider les runs CI des branches PR #3 et PR #2, puis terminer la revue des migrations et du contrat de configuration Compose. Ne pas fusionner sans autorisation explicite.
