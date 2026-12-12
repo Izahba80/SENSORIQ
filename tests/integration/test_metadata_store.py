@@ -548,6 +548,7 @@ def test_postgresql_migration_store_jsonb_and_audit_trigger(
 
     _assert_audit_is_append_only(url, audit_event.id)
 
+
 def test_sqlite_write_lock_timeout_fails_without_partial_audit_event(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
