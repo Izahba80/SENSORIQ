@@ -80,3 +80,13 @@ test("language controls meet the WCAG 2.2 minimum target size", () => {
   assert.ok(Number(minWidth[1]) >= 24, "Language button width must be at least 24px");
   assert.ok(Number(minHeight[1]) >= 24, "Language button height must be at least 24px");
 });
+
+test("mobile header spacing prevents narrow viewport overflow", () => {
+  const mobileStyles = appStylesheet.slice(appStylesheet.indexOf("@media (max-width: 520px)"));
+  const topbarRule = mobileStyles.match(/\.topbar\s*\{([^}]*)\}/);
+  const breadcrumbRule = mobileStyles.match(/\.breadcrumb\s*\{([^}]*)\}/);
+  assert.ok(topbarRule, "Missing mobile topbar styles");
+  assert.ok(breadcrumbRule, "Missing mobile breadcrumb styles");
+  assert.match(topbarRule[1], /gap:\s*8px/);
+  assert.match(breadcrumbRule[1], /min-width:\s*0/);
+});

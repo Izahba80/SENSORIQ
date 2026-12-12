@@ -517,10 +517,12 @@ h1 {
 @media (max-width: 520px) {
   .topbar {
     min-height: 62px;
+    gap: 8px;
     padding-inline: 14px;
   }
 
   .breadcrumb {
+    min-width: 0;
     gap: 7px;
     font-size: 10px;
   }
