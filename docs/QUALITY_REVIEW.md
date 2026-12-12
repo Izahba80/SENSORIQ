@@ -347,3 +347,13 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Limites et statut :** SEC-01 reste partiellement ouvert jusqu'à un test de rendu React et un test navigateur multi-onglets réel couvrant expiration, déconnexion, navigation/retour au premier plan et conservation/effacement des données protégées. Le timer côté navigateur ne remplace jamais l'autorisation serveur ; toute requête reste contrôlée par l'API. Si `BroadcastChannel` n'est pas disponible, la coordination inter-onglets n'est pas assurée par ce mécanisme. Aucun test manuel sur le poste Windows du propriétaire n'a été exécuté.
+
+## 17. SEC-01 — tests complémentaires de rendu et de synchronisation native (12 décembre 2026)
+
+- Le composant d'alerte de session a été extrait dans `web/src/api/session-notice.mjs` avec sa déclaration TypeScript `.d.mts`. Un test de rendu statique React vérifie le rôle accessible `alert`, le titre et le message.
+- Un test supplémentaire instancie deux véritables objets Node `BroadcastChannel` sur un canal isolé et deux coordinateurs de session ; l'invalidation émise par l'un doit être reçue par l'autre et effacer sa session.
+- Le script `npm test` exécute désormais également le test de rendu `session-notice.test.mjs`.
+- CI #187 (run `48995336520`) sur le commit `a0e76e4a7e0e66604c499cad2089b6bef74fbec0` : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL. Les tests frontend, lint/build/typecheck, tests et couverture Python, packaging et cycle de migration PostgreSQL ont réussi sur les jobs correspondants.
+- Ces tests renforcent la couverture automatisée mais ne constituent pas un test du cycle de vie complet de `App.tsx` dans un navigateur, ni un test réel de deux onglets Chromium/Firefox. Ils ne vérifient pas non plus les scénarios visuels d'expiration, de retour au premier plan et d'effacement des données déjà rendues dans un navigateur.
+
+**Statut :** SEC-01 reste partiellement ouvert. Exiger un parcours navigateur multi-onglets réel et une vérification intégrée du cycle de vie React avant clôture. Aucun heartbeat ni polling réseau n'a été ajouté. La CI verte ne remplace pas les vérifications manuelles ultérieures sur le poste Windows du propriétaire.

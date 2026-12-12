@@ -347,3 +347,15 @@ PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704
 - Les exigences UX restent dans le backlog séparé : navigation SPA dans la même fenêtre, shell fixe sans scroll global, panneaux repliables, pagination UI et vraies icônes graphiques (pas d'emojis/glyphes décoratifs). Aucun de ces éléments n'a été introduit dans cette correction de sécurité.
 
 **Prochaine étape :** préparer un test navigateur multi-onglets minimal et une vérification de rendu de l'état session fermée, sans ajouter de framework lourd ni démarrer la refonte fonctionnelle.
+
+## Passation — SEC-01, tests de rendu et BroadcastChannel natif validés (12 décembre 2026)
+
+- HEAD de `chore/stabilization-pass` validé : `a0e76e4a7e0e66604c499cad2089b6bef74fbec0`.
+- CI #187 (run `48995336520`) : **3/3 jobs réussis** — `check (ubuntu-latest)`, `check (windows-latest)` et `PostgreSQL integration`. Le cycle de migration PostgreSQL a également réussi.
+- Un test React de rendu statique vérifie le composant d'alerte de session (rôle `alert`, titre, message).
+- Un test utilise deux instances natives Node `BroadcastChannel` et deux coordinateurs pour vérifier la propagation d'une invalidation et l'effacement de la session réceptrice.
+- Ces tests sont complémentaires aux tests déterministes existants du coordinateur ; ils ne remplacent pas un parcours navigateur multi-onglets complet.
+- **SEC-01 reste partiellement ouvert** jusqu'à un test navigateur réel couvrant au minimum : deux onglets avec la même session, déconnexion dans l'un, invalidation/expiration dans l'autre, réponse 401, effacement des données protégées et comportement au retour au premier plan. Ne pas ajouter de heartbeat/polling.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** préparer un test navigateur minimal sur Chromium avec les dépendances déjà disponibles si possible. Si aucun navigateur/outil de test n'est présent, documenter précisément ce qui manque avant d'ajouter une dépendance. Ne pas commencer la refonte UX pendant cette passe corrective.
