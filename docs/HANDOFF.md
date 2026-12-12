@@ -681,3 +681,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - CI du correctif à vérifier sur les quatre jobs du nouveau SHA. PR #3 reste ouverte en brouillon, non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine action :** contrôler les quatre jobs CI sur le nouveau SHA.
+
+
+## Passation — source unique de version Python CI (12 décembre 2026)
+
+- CI #232 sur `7cf45f4e76d2599b539ae446947f2df94fa8d631` : 4/4 réussis (Windows, Ubuntu, PostgreSQL, Browser E2E Chromium).
+- La revue a détecté une divergence : Windows utilisait Python 3.12.10, alors que `.python-version` et les autres jobs indiquaient 3.12.16.
+- Le workflow est ajusté pour lire `.python-version` dans les quatre jobs via `python-version-file`. Aucun changement de code applicatif, de dépendances ou de contrainte de compatibilité Python.
+- La nouvelle CI doit confirmer la correction sur son propre SHA. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Prochaine revue après CI : rapport de couverture TEST-01 et inspection des risques non couverts ; l'audit lecteur d'écran réel et appareils physiques reste à programmer.

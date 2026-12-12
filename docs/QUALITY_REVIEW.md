@@ -666,3 +666,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le journal confirme que le libellé « Mode local » est bien attaché au DOM ; l'échec concerne la valeur attendue par le test, pas sa présence ni son positionnement absolu.
 - Ajustement du test : attendre la valeur CSS calculée `block`, conserver l'assertion `position: absolute` et les vérifications de titre localisé. Aucun changement du CSS ou du code applicatif.
 - Nouvelle CI requise sur le nouveau SHA avant de considérer cette correction validée.
+
+
+## 48. CI — version Python unique et cohérente (12 décembre 2026)
+
+- Revue du workflow au HEAD `7cf45f4e76d2599b539ae446947f2df94fa8d631` : `.python-version` fixait Python 3.12.16, mais le job Windows imposait 3.12.10 ; Ubuntu, PostgreSQL et Chromium utilisaient 3.12.16. Aucun objectif de compatibilité multi-patch n'était documenté.
+- Correction du workflow : les quatre jobs lisent désormais la version depuis `.python-version` via `python-version-file`. Le fichier devient l'unique source de vérité ; aucune version de dépendance ou contrainte `requires-python` n'est modifiée.
+- CI #232 sur le HEAD précédent : 4/4 réussis (Windows, Ubuntu, PostgreSQL, Chromium). Cette validation ne couvre pas encore le changement de sélection Python ; la nouvelle CI doit valider le nouveau SHA.
+- TEST-01 reste ouvert : la couverture est affichée dans les logs en format `term-missing`, sans seuil arbitraire ; l'archivage d'un rapport HTML/XML et l'analyse des zones faibles restent à décider.
+- L'audit manuel avec lecteur d'écran et sur appareils réels reste hors de portée de la CI headless.
