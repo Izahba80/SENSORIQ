@@ -52,6 +52,8 @@ jobs:
         working-directory: web
       - name: Construction de la distribution Python
         run: uv build
+      - name: Installation isolée et smoke test de la roue
+        run: uv run python scripts/package_smoke.py
       - name: Format
         run: uv run ruff format --check
       - name: Analyse statique
