@@ -637,3 +637,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Les tests WCAG vérifient maintenant le texte principal, les focus rings sur les surfaces accentuées et l'icône d'erreur ; le test mobile mesure les cibles interactives réelles (>= 24 × 24 CSS px).
 - Ratios de référence calculés : icône d'erreur 4,75:1 ; focus clair/accent-soft 5,28:1 ; focus sombre/accent-soft 5,60:1.
 - CI à vérifier sur le prochain SHA. Audit lecteur d'écran manuel reste à faire.
+
+
+## Validation — extension des contrôles WCAG
+
+- CI #227 sur ce6cb8d76bc4babab1bfebccbe866fdfda15d6ce : 4/4 réussis.
+- Tests de contraste étendus au texte principal, focus ring sur accent-soft et icône d'erreur ; contrôles E2E des cibles interactives >= 24 × 24 px.
+- Les quatre tests Chromium passent.

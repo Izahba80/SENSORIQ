@@ -623,3 +623,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Renforcement du test E2E mobile : taille réelle des boutons déconnexion, thème et langue vérifiée à au moins 24 × 24 CSS px.
 - Ratios calculés pour l'icône d'erreur actuelle : 4,75:1 ; indicateur de focus clair sur accent-soft : 5,28:1 ; focus sombre sur accent-soft : 5,60:1.
 - Validation CI requise sur le nouveau SHA. L'audit lecteur d'écran manuel reste ouvert.
+
+
+### Validation CI — contrastes et tailles des cibles
+
+- CI #227, commit ce6cb8d76bc4babab1bfebccbe866fdfda15d6ce : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
+- Les tests frontend vérifient le contraste du texte principal et secondaire, des focus rings sur page/surface/accent-soft, l'icône d'erreur, et les cibles interactives réelles de 24 × 24 px minimum.
+- Les quatre tests Chromium réussissent.
