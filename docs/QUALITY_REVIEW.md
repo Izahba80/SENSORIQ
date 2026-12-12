@@ -379,3 +379,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine étape :** générer normalement la dépendance et le lockfile Playwright, puis implémenter le serveur E2E isolé et le scénario logout multi-onglets. Exécuter le job Chromium et les trois jobs existants sur le même commit avant toute clôture.
+
+## 20. SEC-01 — CI documentaire #191 validée (12 décembre 2026)
+
+- Le commit documentaire `64564d6778bc2a747e80b159bb835716017b8d7c` (`64564d6`) a été validé par le run CI #191 (`48998219220`).
+- Résultat : **3/3 jobs réussis** — `check (ubuntu-latest)`, `check (windows-latest)` et `PostgreSQL integration`.
+- Cette validation confirme la cohérence du dépôt sur ce commit, mais n'ajoute aucune preuve de navigateur : aucun test Playwright/Chromium n'est encore présent.
+- Aucun code applicatif, dépendance ou lockfile n'a été modifié dans ce commit ; il documente uniquement la conception E2E.
+
+**Statut :** SEC-01 reste partiellement ouvert jusqu'à l'exécution réelle d'un test navigateur multi-onglets. La prochaine étape technique demeure l'installation contrôlée de Playwright avec npm dans un environnement ayant accès au registre, puis le serveur E2E isolé et le premier scénario logout/401. Ne pas fabriquer le lockfile.

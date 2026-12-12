@@ -384,3 +384,13 @@ PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704
 - SEC-01 reste partiellement ouvert. Les scénarios idle/absolu, retour au premier plan et réponses tardives restent à couvrir après le premier parcours Chromium.
 
 **Prochaine action :** produire le lockfile avec npm, ajouter le serveur E2E isolé et le premier test Playwright, puis vérifier les quatre jobs CI sur le même commit. Ne pas fusionner PR #3 et ne pas modifier `main`.
+
+## Passation — CI #191 verte, conception E2E inchangée (12 décembre 2026)
+
+- HEAD de `chore/stabilization-pass` : `64564d6778bc2a747e80b159bb835716017b8d7c` (`64564d6`).
+- CI #191, run `48998219220` : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Aucun code, package npm ou lockfile Playwright n'a été ajouté. La revue de conception E2E est documentaire uniquement.
+- SEC-01 reste partiellement ouvert : pas encore de preuve Chromium multi-onglets. Prochaine étape : rendre possible une installation npm réelle de Playwright, puis créer un serveur E2E isolé utilisant `create_app` et le build Vite de production. Le jeton de lancement doit rester limité au processus de test et ne jamais apparaître dans les logs.
+
+Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
