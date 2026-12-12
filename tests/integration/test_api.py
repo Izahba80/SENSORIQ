@@ -445,6 +445,9 @@ def test_launch_token_authenticates_the_persisted_local_owner(
         assert session_token != launch_token
         assert authenticated.status_code == 200
         assert authenticated.json() == []
+        assert authenticated.headers["x-sensoriq-session-id"]
+        assert float(authenticated.headers["x-sensoriq-session-idle-expires-in"]) > 0
+        assert float(authenticated.headers["x-sensoriq-session-absolute-expires-in"]) > 0
         assert logged_out.status_code == 204
         assert "max-age=0" in logged_out.headers["set-cookie"].lower()
         assert after_logout.status_code == 401

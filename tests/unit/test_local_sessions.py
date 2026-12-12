@@ -113,3 +113,35 @@ def test_invalid_session_timeout_values_are_rejected() -> None:
                 idle_timeout_seconds=idle_timeout,
                 absolute_timeout_seconds=absolute_timeout,
             )
+
+
+
+def test_session_status_exposes_deadlines_without_refreshing_idle_timeout() -> None:
+    clock = FakeClock()
+    manager = LocalSessionManager(
+        "bootstrap-value-for-test",
+        idle_timeout_seconds=30,
+        absolute_timeout_seconds=90,
+        clock=clock,
+    )
+    token = manager.exchange("bootstrap-value-for-test")
+    assert token is not None
+
+    initial = manager.status(token)
+    assert initial is not None
+    assert initial.idle_remaining_seconds == 30
+    assert initial.absolute_remaining_seconds == 90
+
+    clock.advance(10)
+    observed = manager.status(token)
+    assert observed is not None
+    assert observed.session_id == initial.session_id
+    assert observed.idle_remaining_seconds == 20
+    assert observed.absolute_remaining_seconds == 80
+
+    assert manager.authenticate(token)
+    refreshed = manager.status(token)
+    assert refreshed is not None
+    assert refreshed.session_id == initial.session_id
+    assert refreshed.idle_remaining_seconds == 30
+    assert refreshed.absolute_remaining_seconds == 80

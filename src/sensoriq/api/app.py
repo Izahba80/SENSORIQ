@@ -200,6 +200,23 @@ def create_app(
         )
         response = problem_response(500, "http.internal_error")
         response.headers["X-Correlation-ID"] = request.state.correlation_id
+        session_id = getattr(request.state, "session_id", None)
+        idle_remaining = getattr(request.state, "session_idle_remaining_seconds", None)
+        absolute_remaining = getattr(
+            request.state,
+            "session_absolute_remaining_seconds",
+            None,
+        )
+        if (
+            isinstance(session_id, str)
+            and isinstance(idle_remaining, (int, float))
+            and isinstance(absolute_remaining, (int, float))
+        ):
+            response.headers["X-SensorIQ-Session-Id"] = session_id
+            response.headers["X-SensorIQ-Session-Idle-Expires-In"] = f"{idle_remaining:.3f}"
+            response.headers["X-SensorIQ-Session-Absolute-Expires-In"] = (
+                f"{absolute_remaining:.3f}"
+            )
         for header, value in SECURITY_HEADERS.items():
             response.headers[header] = value
         return response

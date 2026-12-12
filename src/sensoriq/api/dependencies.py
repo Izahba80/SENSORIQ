@@ -19,7 +19,7 @@ def get_metadata_store(request: Request) -> MetadataStore:
 
 
 def get_current_owner_id(request: Request) -> UUID:
-    """Authentifie le propriétaire local avec une session serveur non expirée."""
+    """Authentifie le propriétaire et expose des échéances non sensibles à la réponse."""
     provided_token = request.cookies.get(LAUNCH_COOKIE_NAME)
     owner_id = getattr(request.app.state, "local_owner_id", None)
     manager = request.app.state.local_session_manager
@@ -29,4 +29,13 @@ def get_current_owner_id(request: Request) -> UUID:
         or not isinstance(owner_id, UUID)
     ):
         raise ApiProblemError(401, "auth.required")
+
+    session_status = manager.status(provided_token)
+    if session_status is None:
+        raise ApiProblemError(401, "auth.required")
+    request.state.session_id = session_status.session_id
+    request.state.session_idle_remaining_seconds = session_status.idle_remaining_seconds
+    request.state.session_absolute_remaining_seconds = (
+        session_status.absolute_remaining_seconds
+    )
     return owner_id

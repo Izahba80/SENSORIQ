@@ -16,6 +16,16 @@ class _Session:
 
     created_at: float
     last_activity_at: float
+    session_id: str
+
+
+@dataclass(frozen=True)
+class SessionStatus:
+    """Échéances partageables avec les clients sans exposer le jeton."""
+
+    session_id: str
+    idle_remaining_seconds: float
+    absolute_remaining_seconds: float
 
 
 class LocalSessionManager:
@@ -59,7 +69,11 @@ class LocalSessionManager:
             self._launch_token_consumed = True
             session_token = secrets.token_urlsafe(32)
             now = self._clock()
-            self._sessions[self._digest(session_token)] = _Session(now, now)
+            self._sessions[self._digest(session_token)] = _Session(
+                now,
+                now,
+                secrets.token_urlsafe(16),
+            )
             return session_token
 
     def authenticate(self, session_token: str) -> bool:
@@ -80,6 +94,27 @@ class LocalSessionManager:
                 return False
             session.last_activity_at = now
             return True
+
+    def status(self, session_token: str) -> SessionStatus | None:
+        """Retourne les échéances d'une session valide sans renouveler son inactivité."""
+        if not session_token.isascii():
+            return None
+        token_digest = self._digest(session_token)
+        with self._lock:
+            session = self._sessions.get(token_digest)
+            if session is None:
+                return None
+            now = self._clock()
+            idle_remaining = self.idle_timeout_seconds - (now - session.last_activity_at)
+            absolute_remaining = self.absolute_timeout_seconds - (now - session.created_at)
+            if idle_remaining <= 0 or absolute_remaining <= 0:
+                del self._sessions[token_digest]
+                return None
+            return SessionStatus(
+                session_id=session.session_id,
+                idle_remaining_seconds=idle_remaining,
+                absolute_remaining_seconds=absolute_remaining,
+            )
 
     def revoke(self, session_token: str) -> None:
         """Révoque une session si elle existe, sans révéler son état."""
