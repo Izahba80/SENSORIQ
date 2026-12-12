@@ -235,9 +235,7 @@ def create_app(
         ):
             response.headers["X-SensorIQ-Session-Id"] = session_id
             response.headers["X-SensorIQ-Session-Idle-Expires-In"] = f"{idle_remaining:.3f}"
-            response.headers["X-SensorIQ-Session-Absolute-Expires-In"] = (
-                f"{absolute_remaining:.3f}"
-            )
+            response.headers["X-SensorIQ-Session-Absolute-Expires-In"] = f"{absolute_remaining:.3f}"
         for header, value in SECURITY_HEADERS.items():
             response.headers[header] = value
         return response

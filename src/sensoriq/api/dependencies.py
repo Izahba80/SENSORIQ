@@ -35,7 +35,5 @@ def get_current_owner_id(request: Request) -> UUID:
         raise ApiProblemError(401, "auth.required")
     request.state.session_id = session_status.session_id
     request.state.session_idle_remaining_seconds = session_status.idle_remaining_seconds
-    request.state.session_absolute_remaining_seconds = (
-        session_status.absolute_remaining_seconds
-    )
+    request.state.session_absolute_remaining_seconds = session_status.absolute_remaining_seconds
     return owner_id

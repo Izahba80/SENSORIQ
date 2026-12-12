@@ -114,8 +114,6 @@ def test_invalid_session_timeout_values_are_rejected() -> None:
                 absolute_timeout_seconds=absolute_timeout,
             )
 
-
-
 def test_session_status_exposes_deadlines_without_refreshing_idle_timeout() -> None:
     clock = FakeClock()
     manager = LocalSessionManager(
