@@ -720,3 +720,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les cinq diagnostics sont confinés à `tests/unit/test_db_types.py` : trois appels au constructeur `sqlite.dialect()` non annoté dans les stubs SQLAlchemy, et deux incompatibilités d’invariance de `dict` causées par l’inférence du dictionnaire JSON de test.
 - Correction : obtenir le dialecte SQLite via `create_engine("sqlite://").dialect` (API typée ; aucune connexion n’est ouverte et le moteur est libéré), puis annoter explicitement le document comme `dict[str, object]`. Les appels PostgreSQL existants ne déclenchaient aucun diagnostic et sont conservés.
 - Aucun assouplissement de `mypy strict`, aucune exclusion, aucun `type: ignore`, aucune modification du code de production ou des dépendances. Validation attendue sur le nouveau SHA : Ruff, Mypy, tests unitaires et quatre jobs CI.
+
+
+### Suivi CI #238 — correction Ruff RUF002 (13 décembre 2026)
+
+- Run `49042444042` sur `d388975f75b78556ee3925099a8058e456faa95d` : Windows et Ubuntu échouent tous deux à `uv run ruff check`, règle RUF002.
+- Cause exacte : apostrophe typographique U+2019 dans la docstring du helper `_sqlite_dialect` (`l’API`). Le contrôle `Ruff` échoue avant Mypy ; l'étape Mypy est donc `skipped`. Ce run ne permet pas de conclure sur Mypy.
+- Correction : remplacer cette apostrophe par l'apostrophe ASCII dans la docstring, sans changement fonctionnel. Le correctif précédent des types reste en place ; il devra être effectivement revalidé lorsque la CI atteindra Mypy.
+- Les autres étapes précédant Ruff, dont build de roue, smoke test de package, lint et build frontend, ont réussi sur les deux plateformes. PostgreSQL et Chromium ont réussi dans ce run.
+- TEST-01 reste ouvert jusqu'à réussite des quatre jobs et validation effective des étapes Mypy et pytest.

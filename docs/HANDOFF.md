@@ -737,3 +737,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Cause 2 : Mypy infère un type trop étroit/incompatible pour le dictionnaire JSON hétérogène. Annotation explicite `dict[str, object]` ajoutée au document de test.
 - Aucun changement de `src/`, aucune modification de `mypy strict`, aucun `type: ignore`, aucune dépendance ni migration touchée. Le correctif reste à valider par la CI du nouveau SHA.
 - PR #3 doit rester ouverte, en brouillon et non fusionnée ; ne pas modifier `main`.
+
+
+## Passation — correction Ruff RUF002 après CI #238 (13 décembre 2026)
+
+- HEAD examiné : `d388975f75b78556ee3925099a8058e456faa95d`. PR #3 toujours ouverte, en brouillon, non fusionnée ; `main` inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Run CI #238 : `49042444042`, conclusion `failure`. Windows et Ubuntu échouent à l'étape Ruff sur RUF002 dans la docstring de `_sqlite_dialect` ; les deux jobs s'arrêtent avant Mypy. L'étape `Types` est marquée `skipped`, pas `failure`.
+- Cause : caractère apostrophe typographique U+2019 dans `l’API`. Remplacé par l'apostrophe ASCII dans la docstring uniquement.
+- Le code de production, la configuration Mypy/Ruff, les dépendances et les migrations ne sont pas modifiés. Le correctif de typage précédent n'est pas encore validé par Mypy sur ce SHA puisque Mypy n'a pas été exécuté.
+- PostgreSQL et Chromium ont réussi sur CI #238 ; les étapes précédant Ruff sur Windows et Ubuntu, y compris build de roue et smoke test, ont réussi.
+- Revalider les quatre jobs et vérifier que Mypy et pytest s'exécutent réellement. Garder la PR #3 en brouillon et ne pas modifier `main`.

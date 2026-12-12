@@ -14,7 +14,7 @@ from sensoriq.adapters.db_types import JSONDocument, UTCDateTime, UUIDText
 
 
 def _sqlite_dialect() -> Dialect:
-    """Obtient le dialecte SQLite via l’API SQLAlchemy typée, sans connexion."""
+    """Obtient le dialecte SQLite via l'API SQLAlchemy typée, sans connexion."""
     engine = create_engine("sqlite://")
     try:
         return engine.dialect
