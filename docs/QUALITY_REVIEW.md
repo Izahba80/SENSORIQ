@@ -509,3 +509,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Test Chromium de durée absolue : la session doit être fermée à l'échéance absolue alors que sa limite d'inactivité est plus longue ; l'API protégée doit répondre 401.
 - Les valeurs de production (1800 s d'inactivité et 43200 s absolues par défaut) ne sont pas modifiées.
 - Validation CI requise sur le nouveau SHA. SEC-01 ne sera clôturé qu'après réussite de ces scénarios Chromium et examen des éventuelles courses restantes.
+
+
+## 34. SEC-01 — robustesse du test de visibilité Chromium headless (12 décembre 2026)
+
+- CI #211 : le scénario de durée absolue et le scénario multi-onglets ont réussi. Le test d'inactivité a échoué avant l'attente d'expiration, car Chromium headless conservait document.visibilityState à "visible" malgré l'ouverture d'une autre Page. Il s'agissait d'une hypothèse invalide du test, pas d'un défaut observé dans le coordinateur.
+- Correction du harness Playwright : simuler explicitement le cycle hidden → visible et suspendre uniquement le minuteur client long du scénario pendant la phase masquée. Au retour visible, l'événement visibilitychange doit provoquer checkExpiry() et fermer la session expirée.
+- Le gestionnaire serveur conserve le délai idle de 8 s / absolu 60 s pour ce scénario. Le code produit, les délais de production et le coordinateur ne sont pas modifiés.
+- Nouvelle validation CI requise sur le commit de correction.

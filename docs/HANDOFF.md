@@ -523,3 +523,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Scénario absolu : délai idle 60 s, absolu 8 s ; vérifie l'invalidation UI + réponse API 401.
 - Le scénario E2E par défaut conserve les délais 120 s / 600 s. Les défauts production restent inchangés (1800 s / 43200 s).
 - Les tests Chromium nouvellement ajoutés doivent être exécutés et observés avant toute conclusion. SEC-01 reste ouvert jusqu'à CI 4/4.
+
+
+## Passation — correction du test Chromium headless (12 décembre 2026)
+
+- CI #211 sur 799352f : Ubuntu, PostgreSQL et Windows (au dernier relevé Windows encore en cours) ; Browser E2E en échec sur la seule hypothèse que l'ouverture d'une seconde Page rend la première hidden.
+- Logs Chromium : test d'inactivité échoue en 5,4 s avec visibilityState "visible" au lieu de "hidden". Le test durée absolue passe en 8,7 s et le test multi-onglets passe en 0,7 s.
+- Le test d'inactivité a été réécrit pour simuler explicitement le cycle de visibilité et le throttling du timer dans le contexte headless. Il vérifie que visibilitychange au retour visible appelle le contrôle d'échéance et provoque l'invalidation.
+- Pas de changement du code produit. Vérifier CI 4/4 sur le nouveau SHA avant de continuer SEC-01.

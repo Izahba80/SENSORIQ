@@ -25,21 +25,38 @@ async function expectSessionExpired(page: Page) {
 }
 
 test("une session inactive est fermée au retour d'un onglet en arrière-plan", async ({
-  context,
   page,
 }) => {
+  // Chromium headless ne garantit pas que deux Page du même contexte changent
+  // document.visibilityState. On simule le cycle de visibilité et le throttling
+  // du minuteur de session, sans modifier le coordinateur ni le code de production.
+  await page.addInitScript(() => {
+    const nativeSetTimeout = window.setTimeout.bind(window);
+    window.setTimeout = ((handler: TimerHandler, timeout?: number) => {
+      if (typeof timeout === "number" && timeout >= 7_000) return 0;
+      return nativeSetTimeout(handler, timeout);
+    }) as typeof window.setTimeout;
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => document.documentElement?.dataset.e2eVisibility ?? "visible",
+    });
+  });
   await openSession(page, "idle-expiry");
 
-  const backgroundPage = await context.newPage();
-  await backgroundPage.goto("about:blank");
-  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("hidden");
+  await page.evaluate(() => {
+    document.documentElement.dataset.e2eVisibility = "hidden";
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
 
   // L'inactivité est configurée à 8 s uniquement dans le serveur E2E.
+  // Le minuteur client est suspendu pour reproduire un onglet fortement throttlé.
   await page.waitForTimeout(9_000);
-  await page.bringToFront();
+  await page.evaluate(() => {
+    document.documentElement.dataset.e2eVisibility = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
 
   await expectSessionExpired(page);
-  await backgroundPage.close();
 });
 
 test("la durée absolue ferme la session malgré une longue limite d'inactivité", async ({
