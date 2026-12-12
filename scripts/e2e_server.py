@@ -10,9 +10,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+import uvicorn
 from alembic import command
 from alembic.config import Config
-import uvicorn
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
