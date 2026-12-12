@@ -48,8 +48,7 @@ def _redact(value: object) -> object:
             field_name = str(key)
             normalized_field_name = re.sub(r"[^a-z0-9]", "", field_name.casefold())
             if any(
-                re.sub(r"[^a-z0-9]", "", part) in normalized_field_name
-                for part in SECRET_KEY_PARTS
+                re.sub(r"[^a-z0-9]", "", part) in normalized_field_name for part in SECRET_KEY_PARTS
             ):
                 redacted[field_name] = "***"
             else:
