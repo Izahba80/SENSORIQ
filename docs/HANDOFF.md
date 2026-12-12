@@ -629,3 +629,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 
 - CI #225 sur 5b66fcefdbcbef5eebd598e550ab5ce4b4db5eda : 4/4 réussis.
 - Le test Chromium confirme la bascule Français → English → Français et la mise à jour des noms accessibles et de l'attribut lang.
+
+
+## Passation — tests contrastes et tailles des cibles
+
+- CI #226 sur 8e7e246 : 4/4 réussis.
+- Les tests WCAG vérifient maintenant le texte principal, les focus rings sur les surfaces accentuées et l'icône d'erreur ; le test mobile mesure les cibles interactives réelles (>= 24 × 24 CSS px).
+- Ratios de référence calculés : icône d'erreur 4,75:1 ; focus clair/accent-soft 5,28:1 ; focus sombre/accent-soft 5,60:1.
+- CI à vérifier sur le prochain SHA. Audit lecteur d'écran manuel reste à faire.

@@ -25,6 +25,12 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   await expect(themeButton).toBeVisible();
   await expect(themeButton.locator("svg")).toBeVisible();
 
+  for (const button of [logoutButton, themeButton, frenchButton, englishButton]) {
+    const bounds = await button.boundingBox();
+    expect(bounds?.width ?? 0).toBeGreaterThanOrEqual(24);
+    expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(24);
+  }
+
   const hasHorizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );

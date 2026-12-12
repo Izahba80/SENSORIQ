@@ -614,3 +614,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 
 - CI #225, commit 5b66fcefdbcbef5eebd598e550ab5ce4b4db5eda : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
 - Les quatre tests Chromium réussissent ; la bascule de langue Français → English → Français valide les noms accessibles, aria-pressed, le titre H1 et l'attribut lang.
+
+
+## 44. WEB-A11Y — couverture contrastes et tailles des cibles (12 décembre 2026)
+
+- CI #226 : 4/4 réussis sur le commit 8e7e246637e3f22750fc9568a07e01db2a5a441e.
+- Renforcement des tests de contraste : texte principal sur page/surface en clair et sombre ; indicateur de focus sur accent-soft ; icône d'erreur sur son fond (seuil non-textuel 3:1).
+- Renforcement du test E2E mobile : taille réelle des boutons déconnexion, thème et langue vérifiée à au moins 24 × 24 CSS px.
+- Ratios calculés pour l'icône d'erreur actuelle : 4,75:1 ; indicateur de focus clair sur accent-soft : 5,28:1 ; focus sombre sur accent-soft : 5,60:1.
+- Validation CI requise sur le nouveau SHA. L'audit lecteur d'écran manuel reste ouvert.

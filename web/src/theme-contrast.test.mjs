@@ -43,6 +43,8 @@ function assertContrast(tokens, foreground, background, minimum, description) {
 
 test("light theme text colors meet WCAG AA contrast", () => {
   const tokens = themeTokens(":root");
+  assertContrast(tokens, "text", "page", 4.5, "Primary text on page");
+  assertContrast(tokens, "text", "surface", 4.5, "Primary text on surface");
   assertContrast(tokens, "muted", "surface", 4.5, "Muted text on surface");
   assertContrast(tokens, "muted", "surface-soft", 4.5, "Muted text on soft surface");
   assertContrast(tokens, "accent", "surface", 4.5, "Accent text on surface");
@@ -51,6 +53,8 @@ test("light theme text colors meet WCAG AA contrast", () => {
 
 test("dark theme text colors meet WCAG AA contrast", () => {
   const tokens = themeTokens(':root[data-theme="dark"]');
+  assertContrast(tokens, "text", "page", 4.5, "Primary text on dark page");
+  assertContrast(tokens, "text", "surface", 4.5, "Primary text on dark surface");
   assertContrast(tokens, "muted", "surface", 4.5, "Muted text on dark surface");
   assertContrast(tokens, "muted", "surface-soft", 4.5, "Muted text on dark soft surface");
   assertContrast(tokens, "accent", "surface", 4.5, "Accent text on dark surface");
@@ -62,8 +66,10 @@ test("focus indicators meet the 3:1 non-text contrast threshold", () => {
   const dark = themeTokens(':root[data-theme="dark"]');
   assertContrast(light, "focus", "page", 3, "Light focus indicator on page");
   assertContrast(light, "focus", "surface", 3, "Light focus indicator on surface");
+  assertContrast(light, "focus", "accent-soft", 3, "Light focus indicator on accent surface");
   assertContrast(dark, "focus", "page", 3, "Dark focus indicator on page");
   assertContrast(dark, "focus", "surface", 3, "Dark focus indicator on surface");
+  assertContrast(dark, "focus", "accent-soft", 3, "Dark focus indicator on accent surface");
 });
 
 
@@ -89,4 +95,19 @@ test("mobile header spacing prevents narrow viewport overflow", () => {
   assert.ok(breadcrumbRule, "Missing mobile breadcrumb styles");
   assert.match(topbarRule[1], /gap:\s*8px/);
   assert.match(breadcrumbRule[1], /min-width:\s*0/);
+});
+
+
+test("error status icon meets the 3:1 non-text contrast threshold", () => {
+  const rule = appStylesheet.match(/\.status-icon\s*\{([^}]*)\}/);
+  assert.ok(rule, "Missing status icon styles");
+  const foreground = rule[1].match(/color:\s*(#[0-9a-f]{6})/i)?.[1];
+  const background = rule[1].match(/background:\s*(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(foreground, "Status icon must declare a foreground color");
+  assert.ok(background, "Status icon must declare a background color");
+  const ratio = contrastRatio(foreground, background);
+  assert.ok(
+    ratio >= 3,
+    `Status icon: expected at least 3:1, received ${ratio.toFixed(2)}:1`,
+  );
 });
