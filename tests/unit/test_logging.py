@@ -81,6 +81,7 @@ def test_inline_secrets_are_redacted_from_free_form_log_messages() -> None:
     assert "token=***" in record["event"]
     assert "Authorization:***" in record["event"]
 
+
 def test_quoted_inline_secrets_with_spaces_are_fully_redacted() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
