@@ -213,3 +213,11 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - Le script `npm test` exécute les tests de bootstrap et les tests de contraste ; aucun package ajouté.
 - Cette automatisation protège les tokens mais ne remplace pas l'audit manuel du clavier, du focus, des lecteurs d'écran et du responsive (WEB-02).
 - Commit déclencheur : CI à vérifier avant de considérer WEB-04 entièrement clôturé.
+
+
+## Mise à jour de passation — taille des cibles des commandes de langue (12 décembre 2026)
+
+- La revue CSS a identifié les boutons FR/EN sous la cible minimale de 24 px de hauteur. Une hauteur minimale de 32 px est imposée.
+- Un test Node vérifie la règle CSS afin d'éviter une régression.
+- La revue globale WCAG 2.2 AA reste ouverte : parcours clavier, lecteur d'écran, responsive et vérification automatisée/visuelle à compléter.
+- CI de la branche à recontrôler après ce changement.
