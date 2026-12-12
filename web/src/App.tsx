@@ -44,7 +44,10 @@ function App() {
         if (active) setSession("ready");
       })
       .catch(() => {
-        if (active) setSession("failed");
+        if (active) {
+          setSession("failed");
+          setLoading(false);
+        }
       });
     return () => {
       active = false;
