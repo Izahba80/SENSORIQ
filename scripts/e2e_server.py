@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import os
 import secrets
 import tempfile
 from datetime import UTC, datetime
@@ -13,8 +11,6 @@ from uuid import uuid4
 import uvicorn
 from alembic import command
 from alembic.config import Config
-from fastapi import Request
-from fastapi.responses import JSONResponse
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import create_app
@@ -25,9 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     """Construit une application temporaire sans lancer la CLI utilisateur."""
-    launch_token = os.environ.get("SENSORIQ_E2E_LAUNCH_TOKEN")
-    if launch_token is None or len(launch_token) < 32:
-        raise RuntimeError("SENSORIQ_E2E_LAUNCH_TOKEN must contain at least 32 characters")
+    # Le serveur génère et conserve le jeton ; le test le demande ensuite
+    # par une route locale réservée à ce processus E2E éphémère.
+    launch_token = secrets.token_urlsafe(32)
 
     web_root = ROOT / "src" / "sensoriq" / "_web"
     if not (web_root / "index.html").is_file():
@@ -64,35 +60,15 @@ def main() -> None:
             session_absolute_timeout_seconds=600,
         )
 
-        async def diagnose_launch_token(request: Request) -> JSONResponse:
-            """Expose uniquement des booléens au harness E2E local."""
-            payload = await request.json()
-            provided_token = payload.get("token") if isinstance(payload, dict) else None
-            server_digest = hashlib.sha256(launch_token.encode("ascii")).hexdigest()
-            provided_digest = (
-                hashlib.sha256(provided_token.encode("ascii")).hexdigest()
-                if isinstance(provided_token, str) and provided_token.isascii()
-                else ""
-            )
-            manager = app.state.local_session_manager
-            manager_digest = manager._launch_token_digest or ""
-            return JSONResponse(
-                {
-                    "provided_token_matches_server": secrets.compare_digest(
-                        provided_digest, server_digest
-                    ),
-                    "manager_token_matches_server": secrets.compare_digest(
-                        manager_digest, server_digest
-                    ),
-                    "token_already_consumed": manager._launch_token_consumed,
-                }
-            )
+        async def provide_launch_token() -> dict[str, str]:
+            """Fournit le jeton au test local, jamais à l'application livrée."""
+            return {"token": launch_token}
 
-        # Route réservée à ce serveur éphémère de tests, jamais à l'application livrée.
+        # Cette route n'existe que dans le serveur E2E lié à l'interface loopback.
         app.add_api_route(
-            "/__e2e/diagnostics/launch-token",
-            diagnose_launch_token,
-            methods=["POST"],
+            "/__e2e/launch-token",
+            provide_launch_token,
+            methods=["GET"],
             include_in_schema=False,
         )
         try:

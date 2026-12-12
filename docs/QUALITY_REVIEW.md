@@ -463,3 +463,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction ciblée : le processus de configuration Playwright définit désormais `SENSORIQ_E2E_LAUNCH_TOKEN` dans son propre environnement. Le worker de test lit cette variable héritée ; le serveur éphémère reçoit explicitement la même valeur dans `webServer.env`. Le fichier temporaire et sa logique de suppression sont supprimés.
 - Le jeton reste aléatoire à chaque exécution et le serveur existant n'est pas réutilisé. La route de diagnostic reste temporairement présente dans le seul serveur E2E pour vérifier la transmission ; elle n'est pas ajoutée à l'application de production.
 - Validation requise : les quatre jobs doivent réussir sur le même SHA avant de considérer le harness fiable. SEC-01 reste ouvert.
+
+
+## 29. SEC-01 — jeton fourni directement par le serveur E2E (12 décembre 2026)
+
+- CI #205 (run `49022570435`) sur `e34a8e52124d0b18f7fb8c7243782162d673db01` : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue toujours avant la navigation. Le test et le serveur n'utilisent pas le même jeton malgré les tentatives de partage par fichier puis par environnement.
+- Pour supprimer entièrement cette synchronisation interprocessus, le serveur E2E génère maintenant lui-même un jeton aléatoire et le conserve dans l'application de test. Le test le récupère par une route dédiée du serveur E2E, lié exclusivement à `127.0.0.1`. La configuration Playwright ne génère ni ne transmet plus de jeton.
+- Cette route n'est jamais montée dans l'application de production ; elle ne retourne le jeton que dans le serveur éphémère local du test. La base SQLite reste temporaire. Aucun code d'authentification de production n'est modifié.
+- La route de diagnostic précédente est supprimée, car le nouveau mécanisme évite la divergence au lieu de seulement la mesurer. Validation CI requise sur le nouveau SHA ; SEC-01 reste ouvert jusqu'au succès complet du scénario multi-onglets.

@@ -472,3 +472,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le partage par fichier temporaire n'a pas résolu la divergence. Nouveau correctif limité au harness : définir le jeton aléatoire dans `process.env` du runner Playwright ; le worker hérite de cette variable et le serveur reçoit la même valeur via `webServer.env`. Retrait du fichier temporaire.
 - Aucun changement de l'authentification, des cookies ou des contrôles de sécurité de production. La route de diagnostic reste uniquement dans le serveur E2E jusqu'à validation.
 - CI complète à contrôler sur le nouveau commit. SEC-01 reste ouvert jusqu'au succès Chromium multi-onglets et des quatre jobs sur le même SHA. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — jeton E2E généré et fourni par le serveur (12 décembre 2026)
+
+- CI #205 (`49022570435`) sur `e34a8e52124d0b18f7fb8c7243782162d673db01) : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue encore car le jeton reçu par le test ne correspond pas à celui du serveur. La méthode de transmission par environnement ne règle pas le problème.
+- Nouveau choix d'architecture du harness : le serveur E2E génère le jeton aléatoire au démarrage, configure le gestionnaire de session avec cette valeur, puis la fournit au test via une route dédiée `/__e2e/launch-token`. Le test n'a plus de jeton indépendant à synchroniser avec le serveur.
+- La route est uniquement enregistrée dans `scripts/e2e_server.py`, serveur de test lié à `127.0.0.1), jamais dans l'application de production. Le diagnostic précédent et le jeton d'environnement sont supprimés. Aucun changement du mécanisme de sécurité de production.
+- Contrôler les quatre jobs sur le nouveau SHA ; SEC-01 reste ouvert jusqu'à réussite du test multi-onglets. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
