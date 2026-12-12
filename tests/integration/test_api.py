@@ -20,6 +20,7 @@ from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import RequestBodyLimitMiddleware, create_app
 from sensoriq.api.dependencies import get_current_owner_id
 from sensoriq.application.identifiers import new_id
+from sensoriq.domain.audit_event import AuditEvent
 from sensoriq.domain.user import User
 from sensoriq.domain.workspace import Workspace
 
@@ -64,6 +65,28 @@ def _workspace(owner_id: UUID, name: str) -> Workspace:
         settings={"timezone": "UTC"},
         created_at=FIXED_TIME,
         updated_at=FIXED_TIME,
+    )
+
+
+
+
+def _create_audited_workspace(
+    store: SQLAlchemyMetadataStore,
+    workspace: Workspace,
+) -> None:
+    store.create_workspace_with_audit_event(
+        workspace,
+        AuditEvent(
+            id=new_id(),
+            ts=workspace.created_at,
+            actor=f"user:{workspace.owner_id}",
+            workspace_id=workspace.id,
+            action="workspace.created",
+            resource_kind="workspace",
+            resource_id=str(workspace.id),
+            outcome="success",
+            context=None,
+        ),
     )
 
 
@@ -170,7 +193,7 @@ def test_workspace_routes_only_read_and_create_for_injected_owner(
     other_workspace = _workspace(other_owner.id, "private")
     store.create_user(owner)
     store.create_user(other_owner)
-    store.create_workspace(other_workspace)
+    _create_audited_workspace(store, other_workspace)
     app = create_app(store)
     app.dependency_overrides[get_current_owner_id] = lambda: owner.id
 
@@ -220,8 +243,8 @@ def test_workspace_list_pagination_is_optional_bounded_and_stable(
     store.create_user(owner)
     first = _workspace(owner.id, "first")
     second = _workspace(owner.id, "second")
-    store.create_workspace(first)
-    store.create_workspace(second)
+    _create_audited_workspace(store, first)
+    _create_audited_workspace(store, second)
     app = create_app(store)
     app.dependency_overrides[get_current_owner_id] = lambda: owner.id
 
