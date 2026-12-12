@@ -34,7 +34,7 @@
 | WEB-01 | P1 | Frontend | La SPA est un squelette : échange du jeton, affichage des espaces, chargement et erreurs ; ce n'est pas une interface d'analyse complète. | Documentation exacte ; tests UI et parcours navigateur documentés. |
 | WEB-02 | P2 | Frontend | Un lien d'évitement FR/EN avec cible focusable est présent ; l'audit global d'accessibilité reste à réaliser (clavier, focus, lecteur d'écran et responsive). | Réaliser une revue axe/WCAG automatisée et manuelle. |
 | WEB-03 | P2 | Frontend | Trois tests Node natifs couvrent l'échange du jeton à usage unique : appels répétés/StrictMode, absence de jeton et échec sans double POST. Les tests d'intégration backend couvrent le cookie et le jeton invalide. Les parcours App/browser (GET 401/500, annulation, redémarrage, interactions thème/langue) restent sans tests dédiés. | Étendre les tests composants/navigateur lorsque le socle UI sera stabilisé ; ne pas ajouter de dépendance de test lourde pour le seul échange du jeton. |
-| WEB-04 | P1 | Accessibilité | Les tokens muted/accent du thème clair, le focus clair/sombre et le focus du conteneur principal ont été corrigés. Les ratios calculés respectent WCAG AA pour les paires de texte/fond vérifiées : muted 4,87:1 sur blanc et 4,65:1 sur surface douce ; accent 5,57:1 sur blanc et 4,91:1 sur accent-soft ; focus 5,56:1 sur fond clair et 7,42:1 sur surface sombre. | **Validé CI #110** (run `48973846290`) : lint, tests unitaires, typecheck et build passent sur Ubuntu et Windows. L'audit clavier/lecteur d'écran reste ouvert sous WEB-02. |
+| WEB-04 | P1 | Accessibilité | Les tokens muted/accent du thème clair, le focus clair/sombre et le focus du conteneur principal respectent les ratios WCAG AA calculés. | Test automatisé Node ajouté pour protéger les contrastes des thèmes clair/sombre (texte ≥ 4,5:1 ; focus ≥ 3:1). Audit clavier/lecteur d'écran manuel toujours requis. |
 | WEB-05 | P2 | UX / session | En cas d'échec de l'échange initial du jeton, `loading` restait vrai et l'interface pouvait afficher le spinner et l'alerte d'échec ensemble. | Le catch du bootstrap remet désormais `loading` à faux. CI #110 valide le build ; ajouter un test de rendu App quand un harnais de test UI sera retenu. |
 | TEST-01 | P1 | Qualité | Un rapport de couverture sans seuil est maintenant ajouté au workflow de la branche de stabilisation ; aucune couverture minimale n'est encore définie. | Vérifier le rapport CI, analyser les zones faibles et définir ensuite des seuils progressifs fondés sur les résultats. |
 | TEST-02 | P1 | Packaging | La CI construit la roue puis l'installe dans un venv temporaire hors du dépôt ; le smoke test vérifie le CLI, le bundle web et l'exécution de la migration Alembic sur SQLite. | **Validé CI #104** (run `48971546297`) sur Ubuntu, Windows et PostgreSQL ; la roue fonctionne depuis l'environnement isolé. |
@@ -197,3 +197,12 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - WEB-03 reste partiellement ouvert pour les tests de rendu App et les parcours navigateur ; WEB-02 reste ouvert pour l'audit clavier/lecteur d'écran et les tests responsive manuels.
 
 **Suite :** continuer la revue front-end en lecture seule, puis ajouter uniquement des tests ciblés aux états UI dont un défaut concret est identifié. Pas de nouvelle fonctionnalité produit.
+
+
+## 16. Non-régression des contrastes des thèmes (12 décembre 2026)
+
+- Ajout de trois tests Node natifs qui lisent les tokens réels de `web/src/index.css` et calculent la luminance relative / le ratio WCAG.
+- Les tests imposent au minimum 4,5:1 pour les couleurs de texte muted/accent sur les surfaces clair/sombre, et 3:1 pour les indicateurs de focus sur page/surface.
+- Aucun package ajouté ; le script `npm test` exécute désormais les tests bootstrap et contraste.
+- Les tests ne remplacent pas une vérification visuelle ni un audit clavier/lecteur d'écran. WEB-02 reste ouvert.
+- Résultat CI à compléter après le run déclenché par ce commit.

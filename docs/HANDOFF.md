@@ -205,3 +205,11 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte et en brouillon ; PR #2 reste ouverte et prête pour revue ; `main` inchangée.
 
 **Prochaine action :** poursuivre l'audit accessibilité et des états UI sans introduire de gros framework de test ; préparer ensuite le passage aux validations locales PostgreSQL.
+
+
+## Mise à jour de passation — tests de contraste (12 décembre 2026)
+
+- Ajout de tests Node natifs pour calculer les ratios WCAG à partir des variables CSS réellement utilisées : texte ≥ 4,5:1, indicateurs de focus ≥ 3:1, thèmes clair et sombre.
+- Le script `npm test` exécute les tests de bootstrap et les tests de contraste ; aucun package ajouté.
+- Cette automatisation protège les tokens mais ne remplace pas l'audit manuel du clavier, du focus, des lecteurs d'écran et du responsive (WEB-02).
+- Commit déclencheur : CI à vérifier avant de considérer WEB-04 entièrement clôturé.
