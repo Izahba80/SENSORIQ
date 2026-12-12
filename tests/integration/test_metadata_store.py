@@ -232,8 +232,6 @@ def _assert_workspace_creation_audit_is_atomic(
         )
 
 
-
-
 def _create_audited_workspace(
     store: SQLAlchemyMetadataStore,
     workspace: Workspace,
@@ -359,6 +357,14 @@ def test_sqlite_concurrent_workspace_name_conflict_is_atomic(
             results = list(executor.map(create, workspaces))
         assert sorted(results) == ["conflict", "created"]
         assert len(store.list_workspaces(owner.id)) == 1
+        with store._engine.connect() as connection:
+            assert (
+                connection.scalar(
+                    text("SELECT COUNT(*) FROM audit_event WHERE actor = :actor"),
+                    {"actor": f"user:{owner.id}"},
+                )
+                == 1
+            )
     finally:
         store.close()
 
@@ -406,6 +412,14 @@ def test_postgresql_concurrent_workspace_name_conflict_is_atomic(
             results = list(executor.map(create, workspaces))
         assert sorted(results) == ["conflict", "created"]
         assert len(store.list_workspaces(owner.id)) == 1
+        with store._engine.connect() as connection:
+            assert (
+                connection.scalar(
+                    text("SELECT COUNT(*) FROM audit_event WHERE actor = :actor"),
+                    {"actor": f"user:{owner.id}"},
+                )
+                == 1
+            )
     finally:
         store.close()
 
