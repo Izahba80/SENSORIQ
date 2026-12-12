@@ -708,3 +708,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Correctif ciblé : `.python-version` devient `3.12`. Les quatre jobs conservent `python-version-file`, donc utilisent tous la série Python 3.12 et laissent `actions/setup-python` sélectionner un patch disponible sur chaque image runner.
 - Les patch versions peuvent différer entre OS ; c'est volontaire pour assurer la disponibilité sur les images gérées par GitHub. Aucun changement du code applicatif, des tests, des dépendances ou de la contrainte Python du projet.
 - Vérifier les quatre jobs sur le nouveau SHA. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — TEST-01, couverture des conversions SQL portables (13 décembre 2026)
+
+- CI #235 valide le HEAD `767d205f7cd10e6f3a94093cda170e64da1a784b` : Windows, Ubuntu, PostgreSQL et Chromium réussissent (4/4).
+- Le job Ubuntu affiche 90 % de couverture Python (branches incluses), 64 tests réussis et 4 ignorés car l'URL PostgreSQL n'est pas configurée dans ce job ; le job PostgreSQL dédié passe séparément.
+- Aucun artefact de couverture n'est attaché au run #235 ; le rapport est uniquement visible dans les logs.
+- La revue identifie `src/sensoriq/adapters/db_types.py` comme priorité de test (74 %) en raison des conversions UUID, datetime UTC et JSON entre SQLite/PostgreSQL.
+- Ajout ciblé : tests unitaires des branches de conversion et des entrées invalides de ces trois types dans `tests/unit/test_db_types.py`, sans toucher au code de production. Le commit et la CI doivent être vérifiés avant clôture.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

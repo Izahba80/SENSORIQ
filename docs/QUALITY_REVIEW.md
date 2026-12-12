@@ -693,3 +693,14 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction : `.python-version` passe à `3.12`, en conservant `python-version-file` dans les quatre jobs. `actions/setup-python` sélectionne ainsi une version stable disponible de la série 3.12 sur chaque OS ; uv lit également la série 3.12. Aucun changement des dépendances verrouillées, de `requires-python`, du code applicatif ou des tests.
 - La version patch exacte peut différer selon le runner ; le contrat commun devient Python 3.12.x. La CI doit confirmer que chaque plateforme sélectionne un patch compatible et exécute réellement ses tests.
 - Ne pas considérer le correctif validé avant 4/4 jobs réussis sur le nouveau SHA.
+
+
+## 49. TEST-01 — revue de couverture et conversions SQL portables (13 décembre 2026)
+
+- CI #235 sur le commit `767d205f7cd10e6f3a94093cda170e64da1a784b` : 4/4 jobs réussis (Windows, Ubuntu, PostgreSQL, Chromium).
+- Le job Ubuntu rapporte 64 tests réussis, 4 ignorés faute d'URL PostgreSQL dans ce job (les tests PostgreSQL sont exécutés dans le job dédié), et 90 % de couverture Python avec branches : 1 009 instructions, 70 manquantes, 188 branches, 42 branches partielles.
+- La couverture n'est pas publiée comme artefact : aucun artefact n'est attaché au run #235 ; le tableau `term-missing` est seulement dans les logs.
+- Le module `adapters/db_types.py` est le moins couvert (74 %). Il porte des invariants de persistance importants : UUID, normalisation UTC et objet JSON entre SQLite et PostgreSQL. La revue des tests existants montre que les chemins d'intégration sont couverts, mais que plusieurs branches de conversion et rejets de valeurs invalides ne sont pas testés directement.
+- Action ciblée ajoutée dans le commit en cours : tests unitaires des conversions et cas limites de `UUIDText`, `UTCDateTime` et `JSONDocument`, sans modifier le code de production ni fixer de seuil arbitraire. Les résultats doivent être confirmés par la CI sur le nouveau SHA.
+- Les autres taux (logging 85 %, session_manager 87 %, CLI 87 %) seront analysés après cette vérification, selon les risques fonctionnels et non par simple optimisation du pourcentage.
+- TEST-01 reste ouvert jusqu'à l'analyse du rapport complet et à la décision sur l'archivage HTML/XML. Aucun seuil global n'est adopté à ce stade.
