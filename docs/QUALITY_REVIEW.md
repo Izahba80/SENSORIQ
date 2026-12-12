@@ -594,3 +594,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 
 - CI #222, commit 14f87d5aad8e81650d238b1ef632dc0d9c08aef5 : Windows, Ubuntu, PostgreSQL et Browser E2E réussis (4/4).
 - Le test Chromium confirme les noms localisés Français/Anglais, les états aria-pressed et le parcours clavier complet vérifié sur la page d'espaces.
+
+
+## 42. WEB-A11Y — changement de langue et mise à jour des noms accessibles (12 décembre 2026)
+
+- Extension du test Chromium : basculer Français → English → Français et vérifier les noms accessibles des boutons, aria-pressed, le titre de page et l'attribut lang du document.
+- Cela vérifie que les libellés accessibles suivent réellement la langue active, et pas seulement l'état initial français.
+- Validation CI requise.

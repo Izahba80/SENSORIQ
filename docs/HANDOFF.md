@@ -609,3 +609,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 
 - CI #222 sur 14f87d5aad8e81650d238b1ef632dc0d9c08aef5 : 4/4 réussis.
 - Les noms accessibles Français/Anglais et les états aria-pressed passent dans Chromium ; navigation clavier toujours verte.
+
+
+## Passation — test de bascule de langue accessible
+
+- Le test Chromium accessibilité vérifie maintenant la bascule Français → English → Français, les noms accessibles, aria-pressed, le titre traduit et l'attribut html lang.
+- Le test couvre ainsi le changement de langue, pas seulement l'état initial.
+- Vérifier CI sur le nouveau SHA.

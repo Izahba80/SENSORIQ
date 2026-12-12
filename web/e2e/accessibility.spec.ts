@@ -60,4 +60,20 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
     );
     expect(hasOverflow, `horizontal overflow at viewport width ${width}px`).toBe(false);
   }
+
+  await englishButton.click();
+  const englishLanguageButton = page.getByRole("button", { name: "English" });
+  const frenchLanguageButton = page.getByRole("button", { name: "French" });
+  await expect(englishLanguageButton).toHaveAttribute("aria-pressed", "true");
+  await expect(frenchLanguageButton).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  await page.locator(".language-switch button").nth(0).click();
+  await expect(page.getByRole("button", { name: "Français" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 });
