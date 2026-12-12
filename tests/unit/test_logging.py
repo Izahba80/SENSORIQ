@@ -94,6 +94,7 @@ def test_quoted_inline_secrets_with_spaces_are_fully_redacted() -> None:
     assert "password=***" in record["event"]
     assert "token=***" in record["event"]
 
+
 def test_json_text_secrets_with_quoted_keys_are_fully_redacted() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
