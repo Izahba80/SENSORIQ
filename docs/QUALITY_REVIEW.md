@@ -601,3 +601,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Extension du test Chromium : basculer Français → English → Français et vérifier les noms accessibles des boutons, aria-pressed, le titre de page et l'attribut lang du document.
 - Cela vérifie que les libellés accessibles suivent réellement la langue active, et pas seulement l'état initial français.
 - Validation CI requise.
+
+
+## 43. WEB-A11Y — précision du sélecteur de titre dans le test de langue
+
+- CI #224 : l'E2E de bascule de langue a échoué car le sélecteur "Workspaces" correspondait à plusieurs titres dont le texte contenait ce terme.
+- Correction du test : exiger le titre exact au niveau 1, sans modifier l'interface ni les traductions.
+- Les tests session et les autres jobs de CI ont réussi sur ce run ; nouvelle validation CI requise.

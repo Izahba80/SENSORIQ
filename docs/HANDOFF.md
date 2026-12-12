@@ -616,3 +616,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le test Chromium accessibilité vérifie maintenant la bascule Français → English → Français, les noms accessibles, aria-pressed, le titre traduit et l'attribut html lang.
 - Le test couvre ainsi le changement de langue, pas seulement l'état initial.
 - Vérifier CI sur le nouveau SHA.
+
+
+## Passation — correction assertion titre anglais
+
+- CI #224 : seul le test d'accessibilité de langue a échoué sur un sélecteur de titre ambigu (plusieurs headings contenaient "Workspaces").
+- Le sélecteur vise désormais le h1 exact. Pas de changement applicatif.
+- Nouvelle CI à vérifier avant de poursuivre.

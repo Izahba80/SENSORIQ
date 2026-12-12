@@ -66,7 +66,9 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   const frenchLanguageButton = page.getByRole("button", { name: "French" });
   await expect(englishLanguageButton).toHaveAttribute("aria-pressed", "true");
   await expect(frenchLanguageButton).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByRole("heading", { name: "Workspaces" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Workspaces", level: 1, exact: true }),
+  ).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
   await page.locator(".language-switch button").nth(0).click();
