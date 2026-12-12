@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Barrier
+from time import monotonic
 from typing import cast
 from uuid import UUID
 
@@ -545,3 +547,53 @@ def test_postgresql_migration_store_jsonb_and_audit_trigger(
         store.close()
 
     _assert_audit_is_append_only(url, audit_event.id)
+
+def test_sqlite_write_lock_timeout_fails_without_partial_audit_event(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = _database_url(tmp_path / "write-lock-timeout.db")
+    _migrate(monkeypatch, url, "head")
+    store = SQLAlchemyMetadataStore.from_url(url)
+    blocker_engine = make_engine(url)
+    event = AuditEvent(
+        id=new_id(),
+        ts=FIXED_TIME,
+        actor="sqlite-lock-timeout-test",
+        workspace_id=None,
+        action="lock.timeout",
+        resource_kind=None,
+        resource_id=None,
+        outcome="error",
+        context=None,
+    )
+
+    try:
+        # Ouvre les connexions avant de prendre le verrou afin que les PRAGMA
+        # d'initialisation ne faussent pas la mesure du délai d'attente.
+        with store._engine.connect():
+            pass
+        blocker_connection = blocker_engine.connect()
+        try:
+            blocker_connection.exec_driver_sql("BEGIN IMMEDIATE")
+            started_at = monotonic()
+            with pytest.raises(DBAPIError) as exc_info:
+                store.append_audit_event(event)
+            elapsed = monotonic() - started_at
+
+            assert isinstance(exc_info.value.orig, sqlite3.OperationalError)
+            assert "locked" in str(exc_info.value.orig).casefold()
+            assert 4.0 <= elapsed < 10.0
+        finally:
+            blocker_connection.rollback()
+            blocker_connection.close()
+
+        with store._engine.connect() as connection:
+            stored_count = connection.scalar(
+                text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+                {"id": str(event.id)},
+            )
+        assert stored_count == 0
+    finally:
+        blocker_engine.dispose()
+        store.close()
