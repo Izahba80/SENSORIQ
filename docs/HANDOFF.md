@@ -309,3 +309,16 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 demeure ouverte, en brouillon et non fusionnée. main reste inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3. Ne pas fusionner sans autorisation explicite.
 
 Suite : poursuivre le reste de l'audit de stabilisation (contrôles sécurité restants, puis validation locale sur le poste Windows) sans démarrer de nouvelle fonctionnalité.
+
+
+## Mise à jour de passation — décision navigation et risque résiduel session SPA (12 décembre 2026)
+
+- Décision du propriétaire : retenir la navigation dans la même fenêtre par défaut. Chaque entrée conduit à son propre espace dans la SPA ; plusieurs onglets navigateur peuvent être ouverts manuellement et fonctionner indépendamment. Ne pas ouvrir automatiquement un nouvel onglet/fenêtre à chaque clic.
+- Contrat UX à respecter : shell (sidebar, topbar, footer) ajusté au viewport et fixe ; pas de défilement global du document ; seul le panneau de contenu défile si nécessaire. Navigation compatible avec historique, actualisation, URL directe et ouverture explicite d'un lien dans un nouvel onglet.
+- Revue statique de l'état courant : une seule entrée « Espaces de travail » existe ; aucun routeur ni vues indépendantes. Le shell CSS repose sur `min-height: 100vh`, sans contrainte de hauteur/overflow du viewport. Aucun code UI n'a été modifié pour cette décision.
+- **Risque SEC-01 restant côté SPA :** le client OpenAPI n'intercepte pas centralement les 401 ; l'état React des espaces déjà chargés n'est pas explicitement vidé sur `auth.required`. La déconnexion vide uniquement l'onglet courant ; aucune synchronisation inter-onglets n'est présente. Le serveur rejette bien les requêtes après expiration/révocation, mais les données précédemment affichées peuvent rester visibles dans un autre onglet ou dans l'état courant.
+- Avant de clôturer SEC-01 globalement : ajouter l'effacement immédiat des données protégées sur 401/expiration, synchroniser logout/expiration entre onglets avec protection contre les événements périmés, et tester idle + absolu + logout + onglets multiples. Ne pas ajouter de heartbeat/polling qui renouvelle artificiellement l'inactivité. Un signal d'activité inter-onglets ne doit découler que d'une requête API authentifiée réellement acceptée par le serveur.
+- Run CI #175 (`48986436178`) sur le HEAD documentaire précédent `0e06f3395dbfd360defc4b724d750093ebf03801` : 3/3 jobs réussis — PostgreSQL, Ubuntu, Windows. Ce run ne valide pas les futures corrections SPA.
+- Prochaine étape : concevoir le traitement 401 et la synchronisation inter-onglets, puis écrire les tests ciblés avant tout changement de code. La refonte de navigation et l'implémentation des vues restent hors de la passe corrective, hormis le contrat UX enregistré.
+
+PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
