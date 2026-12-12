@@ -94,8 +94,19 @@
   background: var(--accent-soft);
 }
 
-.nav-symbol {
-  font-size: 18px;
+ .nav-symbol {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.nav-symbol svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .sidebar-footer {
@@ -204,6 +215,16 @@
 .theme-button:hover {
   border-color: var(--border);
   color: var(--text);
+}
+
+.theme-button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 main {
@@ -416,7 +437,15 @@ h1 {
   border-radius: 11px;
   color: var(--accent);
   background: var(--accent-soft);
-  font-size: 19px;
+}
+
+.workspace-card-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .workspace-card-copy {
@@ -539,9 +568,6 @@ h1 {
     font-size: 0;
   }
 
-  .theme-button span {
-    font-size: 16px;
-  }
 
   main {
     padding: 34px 18px 42px;

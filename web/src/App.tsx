@@ -147,7 +147,14 @@ function App() {
         <p className="nav-caption">{t("navigation.workspace")}</p>
         <nav aria-label={t("navigation.main")}>
           <a className="nav-item active" href="#workspaces" aria-current="page">
-            <span className="nav-symbol" aria-hidden="true">▦</span>
+            <span className="nav-symbol" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="3" width="8" height="8" rx="1.5" />
+                <rect x="13" y="3" width="8" height="8" rx="1.5" />
+                <rect x="3" y="13" width="8" height="8" rx="1.5" />
+                <rect x="13" y="13" width="8" height="8" rx="1.5" />
+              </svg>
+            </span>
             {t("navigation.workspaces")}
           </a>
         </nav>
@@ -183,16 +190,38 @@ function App() {
               </button>
             </div>
             {session === "ready" && (
-              <button className="theme-button" type="button" onClick={() => void closeSession()}>
+              <button
+                className="theme-button"
+                type="button"
+                aria-label={t("session.logout")}
+                title={t("session.logout")}
+                onClick={() => void closeSession()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                  <path d="M10 17l5-5-5-5" />
+                  <path d="M15 12H3" />
+                  <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+                </svg>
                 {t("session.logout")}
               </button>
             )}
             <button
               className="theme-button"
               type="button"
+              aria-label={t(theme === "light" ? "settings.darkMode" : "settings.lightMode")}
+              title={t(theme === "light" ? "settings.darkMode" : "settings.lightMode")}
               onClick={() => setTheme((current) => (current === "light" ? "dark" : "light"))}
             >
-              <span aria-hidden="true">{theme === "light" ? "◐" : "☼"}</span>
+              {theme === "light" ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                  <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                </svg>
+              )}
               {t(theme === "light" ? "settings.darkMode" : "settings.lightMode")}
             </button>
           </div>
@@ -246,7 +275,14 @@ function App() {
               <ul className="workspace-list">
                 {workspaces.map((workspace) => (
                   <li className="workspace-card" key={workspace.id}>
-                    <span className="workspace-card-icon" aria-hidden="true">▦</span>
+                    <span className="workspace-card-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="3" width="8" height="8" rx="1.5" />
+                        <rect x="13" y="3" width="8" height="8" rx="1.5" />
+                        <rect x="3" y="13" width="8" height="8" rx="1.5" />
+                        <rect x="13" y="13" width="8" height="8" rx="1.5" />
+                      </svg>
+                    </span>
                     <div className="workspace-card-copy">
                       <h3>{workspace.name}</h3>
                       <p>{workspace.description || t("workspaces.noDescription")}</p>

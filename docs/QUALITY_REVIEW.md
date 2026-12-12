@@ -535,3 +535,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le scénario multi-onglets vérifie également qu'une réponse protégée retardée ne réintroduit pas l'espace après révocation.
 - Conclusion : SEC-01 est clôturé pour les scénarios d'acceptation définis et testés sous Chromium. Ce statut n'est pas une certification générale de sécurité ni une validation de tous les navigateurs ; l'automatisation du cycle de visibilité est simulée en headless pour tester le comportement de reprise.
 - Les valeurs de production restent inchangées (1800 s idle / 43200 s absolu par défaut). Aucun changement des règles d'autorisation serveur.
+
+
+## 37. WEB-A11Y — commandes et navigation clavier sur mobile (12 décembre 2026)
+
+- Défaut constaté à 520 px et moins : le CSS masque le texte des boutons .theme-button. Le bouton Déconnexion ne contenait pas d'icône et devenait donc visuellement vide, malgré son nom accessible implicite.
+- Correction : icône SVG visible pour déconnexion et thème, aria-label et title explicites ; remplacement des glyphes de navigation et de carte d'espace par des SVG décoratifs. Aucun caractère pictographique n'est requis pour comprendre les commandes.
+- Nouveau test Chromium à 320 px : boutons déconnexion/thème visibles et nommés, SVG visibles, absence de débordement horizontal, premier arrêt clavier sur le lien d'évitement, puis focus sur main-content.
+- Les styles de focus visibles existants sont conservés. Vérifier CI avant de poursuivre l'audit WCAG clavier/lecteur d'écran.

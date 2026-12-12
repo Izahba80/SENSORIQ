@@ -550,3 +550,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Délais de production inchangés (1800 s idle / 43200 s absolu par défaut). Pas de changement des autorisations serveur.
 - PR #3 reste ouverte en brouillon, non fusionnée. main reste à a704fce9daf252b48dc6b8d46466d10d05feb5d3.
 - Prochaine priorité d'audit : revue accessibilité clavier/focus/lecteur d'écran et responsive, puis contrôle packaging wheel en environnement propre et matrice performance Parquet/DuckDB (ces sujets restent ouverts séparément).
+
+
+## Passation — première correction WEB-A11Y (12 décembre 2026)
+
+- Défaut identifié : en viewport mobile, le texte des boutons .theme-button est masqué. Le bouton Déconnexion devenait vide visuellement, car il ne possédait pas d'icône.
+- Correction sur App.tsx / App.css : icônes SVG pour déconnexion, thème, navigation et espaces ; noms accessibles aria-label et title pour les boutons icon-only.
+- Test E2E ajouté à 320 px : boutons et icônes visibles, pas de scroll horizontal, lien skip-to-content premier focus clavier, focus main-content après activation.
+- Validation CI requise sur le nouveau SHA. L'audit lecteur d'écran, navigation complète et responsive aux autres breakpoints reste ouvert.
