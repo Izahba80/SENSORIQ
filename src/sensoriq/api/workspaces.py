@@ -14,6 +14,7 @@ from sensoriq.api.dependencies import get_current_owner_id, get_metadata_store
 from sensoriq.api.problems import ApiProblemError, problem_documentation
 from sensoriq.application.metadata_store import (
     MetadataStore,
+    MetadataStoreUnavailableError,
     WorkspaceNameConflictError,
     WorkspaceOwnerNotFoundError,
 )
@@ -29,6 +30,7 @@ router = APIRouter(prefix="/api/v1/workspaces", tags=["espaces"])
 PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: problem_documentation("Identité absente ou invalide."),
     409: problem_documentation("Un espace porte déjà ce nom."),
+    503: problem_documentation("Le stockage est temporairement indisponible."),
     422: problem_documentation("Requête invalide."),
     413: problem_documentation("Corps de requête trop volumineux."),
 }
@@ -134,3 +136,5 @@ def create_workspace(
         raise ApiProblemError(409, "workspace.name_taken", {"field": "name"}) from error
     except WorkspaceOwnerNotFoundError as error:
         raise ApiProblemError(401, "auth.identity_invalid") from error
+    except MetadataStoreUnavailableError as error:
+        raise ApiProblemError(503, "storage.temporarily_unavailable") from error
