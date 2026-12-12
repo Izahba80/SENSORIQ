@@ -99,6 +99,7 @@ def test_health_authentication_problems_and_openapi(
             assert unauthorized.headers["content-type"] == "application/problem+json"
             assert unauthorized.json()["code"] == "auth.required"
             assert unauthorized.json()["status"] == 401
+            assert unauthorized.headers["www-authenticate"] == 'SensorIQ realm="local"'
 
             missing = client.get("/unknown")
             assert missing.status_code == 404
@@ -396,6 +397,7 @@ def test_launch_token_authenticates_the_persisted_local_owner(
         assert missing.status_code == 401
         assert incorrect.status_code == 401
         assert incorrect.json()["code"] == "auth.launch_invalid"
+        assert incorrect.headers["www-authenticate"] == 'SensorIQ realm="local"'
         assert exchanged.status_code == 204
         cookie = exchanged.headers["set-cookie"].lower()
         assert "httponly" in cookie

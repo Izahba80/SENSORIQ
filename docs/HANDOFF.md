@@ -77,6 +77,7 @@ PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base local
 État vérifié le 12 décembre 2026 : PR #3 est toujours ouverte, en brouillon et non fusionnée. HEAD confirmé : `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL. La correction Ruff de l'expression `next(...)` dans `tests/integration/test_api.py` est validée.
 
 La revue API confirme :
+- Les réponses 401 incluent désormais un défi `WWW-Authenticate: SensorIQ realm="local"`, conformément au contrat HTTP ; tests d'intégration ajoutés, validation CI à venir.
 - pagination facultative des espaces : `limit` 1–100, `offset` >= 0, tri stable ; liste complète conservée sans paramètres ;
 - corps de `POST /api/v1/workspaces` limité à 256 Kio ;
 - `settings` et `retention_policy` limités chacun à 64 Kio, profondeur 16 et 4 096 nœuds ;

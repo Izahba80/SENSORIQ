@@ -66,10 +66,12 @@ def problem_response(
         code=code,
         parameters=dict(parameters or {}),
     )
+    headers = {"WWW-Authenticate": 'SensorIQ realm="local"'} if status == 401 else None
     return JSONResponse(
         status_code=status,
         content=body.model_dump(mode="json"),
         media_type="application/problem+json",
+        headers=headers,
     )
 
 
