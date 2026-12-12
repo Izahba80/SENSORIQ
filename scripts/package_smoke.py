@@ -1,7 +1,5 @@
 """Vérifie la roue SensorIQ dans un environnement Python réellement isolé."""
 
-from __future__ import annotations
-
 import os
 import subprocess
 import tempfile
