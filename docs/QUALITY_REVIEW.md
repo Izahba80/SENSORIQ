@@ -357,3 +357,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Ces tests renforcent la couverture automatisée mais ne constituent pas un test du cycle de vie complet de `App.tsx` dans un navigateur, ni un test réel de deux onglets Chromium/Firefox. Ils ne vérifient pas non plus les scénarios visuels d'expiration, de retour au premier plan et d'effacement des données déjà rendues dans un navigateur.
 
 **Statut :** SEC-01 reste partiellement ouvert. Exiger un parcours navigateur multi-onglets réel et une vérification intégrée du cycle de vie React avant clôture. Aucun heartbeat ni polling réseau n'a été ajouté. La CI verte ne remplace pas les vérifications manuelles ultérieures sur le poste Windows du propriétaire.
+
+## 18. SEC-01 — préparation du parcours navigateur réel (12 décembre 2026)
+
+- CI #189 (run `48995944199`) sur le commit `a955116fe403c1afe612a13be3bd29f32edb0971` : **3/3 jobs réussis** — Windows, Ubuntu et intégration PostgreSQL.
+- Inspection du dépôt : `web/package.json` et le workflow CI ne déclarent ni Playwright ni Puppeteer. Les tests actuels utilisent Node natif, React SSR et `BroadcastChannel` natif sous Node ; ils ne constituent pas une preuve du comportement DOM et navigateur réel.
+- Décision : ne pas fabriquer le lockfile ni introduire une dépendance navigateur sans exécution de npm. Un protocole manuel reproductible est ajouté dans `docs/SEC-01-browser-verification.md`, avec une base temporaire isolée, deux onglets, révocation et contrôle du 401.
+- Le protocole est préparé mais **non exécuté**. Aucun résultat navigateur ne doit être présenté comme acquis.
+
+**Statut :** SEC-01 reste partiellement ouvert jusqu'à exécution du protocole navigateur, puis couverture des scénarios d'expiration idle/absolue et de réponse tardive. Une automatisation Playwright pourra être décidée après génération normale du lockfile et validation de son coût CI. La CI #189 valide le code sur son commit, pas les parcours manuels du navigateur.

@@ -359,3 +359,15 @@ PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine action :** préparer un test navigateur minimal sur Chromium avec les dépendances déjà disponibles si possible. Si aucun navigateur/outil de test n'est présent, documenter précisément ce qui manque avant d'ajouter une dépendance. Ne pas commencer la refonte UX pendant cette passe corrective.
+
+## Passation — protocole navigateur SEC-01 préparé (12 décembre 2026)
+
+- HEAD applicatif de référence : `a955116fe403c1afe612a13be3bd29f32edb0971`.
+- CI #189 (run `48995944199`) : **3/3 jobs réussis** — Windows, Ubuntu et PostgreSQL.
+- Le dépôt ne déclare actuellement ni Playwright ni Puppeteer. Les tests Node/SSR/BroadcastChannel natif ne prouvent pas le comportement de l'application dans deux onglets Chromium/Firefox.
+- Ajout du protocole `docs/SEC-01-browser-verification.md` : construction de l'interface, lancement avec une base SQLite temporaire, création d'un espace de test, ouverture de deux onglets, déconnexion dans le premier, vérification de l'effacement dans le second et contrôle d'un 401 côté API.
+- **Le protocole n'a pas encore été exécuté.** Ne pas clôturer SEC-01 sur la seule base de la CI.
+- Ne pas ajouter Playwright/Puppeteer ni modifier manuellement le lockfile. Si une automatisation est retenue, installer la dépendance avec npm, committer le lockfile généré et ajouter un job navigateur maîtrisé.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine étape :** exécuter le protocole sur le poste Windows dans un répertoire de données temporaire. Après preuve du parcours logout/401, compléter les scénarios idle/absolu et décider si l'automatisation navigateur doit être intégrée à la CI. La refonte UX reste hors de cette passe.
