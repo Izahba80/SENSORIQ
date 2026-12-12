@@ -240,3 +240,16 @@ test("a late response from a superseded session cannot replace the current sessi
   assert.equal(harness.coordinator.getSessionId(), "session-current");
   assert.equal(harness.invalidations, 0);
 });
+
+test("a late authenticated response cannot establish a session after invalidation before identity is known", () => {
+  const harness = createHarness();
+  harness.coordinator.invalidate();
+  const messageCountAfterInvalidation = harness.messages.length;
+
+  harness.coordinator.observeResponse(response("session-late"));
+
+  assert.equal(harness.coordinator.getSessionId(), undefined);
+  assert.equal(harness.invalidations, 1);
+  assert.equal(harness.messages.length, messageCountAfterInvalidation);
+  assert.equal(harness.timers.size, 0);
+});

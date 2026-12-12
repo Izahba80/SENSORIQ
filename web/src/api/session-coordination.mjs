@@ -79,6 +79,10 @@ export function createSessionCoordinator({
 
   return {
     observeResponse(response) {
+      // Une invalidation est terminale pour ce document : une réponse déjà en vol
+      // ne doit pas pouvoir rétablir l'identité de session, même si elle était inconnue.
+      if (invalidated) return;
+
       const nextSessionId = response.headers.get("X-SensorIQ-Session-Id");
       const idleSeconds = Number(response.headers.get("X-SensorIQ-Session-Idle-Expires-In"));
       const absoluteSeconds = Number(

@@ -489,3 +489,16 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Correction du test uniquement : recharger la première page après la création API, afin qu'elle relise les espaces avec la session existante, puis ouvrir le deuxième onglet. Le scénario de révocation multi-onglets est conservé.
 - Aucun changement de l'authentification ou du code métier de production. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 - SEC-01 reste ouvert jusqu'à réussite des quatre jobs CI sur un même SHA.
+
+
+## Passation — verrouillage après invalidation et réponse tardive (12 décembre 2026)
+
+- HEAD de départ : `3324dc3bd9d4e3607622e45587c27a49c22ac7ab`, PR #3 ouverte en brouillon ; `main` inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Analyse du coordinateur : `observeResponse()` pouvait réactiver le coordinateur après une invalidation survenue avant la première réponse portant un identifiant de session. Le test existant ne couvrait que le cas où l'identifiant était déjà connu.
+- Correctif ciblé dans `web/src/api/session-coordination.mjs` : après invalidation, les réponses observées dans ce document sont ignorées. La réouverture d'une session exige un nouveau document et son bootstrap explicite.
+- Test de régression ajouté dans `web/src/api/session-coordination.test.mjs` : invalidation sans identifiant, puis réponse authentifiée tardive ; aucun identifiant, timer ou message BroadcastChannel ne doit réapparaître.
+- `docs/QUALITY_REVIEW.md` actualisé (section 31). Aucun changement au serveur, à l'authentification, aux cookies ou au code métier.
+- État CI de ce correctif : en attente de déclenchement et de vérification sur le nouveau SHA. SEC-01 reste partiellement ouvert jusqu'aux tests navigateur complémentaires.
+- PR #3 doit rester ouverte, en brouillon et non fusionnée ; ne pas modifier `main`.
+
+**Prochaine action :** vérifier les quatre jobs CI sur le nouveau SHA avant toute autre correction.

@@ -480,3 +480,13 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction limitée au test : après le POST 201, recharger la première page. Le bootstrap sans fragment de lancement se termine immédiatement et la session existante reste portée par le cookie limité à `/api/v1` ; l'application relit alors la liste protégée. Le scénario ouvre ensuite le second onglet et vérifie la révocation multi-onglets comme prévu.
 - Aucun changement du code métier, de l'authentification, des cookies ou des contrôles de sécurité de production.
 - Validation requise : quatre jobs CI verts sur le nouveau SHA. SEC-01 reste ouvert jusqu'à réussite du parcours Chromium complet.
+
+
+## 31. SEC-01 — empêcher la réactivation par une réponse tardive (12 décembre 2026)
+
+- Revue du coordinateur SPA : après un appel à `invalidate()` alors qu'aucun identifiant de session n'a encore été observé, `observeResponse()` pouvait accepter une réponse authentifiée arrivée en retard et remettre le verrou interne `invalidated` à `false`.
+- Ce cas peut se produire si une requête protégée est encore en vol au moment où la déconnexion ou l'invalidation locale se termine. Il s'agit d'une course d'état côté navigateur ; les autorisations serveur restent appliquées par l'API.
+- Correction ciblée : `observeResponse()` ignore désormais toute réponse lorsque le coordinateur est déjà invalidé. Une nouvelle session dans un document neuf passe par un nouveau bootstrap ; une réponse d'une requête antérieure ne peut pas rétablir l'état local.
+- Test de régression ajouté : invalider avant de connaître l'identifiant, puis livrer une réponse authentifiée tardive ; vérifier qu'aucun identifiant, échéance ou message de synchronisation n'est rétabli.
+- Aucun changement de `App.tsx`, du serveur, des cookies, des routes métier ou du contrat d'authentification.
+- Validation CI requise sur le nouveau SHA : les quatre jobs Windows, Ubuntu, PostgreSQL et Chromium doivent réussir. SEC-01 reste partiellement ouvert ; les tests Chromium d'expiration et de réponse tardive intégrée restent à compléter.
