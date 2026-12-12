@@ -554,7 +554,6 @@ def test_invalid_workspace_request_returns_problem_without_echoing_input(
         store.close()
 
 
-
 def test_workspace_creation_returns_503_when_storage_is_temporarily_unavailable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
