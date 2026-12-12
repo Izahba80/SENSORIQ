@@ -10,7 +10,7 @@ function themeTokens(selector) {
   assert.ok(block, `Missing CSS theme block: ${selector}`);
 
   return Object.fromEntries(
-    [...block[1].matchAll(/--([a-z-]+):\\s*(#[0-9a-f]{6});/gi)].map((match) => [
+    [...block[1].matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6});/gi)].map((match) => [
       match[1],
       match[2],
     ]),
