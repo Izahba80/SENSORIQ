@@ -142,3 +142,16 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte, en brouillon et non fusionnée. `main` n'a pas été modifiée.
 
 **Prochaine action :** vérifier la CI du smoke test packaging sur Ubuntu, Windows et PostgreSQL, puis lancer l'audit reproductible des dépendances Python (SUP-02). Ne pas fusionner sans autorisation explicite.
+
+
+## Mise à jour de passation — packaging et audit des dépendances validés (12 décembre 2026)
+
+- PR #3 HEAD `f193c01a4dbfa1e22f6d9f50d7feff92dfeced75` ; CI #105 (run `48971776288`) : **3/3 jobs réussis** — Ubuntu, Windows, PostgreSQL.
+- Le smoke test packaging a mis au jour puis corrigé l'absence du bundle web dans la roue : les ressources générées sont désormais incluses dans la source distribution et dans la roue. La CI installe la roue dans un venv temporaire hors dépôt et vérifie le CLI, le bundle, les ressources Alembic et la migration SQLite. CI #104 (run `48971546297`) : 3/3 jobs réussis sur Ubuntu, Windows et PostgreSQL.
+- Audit Python : `uv audit --frozen`, exécuté sur Ubuntu avec uv 0.13.13, a analysé 62 paquets et trouvé zéro vulnérabilité connue / zéro statut défavorable. Le contrôle est expérimental ; aucun avis n'est ignoré. `npm audit` rapporte zéro vulnérabilité.
+- Le workflow exécute l'audit Python une fois sur Ubuntu, et le smoke test de la roue sur Windows et Ubuntu. Le test PostgreSQL reste distinct.
+- AUD-03 est corrigé : le seul chemin applicatif de création d'espace impose l'écriture atomique de `workspace.created`.
+- `docs/HANDOFF.md` a été restauré depuis la dernière révision intacte et conserve maintenant la passation complète ; ne pas réécrire son contenu à partir d'un objet non sérialisé.
+- PR #3 reste ouverte et en brouillon ; aucune fusion, aucune modification de `main`.
+
+**Prochaine action :** examiner le pinning SHA des actions GitHub, la politique de mises à jour de l'outillage, puis les tests de démarrage concurrent du bootstrap local-owner si ce cas d'usage est retenu. Pas de fusion sans autorisation explicite.

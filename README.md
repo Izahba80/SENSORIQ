@@ -34,6 +34,14 @@ Sans `just` :
 
 `just check` couvre le code Python (format, lint, typage, architecture et tests). La CI exécute aussi les contrôles front-end et les tests d'intégration PostgreSQL.
 
+## Audit des dépendances Python
+
+Audit du verrou de dépendances, y compris les groupes du projet :
+
+    uv audit --frozen
+
+Cette commande nécessite un accès réseau et utilise l'audit natif de uv. Dans la version 0.13.13, la fonctionnalité est encore expérimentale ; consulter les résultats et surveiller les changements de commande avant de l'intégrer à d'autres scripts.
+
 ## Interface web
 
 Depuis `web/` :
