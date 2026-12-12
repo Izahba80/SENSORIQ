@@ -180,3 +180,15 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #2 ouverte, prête pour revue ; PR #3 ouverte, en brouillon ; `main` inchangée. Aucune fusion effectuée.
 
 **Prochaine action :** vérifier le démarrage PostgreSQL réel sur l'ordinateur local lorsque le travail GitHub est terminé, puis continuer l'audit bootstrap/migrations. Ne pas fusionner sans autorisation explicite.
+
+
+## Mise à jour de passation — cycle de migration PostgreSQL (12 décembre 2026)
+
+- PR #3 HEAD `50f4cdd5ba197e1f92f11efccbad545372bc932b`. CI #109 (run `48972851962`) : **3/3 réussis** — Ubuntu, Windows et PostgreSQL.
+- Le job PostgreSQL exécute maintenant après les tests d'intégration : `alembic downgrade base`, `alembic upgrade head`, `alembic current`. Le journal confirme downgrade de `0001_metadata`, ré-upgrade, puis `0001_metadata (head)`.
+- DB-04 est donc couvert : le chemin de downgrade PostgreSQL, y compris la suppression du trigger et de la fonction d'append-only, est maintenant exercé dans la base éphémère CI.
+- PR #2 : CI #108 (run `48972332963`) : 3/3 réussis, validation Compose sur Ubuntu avec `.env.example`. Le vrai `.env` local, le démarrage et la persistance après redémarrage restent à tester sur l'ordinateur.
+- PR #3 ouverte, brouillon ; PR #2 ouverte, prête pour revue ; `main` inchangée. Aucune fusion.
+- Prochaine revue : front-end — accessibilité, couverture des composants et tests UI ; ne pas ajouter de fonctionnalité produit.
+
+**Prochaine action :** audit front-end en lecture seule, identifier seulement les défauts démontrables et noter les tests manquants. La validation locale PostgreSQL viendra après la fin des corrections GitHub.
