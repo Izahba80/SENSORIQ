@@ -250,3 +250,16 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte et en brouillon ; aucune fusion ni modification de `main`.
 
 **Prochaine action :** vérifier la CI du correctif responsive, puis poursuivre l'audit des journaux et des scénarios de session/API.
+
+## Passation — audit des journaux et des sessions (12 décembre 2026)
+
+- PR #3, branche `chore/stabilization-pass`, HEAD applicatif validé : `e2a331be81d06e052509dc994d550682e1bc0994`.
+- SEC-02 clôturé : le filtre des journaux couvre les paires clé=valeur, les jetons Bearer, les clés JSON citées et les champs secrets structurés en snake_case/camelCase/avec tirets. Tests unitaires ajoutés pour les valeurs entre guillemets contenant des espaces, JSON et variantes `api_key` / `apiKey` / `api-key`.
+- CI #156 (run `48980641779`) : **3/3 réussis** — Ubuntu, Windows et PostgreSQL. Format, types, tests/couverture, packaging et cycle de migration PostgreSQL passent.
+- CI #153 (run `48980326858`) : 3/3 réussis sur le commit précédent couvrant les clés JSON citées. Les runs intermédiaires remplacés par de nouveaux commits ne constituent pas la validation de référence.
+- Revue statique session/API : jeton aléatoire du processus, comparaison constante, cookie HttpOnly/SameSite=Strict, vérifications Host/Origin et corrélation ASGI par requête. Aucun défaut supplémentaire démontré ; aucune modification dans ce périmètre.
+- Persistance : création espace + événement `workspace.created` reste atomique ; migrations et triggers append-only sont couverts par tests SQLite/PostgreSQL. DB-01 reste ouvert : expiration du délai SQLite de 5 s sans stratégie de retry ; ne pas ajouter de retry avant caractérisation de l'idempotence.
+- Documentation qualité actualisée dans `docs/QUALITY_REVIEW.md` (SEC-02 clôturé, DB-01 conservé ouvert).
+- PR #3 demeure ouverte, en brouillon et non fusionnée. `main` demeure inchangée. Aucune fusion autorisée sans demande explicite.
+
+**Prochaine étape :** poursuivre l'audit ciblé du bootstrap `local-owner` et des erreurs de persistance ; établir un test de contention SQLite reproductible avant toute décision sur DB-01. Ensuite actualiser cette fiche et le registre qualité. Ne pas implémenter de nouvelle fonctionnalité produit.
