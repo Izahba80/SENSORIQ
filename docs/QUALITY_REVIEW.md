@@ -471,3 +471,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Pour supprimer entièrement cette synchronisation interprocessus, le serveur E2E génère maintenant lui-même un jeton aléatoire et le conserve dans l'application de test. Le test le récupère par une route dédiée du serveur E2E, lié exclusivement à `127.0.0.1`. La configuration Playwright ne génère ni ne transmet plus de jeton.
 - Cette route n'est jamais montée dans l'application de production ; elle ne retourne le jeton que dans le serveur éphémère local du test. La base SQLite reste temporaire. Aucun code d'authentification de production n'est modifié.
 - La route de diagnostic précédente est supprimée, car le nouveau mécanisme évite la divergence au lieu de seulement la mesurer. Validation CI requise sur le nouveau SHA ; SEC-01 reste ouvert jusqu'au succès complet du scénario multi-onglets.
+
+
+## 30. SEC-01 — actualisation de la liste après création API (12 décembre 2026)
+
+- CI #206 (run `49022882402`) sur `5aa68fe2a08a6bfa863e24d48203c36a3affbdd1` : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue après la création d'espace, sur l'attente de son titre dans la première page.
+- Le POST de création exécuté directement par Playwright retourne bien HTTP 201. L'inspection de `web/src/App.tsx` montre que la liste est chargée au montage React et conservée dans l'état local ; une création HTTP directe ne déclenche pas de rafraîchissement de cet état. L'assertion immédiate sur la première page était donc incorrecte.
+- Correction limitée au test : après le POST 201, recharger la première page. Le bootstrap sans fragment de lancement se termine immédiatement et la session existante reste portée par le cookie limité à `/api/v1` ; l'application relit alors la liste protégée. Le scénario ouvre ensuite le second onglet et vérifie la révocation multi-onglets comme prévu.
+- Aucun changement du code métier, de l'authentification, des cookies ou des contrôles de sécurité de production.
+- Validation requise : quatre jobs CI verts sur le nouveau SHA. SEC-01 reste ouvert jusqu'à réussite du parcours Chromium complet.

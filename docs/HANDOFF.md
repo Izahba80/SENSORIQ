@@ -480,3 +480,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Nouveau choix d'architecture du harness : le serveur E2E génère le jeton aléatoire au démarrage, configure le gestionnaire de session avec cette valeur, puis la fournit au test via une route dédiée `/__e2e/launch-token`. Le test n'a plus de jeton indépendant à synchroniser avec le serveur.
 - La route est uniquement enregistrée dans `scripts/e2e_server.py`, serveur de test lié à `127.0.0.1), jamais dans l'application de production. Le diagnostic précédent et le jeton d'environnement sont supprimés. Aucun changement du mécanisme de sécurité de production.
 - Contrôler les quatre jobs sur le nouveau SHA ; SEC-01 reste ouvert jusqu'à réussite du test multi-onglets. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — actualisation de la liste dans le test Chromium (12 décembre 2026)
+
+- HEAD de départ : `5aa68fe2a08a6bfa863e24d48203c36a3affbdd1`. CI #206 (run `49022882402`) : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue après le POST de création qui retourne pourtant HTTP 201.
+- Cause identifiée dans `web/src/App.tsx` : la liste des espaces est chargée au montage de l'application et stockée dans l'état React. Le test créait l'espace directement par API puis attendait son apparition dans un état d'interface qui n'avait pas été rechargé.
+- Correction du test uniquement : recharger la première page après la création API, afin qu'elle relise les espaces avec la session existante, puis ouvrir le deuxième onglet. Le scénario de révocation multi-onglets est conservé.
+- Aucun changement de l'authentification ou du code métier de production. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- SEC-01 reste ouvert jusqu'à réussite des quatre jobs CI sur un même SHA.

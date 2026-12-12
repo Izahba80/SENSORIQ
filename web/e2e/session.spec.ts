@@ -51,6 +51,10 @@ test("revoking a local session clears protected data in every tab", async ({ con
     return response.status;
   });
   expect(creation).toBe(201);
+
+  // La création directe via l'API ne met pas à jour l'état React déjà chargé.
+  // Recharger la page force une nouvelle lecture de la liste avec la session existante.
+  await page.reload();
   await expect(page.getByRole("heading", { name: "SEC-01-playwright-session" })).toBeVisible();
 
   const secondPage = await context.newPage();
