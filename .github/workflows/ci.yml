@@ -49,6 +49,7 @@ jobs:
         working-directory: web
       - name: Analyse de l'interface
         run: npm run lint
+        working-directory: web
       - name: Tests unitaires de l'interface
         run: npm test
         working-directory: web
