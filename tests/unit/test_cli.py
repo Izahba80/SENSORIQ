@@ -1,6 +1,7 @@
 """Tests de la ligne de commande."""
 
 import asyncio
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -118,12 +119,15 @@ def test_serve_migrates_metadata_and_binds_only_to_loopback(
 
     assert str(migration_configs[0].attributes["database_url"]).endswith("meta.db")
     assert running_apps[0].openapi_url == "/openapi.json"
-    expected_bootstrap_url = (
-        f"http://127.0.0.1:8000/#launch={running_apps[0].state.launch_token}"
-        if running_apps[0].state.web_available
-        else None
-    )
-    assert bootstrap_urls[0] == expected_bootstrap_url
+    if running_apps[0].state.web_available:
+        assert bootstrap_urls[0] is not None
+        bootstrap_token = bootstrap_urls[0].rsplit("=", 1)[1]
+        assert (
+            hashlib.sha256(bootstrap_token.encode("ascii")).hexdigest()
+            == running_apps[0].state.local_session_manager._launch_token_digest
+        )
+    else:
+        assert bootstrap_urls[0] is None
     assert server_options[0] == {
         "host": "127.0.0.1",
         "port": 8000,

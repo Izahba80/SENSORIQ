@@ -1,23 +1,418 @@
-# Note de passation
+# Note de passation — SensorIQ Next
 
-À lire au début de chaque séance, à réécrire à la fin.
+À lire au début de chaque séance et à réécrire après chaque tâche terminée.
 
-## État
+## Référence distante vérifiée le 12 décembre 2026
 
-- **Fait** : T-001 à T-007 implémentées ; ADR-004, ADR-005, ADR-006 et ADR-009 acceptées.
-- **Validé localement sous Windows** : `uv sync --locked`, format Ruff, Ruff, mypy strict,
-  import-linter ; 43 tests réussis et 1 test PostgreSQL ignoré faute d'URL locale. Le smoke test
-  de la CLI S1 a également produit et validé son rapport JSON. Interface : `npm ci`, lint, build et
-  `npm audit` réussis ; roue Python vérifiée avec le bundle inclus.
-- **Validé en CI** : T-006, run 13, et T-007, run 14, verts sur Windows, Ubuntu et PostgreSQL.
-- **Publication** : T-007 est sur `main`, commit `831f44e`.
-- **Prochaine tâche** : T-008, spike S2 (file d'exécutions, annulation, orphelins et limites mémoire
-  Windows/Linux, ADR-007).
-- **Décisions/pièges** : React + TypeScript + Vite confirmé par le propriétaire ; Vite 7.3.7 est
-  verrouillé pour respecter la politique de licences et l'audit sécurité. Parquet + DuckDB sont
-  retenus pour les tables ; les temps S1 sont propres au poste mesuré et ne sont pas des garanties.
-  Le bundle compilé est dans `src/sensoriq/_web/` (ignoré par Git, inclus dans la roue). Dans
-  PowerShell, utiliser `npm.cmd`. Aucun serveur utilisateur n'a été arrêté.
-- **Commandes** : `uv sync --locked` · `uv run ruff format --check` · `uv run ruff check`
-  · `uv run mypy` · `uv run lint-imports` · `uv run pytest` · `cd web; npm ci; npm run lint;
-  npm run build; npm audit`.
+- Dépôt : `Izahba80/SENSORIQ` ; branche principale : `main`.
+- HEAD de `main` : `a704fce9daf252b48dc6b8d46466d10d05feb5d3` (renommage de `Architecture_V2.md` en `architecture_V2.md`).
+- T-001 à T-007 sont annoncées terminées ; ADR-004, ADR-005, ADR-006 et ADR-009 sont acceptées.
+- Dernière CI `main` observée : run `48788768924`, succès.
+- PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`. Elle contient maintenant le compose, `.env.example` et le guide `deploy/README.md` ; consulter la tête courante sur GitHub.
+- PR #1 : brouillon T-008, ouvert ; branche `spike/t-008-s2-execution-queue`, commit `333b81acae4676f8d31d43255c5041307a77ccd3`. Elle contient une fiche T-008, pas le moteur d'exécution.
+- PR #3 : passe corrective documentaire/qualité/API/sécurité/accessibilité, brouillon ouvert ; branche `chore/stabilization-pass` ; HEAD `98a5f5cc5d5568c51a34e323fc194fd9268a2884`, CI #97 Windows/Ubuntu/PostgreSQL verte (run `48964020298`).
+- PR #2 a été complétée sur sa branche avec `deploy/.env.example`, `deploy/README.md` et retrait du nom de conteneur fixe ; CI de cette mise à jour encore en cours.
+- Une branche documentaire `docs/t-008-s2-spike-spec` a aussi été créée séparément ; éviter de maintenir deux fiches T-008 divergentes. Consolider la version retenue dans la PR #1.
+
+## État technique connu
+
+- Validations locales précédemment rapportées : 43 tests réussis, 1 ignoré lorsque l'URL PostgreSQL n'est pas définie ; 4 tests PostgreSQL réussis lorsque le service local est actif.
+- CI T-006/T-007 et CI récente de `main` observées vertes sur Windows, Ubuntu et PostgreSQL selon les runs enregistrés.
+- T-007 : spike S1 terminé. Mesures Windows 11 / Python 3.12.16 / DuckDB 2.0.1 : 10 M × 10, CSV→Parquet 6,10 s, `SUMMARIZE` 4,20 s, RSS 0,56 Gio ; 10 M × 100, conversion 90,62 s, résumé 40,44 s, RSS 1,27 Gio. Une répétition sur un seul poste : ne pas généraliser.
+- ADR-005/006 acceptées, mais la persistance réelle de la correspondance identifiant physique ↔ métadonnées reste à implémenter dans la phase d'import.
+- PostgreSQL 16 local a été démarré et testé via Docker sur la machine du propriétaire.
+
+## Priorité de travail actuelle : stabilisation corrective avant nouvelles fonctionnalités
+
+Ne pas commencer T-008 ni un nouveau module scientifique avant la revue corrective globale et la résolution des écarts prioritaires.
+
+1. Corriger les documents désynchronisés : README, HANDOFF, `docs/architecture/README.md`, PARKING et références de commits/runs.
+2. Examiner PR #1 et PR #2 ; éviter doublons, ne fusionner aucune PR sans revue du diff, CI et décision explicite du propriétaire.
+3. Réaliser un audit de sécurité et de robustesse du backend/API, de la persistance, des migrations et des sessions locales.
+4. Vérifier le frontend, le client OpenAPI, l'accessibilité, les erreurs et les contrats API.
+5. Vérifier les tests, leur couverture réelle, la parité Windows/Linux/SQLite/PostgreSQL et la reproductibilité des builds.
+6. Vérifier packaging, configuration, journaux, dépendances/licences, Docker et CI.
+7. Produire un registre priorisé des corrections avec preuve, fichiers concernés, tests et statut.
+8. Appliquer les corrections sur branches isolées, une série cohérente à la fois ; exécuter les contrôles et obtenir CI verte avant PR.
+
+## Écarts déjà identifiés à suivre
+
+- README de `main` était resté en « phase 0 » et décrivait T-005/T-006 comme futures ; correction engagée dans la branche `docs/readme-status-sync`.
+- Les pages Swagger/ReDoc FastAPI par défaut chargeaient des ressources CDN ; elles sont désactivées dans la passe corrective pour respecter le mode hors ligne. Le schéma reste accessible sur `/openapi.json`.
+- Les erreurs inattendues sont désormais destinées à suivre un contrat RFC 9457 `http.internal_error`, avec réponse sans détail interne et en-têtes de sécurité ; test d'intégration ajouté, CI de la nouvelle série en attente.
+- Le filtre des journaux couvre désormais les secrets intégrés dans les messages libres (`clé=valeur` et jetons Bearer) ; test unitaire ajouté, CI en attente. Ne jamais journaliser directement le texte d'une exception.
+- `GET /api/v1/workspaces` accepte `limit` (1–100) et `offset` (>=0), avec tri stable ; sans paramètres, la liste complète et le format historique sont conservés. La création d'espace est limitée à 256 Kio de corps HTTP ; `settings` et `retention_policy` sont chacun limités à 64 Kio, profondeur 16 et 4 096 nœuds. Le middleware ASGI ne s'applique qu'à `POST /api/v1/workspaces`, sans plafond global pour les futurs imports. Les tests API de limites existent ; un test ASGI supplémentaire vérifie le corps fragmenté sans `Content-Length` et la non-régression sur une autre route (validation CI à venir).
+- Le middleware ASGI de corrélation request-scoped est ajouté : UUID généré côté serveur par requête, contexte structlog lié puis réinitialisé par tokens, en-tête `X-Correlation-ID` propagé ; le gestionnaire 500 reprend l'identifiant depuis `request.state`. Tests d'intégration ajoutés pour deux requêtes successives et pour les réponses 500. CI à confirmer sur la nouvelle tête.
+- Une politique CSP restrictive (scripts/styles/connexions same-origin, objets interdits, anti-framing) a été ajoutée aux réponses ; vérifier sa compatibilité avec le bundle compilé via la CI.
+- Un lien d'évitement FR/EN vers le contenu principal a été ajouté, avec cible focusable ; l'audit d'accessibilité complet reste à faire.
+- La CI de cette branche épingle uv à 0.13.13, construit la distribution Python et publie un rapport de couverture sans seuil ; vérifier le run final.
+- `docs/architecture/README.md` pointe encore vers `architecture-v2.md` et demande un export qui existe déjà sous `architecture_V2.md`.
+- `docs/PARKING.md` conserve une action de contrat d'import à ajouter avec T-002/T-003/T-004 alors que ces tâches sont terminées ; réévaluer et reclasser.
+- Ce HANDOFF référençait à tort le commit `831f44e` comme publication finale T-007 ; le commit de clôture sur `main` est `1e7fb03730364a41b3e4af059fe0c611f8bb316d`.
+- Le dépôt ne contient pas encore de pipeline d'import complet CSV/XLS/XLSX/JSON ni de modules scientifiques réels ; ces éléments sont des lacunes fonctionnelles connues, mais ne doivent pas être implémentés pendant la passe de stabilisation sans décision de jalon.
+- La SPA actuelle est un squelette de liste des espaces ; ne pas la présenter comme une interface d'analyse terminée.
+- Couverture de tests : `pytest-cov` est une dépendance de développement, mais aucun seuil/rapport de couverture n'est défini dans `just check` ou le workflow CI ; mesurer avant de fixer un seuil.
+- Le workflow CI ne construit pas explicitement la roue Python ; vérifier packaging et installation de la roue lors de la passe corrective.
+- PR #2 utilise `deploy/.env` obligatoire mais aucun guide/`.env.example` n'est visible dans `main` ; vérifier la procédure de démarrage et documenter sans versionner de secret.
+- Les modifications locales antérieures de `docs/tasks/T-002.md` et `docs/tasks/T-007.md` doivent être préservées ; ne pas les écraser par les versions distantes.
+
+## Règles de travail
+
+- Préserver ADR acceptées et les contraintes de `AGENTS.md`.
+- Ne pas modifier `docs/specs/` sans ADR.
+- Ne pas inventer de résultats de tests : distinguer tests exécutés localement, CI, et tests encore à faire.
+- Une correction doit avoir un test ou une justification documentée ; pas de refactor massif non vérifié.
+- Garder la base de référence et les modifications utilisateur intactes ; ne jamais pousser directement sur `main`.
+
+## Commandes de validation
+
+Python : `uv sync --locked`, `uv run ruff format --check`, `uv run ruff check`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`.
+
+Web : depuis `web/`, `npm ci`, `npm run lint`, `npm run build`, `npm audit`.
+
+PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base locale dédiée `sensoriq_test`, puis lancer `uv run pytest tests/integration -m integration`.
+
+## Prochaine action
+
+État vérifié le 12 décembre 2026 : PR #3 est toujours ouverte, en brouillon et non fusionnée. HEAD confirmé : `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL. La correction Ruff de l'expression `next(...)` dans `tests/integration/test_api.py` est validée.
+
+La revue API confirme :
+- Les réponses 401 incluent désormais un défi `WWW-Authenticate: SensorIQ realm="local"`, conformément au contrat HTTP ; tests d'intégration ajoutés, validation CI à venir.
+- pagination facultative des espaces : `limit` 1–100, `offset` >= 0, tri stable ; liste complète conservée sans paramètres ;
+- corps de `POST /api/v1/workspaces` limité à 256 Kio ;
+- `settings` et `retention_policy` limités chacun à 64 Kio, profondeur 16 et 4 096 nœuds ;
+- middleware de taille limité à cette route, pour ne pas bloquer les futurs imports scientifiques.
+
+Le test ASGI de corps fragmenté sans en-tête `Content-Length` et de non-régression sur une route distincte est validé par CI #96 ; la CI #97 a ensuite revalidé l'ensemble du HEAD documentaire. La CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL pour le HEAD `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. La correction de format Ruff a été appliquée à `tests/integration/test_api.py`. Prochaine étape : reprendre la revue des contrats d'erreur API et de la sécurité des sessions. AUD-01 reste partiel : seul `workspace.created` est actuellement produit atomiquement. DB-01 reste ouvert : SQLite remonte l'erreur DBAPI après le délai de 5 s, sans stratégie de retry. Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
+
+
+## Mise à jour de validation — 12 décembre 2026
+
+- HEAD de la branche `chore/stabilization-pass` : `58b3aee67ec87e009385b5f855095c7c598ca41e`.
+- CI #99 (run `48964515841`) : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL. Cette CI couvre notamment le correctif API-04 ajoutant `WWW-Authenticate` aux réponses 401.
+- CI #98 (run `48964415991`) a été annulée lors du remplacement du commit documentaire ; elle ne constitue pas un échec de test. La validation de référence est le run #99 sur le HEAD courant.
+- PR #3 reste ouverte, en brouillon et non fusionnée. `main` n'a pas été modifiée.
+- Les anciennes références de HEAD et de CI dans les sections historiques ci-dessus sont conservées comme historique ; pour l'état courant, cette section prévaut.
+
+Prochaine action : poursuivre la revue des erreurs API et de la persistance, puis consolider les fiches T-008 dans une seule référence sans démarrer le moteur de production avant validation du protocole S2.
+
+
+## Mise à jour de passation — 12 décembre 2026 (revue API)
+
+- Revue statique du contrat d'erreur HTTP et de la journalisation terminée : 401/404/405/409/413/422 et 500 sont couverts par les handlers/tests disponibles ; l'en-tête `Allow` est conservé sur 405 ; les 500 ne divulguent pas le message interne ; corrélation et en-têtes de sécurité sont appliqués.
+- Aucun défaut de code démontré dans ce périmètre : pas de changement applicatif effectué. Point d'amélioration non bloquant : ajouter ultérieurement une capture de sortie de journal pour verrouiller explicitement l'absence du texte d'exception.
+- CI #99 (run `48964515841`) : 3/3 jobs réussis sur le code `58b3aee67ec87e009385b5f855095c7c598ca41e`. Cette validation n'est pas à présenter comme une exécution sur les commits documentaires plus récents.
+- État de la PR #3 au moment de cette mise à jour : ouverte, brouillon, non fusionnée ; `main` inchangée.
+
+**Prochaine action :** poursuivre l'audit de persistance (traduction des erreurs SQLAlchemy, rollback et intégrité des opérations métier), puis compléter le catalogue des événements d'audit. Ne pas introduire de retry SQLite sans caractérisation de la contention et de l'idempotence.
+
+
+## Mise à jour de passation — 12 décembre 2026 (persistance)
+
+- CI #100 (run `48967818615`) : **3/3 jobs réussis** sur le commit `48158cd191ac128a1eabd0c2adac1dec5df303a3` : Ubuntu, Windows et PostgreSQL. Le test ajoutant le rollback si le propriétaire de l'espace n'existe pas est validé.
+- Revue statique migration/mapping/tests : contraintes, types portables, UTC, WAL/timeout SQLite, transactions PostgreSQL et append-only audit cohérents dans le périmètre inspecté. Création espace + `workspace.created` atomique ; rollback couvert en cas de conflit de nom, propriétaire absent et erreur sur l'événement.
+- Pas de nouveau défaut de persistance démontré. DB-01 reste ouvert : SQLite remonte l'erreur après le délai de 5 s ; pas de retry tant que l'idempotence et la politique ne sont pas spécifiées.
+- AUD-01 reste partiel : le seul producteur métier livré est `workspace.created`. Le catalogue des événements doit suivre les opérations métier réellement disponibles.
+- PR #3 reste ouverte, brouillon et non fusionnée ; `main` inchangée.
+
+**Prochaine action :** comparer la fiche T-008 courte de PR #1 et la fiche S2 étendue de la branche documentaire, puis consolider les critères de test et les paramètres expérimentaux dans une seule spécification canonique. Ne pas démarrer l'implémentation de production de la queue avant validation du protocole S2.
+
+## Mise à jour de passation — T-008 consolidé (12 décembre 2026)
+
+- La comparaison des deux versions T-008 est terminée. La fiche canonique est désormais dans PR #1, branche spike/t-008-s2-execution-queue, commit 7caee4588ce2a9b65c048cb3a392be9b8475be50.
+- Consolidation : scénarios S2-01 à S2-10, état paused, au moins 100 tâches courtes par répétition, aucune relance implicite de tâche non idempotente, nettoyage des processus enfants.
+- Protocole fixé pour préparer les mesures : 10 répétitions par configuration, 100 tâches courtes minimum par répétition, 1 producteur + 4 workers, deux tâches lourdes maximum ; fixture lourde définie par allocation/touch de 10 % de RAM disponible pendant 5 s ; budget global 60 % ; minimum 4 cœurs logiques, 8 Gio RAM, 2 Gio libres. Cibles de calibrage et mesures réelles doivent être distinguées.
+- Limites mémoire : cgroups v2 dédiés par worker sous Linux ; Job Object dédié par worker sous Windows, limite par processus et fermeture tuant les enfants. RSS seul n'est pas une preuve de limite stricte.
+- PR #1 demeure ouverte et en brouillon. Le run connu #48542371979 est vert sur l'ancien commit 333b81a, pas sur la nouvelle fiche 7caee45. La branche secondaire de spécification est conservée, non supprimée.
+- Aucune implémentation de production de la queue n'est autorisée avant validation du protocole et réalisation du spike expérimental.
+
+**Prochaine action :** faire valider le protocole S2 avant toute expérimentation. Ensuite, exécuter le spike en deux séances et décider ADR-007 sur preuves.
+## Catalogue d'audit — décision de périmètre
+
+- Revue croisée des règles métier et des cas d'usage livrés : seuls workspace.created et l'échange de session locale existent actuellement comme flux pertinents ; les imports, versions, pipelines, exécutions, suppressions et restaurations ne sont pas encore des opérations API implémentées.
+- AUD-02 ajouté au registre : ne pas produire des événements fictifs pour des fonctionnalités absentes. Définir le catalogue progressivement avec chaque cas d'usage réel ; liste blanche de contexte et exclusion des secrets/jetons/contenus. Préserver l'atomicité métier + audit ou prévoir une outbox si l'opération devient asynchrone.
+
+## Mise à jour de passation — AUD-03 corrigé et smoke test du paquet (12 décembre 2026)
+
+- CI #101 (run `48970139990`) : **3/3 jobs réussis** — Ubuntu, Windows et PostgreSQL, sur le commit `9bc46f27abada481835a69b69083cb564ac29b94`.
+- AUD-03 corrigé : la méthode `create_workspace` sans événement d'audit a été supprimée du port et de l'adaptateur. Les tests utilisent le chemin atomique `create_workspace_with_audit_event`; les tests de concurrence vérifient que les événements suivent les créations validées.
+- Packaging : le workflow construisait la roue, sans vérifier son installation dans un environnement propre. Ajout de `scripts/package_smoke.py` et d'une étape CI qui installe la roue dans un venv temporaire, hors du dépôt, puis vérifie le CLI, la présence du bundle web, les ressources Alembic et l'exécution de la migration SQLite.
+- Le smoke test a été renforcé pour s'exécuter depuis un répertoire temporaire : il ne peut donc pas importer par erreur les sources du dépôt. Le nouveau contrôle est en attente de CI sur le commit courant.
+- Le contenu de ce fichier avait été accidentellement remplacé par `[object Object]` dans une mise à jour antérieure. Il a été restauré depuis la dernière révision intacte avant d'ajouter cette passation. Conserver cette fiche comme référence courante.
+- PR #3 reste ouverte, en brouillon et non fusionnée. `main` n'a pas été modifiée.
+
+**Prochaine action :** vérifier la CI du smoke test packaging sur Ubuntu, Windows et PostgreSQL, puis lancer l'audit reproductible des dépendances Python (SUP-02). Ne pas fusionner sans autorisation explicite.
+
+
+## Mise à jour de passation — packaging et audit des dépendances validés (12 décembre 2026)
+
+- PR #3 HEAD `f193c01a4dbfa1e22f6d9f50d7feff92dfeced75` ; CI #105 (run `48971776288`) : **3/3 jobs réussis** — Ubuntu, Windows, PostgreSQL.
+- Le smoke test packaging a mis au jour puis corrigé l'absence du bundle web dans la roue : les ressources générées sont désormais incluses dans la source distribution et dans la roue. La CI installe la roue dans un venv temporaire hors dépôt et vérifie le CLI, le bundle, les ressources Alembic et la migration SQLite. CI #104 (run `48971546297`) : 3/3 jobs réussis sur Ubuntu, Windows et PostgreSQL.
+- Audit Python : `uv audit --frozen`, exécuté sur Ubuntu avec uv 0.13.13, a analysé 62 paquets et trouvé zéro vulnérabilité connue / zéro statut défavorable. Le contrôle est expérimental ; aucun avis n'est ignoré. `npm audit` rapporte zéro vulnérabilité.
+- Le workflow exécute l'audit Python une fois sur Ubuntu, et le smoke test de la roue sur Windows et Ubuntu. Le test PostgreSQL reste distinct.
+- AUD-03 est corrigé : le seul chemin applicatif de création d'espace impose l'écriture atomique de `workspace.created`.
+- `docs/HANDOFF.md` a été restauré depuis la dernière révision intacte et conserve maintenant la passation complète ; ne pas réécrire son contenu à partir d'un objet non sérialisé.
+- PR #3 reste ouverte et en brouillon ; aucune fusion, aucune modification de `main`.
+
+**Prochaine action :** examiner le pinning SHA des actions GitHub, la politique de mises à jour de l'outillage, puis les tests de démarrage concurrent du bootstrap local-owner si ce cas d'usage est retenu. Pas de fusion sans autorisation explicite.
+
+
+## Mise à jour de passation — actions immuables et dépendances (12 décembre 2026)
+
+- HEAD PR #3 au début de cette mise à jour : 3b78b0c985d865c2b99fe811bafee534eb065854. CI #106 (run 48972031222) : 3/3 jobs réussis sur le commit précédent 0bc43c3ffba6324a58ebbbd74ea2c4fe92c23b21. CI du pinning en cours.
+- Les actions GitHub du workflow sont maintenant référencées par SHA complet vérifié : checkout v7, setup-python v7.1.0, setup-node v7.1.0. Les fichiers action.yml des SHA retenus utilisent Node 24.
+- Ajout de .github/dependabot.yml : suivi hebdomadaire de GitHub Actions, uv, npm, pre-commit et Docker Compose. Les mises à jour seront proposées en PR, sans fusion automatique.
+- Revue bootstrap local-owner : un conflit d'unicité est possible lors de deux démarrages simultanés sur le même data_root ; pas de corruption, mais un démarrage peut échouer. Le serveur sur port fixe ne documente pas le multi-instance. CLI-01 classé P2 et différé jusqu'à décision contraire.
+- PR #2 : la validation docker compose config est ajoutée au workflow de la branche PR #2 ; son run CI est en cours.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; main inchangée.
+
+**Prochaine action :** valider les runs CI des branches PR #3 et PR #2, puis terminer la revue des migrations et du contrat de configuration Compose. Ne pas fusionner sans autorisation explicite.
+
+
+## Mise à jour de passation — CI actions, Dependabot et Compose (12 décembre 2026)
+
+- PR #3 HEAD `820a0778925cd84ee0cc88d5bb1a3492f4cda14d` ; CI #107 (run `48972390540`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL.
+- Les actions GitHub sont épinglées par SHA complet : checkout v7.0.1, setup-python v7.1.0, setup-node v7.1.0 ; Node 24. Les avertissements Node 20 ont disparu.
+- Le commit utilisateur `820a077` ajoute `.github/dependabot.yml` avec mises à jour hebdomadaires groupées pour GitHub Actions, uv, npm, pre-commit et Docker Compose. Pas de fusion automatique.
+- Attention à l'ordre de fusion : le manifeste `deploy/compose.yaml` est dans PR #2, tandis que la configuration Dependabot est dans PR #3. Garder PR #2 avant PR #3 si l'entrée `docker-compose` est conservée.
+- PR #2 HEAD `ea63382d1db1b91c4a6b3b84a9c721bb3d5fd083` ; CI #108 (run `48972332963`) : **3/3 réussis**. Le workflow valide `docker compose --env-file deploy/.env.example -f deploy/compose.yaml config --quiet` sur Ubuntu.
+- Le contrôle Compose ne lit pas le vrai `.env` local. La validation manuelle sur le Dell reste à faire : démarrage, healthcheck, persistance après redémarrage, arrêt. Ne pas demander/afficher le secret.
+- PR #2 ouverte, prête pour revue ; PR #3 ouverte, en brouillon ; `main` inchangée. Aucune fusion effectuée.
+
+**Prochaine action :** vérifier le démarrage PostgreSQL réel sur l'ordinateur local lorsque le travail GitHub est terminé, puis continuer l'audit bootstrap/migrations. Ne pas fusionner sans autorisation explicite.
+
+
+## Mise à jour de passation — cycle de migration PostgreSQL (12 décembre 2026)
+
+- PR #3 HEAD `50f4cdd5ba197e1f92f11efccbad545372bc932b`. CI #109 (run `48972851962`) : **3/3 réussis** — Ubuntu, Windows et PostgreSQL.
+- Le job PostgreSQL exécute maintenant après les tests d'intégration : `alembic downgrade base`, `alembic upgrade head`, `alembic current`. Le journal confirme downgrade de `0001_metadata`, ré-upgrade, puis `0001_metadata (head)`.
+- DB-04 est donc couvert : le chemin de downgrade PostgreSQL, y compris la suppression du trigger et de la fonction d'append-only, est maintenant exercé dans la base éphémère CI.
+- PR #2 : CI #108 (run `48972332963`) : 3/3 réussis, validation Compose sur Ubuntu avec `.env.example`. Le vrai `.env` local, le démarrage et la persistance après redémarrage restent à tester sur l'ordinateur.
+- PR #3 ouverte, brouillon ; PR #2 ouverte, prête pour revue ; `main` inchangée. Aucune fusion.
+- Prochaine revue : front-end — accessibilité, couverture des composants et tests UI ; ne pas ajouter de fonctionnalité produit.
+
+**Prochaine action :** audit front-end en lecture seule, identifier seulement les défauts démontrables et noter les tests manquants. La validation locale PostgreSQL viendra après la fin des corrections GitHub.
+
+
+## Mise à jour de passation — front-end StrictMode et état d'erreur (12 décembre 2026)
+
+- HEAD PR #3 : `ea6cb2d98659b3bb9af13dde345032952e3b4f96`. CI #110 (run `48973846290`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL.
+- Correction StrictMode : l'échange du jeton local est maintenant idempotent ; plusieurs appels pendant le bootstrap partagent la même promesse et ne déclenchent pas de POST en double.
+- Trois tests Node natifs passent : échange partagé, absence de jeton, échec sans nouvelle requête. Pas de nouvelle dépendance.
+- Correction d'état UI : l'échec du bootstrap de session remet `loading` à faux, évitant l'affichage simultané du spinner et de l'alerte.
+- Accessibilité : ratios WCAG AA calculés sur les paires de couleurs principales et styles de focus validés par build CI. L'audit clavier/lecteur d'écran/responsive reste à faire.
+- La couverture App/browser reste partielle ; les tests actuels ciblent le cœur d'échange de jeton, pas les parcours complets de l'interface.
+- PR #3 reste ouverte et en brouillon ; PR #2 reste ouverte et prête pour revue ; `main` inchangée.
+
+**Prochaine action :** poursuivre l'audit accessibilité et des états UI sans introduire de gros framework de test ; préparer ensuite le passage aux validations locales PostgreSQL.
+
+
+## Mise à jour de passation — tests de contraste (12 décembre 2026)
+
+- Ajout de tests Node natifs pour calculer les ratios WCAG à partir des variables CSS réellement utilisées : texte ≥ 4,5:1, indicateurs de focus ≥ 3:1, thèmes clair et sombre.
+- Le script `npm test` exécute les tests de bootstrap et les tests de contraste ; aucun package ajouté.
+- Cette automatisation protège les tokens mais ne remplace pas l'audit manuel du clavier, du focus, des lecteurs d'écran et du responsive (WEB-02).
+- Commit déclencheur : CI à vérifier avant de considérer WEB-04 entièrement clôturé.
+
+
+## Mise à jour de passation — taille des cibles des commandes de langue (12 décembre 2026)
+
+- La revue CSS a identifié les boutons FR/EN sous la cible minimale de 24 px de hauteur. Une hauteur minimale de 32 px est imposée.
+- Un test Node vérifie la règle CSS afin d'éviter une régression.
+- La revue globale WCAG 2.2 AA reste ouverte : parcours clavier, lecteur d'écran, responsive et vérification automatisée/visuelle à compléter.
+- CI de la branche à recontrôler après ce changement.
+
+
+- Le premier run après ajout du test de taille des cibles a échoué au lint (parenthèse fermante manquante dans le fichier de test), sans atteindre les tests applicatifs. Correction syntaxique commitée ; vérifier le nouveau run CI avant clôture.
+
+
+- Le test automatisé de taille cible a d'abord échoué car il cherchait la règle `.language-switch button` dans `index.css` alors qu'elle est définie dans `App.css`. Les six contrôles de contraste passaient. Le test lit désormais `App.css` ; vérifier la CI du commit correctif.
+
+
+## Mise à jour de passation — tests accessibilité et cible interactive validés (12 décembre 2026)
+
+- PR #3 HEAD `78dcbcd776b8f2d95467b3f6aba34ef3867daa9d`. CI #112 (run `48974912602`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL.
+- Sept tests Node réussis sur Ubuntu et Windows : trois tests d'échange du jeton, trois tests de contraste clair/sombre et un test de cible interactive.
+- Le test CSS de contraste lit `index.css`; le test de cible interactive lit `App.css`. Les boutons de langue sont protégés par `min-width: 34px` et `min-height: 32px`.
+- Les échecs des itérations précédentes sont corrigés : regex CSS doublement échappée et mauvaise feuille CSS lue par le test de cible.
+- WEB-02 demeure ouvert pour l'audit complet clavier, ordre de focus, lecteur d'écran, zoom/réflow et responsive. WEB-03 demeure ouvert pour les tests de rendu App et parcours navigateur.
+- PR #3 ouverte et en brouillon ; PR #2 ouverte et prête pour revue ; `main` inchangée. Aucune fusion.
+
+**Prochaine action :** audit accessibilité global en lecture seule, puis audit des scénarios session/API et préparation de la validation PostgreSQL locale. Ne pas fusionner sans autorisation explicite.
+
+## Mise à jour de passation — audit responsive (12 décembre 2026)
+
+- Revue statique de la SPA : lien d'évitement, landmarks, annonces de chargement/erreur, focus visible, langue du document et réduction des animations sont présents.
+- Un risque de débordement du header aux très petites largeurs (320 px) a été identifié : sidebar fixe + espacements du header. Correctif ciblé dans `web/src/App.css` : gap mobile 8 px et breadcrumb contractible (`min-width: 0`).
+- Test Node de non-régression ajouté pour ces règles CSS, sans dépendance supplémentaire. Il ne remplace pas la mesure dans un navigateur réel.
+- Commit `db6bfc523269edfe910e7dfbb88a73e3924050a3`. CI du commit à contrôler ; la validation immédiatement précédente sur `1924f1a` était verte (run `48975153898`, Windows/Ubuntu/PostgreSQL).
+- WEB-02 demeure ouvert pour la validation clavier, lecteur d'écran, zoom/réflow et responsive navigateur ; WEB-03 demeure ouvert pour les tests de rendu et parcours App complets.
+- PR #3 reste ouverte et en brouillon ; aucune fusion ni modification de `main`.
+
+**Prochaine action :** vérifier la CI du correctif responsive, puis poursuivre l'audit des journaux et des scénarios de session/API.
+
+## Passation — audit des journaux et des sessions (12 décembre 2026)
+
+- PR #3, branche `chore/stabilization-pass`, HEAD applicatif validé : `e2a331be81d06e052509dc994d550682e1bc0994`.
+- SEC-02 clôturé : le filtre des journaux couvre les paires clé=valeur, les jetons Bearer, les clés JSON citées et les champs secrets structurés en snake_case/camelCase/avec tirets. Tests unitaires ajoutés pour les valeurs entre guillemets contenant des espaces, JSON et variantes `api_key` / `apiKey` / `api-key`.
+- CI #156 (run `48980641779`) : **3/3 réussis** — Ubuntu, Windows et PostgreSQL. Format, types, tests/couverture, packaging et cycle de migration PostgreSQL passent.
+- CI #153 (run `48980326858`) : 3/3 réussis sur le commit précédent couvrant les clés JSON citées. Les runs intermédiaires remplacés par de nouveaux commits ne constituent pas la validation de référence.
+- Revue statique session/API : jeton aléatoire du processus, comparaison constante, cookie HttpOnly/SameSite=Strict, vérifications Host/Origin et corrélation ASGI par requête. Aucun défaut supplémentaire démontré ; aucune modification dans ce périmètre.
+- Persistance : création espace + événement `workspace.created` reste atomique ; migrations et triggers append-only sont couverts par tests SQLite/PostgreSQL. DB-01 reste ouvert : expiration du délai SQLite de 5 s sans stratégie de retry ; ne pas ajouter de retry avant caractérisation de l'idempotence.
+- Documentation qualité actualisée dans `docs/QUALITY_REVIEW.md` (SEC-02 clôturé, DB-01 conservé ouvert).
+- PR #3 demeure ouverte, en brouillon et non fusionnée. `main` demeure inchangée. Aucune fusion autorisée sans demande explicite.
+
+**Prochaine étape :** le test de contention SQLite est maintenant ajouté et validé ; poursuivre l'examen du contrat API après expiration du délai et du chemin atomique création espace + audit sous verrou, puis terminer l'audit du bootstrap `local-owner`. Ne pas implémenter de retry avant décision documentée.
+
+
+## Passation — caractérisation du timeout SQLite (12 décembre 2026)
+
+- HEAD de référence : `f182446d186277492a15e34ff5a1c1204f12c728`.
+- Ajout d'un test d'intégration qui maintient un verrou SQLite `BEGIN IMMEDIATE` pendant une écriture concurrente. Après le délai de 5 s, l'adaptateur remonte `sqlite3.OperationalError: database is locked` ; le test vérifie qu'aucun événement d'audit partiel n'est persisté.
+- CI #160 (run `48981216458`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL. Le job d'intégration rapporte 22 tests réussis, 1 ignoré et 3 désélectionnés en 9,23 s.
+- DB-01 reste ouvert, mais le délai et le comportement d'échec sont désormais caractérisés. Décision provisoire : aucun retry automatique ; examiner encore le statut HTTP approprié et le chemin création espace + audit avant clôture.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` inchangée. Pas de fusion sans autorisation explicite.
+
+**Suite :** auditer la traduction HTTP d'une contention prolongée, le rollback du chemin espace + audit sous verrou, puis le bootstrap concurrent `local-owner`. Actualiser les deux fiches après la validation suivante.
+
+## Passation — bootstrap du propriétaire local (12 décembre 2026)
+
+- Revue statique de `_ensure_local_owner` et des tests CLI terminée.
+- Le démarrage séquentiel est couvert : deux exécutions avec le même `data_root` réutilisent le même `local-owner`, renouvellent le jeton de lancement et gardent le serveur sur `127.0.0.1:8000`.
+- Le démarrage simultané reste le risque CLI-01 déjà documenté : conflit d'unicité possible entre lecture et insertion ; un processus peut échouer proprement. Pas de corruption démontrée.
+- Décision : différer le get-or-create atomique jusqu'à ce que le multi-instance soit réellement supporté. Aucun changement de code dans ce périmètre.
+- CI #162 (run `48981480261`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL — sur le HEAD documentaire `5b77df68745020d0d74f472e57976fa4ba808f96`.
+
+**Suite :** auditer le statut HTTP d'une contention SQLite prolongée et le rollback de la création espace + audit sous verrou. CLI-01 reste différé ; ne pas introduire de fonctionnalité multi-instance.
+
+
+## Passation — DB-01 clôturé après CI verte (12 décembre 2026)
+
+- HEAD PR #3 : `59b89e58c3367669538c292af3563ccdea9d0490`.
+- DB-01 clôturé sur le périmètre de la contention SQLite : l'erreur `database is locked` après le délai de 5 s devient `MetadataStoreUnavailableError` ; la création d'espace renvoie HTTP 503 `storage.temporarily_unavailable` au format RFC 9457.
+- Le test de contention vérifie le rollback complet de la transaction création espace + audit : aucune ligne `workspace` ni `audit_event` partielle n'est conservée. Le test API vérifie le contrat 503 et l'absence de fuite du diagnostic SQLite.
+- Aucun retry automatique n'est introduit. Les erreurs SQLite autres que le verrou ciblé ne sont pas reclassées comme indisponibilité temporaire.
+- CI #168 (run `48983394259`) : **3/3 jobs réussis** — Ubuntu, Windows et PostgreSQL — sur le HEAD exact ci-dessus.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` demeure inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine étape :** reprendre l'audit session/API et persistance en lecture seule, identifier le prochain défaut démontrable, puis corriger uniquement celui-ci. La validation sur l'ordinateur local reste à effectuer par l'utilisateur ; aucune exécution locale n'est revendiquée ici.
+
+
+## Passation — SEC-01, cycle de vie de la session locale (12 décembre 2026)
+
+- Correctif livré sur la branche chore/stabilization-pass, commit applicatif initial ce0fcfc0ea7bc0105c521c93a72245d125813d55, puis ajustements de tests jusqu'au HEAD ce52afe3acaa16bb4a2ca57ddcd8959bed4cbea7.
+- Jeton de lancement à usage unique, consommation atomique, session distincte aléatoire ; seuls les condensats SHA-256 sont conservés côté serveur. Expiration glissante 30 min et absolue 12 h, configurable par TOML et variables d'environnement. Déconnexion via DELETE /api/v1/local/session, révocation serveur et suppression du cookie.
+- La SPA affiche une action de déconnexion FR/EN. Au redémarrage du processus, le registre de sessions en mémoire est recréé et les anciennes sessions deviennent invalides. Le serveur demeure en loopback HTTP ; le cookie Secure reste désactivé pour cette configuration locale.
+- Tests déterministes avec horloge simulée pour les deux expirations, tests de concurrence sur l'échange unique, révocation, cookie et parcours API après déconnexion. Aucun sleep de longue durée.
+- CI #174 (run 48986073190) : 3/3 jobs réussis sur le HEAD exact ce52afe3acaa16bb4a2ca57ddcd8959bed4cbea7 — Ubuntu 63 passés / 4 ignorés ; Windows 63 passés / 4 ignorés ; PostgreSQL 24 passés / 1 ignoré / 3 désélectionnés. Formatage, analyse statique, typage, contrats d'architecture, audit de dépendances, lint/build frontend et smoke test de roue réussis.
+- SEC-01 est clôturé pour le cycle de session locale. Limites : stockage de sessions en mémoire, un seul processus local ; le redémarrage invalide les sessions ; aucun support multi-instance. La vérification manuelle du lancement, de l'expiration réelle et de la déconnexion sur le Dell reste à effectuer par l'utilisateur lors de la phase locale.
+- PR #3 demeure ouverte, en brouillon et non fusionnée. main reste inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3. Ne pas fusionner sans autorisation explicite.
+
+Suite : poursuivre le reste de l'audit de stabilisation (contrôles sécurité restants, puis validation locale sur le poste Windows) sans démarrer de nouvelle fonctionnalité.
+
+
+## Mise à jour de passation — décision navigation et risque résiduel session SPA (12 décembre 2026)
+
+- Décision du propriétaire : retenir la navigation dans la même fenêtre par défaut. Chaque entrée conduit à son propre espace dans la SPA ; plusieurs onglets navigateur peuvent être ouverts manuellement et fonctionner indépendamment. Ne pas ouvrir automatiquement un nouvel onglet/fenêtre à chaque clic.
+- Contrat UX à respecter : shell (sidebar, topbar, footer) ajusté au viewport et fixe ; pas de défilement global du document ; seul le panneau de contenu défile si nécessaire. Navigation compatible avec historique, actualisation, URL directe et ouverture explicite d'un lien dans un nouvel onglet.
+- Revue statique de l'état courant : une seule entrée « Espaces de travail » existe ; aucun routeur ni vues indépendantes. Le shell CSS repose sur `min-height: 100vh`, sans contrainte de hauteur/overflow du viewport. Aucun code UI n'a été modifié pour cette décision.
+- **Risque SEC-01 restant côté SPA :** le client OpenAPI n'intercepte pas centralement les 401 ; l'état React des espaces déjà chargés n'est pas explicitement vidé sur `auth.required`. La déconnexion vide uniquement l'onglet courant ; aucune synchronisation inter-onglets n'est présente. Le serveur rejette bien les requêtes après expiration/révocation, mais les données précédemment affichées peuvent rester visibles dans un autre onglet ou dans l'état courant.
+- Avant de clôturer SEC-01 globalement : ajouter l'effacement immédiat des données protégées sur 401/expiration, synchroniser logout/expiration entre onglets avec protection contre les événements périmés, et tester idle + absolu + logout + onglets multiples. Ne pas ajouter de heartbeat/polling qui renouvelle artificiellement l'inactivité. Un signal d'activité inter-onglets ne doit découler que d'une requête API authentifiée réellement acceptée par le serveur.
+- Run CI #175 (`48986436178`) sur le HEAD documentaire précédent `0e06f3395dbfd360defc4b724d750093ebf03801` : 3/3 jobs réussis — PostgreSQL, Ubuntu, Windows. Ce run ne valide pas les futures corrections SPA.
+- Prochaine étape : concevoir le traitement 401 et la synchronisation inter-onglets, puis écrire les tests ciblés avant tout changement de code. La refonte de navigation et l'implémentation des vues restent hors de la passe corrective, hormis le contrat UX enregistré.
+
+PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+## Passation — exigences UX confirmées et audit session SPA (12 décembre 2026)
+
+- PR #3 reste ouverte, en brouillon et non fusionnée. HEAD de départ de cette mise à jour documentaire : `be14bc404fad25488e27a8bbaf1ae44e534fc766`. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- CI run `48988933205` sur le HEAD précédent : **3/3 jobs réussis** — PostgreSQL integration, check Ubuntu et check Windows. Le job Windows ignore l'étape d'audit des dépendances Python selon la condition du workflow ; les autres étapes ont réussi.
+- Audit statique confirmé : le serveur expire/révoque correctement les sessions, mais le client OpenAPI n'intercepte pas centralement les réponses 401 ; `App.tsx` ne vide pas explicitement les espaces déjà chargés quand le serveur répond `auth.required`. La déconnexion vide uniquement l'onglet courant et aucun canal de synchronisation entre onglets n'existe. SEC-01 reste donc ouvert côté SPA.
+- Le correctif doit effacer les données protégées sur 401, synchroniser révocation/déconnexion entre onglets, et traiter l'expiration côté client sans heartbeat réseau qui renouvelle l'inactivité. Les activités inter-onglets ne doivent être propagées qu'après une requête réellement acceptée par le serveur. Ajouter des tests déterministes et des tests navigateur/multi-onglets adaptés avant clôture.
+- Exigences UX confirmées par le propriétaire : navigation dans la même fenêtre par défaut ; onglets multiples ouverts explicitement et indépendants ; shell fixe sans scroll global ; panneaux de données/graphes repliables ; pagination UI ; icônes graphiques réelles (pas d'emojis ni de glyphes Unicode décoratifs) ; filtres, tri, recherche et commandes de visualisation accessibles.
+- Écart actuel vérifié : `App.css` utilise `min-height: 100vh` et ne fixe pas le shell au viewport ; seule la navigation Espaces de travail est réelle ; certains symboles sont des glyphes ; aucune bibliothèque d'icônes n'est déclarée dans `web/package.json`. L'API workspaces accepte déjà `limit` et `offset`, mais l'interface n'a pas de pagination.
+- Ces exigences UX sont consignées comme backlog de phase interface. Elles ne doivent pas être implémentées dans la passe corrective avant clôture de la stabilisation.
+- Prochaine action corrective : concevoir puis implémenter le traitement central des 401 et la synchronisation de session multi-onglets, avec échéance client dérivée de l'état serveur ou stratégie équivalente sans polling/heartbeat ; vérifier les cas d'expiration idle/absolue, logout, concurrence et onglets. Ne pas déclarer SEC-01 clos avant preuve CI et limites explicites.
+
+
+## Mise à jour de passation — SEC-01 coordination SPA validée par CI (12 décembre 2026)
+
+- HEAD de `chore/stabilization-pass` : `8b63537de1dffbc80132f6d7cc4aba9f3a5a5364`.
+- CI #185 (run `48994467617`) : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL. Les 18 tests Node frontend passent ; lint, compilation/typecheck, tests Python, packaging et migrations passent également.
+- Le client OpenAPI intercepte désormais `auth.required`, et la SPA vide les espaces mémorisés et ferme l'état de session. Les délais idle/absolu fournis par le serveur pilotent un timer local ; le retour d'un onglet au premier plan provoque une vérification d'échéance.
+- `BroadcastChannel` synchronise révocation, déconnexion et échéances entre onglets. Les messages sont associés à un identifiant de session ; les messages d'une ancienne session et les 401 retardés d'une ancienne requête ne doivent pas invalider une session plus récente.
+- Les réponses API authentifiées dans un autre onglet actualisent l'échéance idle des onglets associés. La limite absolue reste bornée ; aucun heartbeat ni polling réseau n'est ajouté.
+- Les tests automatisés couvrent les règles du coordinateur, y compris les messages périmés et les réponses 401 obsolètes. **SEC-01 n'est pas entièrement clôturé** : il reste à ajouter un test de rendu React et un parcours navigateur multi-onglets réel ; le timer frontend est une protection d'affichage, jamais un substitut à l'autorisation backend.
+- La PR #3 reste ouverte, en brouillon et non fusionnée. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Les exigences UX restent dans le backlog séparé : navigation SPA dans la même fenêtre, shell fixe sans scroll global, panneaux repliables, pagination UI et vraies icônes graphiques (pas d'emojis/glyphes décoratifs). Aucun de ces éléments n'a été introduit dans cette correction de sécurité.
+
+**Prochaine étape :** préparer un test navigateur multi-onglets minimal et une vérification de rendu de l'état session fermée, sans ajouter de framework lourd ni démarrer la refonte fonctionnelle.
+
+## Passation — SEC-01, tests de rendu et BroadcastChannel natif validés (12 décembre 2026)
+
+- HEAD de `chore/stabilization-pass` validé : `a0e76e4a7e0e66604c499cad2089b6bef74fbec0`.
+- CI #187 (run `48995336520`) : **3/3 jobs réussis** — `check (ubuntu-latest)`, `check (windows-latest)` et `PostgreSQL integration`. Le cycle de migration PostgreSQL a également réussi.
+- Un test React de rendu statique vérifie le composant d'alerte de session (rôle `alert`, titre, message).
+- Un test utilise deux instances natives Node `BroadcastChannel` et deux coordinateurs pour vérifier la propagation d'une invalidation et l'effacement de la session réceptrice.
+- Ces tests sont complémentaires aux tests déterministes existants du coordinateur ; ils ne remplacent pas un parcours navigateur multi-onglets complet.
+- **SEC-01 reste partiellement ouvert** jusqu'à un test navigateur réel couvrant au minimum : deux onglets avec la même session, déconnexion dans l'un, invalidation/expiration dans l'autre, réponse 401, effacement des données protégées et comportement au retour au premier plan. Ne pas ajouter de heartbeat/polling.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** préparer un test navigateur minimal sur Chromium avec les dépendances déjà disponibles si possible. Si aucun navigateur/outil de test n'est présent, documenter précisément ce qui manque avant d'ajouter une dépendance. Ne pas commencer la refonte UX pendant cette passe corrective.
+
+## Passation — protocole navigateur SEC-01 préparé (12 décembre 2026)
+
+- HEAD applicatif de référence : `a955116fe403c1afe612a13be3bd29f32edb0971`.
+- CI #189 (run `48995944199`) : **3/3 jobs réussis** — Windows, Ubuntu et PostgreSQL.
+- Le dépôt ne déclare actuellement ni Playwright ni Puppeteer. Les tests Node/SSR/BroadcastChannel natif ne prouvent pas le comportement de l'application dans deux onglets Chromium/Firefox.
+- Ajout du protocole `docs/SEC-01-browser-verification.md` : construction de l'interface, lancement avec une base SQLite temporaire, création d'un espace de test, ouverture de deux onglets, déconnexion dans le premier, vérification de l'effacement dans le second et contrôle d'un 401 côté API.
+- **Le protocole n'a pas encore été exécuté.** Ne pas clôturer SEC-01 sur la seule base de la CI.
+- Ne pas ajouter Playwright/Puppeteer ni modifier manuellement le lockfile. Si une automatisation est retenue, installer la dépendance avec npm, committer le lockfile généré et ajouter un job navigateur maîtrisé.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine étape :** exécuter le protocole sur le poste Windows dans un répertoire de données temporaire. Après preuve du parcours logout/401, compléter les scénarios idle/absolu et décider si l'automatisation navigateur doit être intégrée à la CI. La refonte UX reste hors de cette passe.
+
+
+## Passation — conception E2E SEC-01 (12 décembre 2026)
+
+- HEAD de départ : `9f7ddb5e3ebdf0963bdb857654ef08df83a5797f`. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Inspection vérifiée : la CLI démarre l'API sur `127.0.0.1:8000`, migre une base SQLite, initialise `local-owner`, génère le jeton de lancement et appelle `webbrowser.open`. Ce dernier comportement ne doit pas être utilisé comme mécanisme de démarrage dans un runner CI headless.
+- Contrats vérifiés : `POST /api/v1/local/session` reçoit `{"token": ...}` et pose le cookie ; `DELETE /api/v1/local/session` révoque ; `GET /api/v1/workspaces` est protégé. Le POST workspace requiert les quatre champs `name`, `description`, `retention_policy`, `settings`.
+- Décision proposée : Playwright Test + Chromium seul au départ ; serveur E2E dédié construit avec `create_app`, base SQLite temporaire, propriétaire local et jeton aléatoire fourni au seul processus de test. Servir le bundle Vite de production. Ne jamais afficher le jeton dans les logs ni modifier la CLI utilisateur pour les besoins du test.
+- Premier parcours : bootstrap réel, espace affiché, second onglet dans le même contexte, logout du premier, effacement du contenu protégé dans le second et vérification API 401.
+- Aucun code ni dépendance Playwright n'a été ajouté. Le `package-lock.json` doit provenir de npm réellement exécuté avec accès au registre ; aucune édition manuelle ou fabrication du lockfile. La CI #190 (run `48996546630`) reste verte 3/3 sur `9f7ddb5`, mais elle ne contient aucun test navigateur.
+- SEC-01 reste partiellement ouvert. Les scénarios idle/absolu, retour au premier plan et réponses tardives restent à couvrir après le premier parcours Chromium.
+
+**Prochaine action :** produire le lockfile avec npm, ajouter le serveur E2E isolé et le premier test Playwright, puis vérifier les quatre jobs CI sur le même commit. Ne pas fusionner PR #3 et ne pas modifier `main`.
+
+## Passation — CI #191 verte, conception E2E inchangée (12 décembre 2026)
+
+- HEAD de `chore/stabilization-pass` : `64564d6778bc2a747e80b159bb835716017b8d7c` (`64564d6`).
+- CI #191, run `48998219220` : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Aucun code, package npm ou lockfile Playwright n'a été ajouté. La revue de conception E2E est documentaire uniquement.
+- SEC-01 reste partiellement ouvert : pas encore de preuve Chromium multi-onglets. Prochaine étape : rendre possible une installation npm réelle de Playwright, puis créer un serveur E2E isolé utilisant `create_app` et le build Vite de production. Le jeton de lancement doit rester limité au processus de test et ne jamais apparaître dans les logs.
+
+Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
+
+
+## Passation — dépendance Playwright verrouillée, sans test navigateur (12 décembre 2026)
+
+- HEAD de départ : `5c714f2a54745cf602e33ee04b7beb697205d8c5`, après ajout de `@playwright/test` **1.66.0** dans `web/package.json` et génération npm du `web/package-lock.json`.
+- Génération effectuée par npm sur runner GitHub Actions Node 22. Les vérifications de cette étape ont réussi dans le run #2 (`48999757599`) : `npm ci`, `npm audit` (0 vulnérabilité), `npm run lint`, `npm test` et `npm run typecheck`.
+- Le lockfile est authentiquement produit par npm ; aucune édition manuelle. Les manifestes doivent encore être validés par la CI standard sur le HEAD final, incluant Windows, Ubuntu et PostgreSQL.
+- Aucun test Playwright, navigateur Chromium, serveur E2E ou harness n'est encore livré. **SEC-01 reste partiellement ouvert** ; ne pas présenter cette dépendance comme une preuve de test navigateur.
+- Le workflow de préparation temporaire est supprimé après la génération ; la CI permanente ne doit conserver que le job E2E final une fois son architecture validée.
+
+**Prochaine étape :** inspecter le harness de test à ajouter (application FastAPI injectée, SQLite temporaire, build Vite de production, jeton de test non journalisé), puis implémenter un scénario Chromium minimal : deux onglets, logout, effacement des données protégées dans le second et réponse API 401.
+
+
+## Mise à jour de passation — 12 décembre 2026 (Playwright / SEC-01)
+
+- HEAD de référence avant ajout du harness : `1142eb76f5e12820f198e3266b0248f56c46c06e`; CI #197 (run `48999947697`) : 3/3 jobs standards réussis sur Ubuntu, Windows et PostgreSQL.
+- PR #3 reste ouverte, en brouillon et non fusionnée. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Le premier harness Playwright est ajouté : `scripts/e2e_server.py`, `web/playwright.config.ts`, `web/e2e/session.spec.ts`, script `test:e2e` et job CI `Browser E2E (Chromium)`.
+- Le serveur de test utilise une base SQLite temporaire et un propriétaire/jeton isolés ; il sert le bundle Vite de production et n'invoque pas la CLI interactive.
+- Scénario attendu : échange du jeton, création d'un espace, deuxième onglet, déconnexion, disparition de l'espace dans le second onglet et réponse API 401.
+- **Validation du nouveau harness en attente** : la prochaine CI doit réussir les quatre jobs sur le même commit. Si le job Chromium échoue, corriger à partir des logs avant d'étendre le périmètre.
+- SEC-01 demeure partiel jusqu'à preuve Chromium réussie puis couverture des expirations idle/absolue et des réponses tardives. Aucun test manuel sur le poste Windows n'est déclaré effectué.

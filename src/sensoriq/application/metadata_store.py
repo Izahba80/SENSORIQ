@@ -18,6 +18,10 @@ class WorkspaceOwnerNotFoundError(Exception):
     """Le propriétaire demandé n'existe pas dans le dépôt."""
 
 
+class MetadataStoreUnavailableError(Exception):
+    """Le stockage est temporairement indisponible."""
+
+
 class MetadataStore(Protocol):
     """Opérations de persistance nécessaires au bootstrap et aux espaces."""
 
@@ -29,12 +33,22 @@ class MetadataStore(Protocol):
         """Recherche un utilisateur par identifiant de compte."""
         ...
 
-    def create_workspace(self, workspace: Workspace) -> None:
-        """Enregistre un espace de travail."""
+    def create_workspace_with_audit_event(
+        self,
+        workspace: Workspace,
+        event: AuditEvent,
+    ) -> None:
+        """Enregistre un espace et son événement d'audit dans une transaction."""
         ...
 
-    def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
-        """Liste uniquement les espaces appartenant au propriétaire demandé."""
+    def list_workspaces(
+        self,
+        owner_id: UUID,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> tuple[Workspace, ...]:
+        """Liste les espaces du propriétaire avec pagination facultative."""
         ...
 
     def append_audit_event(self, event: AuditEvent) -> None:

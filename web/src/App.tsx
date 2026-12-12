@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import { exchangeLaunchToken } from "./api/bootstrap";
+import { sessionCoordinator } from "./api/session";
 import type { components } from "./api/schema";
+import { SessionNotice } from "./api/session-notice.mjs";
 
 type Theme = "light" | "dark";
 type Workspace = components["schemas"]["WorkspaceResponse"];
@@ -24,7 +26,7 @@ function App() {
   const [theme, setTheme] = useState<Theme>(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   );
-  const [session, setSession] = useState<"opening" | "ready" | "failed">("opening");
+  const [session, setSession] = useState<"opening" | "ready" | "failed" | "closed">("opening");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string>();
@@ -44,10 +46,31 @@ function App() {
         if (active) setSession("ready");
       })
       .catch(() => {
-        if (active) setSession("failed");
+        if (active) {
+          setSession("failed");
+          setLoading(false);
+        }
       });
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const invalidateSession = () => {
+      setWorkspaces([]);
+      setSession("closed");
+      setLoading(false);
+      setErrorCode(undefined);
+    };
+    const checkSessionExpiry = () => {
+      if (document.visibilityState === "visible") sessionCoordinator.checkExpiry();
+    };
+    window.addEventListener("sensoriq:session-invalidated", invalidateSession);
+    document.addEventListener("visibilitychange", checkSessionExpiry);
+    return () => {
+      window.removeEventListener("sensoriq:session-invalidated", invalidateSession);
+      document.removeEventListener("visibilitychange", checkSessionExpiry);
     };
   }, []);
 
@@ -80,17 +103,37 @@ function App() {
     return () => controller.abort();
   }, [session]);
 
+  const closeSession = async () => {
+    try {
+      const response = await fetch("/api/v1/local/session", {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("session.logoutFailed");
+      sessionCoordinator.invalidate();
+    } catch {
+      setErrorCode("session.logoutFailed");
+    }
+  };
+
   const errorMessage =
     session === "failed"
       ? t("session.bootstrapFailed")
-      : errorCode === "auth.required"
-        ? t("session.required")
-        : errorCode
-          ? t("workspaces.loadFailed")
-          : undefined;
+      : session === "closed"
+        ? t("session.closed")
+        : errorCode === "auth.required"
+          ? t("session.required")
+          : errorCode === "session.logoutFailed"
+            ? t("session.logoutFailed")
+            : errorCode
+              ? t("workspaces.loadFailed")
+              : undefined;
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        {t("navigation.skipToContent")}
+      </a>
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="SensorIQ">
           <span className="brand-mark" aria-hidden="true">
@@ -139,6 +182,11 @@ function App() {
                 EN
               </button>
             </div>
+            {session === "ready" && (
+              <button className="theme-button" type="button" onClick={() => void closeSession()}>
+                {t("session.logout")}
+              </button>
+            )}
             <button
               className="theme-button"
               type="button"
@@ -150,7 +198,7 @@ function App() {
           </div>
         </header>
 
-        <main id="main-content">
+        <main id="main-content" tabIndex={-1}>
           <section className="page-heading" aria-labelledby="page-title">
             <p className="eyebrow">{t("workspace.eyebrow")}</p>
             <h1 id="page-title">{t("workspace.title")}</h1>
@@ -178,13 +226,7 @@ function App() {
             )}
 
             {errorMessage && (
-              <div className="status-panel error-panel" role="alert">
-                <span className="status-icon" aria-hidden="true">!</span>
-                <div>
-                  <strong>{t("workspaces.errorTitle")}</strong>
-                  <p>{errorMessage}</p>
-                </div>
-              </div>
+              <SessionNotice title={t("workspaces.errorTitle")} message={errorMessage} />
             )}
 
             {!loading && !errorMessage && workspaces.length === 0 && (

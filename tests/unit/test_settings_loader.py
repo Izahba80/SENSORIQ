@@ -26,6 +26,7 @@ def test_settings_sources_follow_documented_priority(tmp_path: Path) -> None:
         environ={
             "SENSORIQ_DATA_ROOT": "from-environment",
             "SENSORIQ_LOG_LEVEL": "DEBUG",
+            "SENSORIQ_SESSION_IDLE_TIMEOUT_SECONDS": "900",
         },
         config_path=config_path,
     )
@@ -33,10 +34,14 @@ def test_settings_sources_follow_documented_priority(tmp_path: Path) -> None:
     assert loaded.settings.data_root == Path("from-cli")
     assert loaded.settings.log_level == "ERROR"
     assert loaded.settings.log_format == "console"
+    assert loaded.settings.session_idle_timeout_seconds == 900
+    assert loaded.settings.session_absolute_timeout_seconds == 43200
     assert loaded.sources == {
         "data_root": "ligne de commande",
         "log_level": "ligne de commande",
         "log_format": "fichier",
+        "session_idle_timeout_seconds": "environnement",
+        "session_absolute_timeout_seconds": "défaut",
     }
 
 
@@ -48,6 +53,8 @@ def test_default_values_and_environment_source(tmp_path: Path) -> None:
 
     assert loaded.settings.log_level == "WARNING"
     assert loaded.settings.log_format == "json"
+    assert loaded.settings.session_idle_timeout_seconds == 1800
+    assert loaded.settings.session_absolute_timeout_seconds == 43200
     assert loaded.sources["log_level"] == "environnement"
     assert loaded.sources["log_format"] == "défaut"
 

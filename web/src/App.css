@@ -2,6 +2,23 @@
   min-height: 100vh;
 }
 
+.skip-link {
+  position: absolute;
+  z-index: 10;
+  top: -60px;
+  left: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
 .app-shell {
   display: flex;
   min-height: 100vh;
@@ -154,6 +171,7 @@
 
 .language-switch button {
   min-width: 34px;
+  min-height: 32px;
   padding: 5px 7px;
   border: 0;
   border-radius: 5px;
@@ -499,10 +517,12 @@ h1 {
 @media (max-width: 520px) {
   .topbar {
     min-height: 62px;
+    gap: 8px;
     padding-inline: 14px;
   }
 
   .breadcrumb {
+    min-width: 0;
     gap: 7px;
     font-size: 10px;
   }

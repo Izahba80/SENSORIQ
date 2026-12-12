@@ -66,10 +66,12 @@ def problem_response(
         code=code,
         parameters=dict(parameters or {}),
     )
+    headers = {"WWW-Authenticate": 'SensorIQ realm="local"'} if status == 401 else None
     return JSONResponse(
         status_code=status,
         content=body.model_dump(mode="json"),
         media_type="application/problem+json",
+        headers=headers,
     )
 
 
@@ -113,4 +115,7 @@ def install_problem_handlers(app: FastAPI) -> None:
             code = "http.method_not_allowed"
         else:
             code = "http.error"
-        return problem_response(error.status_code, code)
+        response = problem_response(error.status_code, code)
+        for header, value in (error.headers or {}).items():
+            response.headers[header] = value
+        return response

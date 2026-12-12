@@ -19,21 +19,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.12.16"
+          - os: windows-latest
+            python-version: "3.12.10"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version-file: .python-version
-      - uses: actions/setup-node@v4
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Installer uv
-        run: python -m pip install uv
+        run: python -m pip install uv==0.13.13
       - name: Dépendances (verrouillées)
         run: uv sync --locked
+      - name: Audit des dépendances Python verrouillées
+        if: matrix.os == 'ubuntu-latest'
+        run: uv audit --frozen
       - name: Dépendances de l'interface (verrouillées)
         run: npm ci
         working-directory: web
@@ -43,9 +50,16 @@ jobs:
       - name: Analyse de l'interface
         run: npm run lint
         working-directory: web
+      - name: Tests unitaires de l'interface
+        run: npm test
+        working-directory: web
       - name: Compilation de l'interface
         run: npm run build
         working-directory: web
+      - name: Construction de la distribution Python
+        run: uv build
+      - name: Installation isolée et smoke test de la roue
+        run: uv run python scripts/package_smoke.py
       - name: Format
         run: uv run ruff format --check
       - name: Analyse statique
@@ -54,8 +68,8 @@ jobs:
         run: uv run mypy
       - name: Contrats d'architecture
         run: uv run lint-imports
-      - name: Tests
-        run: uv run pytest
+      - name: Tests et couverture Python
+        run: uv run pytest --cov=sensoriq --cov-branch --cov-report=term-missing
 
   postgres-integration:
     name: PostgreSQL integration
@@ -77,13 +91,49 @@ jobs:
     env:
       SENSORIQ_TEST_POSTGRES_URL: postgresql+pg8000://postgres@localhost:5432/sensoriq_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version-file: .python-version
+          python-version: "3.12.16"
       - name: Installer uv
-        run: python -m pip install uv
+        run: python -m pip install uv==0.13.13
       - name: Dépendances (verrouillées)
         run: uv sync --locked
       - name: Tests d'intégration PostgreSQL
         run: uv run pytest tests/integration -m integration
+      - name: Vérifier le cycle de migration PostgreSQL
+        run: |
+          export SENSORIQ_DATABASE_URL="${SENSORIQ_TEST_POSTGRES_URL}"
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic current
+
+  browser-e2e:
+    name: Browser E2E (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Installer uv
+        run: python -m pip install uv==0.13.13
+      - name: Dépendances Python verrouillées
+        run: uv sync --locked
+      - name: Dépendances web verrouillées
+        run: npm ci
+        working-directory: web
+      - name: Construire le bundle de production
+        run: npm run build
+        working-directory: web
+      - name: Installer Chromium et ses dépendances système
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Tests navigateur multi-onglets
+        run: npm run test:e2e
+        working-directory: web

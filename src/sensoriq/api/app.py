@@ -6,17 +6,20 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from starlette.middleware.base import RequestResponseEndpoint
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sensoriq import __version__
 from sensoriq.api.local_session import router as local_session_router
 from sensoriq.api.problems import install_problem_handlers, problem_response
+from sensoriq.api.session_manager import LocalSessionManager
 from sensoriq.api.workspaces import router as workspaces_router
 from sensoriq.application.metadata_store import MetadataStore
 
@@ -26,6 +29,11 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+        "frame-ancestors 'none'; form-action 'self'"
+    ),
 }
 
 
@@ -68,23 +76,134 @@ def _origin_authority(origin: str) -> tuple[str, int | None] | None:
     return _local_authority(parsed.netloc)
 
 
+class RequestBodyLimitMiddleware:
+    """Limite le corps JSON de création d'espace sans affecter les imports futurs."""
+
+    def __init__(self, app: ASGIApp, *, max_body_bytes: int) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "POST"
+            or scope["path"] != "/api/v1/workspaces"
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        content_lengths = [
+            value for name, value in scope.get("headers", []) if name.lower() == b"content-length"
+        ]
+        if content_lengths:
+            try:
+                declared_length = int(content_lengths[0])
+            except ValueError:
+                declared_length = 0
+            if declared_length > self.max_body_bytes:
+                await self._reject(scope, receive, send)
+                return
+
+        received_bytes = 0
+
+        async def receive_limited() -> Message:
+            nonlocal received_bytes
+            message = await receive()
+            if message["type"] == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > self.max_body_bytes:
+                    raise _RequestBodyTooLargeError
+            return message
+
+        try:
+            await self.app(scope, receive_limited, send)
+        except _RequestBodyTooLargeError:
+            await self._reject(scope, receive, send)
+
+    async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response = problem_response(413, "request.body_too_large")
+        for header, value in SECURITY_HEADERS.items():
+            response.headers[header] = value
+        await response(scope, receive, send)
+
+
+class _RequestBodyTooLargeError(Exception):
+    """Signal interne : le corps dépasse la limite configurée."""
+
+
+class RequestCorrelationMiddleware:
+    """Associe un identifiant isolé à chaque requête HTTP."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        correlation_id = str(uuid4())
+        state = scope.setdefault("state", {})
+        state["correlation_id"] = correlation_id
+        tokens = structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
+
+        async def send_with_correlation(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                if not any(name.lower() == b"x-correlation-id" for name, _ in headers):
+                    headers.append((b"x-correlation-id", correlation_id.encode("ascii")))
+                message["headers"] = headers
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_correlation)
+        finally:
+            structlog.contextvars.reset_contextvars(**tokens)
+
+
 def create_app(
     metadata_store: MetadataStore,
     *,
     launch_token: str | None = None,
     local_owner_id: UUID | None = None,
     web_root: Path | None = None,
+    session_idle_timeout_seconds: int = 1800,
+    session_absolute_timeout_seconds: int = 43200,
 ) -> FastAPI:
     """Construit l'API autour du port fourni par la racine de composition."""
     app = FastAPI(
         title="SensorIQ API",
         version=__version__,
         description="API versionnée de SensorIQ Next.",
+        # Les pages Swagger/ReDoc par défaut chargent scripts et styles depuis des CDN publics.
+        # Le schéma OpenAPI reste local. Ces pages désactivées préservent le mode hors ligne.
+        docs_url=None,
+        redoc_url=None,
     )
     app.state.metadata_store = metadata_store
-    app.state.launch_token = launch_token
+    app.state.local_session_manager = LocalSessionManager(
+        launch_token,
+        idle_timeout_seconds=session_idle_timeout_seconds,
+        absolute_timeout_seconds=session_absolute_timeout_seconds,
+    )
     app.state.local_owner_id = local_owner_id
     install_problem_handlers(app)
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, error: Exception) -> Response:
+        structlog.get_logger(__name__).error(
+            "http.unhandled_exception",
+            error_type=type(error).__name__,
+            method=request.method,
+            path=request.url.path,
+            correlation_id=request.state.correlation_id,
+        )
+        response = problem_response(500, "http.internal_error")
+        response.headers["X-Correlation-ID"] = request.state.correlation_id
+        for header, value in SECURITY_HEADERS.items():
+            response.headers[header] = value
+        return response
+
     app.include_router(workspaces_router)
     app.include_router(local_session_router)
 
@@ -102,9 +221,29 @@ def create_app(
             response = problem_response(403, "request.origin_invalid")
         else:
             response = await call_next(request)
+        session_id = getattr(request.state, "session_id", None)
+        idle_remaining = getattr(request.state, "session_idle_remaining_seconds", None)
+        absolute_remaining = getattr(
+            request.state,
+            "session_absolute_remaining_seconds",
+            None,
+        )
+        if (
+            isinstance(session_id, str)
+            and isinstance(idle_remaining, (int, float))
+            and isinstance(absolute_remaining, (int, float))
+        ):
+            response.headers["X-SensorIQ-Session-Id"] = session_id
+            response.headers["X-SensorIQ-Session-Idle-Expires-In"] = f"{idle_remaining:.3f}"
+            response.headers["X-SensorIQ-Session-Absolute-Expires-In"] = f"{absolute_remaining:.3f}"
         for header, value in SECURITY_HEADERS.items():
             response.headers[header] = value
         return response
+
+    # Placé à l'extérieur du middleware HTTP pour couvrir toutes les réponses normales.
+    # Le gestionnaire 500 ajoute lui-même l'en-tête car ServerErrorMiddleware est extérieur.
+    app.add_middleware(RequestBodyLimitMiddleware, max_body_bytes=256 * 1024)
+    app.add_middleware(RequestCorrelationMiddleware)
 
     @app.get("/health", response_model=HealthResponse, tags=["système"])
     def health() -> HealthResponse:

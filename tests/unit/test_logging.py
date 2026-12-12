@@ -28,6 +28,8 @@ def test_json_logging_has_utc_timestamp_correlation_and_redacted_secrets() -> No
     redacted_value = "*" * 3
     details = {
         "api_key": "test-key",
+        "apiKey": "test-camel-key",
+        "api-key": "test-hyphen-key",
         "nested": [{"CookieHeader": "test-cookie", "value": "visible"}],
     }
 
@@ -49,6 +51,8 @@ def test_json_logging_has_utc_timestamp_correlation_and_redacted_secrets() -> No
     assert record["correlation_id"] == "request-123"
     assert record[password_field] == redacted_value
     assert record["details"]["api_key"] == redacted_value
+    assert record["details"]["apiKey"] == redacted_value
+    assert record["details"]["api-key"] == redacted_value
     assert record["details"]["nested"][0]["CookieHeader"] == redacted_value
     assert record["details"]["nested"][0]["value"] == "visible"
     assert details["api_key"] == "test-key"
@@ -65,3 +69,42 @@ def test_unbound_logs_reuse_a_generated_context_correlation_id() -> None:
     records = [json.loads(line) for line in stream.getvalue().splitlines()]
     assert records[0]["correlation_id"]
     assert records[0]["correlation_id"] == records[1]["correlation_id"]
+
+
+def test_inline_secrets_are_redacted_from_free_form_log_messages() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error(
+        "request failed token=secret-value Authorization:Bearer abc.def.ghi"
+    )
+
+    record = json.loads(stream.getvalue())
+    assert "secret-value" not in record["event"]
+    assert "abc.def.ghi" not in record["event"]
+    assert "token=***" in record["event"]
+    assert "Authorization:***" in record["event"]
+
+
+def test_quoted_inline_secrets_with_spaces_are_fully_redacted() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error("request failed password=\"two words\" token='secret phrase'")
+
+    record = json.loads(stream.getvalue())
+    assert "two words" not in record["event"]
+    assert "secret phrase" not in record["event"]
+    assert "password=***" in record["event"]
+    assert "token=***" in record["event"]
+
+
+def test_json_text_secrets_with_quoted_keys_are_fully_redacted() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error('request failed {"password": "secret phrase"}')
+
+    record = json.loads(stream.getvalue())
+    assert "secret phrase" not in record["event"]
+    assert '"password": ***' in record["event"]

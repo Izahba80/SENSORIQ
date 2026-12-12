@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from collections.abc import Mapping
 from typing import TextIO, cast
@@ -21,6 +22,10 @@ SECRET_KEY_PARTS = (
     "authorization",
     "cookie",
 )
+INLINE_SECRET_PATTERN = re.compile(
+    r"""(?i)(?<![A-Za-z0-9_])(["']?)(password|secret|token|api[_-]?key|authorization|cookie)\1(\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)"""
+)
+BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 LOG_LEVELS = {
     "DEBUG": logging.DEBUG,
     "INFO": logging.INFO,
@@ -29,12 +34,22 @@ LOG_LEVELS = {
 }
 
 
+def _redact_text(value: str) -> str:
+    value = BEARER_PATTERN.sub("Bearer ***", value)
+    return INLINE_SECRET_PATTERN.sub(r"\1\2\1\3***", value)
+
+
 def _redact(value: object) -> object:
+    if isinstance(value, str):
+        return _redact_text(value)
     if isinstance(value, Mapping):
         redacted: dict[str, object] = {}
         for key, nested_value in value.items():
             field_name = str(key)
-            if any(part in field_name.casefold() for part in SECRET_KEY_PARTS):
+            normalized_field_name = re.sub(r"[^a-z0-9]", "", field_name.casefold())
+            if any(
+                re.sub(r"[^a-z0-9]", "", part) in normalized_field_name for part in SECRET_KEY_PARTS
+            ):
                 redacted[field_name] = "***"
             else:
                 redacted[field_name] = _redact(nested_value)
