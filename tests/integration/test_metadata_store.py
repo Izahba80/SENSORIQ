@@ -601,7 +601,6 @@ def test_sqlite_write_lock_timeout_fails_without_partial_audit_event(
         store.close()
 
 
-
 def test_sqlite_workspace_creation_lock_timeout_rolls_back_workspace_and_audit(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -629,14 +628,20 @@ def test_sqlite_workspace_creation_lock_timeout_rolls_back_workspace_and_audit(
 
         assert store.list_workspaces(owner.id) == ()
         with store._engine.connect() as connection:
-            assert connection.scalar(
-                text("SELECT COUNT(*) FROM workspace WHERE id = :id"),
-                {"id": str(workspace.id)},
-            ) == 0
-            assert connection.scalar(
-                text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
-                {"id": str(event.id)},
-            ) == 0
+            assert (
+                connection.scalar(
+                    text("SELECT COUNT(*) FROM workspace WHERE id = :id"),
+                    {"id": str(workspace.id)},
+                )
+                == 0
+            )
+            assert (
+                connection.scalar(
+                    text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+                    {"id": str(event.id)},
+                )
+                == 0
+            )
     finally:
         blocker_engine.dispose()
         store.close()
