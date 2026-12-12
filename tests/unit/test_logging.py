@@ -93,3 +93,13 @@ def test_quoted_inline_secrets_with_spaces_are_fully_redacted() -> None:
     assert "secret phrase" not in record["event"]
     assert "password=***" in record["event"]
     assert "token=***" in record["event"]
+
+def test_json_text_secrets_with_quoted_keys_are_fully_redacted() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error('request failed {"password": "secret phrase"}')
+
+    record = json.loads(stream.getvalue())
+    assert "secret phrase" not in record["event"]
+    assert '"password": ***' in record["event"]
