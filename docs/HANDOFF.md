@@ -566,3 +566,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le test E2E accessibilité est étendu pour vérifier la séquence clavier inverse (main → thème → déconnexion → EN → FR → navigation → marque) et le focus visible.
 - Le débordement horizontal est contrôlé à 9 largeurs de 320 à 1280 px, avec les seuils CSS de 520/800 px inclus.
 - CI requise sur le nouveau commit. Lecteur d'écran et audit manuel restent ouverts.
+
+
+## Passation — correction du breakpoint 521 px
+
+- CI #217 : échec ciblé du test responsive à 521 px ; les tests session et le parcours clavier restent réussis.
+- Cause : les boutons revenaient en libellés complets juste après 520 px alors que la sidebar restait compacte jusqu'à 800 px.
+- Correction : boutons icon-only à toute largeur <= 800 px, avec SVG, aria-label et title accessibles. La matrice de test continue de couvrir les seuils 520/521 et 800/801.
+- CI 4/4 requise sur le nouveau commit.

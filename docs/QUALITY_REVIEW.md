@@ -550,3 +550,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Extension du test Chromium : après le lien d'évitement et le focus du contenu, le parcours clavier inverse vérifie le focus visible sur thème, déconnexion, EN, FR, navigation et marque.
 - Contrôle de débordement horizontal aux largeurs 320, 390, 520, 521, 600, 800, 801, 1024 et 1280 px afin de couvrir les seuils CSS de 520 et 800 px.
 - Validation CI requise. Le contrôle actuel ne remplace pas un audit manuel lecteur d'écran ni une vérification des contrastes de tous les composants futurs.
+
+
+## 39. WEB-A11Y — débordement au breakpoint 521 px (12 décembre 2026)
+
+- CI #217 : le test keyboard passe, mais le contrôle responsive détecte un débordement horizontal à 521 px. Le breakpoint mobile était fixé à 520 px ; à 521 px, les boutons Déconnexion et thème retrouvaient leurs libellés longs alors que la barre latérale restait compacte jusqu'à 800 px.
+- Correction : appliquer la disposition compacte des boutons à toute la plage tablette (max-width: 800 px), avec icônes SVG visibles, aria-label et title conservés. Le breakpoint 520 px ne porte plus seul la compaction des actions.
+- Le test conserve les contrôles à 320, 390, 520, 521, 600, 800, 801, 1024 et 1280 px. Validation CI requise.

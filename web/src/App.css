@@ -94,7 +94,7 @@
   background: var(--accent-soft);
 }
 
- .nav-symbol {
+.nav-symbol {
   display: grid;
   flex: none;
   place-items: center;
@@ -541,6 +541,18 @@ h1 {
   .app-footer {
     padding-inline: 24px;
   }
+
+  .toolbar {
+    gap: 8px;
+  }
+
+  .theme-button {
+    width: 36px;
+    height: 36px;
+    justify-content: center;
+    padding: 0;
+    font-size: 0;
+  }
 }
 
 @media (max-width: 520px) {
@@ -559,15 +571,6 @@ h1 {
   .toolbar {
     gap: 8px;
   }
-
-  .theme-button {
-    width: 36px;
-    height: 36px;
-    justify-content: center;
-    padding: 0;
-    font-size: 0;
-  }
-
 
   main {
     padding: 34px 18px 42px;
