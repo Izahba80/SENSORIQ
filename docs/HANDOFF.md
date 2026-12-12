@@ -333,3 +333,17 @@ PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704
 - Écart actuel vérifié : `App.css` utilise `min-height: 100vh` et ne fixe pas le shell au viewport ; seule la navigation Espaces de travail est réelle ; certains symboles sont des glyphes ; aucune bibliothèque d'icônes n'est déclarée dans `web/package.json`. L'API workspaces accepte déjà `limit` et `offset`, mais l'interface n'a pas de pagination.
 - Ces exigences UX sont consignées comme backlog de phase interface. Elles ne doivent pas être implémentées dans la passe corrective avant clôture de la stabilisation.
 - Prochaine action corrective : concevoir puis implémenter le traitement central des 401 et la synchronisation de session multi-onglets, avec échéance client dérivée de l'état serveur ou stratégie équivalente sans polling/heartbeat ; vérifier les cas d'expiration idle/absolue, logout, concurrence et onglets. Ne pas déclarer SEC-01 clos avant preuve CI et limites explicites.
+
+
+## Mise à jour de passation — SEC-01 coordination SPA validée par CI (12 décembre 2026)
+
+- HEAD de `chore/stabilization-pass` : `8b63537de1dffbc80132f6d7cc4aba9f3a5a5364`.
+- CI #185 (run `48994467617`) : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL. Les 18 tests Node frontend passent ; lint, compilation/typecheck, tests Python, packaging et migrations passent également.
+- Le client OpenAPI intercepte désormais `auth.required`, et la SPA vide les espaces mémorisés et ferme l'état de session. Les délais idle/absolu fournis par le serveur pilotent un timer local ; le retour d'un onglet au premier plan provoque une vérification d'échéance.
+- `BroadcastChannel` synchronise révocation, déconnexion et échéances entre onglets. Les messages sont associés à un identifiant de session ; les messages d'une ancienne session et les 401 retardés d'une ancienne requête ne doivent pas invalider une session plus récente.
+- Les réponses API authentifiées dans un autre onglet actualisent l'échéance idle des onglets associés. La limite absolue reste bornée ; aucun heartbeat ni polling réseau n'est ajouté.
+- Les tests automatisés couvrent les règles du coordinateur, y compris les messages périmés et les réponses 401 obsolètes. **SEC-01 n'est pas entièrement clôturé** : il reste à ajouter un test de rendu React et un parcours navigateur multi-onglets réel ; le timer frontend est une protection d'affichage, jamais un substitut à l'autorisation backend.
+- La PR #3 reste ouverte, en brouillon et non fusionnée. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Les exigences UX restent dans le backlog séparé : navigation SPA dans la même fenêtre, shell fixe sans scroll global, panneaux repliables, pagination UI et vraies icônes graphiques (pas d'emojis/glyphes décoratifs). Aucun de ces éléments n'a été introduit dans cette correction de sécurité.
+
+**Prochaine étape :** préparer un test navigateur multi-onglets minimal et une vérification de rendu de l'état session fermée, sans ajouter de framework lourd ni démarrer la refonte fonctionnelle.

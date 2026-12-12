@@ -334,3 +334,16 @@ Les exigences ci-dessous sont des critères de conception à planifier après la
 - Les contrôles doivent rester utilisables en petit écran, en zoom/réflow, avec de grands volumes ; le repli visuel ne doit jamais supprimer les données.
 
 Constats statiques actuels : `App.css` contraint encore le shell par `min-height: 100vh`, sans `height: 100dvh` ni overflow de panneau ; la SPA ne contient qu'une entrée de navigation réelle ; `App.tsx` utilise des glyphes pour certains symboles ; aucune dépendance d'icônes n'est déclarée dans `web/package.json`. Ces points restent des écarts UX à traiter dans la phase dédiée, pas dans le correctif session prioritaire.
+
+
+## 16. SEC-01 — coordination de session côté SPA (12 décembre 2026)
+
+- Implémentation sur la branche de stabilisation : `web/src/api/session-coordination.mjs` gère l'échéance d'inactivité et l'échéance absolue à partir des en-têtes émis par l'API ; le délai local est toujours le plus proche des deux.
+- Le client OpenAPI observe les réponses authentifiées et centralise le traitement du problème `auth.required`. L'interface vide les espaces conservés dans React et passe à l'état fermé lorsque la session est invalidée.
+- Déconnexion et expiration sont propagées par `BroadcastChannel`. Les messages de révocation et d'échéance sont associés à un identifiant de session opaque ; un message d'une ancienne session est ignoré. Les réponses 401 retardées portent l'identifiant de session utilisé à l'émission de la requête afin qu'une ancienne réponse ne puisse pas fermer une session plus récente.
+- Une activité API authentifiée acceptée dans un autre onglet propage la nouvelle échéance d'inactivité. La limite absolue ne peut pas être repoussée par ce mécanisme. Aucun heartbeat, polling ou appel réseau périodique n'est ajouté.
+- Tests Node déterministes : échéance idle/absolue, renouvellement d'activité entre onglets, messages périmés, révocation correspondante, session inconnue et 401 d'une ancienne session. Le run CI #185 a exécuté 18 tests frontend avec 18 réussites et 0 échec.
+- CI #185 (run `48994467617`) sur le commit `8b63537de1dffbc80132f6d7cc4aba9f3a5a5364` : **3/3 jobs réussis** — Windows, Ubuntu et intégration PostgreSQL. Format, lint, tests frontend, build/typecheck, tests/couverture Python, packaging et migrations PostgreSQL sont validés sur ce HEAD.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Limites et statut :** SEC-01 reste partiellement ouvert jusqu'à un test de rendu React et un test navigateur multi-onglets réel couvrant expiration, déconnexion, navigation/retour au premier plan et conservation/effacement des données protégées. Le timer côté navigateur ne remplace jamais l'autorisation serveur ; toute requête reste contrôlée par l'API. Si `BroadcastChannel` n'est pas disponible, la coordination inter-onglets n'est pas assurée par ce mécanisme. Aucun test manuel sur le poste Windows du propriétaire n'a été exécuté.
