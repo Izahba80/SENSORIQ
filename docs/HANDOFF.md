@@ -227,3 +227,15 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 
 
 - Le test automatisé de taille cible a d'abord échoué car il cherchait la règle `.language-switch button` dans `index.css` alors qu'elle est définie dans `App.css`. Les six contrôles de contraste passaient. Le test lit désormais `App.css` ; vérifier la CI du commit correctif.
+
+
+## Mise à jour de passation — tests accessibilité et cible interactive validés (12 décembre 2026)
+
+- PR #3 HEAD `78dcbcd776b8f2d95467b3f6aba34ef3867daa9d`. CI #112 (run `48974912602`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL.
+- Sept tests Node réussis sur Ubuntu et Windows : trois tests d'échange du jeton, trois tests de contraste clair/sombre et un test de cible interactive.
+- Le test CSS de contraste lit `index.css`; le test de cible interactive lit `App.css`. Les boutons de langue sont protégés par `min-width: 34px` et `min-height: 32px`.
+- Les échecs des itérations précédentes sont corrigés : regex CSS doublement échappée et mauvaise feuille CSS lue par le test de cible.
+- WEB-02 demeure ouvert pour l'audit complet clavier, ordre de focus, lecteur d'écran, zoom/réflow et responsive. WEB-03 demeure ouvert pour les tests de rendu App et parcours navigateur.
+- PR #3 ouverte et en brouillon ; PR #2 ouverte et prête pour revue ; `main` inchangée. Aucune fusion.
+
+**Prochaine action :** audit accessibilité global en lecture seule, puis audit des scénarios session/API et préparation de la validation PostgreSQL locale. Ne pas fusionner sans autorisation explicite.
