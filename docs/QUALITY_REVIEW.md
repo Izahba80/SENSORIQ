@@ -419,3 +419,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le log Playwright échoue sur l'attente du titre français « Vos espaces ». Le composant utilise les traductions i18next sélectionnées depuis `navigator.language` ; la configuration Chromium ne fixait pas la locale. Le test dépendait donc implicitement de la langue par défaut du runner.
 - Correction ciblée : fixer `locale: "fr-FR"` dans le contexte navigateur Playwright, cohérent avec les libellés français utilisés dans les assertions. Aucun code de session ou métier n'est modifié.
 - Statut : correctif poussé, validation du nouveau commit par les quatre jobs CI en attente. SEC-01 reste partiellement ouvert jusqu'à preuve E2E verte.
+
+
+## 24. SEC-01 — synchronisation du bootstrap E2E (12 décembre 2026)
+
+- CI #199 (run `49001630116`) sur `9b3c1a6b8ff141d50091210719250c5a72b2739e` : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue sur le POST de création d'espace (`401` au lieu de `201`).
+- Cause identifiée : l'assertion initiale attendait le titre « Vos espaces », rendu statiquement avant la fin du bootstrap React. Le test pouvait donc lancer la route protégée avant l'échange du jeton et la pose du cookie.
+- Correction ciblée du test : attendre le bouton « Déconnexion », visible seulement après la résolution du bootstrap ; vérifier le cookie `sensoriq_launch` et ses attributs non secrets (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`) ; préciser `credentials: "same-origin"` sur le POST.
+- Aucun changement du code d'authentification/session ni des contrôles de sécurité de production. `locale: fr-FR` reste nécessaire pour les libellés français.
+- Validation du correctif en attente d'une CI complète sur le nouveau SHA. SEC-01 reste ouvert jusqu'à réussite du parcours Chromium multi-onglets.

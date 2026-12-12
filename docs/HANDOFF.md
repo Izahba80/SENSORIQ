@@ -425,3 +425,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Correctif ciblé : `locale: "fr-FR"` dans `web/playwright.config.ts`. Aucun changement de l'authentification/session n'est requis.
 - La CI complète sur le nouveau SHA doit confirmer le résultat avant de déclarer le parcours navigateur valide. SEC-01 reste partiellement ouvert.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — synchronisation du bootstrap dans le test Chromium (12 décembre 2026)
+
+- HEAD de départ : `9b3c1a6b8ff141d50091210719250c5a72b2739e` ; CI #199 (`49001630116`) : Windows, Ubuntu et PostgreSQL réussis ; Chromium échoue sur `POST /api/v1/workspaces` avec `401` au lieu de `201`.
+- Le test attendait seulement le titre « Vos espaces », qui est rendu avant la fin du bootstrap. Il pouvait envoyer sa requête protégée avant que l'échange du jeton soit terminé.
+- Le test attend désormais le bouton « Déconnexion », preuve que l'état de session est prêt, puis vérifie la présence et les attributs non secrets du cookie de session (`HttpOnly`, `SameSite=Strict`, `Path=/api/v1`). Le POST précise `credentials: "same-origin"`.
+- Aucun affaiblissement ni changement du mécanisme de sécurité de production. `locale: fr-FR` est conservé.
+- Correctif en attente de validation CI sur le nouveau SHA ; SEC-01 reste ouvert jusqu'à preuve E2E multi-onglets réussie. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine action :** contrôler les quatre jobs CI du nouveau commit ; si Chromium échoue encore, examiner la trace et les cookies sans affaiblir les contrôles d'accès.
