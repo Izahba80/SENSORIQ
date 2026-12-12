@@ -124,3 +124,15 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - HEAD courant PR #3 : `94e4d6bbc880fadc6807998c3aeca6f4037f523a`. Les validations CI #99/#100 portent sur des commits de code antérieurs ; ne pas les présenter comme une exécution sur ce HEAD documentaire.
 
 **Prochaine action :** traiter AUD-03 (garantir qu'aucun chemin applicatif de création d'espace ne contourne l'audit), puis examiner les tests d'installation isolée et la sécurité des dépendances. DB-01 reste ouvert ; aucun retry SQLite générique.
+
+
+## 10. Clôture AUD-03 et contrôle du paquet installé (12 décembre 2026)
+
+- **AUD-03 corrigé** sur la branche PR #3 : suppression de `create_workspace` sans audit du port `MetadataStore` et de l'adaptateur SQLAlchemy. Le seul chemin de création exposé au cas d'usage est désormais `create_workspace_with_audit_event`, qui écrit l'espace et `workspace.created` dans la même transaction.
+- Les fixtures des tests de persistance et d'API ont été migrées vers le chemin atomique. Les tests de concurrence vérifient aussi le nombre d'événements d'audit correspondant aux créations réussies. Recherche sur les modules/tests Python de la branche : aucun appel résiduel à `.create_workspace(` ni méthode `def create_workspace(` dans le périmètre parcouru.
+- CI #101 (run `48970139990`) : **3/3 jobs réussis** sur le commit `9bc46f27abada481835a69b69083cb564ac29b94` — Ubuntu, Windows et PostgreSQL. Cette validation couvre la suppression du chemin non audité et les tests associés.
+- **TEST-02 / packaging :** le workflow construisait la roue avec `uv build`, mais ne l'installait pas hors de l'arbre source. Ajout d'un smoke test qui crée un environnement virtuel temporaire, installe la roue et vérifie le point d'entrée CLI, le bundle web embarqué et l'exécution de la migration Alembic sur une base SQLite temporaire. Le nouveau contrôle est en attente de CI sur le commit courant ; il ne doit pas être marqué validé avant succès des trois jobs.
+- **Intégrité documentaire :** `docs/HANDOFF.md` a été restauré à partir de sa dernière révision intacte (commit `94e4d6bbc880fadc6807998c3aeca6f4037f523a`) après détection d'un contenu réduit à `[object Object]` dans la branche de stabilisation. Les informations AUD-03 et packaging sont consignées dans la présente mise à jour et dans la passation restaurée.
+- Pas de fusion, pas de modification de `main`. PR #3 reste ouverte et en brouillon.
+
+**Suite :** attendre et examiner la CI du smoke test d'installation isolée. Si elle passe, traiter SUP-02 : audit reproductible des dépendances Python avec politique de sévérité et exceptions documentées. Le point de concurrence du bootstrap `local-owner` reste secondaire et conditionné à la prise en charge de démarrages simultanés.

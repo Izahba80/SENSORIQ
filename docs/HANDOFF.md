@@ -1,12 +1,144 @@
-[object Object]
+# Note de passation — SensorIQ Next
 
-## Mise à jour de passation — CI T-008 et revue des erreurs de persistance (12 décembre 2026)
+À lire au début de chaque séance et à réécrire après chaque tâche terminée.
 
-- CI PR #1, run `48968723565` : **3/3 jobs réussis** — Ubuntu, Windows et PostgreSQL. La validation porte sur la fiche T-008 consolidée au commit `7caee4588ce2a9b65c048cb3a392be9b8475be50`. PR #1 reste ouverte, en brouillon et non fusionnée ; le moteur de production n'est pas implémenté.
-- Revue statique des traductions d'erreurs SQLAlchemy : conflit de nom et propriétaire absent sont traduits en erreurs applicatives ; rollback testé sur SQLite et PostgreSQL. Les autres erreurs DBAPI remontent vers le gestionnaire générique sans exposition de détails SQL.
-- Point AUD-03 : le port expose encore `create_workspace` (sans événement) et `create_workspace_with_audit_event` (atomique). Le cas d'usage applicatif actuel utilise la seconde, mais le premier chemin reste un contournement possible de l'invariant d'audit. À résoudre avec tests après vérification/migration des appels de test ; aucune modification de code non validée n'a été faite.
-- Point secondaire : le bootstrap `local-owner` réalise une lecture puis une insertion. Deux démarrages simultanés peuvent se heurter à l'unicité du username ; cela entraîne un échec propre du démarrage, pas une corruption. À couvrir si le démarrage concurrent est retenu comme scénario supporté.
-- HEAD courant PR #3 : `94e4d6bbc880fadc6807998c3aeca6f4037f523a`. Les runs #99/#100 sont des validations de commits de code antérieurs, pas du HEAD documentaire actuel.
-- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` n'a pas été modifiée.
+## Référence distante vérifiée le 12 décembre 2026
 
-**Prochaine action :** traiter AUD-03 sans refactor large : inventorier les appels à `create_workspace`, migrer les fixtures/tests nécessaires, puis supprimer le chemin non audité du port si aucun usage métier légitime ne le justifie. Ensuite, reprendre packaging en environnement isolé et audit des dépendances. Ne pas fusionner sans autorisation explicite.
+- Dépôt : `Izahba80/SENSORIQ` ; branche principale : `main`.
+- HEAD de `main` : `a704fce9daf252b48dc6b8d46466d10d05feb5d3` (renommage de `Architecture_V2.md` en `architecture_V2.md`).
+- T-001 à T-007 sont annoncées terminées ; ADR-004, ADR-005, ADR-006 et ADR-009 sont acceptées.
+- Dernière CI `main` observée : run `48788768924`, succès.
+- PR #2 : configuration PostgreSQL locale, ouverte, non fusionnée ; branche `chore/postgresql-test-environment`. Elle contient maintenant le compose, `.env.example` et le guide `deploy/README.md` ; consulter la tête courante sur GitHub.
+- PR #1 : brouillon T-008, ouvert ; branche `spike/t-008-s2-execution-queue`, commit `333b81acae4676f8d31d43255c5041307a77ccd3`. Elle contient une fiche T-008, pas le moteur d'exécution.
+- PR #3 : passe corrective documentaire/qualité/API/sécurité/accessibilité, brouillon ouvert ; branche `chore/stabilization-pass` ; HEAD `98a5f5cc5d5568c51a34e323fc194fd9268a2884`, CI #97 Windows/Ubuntu/PostgreSQL verte (run `48964020298`).
+- PR #2 a été complétée sur sa branche avec `deploy/.env.example`, `deploy/README.md` et retrait du nom de conteneur fixe ; CI de cette mise à jour encore en cours.
+- Une branche documentaire `docs/t-008-s2-spike-spec` a aussi été créée séparément ; éviter de maintenir deux fiches T-008 divergentes. Consolider la version retenue dans la PR #1.
+
+## État technique connu
+
+- Validations locales précédemment rapportées : 43 tests réussis, 1 ignoré lorsque l'URL PostgreSQL n'est pas définie ; 4 tests PostgreSQL réussis lorsque le service local est actif.
+- CI T-006/T-007 et CI récente de `main` observées vertes sur Windows, Ubuntu et PostgreSQL selon les runs enregistrés.
+- T-007 : spike S1 terminé. Mesures Windows 11 / Python 3.12.16 / DuckDB 2.0.1 : 10 M × 10, CSV→Parquet 6,10 s, `SUMMARIZE` 4,20 s, RSS 0,56 Gio ; 10 M × 100, conversion 90,62 s, résumé 40,44 s, RSS 1,27 Gio. Une répétition sur un seul poste : ne pas généraliser.
+- ADR-005/006 acceptées, mais la persistance réelle de la correspondance identifiant physique ↔ métadonnées reste à implémenter dans la phase d'import.
+- PostgreSQL 16 local a été démarré et testé via Docker sur la machine du propriétaire.
+
+## Priorité de travail actuelle : stabilisation corrective avant nouvelles fonctionnalités
+
+Ne pas commencer T-008 ni un nouveau module scientifique avant la revue corrective globale et la résolution des écarts prioritaires.
+
+1. Corriger les documents désynchronisés : README, HANDOFF, `docs/architecture/README.md`, PARKING et références de commits/runs.
+2. Examiner PR #1 et PR #2 ; éviter doublons, ne fusionner aucune PR sans revue du diff, CI et décision explicite du propriétaire.
+3. Réaliser un audit de sécurité et de robustesse du backend/API, de la persistance, des migrations et des sessions locales.
+4. Vérifier le frontend, le client OpenAPI, l'accessibilité, les erreurs et les contrats API.
+5. Vérifier les tests, leur couverture réelle, la parité Windows/Linux/SQLite/PostgreSQL et la reproductibilité des builds.
+6. Vérifier packaging, configuration, journaux, dépendances/licences, Docker et CI.
+7. Produire un registre priorisé des corrections avec preuve, fichiers concernés, tests et statut.
+8. Appliquer les corrections sur branches isolées, une série cohérente à la fois ; exécuter les contrôles et obtenir CI verte avant PR.
+
+## Écarts déjà identifiés à suivre
+
+- README de `main` était resté en « phase 0 » et décrivait T-005/T-006 comme futures ; correction engagée dans la branche `docs/readme-status-sync`.
+- Les pages Swagger/ReDoc FastAPI par défaut chargeaient des ressources CDN ; elles sont désactivées dans la passe corrective pour respecter le mode hors ligne. Le schéma reste accessible sur `/openapi.json`.
+- Les erreurs inattendues sont désormais destinées à suivre un contrat RFC 9457 `http.internal_error`, avec réponse sans détail interne et en-têtes de sécurité ; test d'intégration ajouté, CI de la nouvelle série en attente.
+- Le filtre des journaux couvre désormais les secrets intégrés dans les messages libres (`clé=valeur` et jetons Bearer) ; test unitaire ajouté, CI en attente. Ne jamais journaliser directement le texte d'une exception.
+- `GET /api/v1/workspaces` accepte `limit` (1–100) et `offset` (>=0), avec tri stable ; sans paramètres, la liste complète et le format historique sont conservés. La création d'espace est limitée à 256 Kio de corps HTTP ; `settings` et `retention_policy` sont chacun limités à 64 Kio, profondeur 16 et 4 096 nœuds. Le middleware ASGI ne s'applique qu'à `POST /api/v1/workspaces`, sans plafond global pour les futurs imports. Les tests API de limites existent ; un test ASGI supplémentaire vérifie le corps fragmenté sans `Content-Length` et la non-régression sur une autre route (validation CI à venir).
+- Le middleware ASGI de corrélation request-scoped est ajouté : UUID généré côté serveur par requête, contexte structlog lié puis réinitialisé par tokens, en-tête `X-Correlation-ID` propagé ; le gestionnaire 500 reprend l'identifiant depuis `request.state`. Tests d'intégration ajoutés pour deux requêtes successives et pour les réponses 500. CI à confirmer sur la nouvelle tête.
+- Une politique CSP restrictive (scripts/styles/connexions same-origin, objets interdits, anti-framing) a été ajoutée aux réponses ; vérifier sa compatibilité avec le bundle compilé via la CI.
+- Un lien d'évitement FR/EN vers le contenu principal a été ajouté, avec cible focusable ; l'audit d'accessibilité complet reste à faire.
+- La CI de cette branche épingle uv à 0.13.13, construit la distribution Python et publie un rapport de couverture sans seuil ; vérifier le run final.
+- `docs/architecture/README.md` pointe encore vers `architecture-v2.md` et demande un export qui existe déjà sous `architecture_V2.md`.
+- `docs/PARKING.md` conserve une action de contrat d'import à ajouter avec T-002/T-003/T-004 alors que ces tâches sont terminées ; réévaluer et reclasser.
+- Ce HANDOFF référençait à tort le commit `831f44e` comme publication finale T-007 ; le commit de clôture sur `main` est `1e7fb03730364a41b3e4af059fe0c611f8bb316d`.
+- Le dépôt ne contient pas encore de pipeline d'import complet CSV/XLS/XLSX/JSON ni de modules scientifiques réels ; ces éléments sont des lacunes fonctionnelles connues, mais ne doivent pas être implémentés pendant la passe de stabilisation sans décision de jalon.
+- La SPA actuelle est un squelette de liste des espaces ; ne pas la présenter comme une interface d'analyse terminée.
+- Couverture de tests : `pytest-cov` est une dépendance de développement, mais aucun seuil/rapport de couverture n'est défini dans `just check` ou le workflow CI ; mesurer avant de fixer un seuil.
+- Le workflow CI ne construit pas explicitement la roue Python ; vérifier packaging et installation de la roue lors de la passe corrective.
+- PR #2 utilise `deploy/.env` obligatoire mais aucun guide/`.env.example` n'est visible dans `main` ; vérifier la procédure de démarrage et documenter sans versionner de secret.
+- Les modifications locales antérieures de `docs/tasks/T-002.md` et `docs/tasks/T-007.md` doivent être préservées ; ne pas les écraser par les versions distantes.
+
+## Règles de travail
+
+- Préserver ADR acceptées et les contraintes de `AGENTS.md`.
+- Ne pas modifier `docs/specs/` sans ADR.
+- Ne pas inventer de résultats de tests : distinguer tests exécutés localement, CI, et tests encore à faire.
+- Une correction doit avoir un test ou une justification documentée ; pas de refactor massif non vérifié.
+- Garder la base de référence et les modifications utilisateur intactes ; ne jamais pousser directement sur `main`.
+
+## Commandes de validation
+
+Python : `uv sync --locked`, `uv run ruff format --check`, `uv run ruff check`, `uv run mypy`, `uv run lint-imports`, `uv run pytest`.
+
+Web : depuis `web/`, `npm ci`, `npm run lint`, `npm run build`, `npm audit`.
+
+PostgreSQL : définir `SENSORIQ_TEST_POSTGRES_URL` uniquement vers la base locale dédiée `sensoriq_test`, puis lancer `uv run pytest tests/integration -m integration`.
+
+## Prochaine action
+
+État vérifié le 12 décembre 2026 : PR #3 est toujours ouverte, en brouillon et non fusionnée. HEAD confirmé : `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL. La correction Ruff de l'expression `next(...)` dans `tests/integration/test_api.py` est validée.
+
+La revue API confirme :
+- Les réponses 401 incluent désormais un défi `WWW-Authenticate: SensorIQ realm="local"`, conformément au contrat HTTP ; tests d'intégration ajoutés, validation CI à venir.
+- pagination facultative des espaces : `limit` 1–100, `offset` >= 0, tri stable ; liste complète conservée sans paramètres ;
+- corps de `POST /api/v1/workspaces` limité à 256 Kio ;
+- `settings` et `retention_policy` limités chacun à 64 Kio, profondeur 16 et 4 096 nœuds ;
+- middleware de taille limité à cette route, pour ne pas bloquer les futurs imports scientifiques.
+
+Le test ASGI de corps fragmenté sans en-tête `Content-Length` et de non-régression sur une route distincte est validé par CI #96 ; la CI #97 a ensuite revalidé l'ensemble du HEAD documentaire. La CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL pour le HEAD `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. La correction de format Ruff a été appliquée à `tests/integration/test_api.py`. Prochaine étape : reprendre la revue des contrats d'erreur API et de la sécurité des sessions. AUD-01 reste partiel : seul `workspace.created` est actuellement produit atomiquement. DB-01 reste ouvert : SQLite remonte l'erreur DBAPI après le délai de 5 s, sans stratégie de retry. Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
+
+
+## Mise à jour de validation — 12 décembre 2026
+
+- HEAD de la branche `chore/stabilization-pass` : `58b3aee67ec87e009385b5f855095c7c598ca41e`.
+- CI #99 (run `48964515841`) : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL. Cette CI couvre notamment le correctif API-04 ajoutant `WWW-Authenticate` aux réponses 401.
+- CI #98 (run `48964415991`) a été annulée lors du remplacement du commit documentaire ; elle ne constitue pas un échec de test. La validation de référence est le run #99 sur le HEAD courant.
+- PR #3 reste ouverte, en brouillon et non fusionnée. `main` n'a pas été modifiée.
+- Les anciennes références de HEAD et de CI dans les sections historiques ci-dessus sont conservées comme historique ; pour l'état courant, cette section prévaut.
+
+Prochaine action : poursuivre la revue des erreurs API et de la persistance, puis consolider les fiches T-008 dans une seule référence sans démarrer le moteur de production avant validation du protocole S2.
+
+
+## Mise à jour de passation — 12 décembre 2026 (revue API)
+
+- Revue statique du contrat d'erreur HTTP et de la journalisation terminée : 401/404/405/409/413/422 et 500 sont couverts par les handlers/tests disponibles ; l'en-tête `Allow` est conservé sur 405 ; les 500 ne divulguent pas le message interne ; corrélation et en-têtes de sécurité sont appliqués.
+- Aucun défaut de code démontré dans ce périmètre : pas de changement applicatif effectué. Point d'amélioration non bloquant : ajouter ultérieurement une capture de sortie de journal pour verrouiller explicitement l'absence du texte d'exception.
+- CI #99 (run `48964515841`) : 3/3 jobs réussis sur le code `58b3aee67ec87e009385b5f855095c7c598ca41e`. Cette validation n'est pas à présenter comme une exécution sur les commits documentaires plus récents.
+- État de la PR #3 au moment de cette mise à jour : ouverte, brouillon, non fusionnée ; `main` inchangée.
+
+**Prochaine action :** poursuivre l'audit de persistance (traduction des erreurs SQLAlchemy, rollback et intégrité des opérations métier), puis compléter le catalogue des événements d'audit. Ne pas introduire de retry SQLite sans caractérisation de la contention et de l'idempotence.
+
+
+## Mise à jour de passation — 12 décembre 2026 (persistance)
+
+- CI #100 (run `48967818615`) : **3/3 jobs réussis** sur le commit `48158cd191ac128a1eabd0c2adac1dec5df303a3` : Ubuntu, Windows et PostgreSQL. Le test ajoutant le rollback si le propriétaire de l'espace n'existe pas est validé.
+- Revue statique migration/mapping/tests : contraintes, types portables, UTC, WAL/timeout SQLite, transactions PostgreSQL et append-only audit cohérents dans le périmètre inspecté. Création espace + `workspace.created` atomique ; rollback couvert en cas de conflit de nom, propriétaire absent et erreur sur l'événement.
+- Pas de nouveau défaut de persistance démontré. DB-01 reste ouvert : SQLite remonte l'erreur après le délai de 5 s ; pas de retry tant que l'idempotence et la politique ne sont pas spécifiées.
+- AUD-01 reste partiel : le seul producteur métier livré est `workspace.created`. Le catalogue des événements doit suivre les opérations métier réellement disponibles.
+- PR #3 reste ouverte, brouillon et non fusionnée ; `main` inchangée.
+
+**Prochaine action :** comparer la fiche T-008 courte de PR #1 et la fiche S2 étendue de la branche documentaire, puis consolider les critères de test et les paramètres expérimentaux dans une seule spécification canonique. Ne pas démarrer l'implémentation de production de la queue avant validation du protocole S2.
+
+## Mise à jour de passation — T-008 consolidé (12 décembre 2026)
+
+- La comparaison des deux versions T-008 est terminée. La fiche canonique est désormais dans PR #1, branche spike/t-008-s2-execution-queue, commit 7caee4588ce2a9b65c048cb3a392be9b8475be50.
+- Consolidation : scénarios S2-01 à S2-10, état paused, au moins 100 tâches courtes par répétition, aucune relance implicite de tâche non idempotente, nettoyage des processus enfants.
+- Protocole fixé pour préparer les mesures : 10 répétitions par configuration, 100 tâches courtes minimum par répétition, 1 producteur + 4 workers, deux tâches lourdes maximum ; fixture lourde définie par allocation/touch de 10 % de RAM disponible pendant 5 s ; budget global 60 % ; minimum 4 cœurs logiques, 8 Gio RAM, 2 Gio libres. Cibles de calibrage et mesures réelles doivent être distinguées.
+- Limites mémoire : cgroups v2 dédiés par worker sous Linux ; Job Object dédié par worker sous Windows, limite par processus et fermeture tuant les enfants. RSS seul n'est pas une preuve de limite stricte.
+- PR #1 demeure ouverte et en brouillon. Le run connu #48542371979 est vert sur l'ancien commit 333b81a, pas sur la nouvelle fiche 7caee45. La branche secondaire de spécification est conservée, non supprimée.
+- Aucune implémentation de production de la queue n'est autorisée avant validation du protocole et réalisation du spike expérimental.
+
+**Prochaine action :** faire valider le protocole S2 avant toute expérimentation. Ensuite, exécuter le spike en deux séances et décider ADR-007 sur preuves.
+## Catalogue d'audit — décision de périmètre
+
+- Revue croisée des règles métier et des cas d'usage livrés : seuls workspace.created et l'échange de session locale existent actuellement comme flux pertinents ; les imports, versions, pipelines, exécutions, suppressions et restaurations ne sont pas encore des opérations API implémentées.
+- AUD-02 ajouté au registre : ne pas produire des événements fictifs pour des fonctionnalités absentes. Définir le catalogue progressivement avec chaque cas d'usage réel ; liste blanche de contexte et exclusion des secrets/jetons/contenus. Préserver l'atomicité métier + audit ou prévoir une outbox si l'opération devient asynchrone.
+
+## Mise à jour de passation — AUD-03 corrigé et smoke test du paquet (12 décembre 2026)
+
+- CI #101 (run `48970139990`) : **3/3 jobs réussis** — Ubuntu, Windows et PostgreSQL, sur le commit `9bc46f27abada481835a69b69083cb564ac29b94`.
+- AUD-03 corrigé : la méthode `create_workspace` sans événement d'audit a été supprimée du port et de l'adaptateur. Les tests utilisent le chemin atomique `create_workspace_with_audit_event`; les tests de concurrence vérifient que les événements suivent les créations validées.
+- Packaging : le workflow construisait la roue, sans vérifier son installation dans un environnement propre. Ajout de `scripts/package_smoke.py` et d'une étape CI qui installe la roue dans un venv temporaire, hors du dépôt, puis vérifie le CLI, la présence du bundle web, les ressources Alembic et l'exécution de la migration SQLite.
+- Le smoke test a été renforcé pour s'exécuter depuis un répertoire temporaire : il ne peut donc pas importer par erreur les sources du dépôt. Le nouveau contrôle est en attente de CI sur le commit courant.
+- Le contenu de ce fichier avait été accidentellement remplacé par `[object Object]` dans une mise à jour antérieure. Il a été restauré depuis la dernière révision intacte avant d'ajouter cette passation. Conserver cette fiche comme référence courante.
+- PR #3 reste ouverte, en brouillon et non fusionnée. `main` n'a pas été modifiée.
+
+**Prochaine action :** vérifier la CI du smoke test packaging sur Ubuntu, Windows et PostgreSQL, puis lancer l'audit reproductible des dépendances Python (SUP-02). Ne pas fusionner sans autorisation explicite.
