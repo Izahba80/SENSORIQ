@@ -84,3 +84,14 @@ La revue API confirme :
 - middleware de taille limité à cette route, pour ne pas bloquer les futurs imports scientifiques.
 
 Le test ASGI de corps fragmenté sans en-tête `Content-Length` et de non-régression sur une route distincte est validé par CI #96 ; la CI #97 a ensuite revalidé l'ensemble du HEAD documentaire. La CI #97 (run `48964020298`) est verte sur Ubuntu, Windows et PostgreSQL pour le HEAD `98a5f5cc5d5568c51a34e323fc194fd9268a2884`. La correction de format Ruff a été appliquée à `tests/integration/test_api.py`. Prochaine étape : reprendre la revue des contrats d'erreur API et de la sécurité des sessions. AUD-01 reste partiel : seul `workspace.created` est actuellement produit atomiquement. DB-01 reste ouvert : SQLite remonte l'erreur DBAPI après le délai de 5 s, sans stratégie de retry. Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
+
+
+## Mise à jour de validation — 12 décembre 2026
+
+- HEAD de la branche `chore/stabilization-pass` : `58b3aee67ec87e009385b5f855095c7c598ca41e`.
+- CI #99 (run `48964515841`) : **3/3 jobs réussis** — Ubuntu, Windows et intégration PostgreSQL. Cette CI couvre notamment le correctif API-04 ajoutant `WWW-Authenticate` aux réponses 401.
+- CI #98 (run `48964415991`) a été annulée lors du remplacement du commit documentaire ; elle ne constitue pas un échec de test. La validation de référence est le run #99 sur le HEAD courant.
+- PR #3 reste ouverte, en brouillon et non fusionnée. `main` n'a pas été modifiée.
+- Les anciennes références de HEAD et de CI dans les sections historiques ci-dessus sont conservées comme historique ; pour l'état courant, cette section prévaut.
+
+Prochaine action : poursuivre la revue des erreurs API et de la persistance, puis consolider les fiches T-008 dans une seule référence sans démarrer le moteur de production avant validation du protocole S2.
