@@ -67,15 +67,16 @@ test("focus indicators meet the 3:1 non-text contrast threshold", () => {
 });
 
 
-test("language controls meet the WCAG 2.2 minimum target height", () => {
+test("language controls meet the WCAG 2.2 minimum target size", () => {
   const ruleStart = appStylesheet.indexOf(".language-switch button");
   const ruleEnd = appStylesheet.indexOf("}", ruleStart);
   const languageButtonRule = ruleStart >= 0 ? appStylesheet.slice(ruleStart, ruleEnd) : "";
   assert.ok(languageButtonRule, "Missing language button styles");
+
+  const minWidth = languageButtonRule.match(/min-width:\s*(\d+)px/);
   const minHeight = languageButtonRule.match(/min-height:\s*(\d+)px/);
+  assert.ok(minWidth, "Language buttons must declare a minimum width");
   assert.ok(minHeight, "Language buttons must declare a minimum height");
-  assert.ok(
-    Number(minHeight[1]) >= 24,
-    "Language button target height must be at least 24px, received " + minHeight[1] + "px",
-  );
+  assert.ok(Number(minWidth[1]) >= 24, "Language button width must be at least 24px");
+  assert.ok(Number(minHeight[1]) >= 24, "Language button height must be at least 24px");
 });
