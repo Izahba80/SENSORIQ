@@ -112,3 +112,15 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 - Le protocole reste à faire approuver avant les mesures et avant toute implémentation de production. Les paramètres sont des choix de protocole, pas des résultats expérimentaux.
 
 **Point de contrôle suivant :** faire valider le protocole T-008, puis préparer le spike isolé seulement après cette validation. Aucun moteur de production n'est démarré.
+
+## 9. Revue complémentaire — erreurs SQLAlchemy et invariants d'audit (12 décembre 2026)
+
+- Revue statique de l'adaptateur SQLAlchemy, du port MetadataStore, du cas d'usage de création d'espace, de la route API, du bootstrap CLI et des tests d'intégration.
+- Les erreurs d'intégrité attendues pour la création d'espace sont traduites en erreurs applicatives : conflit de nom et propriétaire absent. Les tests existants couvrent les chemins de rollback sur SQLite et PostgreSQL. Les autres erreurs DBAPI restent propagées vers le gestionnaire générique ; aucun détail SQL n'est exposé par le contrat HTTP.
+- Deux méthodes de création d'espace coexistent : `create_workspace` (sans événement d'audit) et `create_workspace_with_audit_event` (atomique). Le cas d'usage applicatif actuel appelle la seconde. **Risque architectural AUD-03** : conserver deux chemins publics rend possible une future création sans audit. À traiter en supprimant le chemin non audité du port/adaptateur ou en le réservant explicitement aux fixtures/tests, après migration des appels existants.
+- `create_user` ne traduit pas la violation d'unicité du nom d'utilisateur. Le bootstrap CLI fait une lecture puis une insertion ; deux démarrages simultanés sur le même répertoire peuvent conduire à un échec de démarrage sur conflit unique, sans corruption des données. Cas non démontré comme incident courant ; à couvrir ou à rendre idempotent si le lancement concurrent devient un scénario supporté.
+- Aucune modification applicative n'est faite dans cette revue : ces points nécessitent une décision de contrat et des tests ciblés plutôt qu'un correctif opportuniste.
+- CI PR #1, run `48968723565` : les trois jobs sont terminés avec succès (Ubuntu, Windows, PostgreSQL) pour la fiche T-008 consolidée au commit `7caee4588ce2a9b65c048cb3a392be9b8475be50`. PR #1 reste ouverte, en brouillon et non fusionnée.
+- HEAD courant PR #3 : `94e4d6bbc880fadc6807998c3aeca6f4037f523a`. Les validations CI #99/#100 portent sur des commits de code antérieurs ; ne pas les présenter comme une exécution sur ce HEAD documentaire.
+
+**Prochaine action :** traiter AUD-03 (garantir qu'aucun chemin applicatif de création d'espace ne contourne l'audit), puis examiner les tests d'installation isolée et la sécurité des dépendances. DB-01 reste ouvert ; aucun retry SQLite générique.
