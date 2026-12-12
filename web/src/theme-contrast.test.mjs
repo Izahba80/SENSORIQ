@@ -75,5 +75,5 @@ test("language controls meet the WCAG 2.2 minimum target height", () => {
   assert.ok(minHeight, "Language buttons must declare a minimum height");
   assert.ok(
     Number(minHeight[1]) >= 24,
-    \`Language button target height must be at least 24px, received \${minHeight[1]}px\`,
+    "Language button target height must be at least 24px, received " + minHeight[1] + "px",
   );
