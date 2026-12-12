@@ -68,8 +68,6 @@ def _workspace(owner_id: UUID, name: str) -> Workspace:
     )
 
 
-
-
 def _create_audited_workspace(
     store: SQLAlchemyMetadataStore,
     workspace: Workspace,
