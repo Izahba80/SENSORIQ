@@ -684,3 +684,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le correctif précédent avait centralisé la sélection sur `.python-version`, mais la valeur 3.12.16 n'était pas installable sur ce runner. La version 3.12.10 avait déjà été utilisée avec succès par le job Windows dans la CI #232.
 - Ajustement minimal : `.python-version` passe à `3.12.10`. Les quatre jobs continuent à lire ce fichier via `python-version-file`, ce qui conserve une source unique et une version commune. Aucun changement de code applicatif, de dépendances verrouillées, de `requires-python` ou de tests.
 - Ce choix doit être confirmé par la CI déclenchée sur le nouveau SHA, en particulier Windows ; ne pas déclarer la correction validée avant 4/4 jobs réussis sur le même SHA.
+
+
+### Correction CI — sélection de la série Python 3.12 (13 décembre 2026)
+
+- CI #234 sur le HEAD `05ca33040ddc81db9d9a58d892a09133c6a0cf15` : Windows réussit avec Python 3.12.10 ; Ubuntu, PostgreSQL et Browser E2E échouent tous avant les tests.
+- Cause commune dans les logs : Python 3.12.10 x64 n'est pas disponible pour le runner Ubuntu 26.04. La tentative précédente en 3.12.16 avait échoué sur Windows 2025. Les deux patch versions sont donc trop spécifiques pour être garanties sur les images de runners utilisées.
+- Correction : `.python-version` passe à `3.12`, en conservant `python-version-file` dans les quatre jobs. `actions/setup-python` sélectionne ainsi une version stable disponible de la série 3.12 sur chaque OS ; uv lit également la série 3.12. Aucun changement des dépendances verrouillées, de `requires-python`, du code applicatif ou des tests.
+- La version patch exacte peut différer selon le runner ; le contrat commun devient Python 3.12.x. La CI doit confirmer que chaque plateforme sélectionne un patch compatible et exécute réellement ses tests.
+- Ne pas considérer le correctif validé avant 4/4 jobs réussis sur le nouveau SHA.

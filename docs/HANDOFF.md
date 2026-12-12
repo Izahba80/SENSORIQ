@@ -699,3 +699,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Correction ciblée : `.python-version` est ramené à `3.12.10`. Les quatre jobs continuent d'utiliser `python-version-file: .python-version` ; la version est donc commune aux quatre environnements.
 - Aucun changement du code métier, de la sécurité, des tests, des dépendances ni de la contrainte Python du projet. `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3` ; PR #3 reste ouverte, en brouillon et non fusionnée.
 - La CI du nouveau SHA doit être vérifiée avant de considérer ce correctif comme validé.
+
+
+## Passation — sélection Python compatible avec les runners (13 décembre 2026)
+
+- CI #234 sur `05ca33040ddc81db9d9a58d892a09133c6a0cf15` : Windows passe ; Ubuntu, PostgreSQL et Chromium échouent avant les tests car Python 3.12.10 x64 n'est pas disponible sur Ubuntu 26.04.
+- Diagnostic combiné des CI #233 et #234 : 3.12.16 n'était pas disponible sur Windows 2025 ; 3.12.10 n'est pas disponible sur Ubuntu 26.04. Le problème vient du patch exact imposé, pas des tests.
+- Correctif ciblé : `.python-version` devient `3.12`. Les quatre jobs conservent `python-version-file`, donc utilisent tous la série Python 3.12 et laissent `actions/setup-python` sélectionner un patch disponible sur chaque image runner.
+- Les patch versions peuvent différer entre OS ; c'est volontaire pour assurer la disponibilité sur les images gérées par GitHub. Aucun changement du code applicatif, des tests, des dépendances ou de la contrainte Python du projet.
+- Vérifier les quatre jobs sur le nouveau SHA. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
