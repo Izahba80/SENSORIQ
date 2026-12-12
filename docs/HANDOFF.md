@@ -371,3 +371,16 @@ PR #3 doit rester ouverte, en brouillon et non fusionnée. `main` reste à `a704
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 
 **Prochaine étape :** exécuter le protocole sur le poste Windows dans un répertoire de données temporaire. Après preuve du parcours logout/401, compléter les scénarios idle/absolu et décider si l'automatisation navigateur doit être intégrée à la CI. La refonte UX reste hors de cette passe.
+
+
+## Passation — conception E2E SEC-01 (12 décembre 2026)
+
+- HEAD de départ : `9f7ddb5e3ebdf0963bdb857654ef08df83a5797f`. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Inspection vérifiée : la CLI démarre l'API sur `127.0.0.1:8000`, migre une base SQLite, initialise `local-owner`, génère le jeton de lancement et appelle `webbrowser.open`. Ce dernier comportement ne doit pas être utilisé comme mécanisme de démarrage dans un runner CI headless.
+- Contrats vérifiés : `POST /api/v1/local/session` reçoit `{"token": ...}` et pose le cookie ; `DELETE /api/v1/local/session` révoque ; `GET /api/v1/workspaces` est protégé. Le POST workspace requiert les quatre champs `name`, `description`, `retention_policy`, `settings`.
+- Décision proposée : Playwright Test + Chromium seul au départ ; serveur E2E dédié construit avec `create_app`, base SQLite temporaire, propriétaire local et jeton aléatoire fourni au seul processus de test. Servir le bundle Vite de production. Ne jamais afficher le jeton dans les logs ni modifier la CLI utilisateur pour les besoins du test.
+- Premier parcours : bootstrap réel, espace affiché, second onglet dans le même contexte, logout du premier, effacement du contenu protégé dans le second et vérification API 401.
+- Aucun code ni dépendance Playwright n'a été ajouté. Le `package-lock.json` doit provenir de npm réellement exécuté avec accès au registre ; aucune édition manuelle ou fabrication du lockfile. La CI #190 (run `48996546630`) reste verte 3/3 sur `9f7ddb5`, mais elle ne contient aucun test navigateur.
+- SEC-01 reste partiellement ouvert. Les scénarios idle/absolu, retour au premier plan et réponses tardives restent à couvrir après le premier parcours Chromium.
+
+**Prochaine action :** produire le lockfile avec npm, ajouter le serveur E2E isolé et le premier test Playwright, puis vérifier les quatre jobs CI sur le même commit. Ne pas fusionner PR #3 et ne pas modifier `main`.

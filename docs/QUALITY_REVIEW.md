@@ -366,3 +366,16 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le protocole est préparé mais **non exécuté**. Aucun résultat navigateur ne doit être présenté comme acquis.
 
 **Statut :** SEC-01 reste partiellement ouvert jusqu'à exécution du protocole navigateur, puis couverture des scénarios d'expiration idle/absolue et de réponse tardive. Une automatisation Playwright pourra être décidée après génération normale du lockfile et validation de son coût CI. La CI #189 valide le code sur son commit, pas les parcours manuels du navigateur.
+
+
+## 19. SEC-01 — conception de l'automatisation navigateur (12 décembre 2026)
+
+- Revue du code réel effectuée sur le HEAD `9f7ddb5e3ebdf0963bdb857654ef08df83a5797f` : la CLI `sensoriq serve --data-root` lance Uvicorn sur `127.0.0.1:8000`, exécute les migrations SQLite, crée/réutilise `local-owner`, génère un jeton de lancement aléatoire et tente d'ouvrir le navigateur. Ce démarrage automatique du navigateur n'est pas une interface de démarrage adaptée à un job CI headless.
+- Le contrat de session est confirmé : `POST /api/v1/local/session` échange le jeton de lancement dans le corps JSON et pose le cookie HttpOnly ; `DELETE /api/v1/local/session` révoque la session ; `GET /api/v1/workspaces` exige le cookie ; la création d'espace exige `name`, `description`, `retention_policy` et `settings`.
+- Choix technique proposé : Playwright Test avec Chromium seul pour le premier incrément ; un serveur E2E dédié construit autour de `create_app`, d'une base SQLite temporaire, d'un propriétaire local et d'un jeton aléatoire injecté uniquement dans l'environnement du test. L'application doit servir le build Vite de production afin que le navigateur teste le même bundle que celui distribué. Ne pas détourner la CLI utilisateur ni exposer le jeton dans les logs.
+- Premier scénario automatisé ciblé : échange du jeton dans le premier onglet, création/affichage d'un espace, ouverture d'un second onglet dans le même contexte, déconnexion dans le premier, effacement de l'espace dans le second, puis vérification d'un HTTP 401 côté API. Les expirations idle/absolue et les courses de réponses tardives seront ajoutées après validation de ce socle.
+- **Aucun code Playwright ni dépendance n'a été ajouté à ce stade.** Le lockfile npm doit être généré par une vraie exécution de `npm install` dans un environnement ayant accès au registre npm ; il ne doit pas être écrit ou reconstitué manuellement. La présente étape est une décision d'architecture et une revue de faisabilité, pas une preuve E2E.
+- Le workflow CI actuel n'a pas de job navigateur ; la CI #190 verte sur `9f7ddb5` ne valide donc pas le parcours Chromium. Garder SEC-01 partiellement ouvert jusqu'à un test navigateur réellement exécuté et rapporté.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+**Prochaine étape :** générer normalement la dépendance et le lockfile Playwright, puis implémenter le serveur E2E isolé et le scénario logout multi-onglets. Exécuter le job Chromium et les trois jobs existants sur le même commit avant toute clôture.
