@@ -204,6 +204,20 @@ def _assert_workspace_creation_audit_is_atomic(
         store.create_workspace_with_audit_event(rollback_workspace, duplicate_event)
     assert store.list_workspaces(owner.id) == (workspace,)
 
+    orphan_workspace = _make_workspace(new_id(), f"orphan-{new_id()}")
+    orphan_event = _make_workspace_created_event(orphan_workspace)
+    with pytest.raises(WorkspaceOwnerNotFoundError):
+        store.create_workspace_with_audit_event(orphan_workspace, orphan_event)
+    assert store.list_workspaces(owner.id) == (workspace,)
+    with store._engine.connect() as connection:
+        assert (
+            connection.scalar(
+                text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+                {"id": str(orphan_event.id)},
+            )
+            == 0
+        )
+
     conflicting_workspace = _make_workspace(owner.id, workspace.name)
     conflicting_event = _make_workspace_created_event(conflicting_workspace)
     with pytest.raises(WorkspaceNameConflictError):
