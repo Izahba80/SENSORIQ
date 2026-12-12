@@ -274,3 +274,13 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` inchangée. Pas de fusion sans autorisation explicite.
 
 **Suite :** auditer la traduction HTTP d'une contention prolongée, le rollback du chemin espace + audit sous verrou, puis le bootstrap concurrent `local-owner`. Actualiser les deux fiches après la validation suivante.
+
+## Passation — bootstrap du propriétaire local (12 décembre 2026)
+
+- Revue statique de `_ensure_local_owner` et des tests CLI terminée.
+- Le démarrage séquentiel est couvert : deux exécutions avec le même `data_root` réutilisent le même `local-owner`, renouvellent le jeton de lancement et gardent le serveur sur `127.0.0.1:8000`.
+- Le démarrage simultané reste le risque CLI-01 déjà documenté : conflit d'unicité possible entre lecture et insertion ; un processus peut échouer proprement. Pas de corruption démontrée.
+- Décision : différer le get-or-create atomique jusqu'à ce que le multi-instance soit réellement supporté. Aucun changement de code dans ce périmètre.
+- CI #162 (run `48981480261`) : **3/3 réussis** — Ubuntu, Windows, PostgreSQL — sur le HEAD documentaire `5b77df68745020d0d74f472e57976fa4ba808f96`.
+
+**Suite :** auditer le statut HTTP d'une contention SQLite prolongée et le rollback de la création espace + audit sous verrou. CLI-01 reste différé ; ne pas introduire de fonctionnalité multi-instance.
