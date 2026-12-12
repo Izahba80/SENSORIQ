@@ -224,3 +224,6 @@ Prochaine action : poursuivre la revue des erreurs API et de la persistance, pui
 
 
 - Le premier run après ajout du test de taille des cibles a échoué au lint (parenthèse fermante manquante dans le fichier de test), sans atteindre les tests applicatifs. Correction syntaxique commitée ; vérifier le nouveau run CI avant clôture.
+
+
+- Le test automatisé de taille cible a d'abord échoué car il cherchait la règle `.language-switch button` dans `index.css` alors qu'elle est définie dans `App.css`. Les six contrôles de contraste passaient. Le test lit désormais `App.css` ; vérifier la CI du commit correctif.

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const stylesheet = readFileSync(new URL("./index.css", import.meta.url), "utf8");
+const appStylesheet = readFileSync(new URL("./App.css", import.meta.url), "utf8");
 
 function themeTokens(selector) {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -67,9 +68,9 @@ test("focus indicators meet the 3:1 non-text contrast threshold", () => {
 
 
 test("language controls meet the WCAG 2.2 minimum target height", () => {
-  const ruleStart = stylesheet.indexOf(".language-switch button");
-  const ruleEnd = stylesheet.indexOf("}", ruleStart);
-  const languageButtonRule = ruleStart >= 0 ? stylesheet.slice(ruleStart, ruleEnd) : "";
+  const ruleStart = appStylesheet.indexOf(".language-switch button");
+  const ruleEnd = appStylesheet.indexOf("}", ruleStart);
+  const languageButtonRule = ruleStart >= 0 ? appStylesheet.slice(ruleStart, ruleEnd) : "";
   assert.ok(languageButtonRule, "Missing language button styles");
   const minHeight = languageButtonRule.match(/min-height:\s*(\d+)px/);
   assert.ok(minHeight, "Language buttons must declare a minimum height");

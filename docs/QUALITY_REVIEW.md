@@ -212,3 +212,6 @@ Ces éléments restent au backlog global, mais ne doivent pas être développés
 
 
 - CI #140 (run `48974470280`) a détecté une erreur de syntaxe dans le nouveau test de taille des cibles (parenthèse fermante manquante) ; le lint l'a correctement bloqué avant les autres étapes. Correction appliquée, nouvelle CI requise sur le HEAD suivant.
+
+
+- Le run suivant a exécuté les 7 tests Node : les 6 contrôles de contraste passent ; le test de taille de cible échoue car il lisait `index.css` au lieu de `App.css`, où la règle du bouton est définie. Test corrigé pour lire la feuille de style appropriée ; nouveau run à contrôler.
