@@ -232,6 +232,19 @@ def _assert_workspace_creation_audit_is_atomic(
         )
 
 
+
+
+def _create_audited_workspace(
+    store: SQLAlchemyMetadataStore,
+    workspace: Workspace,
+) -> None:
+    """Crée un espace de test par le même chemin atomique que l'application."""
+    store.create_workspace_with_audit_event(
+        workspace,
+        _make_workspace_created_event(workspace),
+    )
+
+
 def test_sqlite_store_scopes_workspaces_and_audit_is_append_only(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -268,8 +281,8 @@ def test_sqlite_store_scopes_workspaces_and_audit_is_append_only(
         )
         assert store.get_user_by_username("missing") is None
 
-        store.create_workspace(first_workspace)
-        store.create_workspace(other_workspace)
+        _create_audited_workspace(store, first_workspace)
+        _create_audited_workspace(store, other_workspace)
         assert store.list_workspaces(owner.id) == (first_workspace,)
         assert store.list_workspaces(other_owner.id) == (other_workspace,)
 
@@ -307,13 +320,13 @@ def test_sqlite_rejects_duplicate_users_workspaces_and_unknown_owner(
 
     try:
         store.create_user(owner)
-        store.create_workspace(workspace)
+        _create_audited_workspace(store, workspace)
         with pytest.raises(IntegrityError):
             store.create_user(_make_user("owner"))
         with pytest.raises(WorkspaceNameConflictError):
-            store.create_workspace(_make_workspace(owner.id, "same-name"))
+            _create_audited_workspace(store, _make_workspace(owner.id, "same-name"))
         with pytest.raises(WorkspaceOwnerNotFoundError):
-            store.create_workspace(_make_workspace(new_id(), "orphan"))
+            _create_audited_workspace(store, _make_workspace(new_id(), "orphan"))
     finally:
         store.close()
 
@@ -336,7 +349,7 @@ def test_sqlite_concurrent_workspace_name_conflict_is_atomic(
     def create(workspace: Workspace) -> str:
         barrier.wait(timeout=5)
         try:
-            store.create_workspace(workspace)
+            _create_audited_workspace(store, workspace)
         except WorkspaceNameConflictError:
             return "conflict"
         return "created"
@@ -383,7 +396,7 @@ def test_postgresql_concurrent_workspace_name_conflict_is_atomic(
     def create(workspace: Workspace) -> str:
         barrier.wait(timeout=5)
         try:
-            store.create_workspace(workspace)
+            _create_audited_workspace(store, workspace)
         except WorkspaceNameConflictError:
             return "conflict"
         return "created"
@@ -498,14 +511,14 @@ def test_postgresql_migration_store_jsonb_and_audit_trigger(
     )
     try:
         store.create_user(owner)
-        store.create_workspace(workspace)
+        _create_audited_workspace(store, workspace)
         store.append_audit_event(audit_event)
         assert store.get_user_by_username(owner.username) == owner
         assert store.list_workspaces(owner.id) == (workspace,)
         with pytest.raises(WorkspaceNameConflictError):
-            store.create_workspace(_make_workspace(owner.id, workspace.name))
+            _create_audited_workspace(store, _make_workspace(owner.id, workspace.name))
         with pytest.raises(WorkspaceOwnerNotFoundError):
-            store.create_workspace(_make_workspace(new_id(), "orphan"))
+            _create_audited_workspace(store, _make_workspace(new_id(), "orphan"))
 
         inspector = inspect(store._engine)
         workspace_columns = {

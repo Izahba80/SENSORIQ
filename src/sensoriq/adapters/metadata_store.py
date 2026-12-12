@@ -202,40 +202,6 @@ class SQLAlchemyMetadataStore(MetadataStore):
             row = session.scalar(select(UserRow).where(UserRow.username == username))
             return None if row is None else _to_user(row)
 
-    def create_workspace(self, workspace: Workspace) -> None:
-        try:
-            with self._write_session() as session:
-                session.add(
-                    WorkspaceRow(
-                        id=workspace.id,
-                        owner_id=workspace.owner_id,
-                        name=workspace.name,
-                        description=workspace.description,
-                        state=workspace.state,
-                        retention_policy=workspace.retention_policy,
-                        settings=workspace.settings,
-                        created_at=workspace.created_at,
-                        updated_at=workspace.updated_at,
-                    )
-                )
-                session.flush()
-        except DBAPIError as error:
-            constraint_name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-            message = str(error.orig)
-            if (
-                constraint_name == "uq_workspace_owner_name"
-                or "uq_workspace_owner_name" in message
-                or "UNIQUE constraint failed: workspace.owner_id, workspace.name" in message
-            ):
-                raise WorkspaceNameConflictError from error
-            if (
-                constraint_name == "workspace_owner_id_fkey"
-                or "workspace_owner_id_fkey" in message
-                or "FOREIGN KEY constraint failed" in message
-            ):
-                raise WorkspaceOwnerNotFoundError from error
-            raise
-
     def create_workspace_with_audit_event(
         self,
         workspace: Workspace,

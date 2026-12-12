@@ -29,10 +29,6 @@ class MetadataStore(Protocol):
         """Recherche un utilisateur par identifiant de compte."""
         ...
 
-    def create_workspace(self, workspace: Workspace) -> None:
-        """Enregistre un espace de travail."""
-        ...
-
     def create_workspace_with_audit_event(
         self,
         workspace: Workspace,
