@@ -19,6 +19,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from sensoriq import __version__
 from sensoriq.api.local_session import router as local_session_router
 from sensoriq.api.problems import install_problem_handlers, problem_response
+from sensoriq.api.session_manager import LocalSessionManager
 from sensoriq.api.workspaces import router as workspaces_router
 from sensoriq.application.metadata_store import MetadataStore
 
@@ -166,6 +167,8 @@ def create_app(
     launch_token: str | None = None,
     local_owner_id: UUID | None = None,
     web_root: Path | None = None,
+    session_idle_timeout_seconds: int = 1800,
+    session_absolute_timeout_seconds: int = 43200,
 ) -> FastAPI:
     """Construit l'API autour du port fourni par la racine de composition."""
     app = FastAPI(
@@ -178,7 +181,11 @@ def create_app(
         redoc_url=None,
     )
     app.state.metadata_store = metadata_store
-    app.state.launch_token = launch_token
+    app.state.local_session_manager = LocalSessionManager(
+        launch_token,
+        idle_timeout_seconds=session_idle_timeout_seconds,
+        absolute_timeout_seconds=session_absolute_timeout_seconds,
+    )
     app.state.local_owner_id = local_owner_id
     install_problem_handlers(app)
 

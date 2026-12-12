@@ -25,14 +25,16 @@ from sensoriq.application.settings import (
     SettingsInvalidValueError,
 )
 
-SettingName = Literal["data_root", "log_level", "log_format"]
+SettingName = Literal["data_root", "log_level", "log_format", "session_idle_timeout_seconds", "session_absolute_timeout_seconds"]
 SettingSource = Literal["défaut", "fichier", "environnement", "ligne de commande"]
 
-SETTING_NAMES: tuple[SettingName, ...] = ("data_root", "log_level", "log_format")
+SETTING_NAMES: tuple[SettingName, ...] = ("data_root", "log_level", "log_format", "session_idle_timeout_seconds", "session_absolute_timeout_seconds")
 ENVIRONMENT_NAMES: dict[str, SettingName] = {
     "SENSORIQ_DATA_ROOT": "data_root",
     "SENSORIQ_LOG_LEVEL": "log_level",
     "SENSORIQ_LOG_FORMAT": "log_format",
+    "SENSORIQ_SESSION_IDLE_TIMEOUT_SECONDS": "session_idle_timeout_seconds",
+    "SENSORIQ_SESSION_ABSOLUTE_TIMEOUT_SECONDS": "session_absolute_timeout_seconds",
 }
 
 
@@ -44,6 +46,8 @@ class _EnvironmentOverrides(BaseSettings):
     data_root: Path | None = None
     log_level: LogLevel | None = None
     log_format: LogFormat | None = None
+    session_idle_timeout_seconds: int | None = None
+    session_absolute_timeout_seconds: int | None = None
 
     @classmethod
     def settings_customise_sources(
@@ -191,11 +195,15 @@ def load_settings(
         "data_root": default_data_root(),
         "log_level": "INFO",
         "log_format": "json",
+        "session_idle_timeout_seconds": 1800,
+        "session_absolute_timeout_seconds": 43200,
     }
     values: dict[str, object] = {
         "data_root": defaults["data_root"],
         "log_level": defaults["log_level"],
         "log_format": defaults["log_format"],
+        "session_idle_timeout_seconds": defaults["session_idle_timeout_seconds"],
+        "session_absolute_timeout_seconds": defaults["session_absolute_timeout_seconds"],
     }
     sources: dict[SettingName, SettingSource] = dict.fromkeys(SETTING_NAMES, "défaut")
 

@@ -24,7 +24,7 @@ function App() {
   const [theme, setTheme] = useState<Theme>(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   );
-  const [session, setSession] = useState<"opening" | "ready" | "failed">("opening");
+  const [session, setSession] = useState<"opening" | "ready" | "failed" | "closed">("opening");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string>();
@@ -83,14 +83,34 @@ function App() {
     return () => controller.abort();
   }, [session]);
 
+  const closeSession = async () => {
+    try {
+      const response = await fetch("/api/v1/local/session", {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("session.logoutFailed");
+      setWorkspaces([]);
+      setSession("closed");
+      setLoading(false);
+      setErrorCode(undefined);
+    } catch {
+      setErrorCode("session.logoutFailed");
+    }
+  };
+
   const errorMessage =
     session === "failed"
       ? t("session.bootstrapFailed")
-      : errorCode === "auth.required"
-        ? t("session.required")
-        : errorCode
-          ? t("workspaces.loadFailed")
-          : undefined;
+      : session === "closed"
+        ? t("session.closed")
+        : errorCode === "auth.required"
+          ? t("session.required")
+          : errorCode === "session.logoutFailed"
+            ? t("session.logoutFailed")
+            : errorCode
+              ? t("workspaces.loadFailed")
+              : undefined;
 
   return (
     <div className="app-shell">
@@ -145,6 +165,11 @@ function App() {
                 EN
               </button>
             </div>
+            {session === "ready" && (
+              <button className="theme-button" type="button" onClick={() => void closeSession()}>
+                {t("session.logout")}
+              </button>
+            )}
             <button
               className="theme-button"
               type="button"

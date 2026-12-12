@@ -95,6 +95,14 @@ def _info_payload(loaded: LoadedSettings) -> InfoPayload:
                 "value": settings.log_format,
                 "source": loaded.sources["log_format"],
             },
+            "session_idle_timeout_seconds": {
+                "value": str(settings.session_idle_timeout_seconds),
+                "source": loaded.sources["session_idle_timeout_seconds"],
+            },
+            "session_absolute_timeout_seconds": {
+                "value": str(settings.session_absolute_timeout_seconds),
+                "source": loaded.sources["session_absolute_timeout_seconds"],
+            },
         },
     }
 
@@ -219,6 +227,8 @@ def _serve(data_root: Path | None) -> int:
         metadata_store,
         launch_token=launch_token,
         local_owner_id=local_owner.id,
+        session_idle_timeout_seconds=loaded.settings.session_idle_timeout_seconds,
+        session_absolute_timeout_seconds=loaded.settings.session_absolute_timeout_seconds,
     )
     bootstrap_url = (
         f"http://127.0.0.1:8000/#launch={launch_token}" if app.state.web_available else None

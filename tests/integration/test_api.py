@@ -411,9 +411,19 @@ def test_launch_token_authenticates_the_persisted_local_owner(
                 "/api/v1/local/session",
                 json={"token": launch_token},
             )
+            session_token = client.cookies.get("sensoriq_launch")
+            reused = client.post(
+                "/api/v1/local/session",
+                json={"token": launch_token},
+            )
             authenticated = client.get(
                 "/api/v1/workspaces",
                 headers={"origin": "http://127.0.0.1:8000"},
+            )
+            logged_out = client.delete("/api/v1/local/session")
+            after_logout = client.get(
+                "/api/v1/workspaces",
+                cookies={"sensoriq_launch": session_token or ""},
             )
 
         assert missing.status_code == 401
@@ -421,12 +431,19 @@ def test_launch_token_authenticates_the_persisted_local_owner(
         assert incorrect.json()["code"] == "auth.launch_invalid"
         assert incorrect.headers["www-authenticate"] == 'SensorIQ realm="local"'
         assert exchanged.status_code == 204
+        assert reused.status_code == 401
+        assert reused.json()["code"] == "auth.launch_invalid"
         cookie = exchanged.headers["set-cookie"].lower()
         assert "httponly" in cookie
         assert "samesite=strict" in cookie
         assert "path=/api/v1" in cookie
+        assert "max-age=43200" in cookie
+        assert session_token is not None and session_token != launch_token
         assert authenticated.status_code == 200
         assert authenticated.json() == []
+        assert logged_out.status_code == 204
+        assert "max-age=0" in logged_out.headers["set-cookie"].lower()
+        assert after_logout.status_code == 401
     finally:
         store.close()
 

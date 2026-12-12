@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hmac
 from typing import cast
 from uuid import UUID
 
@@ -20,16 +19,13 @@ def get_metadata_store(request: Request) -> MetadataStore:
 
 
 def get_current_owner_id(request: Request) -> UUID:
-    """Authentifie le propriétaire local avec le jeton du lancement courant."""
+    """Authentifie le propriétaire local avec une session serveur non expirée."""
     provided_token = request.cookies.get(LAUNCH_COOKIE_NAME)
-    expected_token = getattr(request.app.state, "launch_token", None)
     owner_id = getattr(request.app.state, "local_owner_id", None)
+    manager = request.app.state.local_session_manager
     if (
         not isinstance(provided_token, str)
-        or not provided_token.isascii()
-        or not isinstance(expected_token, str)
-        or not expected_token.isascii()
-        or not hmac.compare_digest(provided_token, expected_token)
+        or not manager.authenticate(provided_token)
         or not isinstance(owner_id, UUID)
     ):
         raise ApiProblemError(401, "auth.required")

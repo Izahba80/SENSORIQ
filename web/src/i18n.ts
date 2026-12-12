@@ -42,6 +42,9 @@ void i18n.use(initReactI18next).init({
         session: {
           bootstrapFailed: "The local session could not be opened. Restart SensorIQ.",
           required: "The local session is missing. Restart SensorIQ to reconnect.",
+          logout: "Sign out",
+          closed: "You have signed out. Restart SensorIQ to open a new session.",
+          logoutFailed: "The session could not be closed. Please try again.",
         },
         footer: {
           local: "Data stays on this device",
@@ -87,6 +90,9 @@ void i18n.use(initReactI18next).init({
         session: {
           bootstrapFailed: "La session locale n’a pas pu être ouverte. Redémarrez SensorIQ.",
           required: "La session locale est absente. Redémarrez SensorIQ pour vous reconnecter.",
+          logout: "Déconnexion",
+          closed: "Vous êtes déconnecté. Redémarrez SensorIQ pour ouvrir une nouvelle session.",
+          logoutFailed: "La session n’a pas pu être fermée. Réessayez.",
         },
         footer: {
           local: "Les données restent sur cet appareil",
