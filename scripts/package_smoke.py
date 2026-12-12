@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _run(command: list[str]) -> None:
-    subprocess.run(command, cwd=ROOT, check=True)
+def _run(command: list[str], *, cwd: Path) -> None:
+    subprocess.run(command, cwd=cwd, check=True)
 
 
 def main() -> int:
@@ -39,9 +39,10 @@ def main() -> int:
                 "install",
                 "--disable-pip-version-check",
                 str(wheels[0]),
-            ]
+            ],
+            cwd=Path(temporary),
         )
-        _run([str(executable), "--version"])
+        _run([str(executable), "--version"], cwd=Path(temporary))
 
         smoke = r'''
 from importlib.resources import files
@@ -76,7 +77,7 @@ with TemporaryDirectory(prefix="sensoriq-installed-migration-") as temporary:
 
 print("Wheel smoke test passed: CLI, web bundle and Alembic migration.")
 '''
-        _run([str(python), "-c", smoke])
+        _run([str(python), "-c", smoke], cwd=Path(temporary))
 
     return 0
 
