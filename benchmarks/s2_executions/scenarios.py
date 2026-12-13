@@ -683,10 +683,7 @@ def parent_death(run: Run) -> dict[str, Any]:
             )
             if running_wait_s is None:
                 return {
-                    "error": (
-                        "les deux workers n'étaient pas actifs avant la mort du "
-                        "superviseur"
-                    )
+                    "error": ("les deux workers n'étaient pas actifs avant la mort du superviseur")
                 }
             psutil.Process(stub.pid).kill()  # arrêt brutal, sans nettoyage possible
             stub.wait(timeout=10)
@@ -707,9 +704,7 @@ def parent_death(run: Run) -> dict[str, Any]:
             "workers": len(workers),
             "descendants": len(descendants),
             "workers_gone_after_s": (
-                round(workers_gone_after_s, 3)
-                if workers_gone_after_s is not None
-                else None
+                round(workers_gone_after_s, 3) if workers_gone_after_s is not None else None
             ),
             "workers_gone": workers_gone,
             "descendants_gone_after_s": (
