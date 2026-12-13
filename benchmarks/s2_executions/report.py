@@ -194,8 +194,7 @@ def evaluate(scenarios: dict[str, Any], sizing: Sizing) -> list[dict[str, Any]]:
             parent,
         )
         descendants_ok = (
-            parent["descendants_gone"]
-            and not parent["leftover_descendant_pids"]
+            parent["descendants_gone"] and not parent["leftover_descendant_pids"]
         )
         add(
             "parent_death.descendants_die_with_supervisor",
