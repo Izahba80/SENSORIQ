@@ -1040,3 +1040,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Cause commune : liste de cinq chaînes dans `tests/unit/test_logging.py` non conforme au format Ruff. Correction de style uniquement, commit `efcedc4ee83db9aba29a413612204039a580e2cd`.
 - `docs/QUALITY_REVIEW.md` mis à jour pour conserver le diagnostic et la correction. La présente passation est le commit suivant.
 - Vérifier la CI sur le HEAD documentaire final avant de déclarer SEC-02 validé ou de reprendre l’audit. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### SEC-02 — reprise de la revue des en-têtes Authorization (13 décembre 2026)
+
+- Validation de référence avant ce complément : CI #314 / run \`49109061395\`, HEAD \`fd002c85fc50c4e32b94400ca88f65bd211b4eb2\`, 4/4 jobs réussis.
+- La revue du filtre a révélé que le schéma HTTP Basic pouvait laisser la valeur Base64 dans un message libre. Motif ciblé ajouté dans \`logging.py\`, puis test unitaire ajouté dans \`test_logging.py\`.
+- Commits : \`665d19d\` (première insertion du motif), \`46a8d56\` (motif corrigé), \`b2f64f7\` (test), \`2fa6015\` (registre qualité). Le présent commit complète la passation.
+- Vérifier les quatre jobs CI sur le HEAD documentaire final. SEC-02 reste ouvert jusqu'à cette validation et à la poursuite de l'examen des autres formes d'authentification. PR #3 reste ouverte/en brouillon et non fusionnée ; \`main\` reste inchangée à \`a704fce9daf252b48dc6b8d46466d10d05feb5d3\`.
