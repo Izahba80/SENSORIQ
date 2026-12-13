@@ -1048,3 +1048,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - La revue du filtre a révélé que le schéma HTTP Basic pouvait laisser la valeur Base64 dans un message libre. Motif ciblé ajouté dans \`logging.py\`, puis test unitaire ajouté dans \`test_logging.py\`.
 - Commits : \`665d19d\` (première insertion du motif), \`46a8d56\` (motif corrigé), \`b2f64f7\` (test), \`2fa6015\` (registre qualité). Le présent commit complète la passation.
 - Vérifier les quatre jobs CI sur le HEAD documentaire final. SEC-02 reste ouvert jusqu'à cette validation et à la poursuite de l'examen des autres formes d'authentification. PR #3 reste ouverte/en brouillon et non fusionnée ; \`main\` reste inchangée à \`a704fce9daf252b48dc6b8d46466d10d05feb5d3\`.
+
+
+### SEC-02 — reprise après CI #319 (13 décembre 2026)
+
+- CI #319 / run `49109939508`, HEAD `70f849b881869316d439e98d8d6da49516d44e69` : échec Windows et Ubuntu sur Ruff `Format`; PostgreSQL Integration et Browser E2E Chromium réussis.
+- Cause identifiée dans `tests/unit/test_logging.py` : un appel au logger du test Authorization Basic devait tenir sur une seule ligne selon Ruff.
+- Correction de formatage seule, commit `44fa46c1c20dedca064e67e23bb6ee22011384d3`. Aucun changement fonctionnel. La présente passation et le registre qualité sont mis à jour ; vérifier les quatre jobs sur le HEAD final.
+- PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
