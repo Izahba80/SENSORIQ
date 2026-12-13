@@ -247,14 +247,14 @@ def test_pem_private_key_blocks_are_redacted_from_multiline_messages() -> None:
     configure_logging("INFO", "json", stream=stream)
 
     structlog.get_logger().error(
-        "configuration failed; key material:\\n"
-        "-----BEGIN PRIVATE KEY-----\\n"
-        "private-key-payload-placeholder\\n"
-        "-----END PRIVATE KEY-----\\n"
-        "encrypted key:\\n"
-        "-----BEGIN ENCRYPTED PRIVATE KEY-----\\n"
-        "encrypted-key-payload-placeholder\\n"
-        "-----END ENCRYPTED PRIVATE KEY-----\\n"
+        "configuration failed; key material:\n"
+        "-----BEGIN PRIVATE KEY-----\n"
+        "private-key-payload-placeholder\n"
+        "-----END PRIVATE KEY-----\n"
+        "encrypted key:\n"
+        "-----BEGIN ENCRYPTED PRIVATE KEY-----\n"
+        "encrypted-key-payload-placeholder\n"
+        "-----END ENCRYPTED PRIVATE KEY-----\n"
         "startup context remains visible"
     )
 
