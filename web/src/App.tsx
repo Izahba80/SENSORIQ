@@ -255,7 +255,14 @@ function App() {
             </div>
 
             {errorMessage && (
-              <SessionNotice title={t("workspaces.errorTitle")} message={errorMessage} />
+              <SessionNotice
+                title={t(
+                  errorCode === "session.logoutFailed"
+                    ? "session.logoutErrorTitle"
+                    : "workspaces.errorTitle",
+                )}
+                message={errorMessage}
+              />
             )}
 
             <div
