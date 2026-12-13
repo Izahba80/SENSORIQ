@@ -677,15 +677,26 @@ def parent_death(run: Run) -> dict[str, Any]:
             return {"error": "les PID des processus descendants sont incomplets"}
 
         with contextlib.closing(store.connect(db)) as conn:
-            running_wait_s = wait_for(lambda: store.counts(conn).get("running", 0) >= 2, 20)
+            running_wait_s = wait_for(
+                lambda: store.counts(conn).get("running", 0) >= 2,
+                20,
+            )
             if running_wait_s is None:
-                return {"error": "les deux workers n'étaient pas actifs avant la mort du superviseur"}
-            killed_at = time.time()
+                return {
+                    "error": (
+                        "les deux workers n'étaient pas actifs avant la mort du "
+                        "superviseur"
+                    )
+                }
             psutil.Process(stub.pid).kill()  # arrêt brutal, sans nettoyage possible
             stub.wait(timeout=10)
-            workers_gone_after_s = wait_for(lambda: all(_gone(pid) for pid in workers), 10)
+            workers_gone_after_s = wait_for(
+                lambda: all(_gone(pid) for pid in workers),
+                10,
+            )
             descendants_gone_after_s = wait_for(
-                lambda: all(_gone(pid) for pid in descendants), 3
+                lambda: all(_gone(pid) for pid in descendants),
+                3,
             )
             workers_gone = workers_gone_after_s is not None
             descendants_gone = descendants_gone_after_s is not None
@@ -696,7 +707,9 @@ def parent_death(run: Run) -> dict[str, Any]:
             "workers": len(workers),
             "descendants": len(descendants),
             "workers_gone_after_s": (
-                round(workers_gone_after_s, 3) if workers_gone_after_s is not None else None
+                round(workers_gone_after_s, 3)
+                if workers_gone_after_s is not None
+                else None
             ),
             "workers_gone": workers_gone,
             "descendants_gone_after_s": (
