@@ -738,3 +738,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - La correction précédente du dialecte SQLite et l'annotation du document JSON ne déclenchent plus de diagnostic. Le défaut restant est isolé à la fabrique PostgreSQL non typée des stubs SQLAlchemy.
 - Correctif ciblé proposé : centraliser cette fabrique dans `_postgresql_dialect()`, en typant explicitement le callable avec `cast(Callable[[], Dialect], ...)`. Aucun assouplissement de Mypy strict, aucun `type: ignore`, aucune modification du code de production ou des dépendances.
 - Validation attendue : Ruff, Mypy, tests Python et quatre jobs CI sur le nouveau SHA. TEST-01 reste ouvert jusque-là.
+
+
+### Suivi — implémentation du helper PostgreSQL (13 décembre 2026)
+
+- Le helper `_postgresql_dialect()` est implémenté dans `tests/unit/test_db_types.py` et les trois appels directs ont été remplacés.
+- Le type du callable est explicité via `Callable[[], Dialect]` et `cast`, sans neutraliser le contrôle strict.
+- HEAD correctif : `236d3d4d7bf2a5a3378326512d74c47532979bfa`. La validation Ruff/Mypy/tests et la CI 4/4 restent en attente ; ne pas considérer TEST-01 comme clôturé.

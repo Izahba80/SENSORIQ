@@ -757,3 +757,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Les corrections SQLite/JSON précédentes restent en place. Aucun code de production, configuration Mypy/Ruff, dépendance, migration ou règle de sécurité n'est modifié.
 - PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
 - Résultat Mypy et tests de cette correction non encore confirmé : vérifier les quatre jobs CI sur le nouveau SHA avant toute clôture de TEST-01 ou poursuite.
+
+
+## Mise à jour — helper PostgreSQL poussé sur la branche (13 décembre 2026)
+
+- Commit de correction : `236d3d4d7bf2a5a3378326512d74c47532979bfa`. Les trois appels non typés sont remplacés par `_postgresql_dialect()`, qui caste la fabrique en `Callable[[], Dialect]`.
+- Import `cast` ajouté depuis `typing` et imports standards ordonnés selon Ruff.
+- À la dernière vérification, aucun run CI associé à ce SHA n'était encore retourné par l'API ; ne pas annoncer de validation avant d'obtenir le run et ses quatre conclusions.

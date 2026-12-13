@@ -1,8 +1,8 @@
 """Tests des conversions de types SQL portables SQLite/PostgreSQL."""
 
 from collections.abc import Callable
-from typing import cast
 from datetime import UTC, datetime, timedelta, timezone
+from typing import cast
 from uuid import uuid4
 
 import pytest
