@@ -97,6 +97,31 @@ def test_basic_authorization_header_is_fully_redacted() -> None:
     assert "Authorization: ***" in record["event"]
 
 
+def test_digest_and_proxy_authorization_headers_are_fully_redacted() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    logger = structlog.get_logger()
+    logger.error(
+        'request failed Authorization: Digest username="alice", realm="example", '
+        'nonce="server-nonce", uri="/", response="digest-response-secret", '
+        'qop=auth, nc=00000001, cnonce="digest-client-secret"'
+    )
+    logger.error(
+        "proxy request failed Proxy-Authorization: NTLM "
+        "TlRMTVNTUAABAAAAB4IIAAAAAAAAAAAAAAAAAAAAAAA="
+    )
+
+    records = [json.loads(line) for line in stream.getvalue().splitlines()]
+    digest_event = records[0]["event"]
+    proxy_event = records[1]["event"]
+    assert "digest-response-secret" not in digest_event
+    assert "digest-client-secret" not in digest_event
+    assert "Authorization: ***" in digest_event
+    assert "TlRMTVNTUAABAAAAB4IIAAAAAAAAAAAAAAAAAAAAAAA=" not in proxy_event
+    assert "Proxy-Authorization: ***" in proxy_event
+
+
 def test_quoted_inline_secrets_with_spaces_are_fully_redacted() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
