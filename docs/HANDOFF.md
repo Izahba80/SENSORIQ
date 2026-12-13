@@ -1162,3 +1162,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Test d'intégration paramétré ajouté pour le répertoire absent, l'index absent et les assets absents. Il vérifie le démarrage, `/health`, `/openapi.json`, ainsi que les réponses 404 de `/` et `/assets/favicon.svg`.
 - Aucun changement fonctionnel n'est requis ; seule la couverture de test est étendue. Vérifier les quatre jobs CI sur le HEAD documentaire final avant de clôturer API-05.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans autorisation explicite.
+
+
+### Passation — PKG-01 distribution source (13 décembre 2026)
+
+- CI #367 / run `49135470511` validée 4/4 sur HEAD `cade71180efdde6fc11cef0ce68d98c35585a687` : elle clôture API-05.
+- Nouveau point d'audit : `uv build` produit wheel et sdist, mais `scripts/package_smoke.py` ne validait jusque-là que la wheel installée dans un environnement isolé.
+- Smoke test étendu pour vérifier l'unique archive source `.tar.gz` et la présence de la configuration de build, de la migration initiale, de `_web/index.html` et des bundles JavaScript/CSS. Le test wheel existant est conservé.
+- Commit du script : `697b2a1853e02946c880e5a4a0a7429b3da3a0ac`. Vérifier la CI complète sur le HEAD documentaire final avant clôture PKG-01.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Aucun merge sans autorisation explicite.
