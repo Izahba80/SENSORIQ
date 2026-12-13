@@ -21,9 +21,14 @@ SECRET_KEY_PARTS = (
     "api_key",
     "authorization",
     "cookie",
+    "private_key",
+    "access_key",
+    "credential",
+    "passwd",
+    "passphrase",
 )
 INLINE_SECRET_PATTERN = re.compile(
-    r"""(?i)(?<![A-Za-z0-9_])(["']?)([A-Za-z0-9_-]*(?:password|secret|token|api[_-]?key|authorization|cookie)[A-Za-z0-9_-]*)\1(\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)"""
+    r"""(?i)(?<![A-Za-z0-9_])(["']?)([A-Za-z0-9_-]*(?:password|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|authorization|cookie|passwd|passphrase)[A-Za-z0-9_-]*)\1(\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)"""
 )
 BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 LOG_LEVELS = {
