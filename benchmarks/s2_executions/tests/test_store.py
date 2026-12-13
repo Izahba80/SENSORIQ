@@ -158,9 +158,12 @@ def test_finish_converts_late_cancelled_success_to_cancelled_without_result(
     assert claim is not None
     assert store.request_cancel(conn, job) == "running"
 
-    assert store.finish(
-        conn, job, "w", claim.attempt, "succeeded", result_sha256="must-not-be-published"
-    ) is True
+    assert (
+        store.finish(
+            conn, job, "w", claim.attempt, "succeeded", result_sha256="must-not-be-published"
+        )
+        is True
+    )
 
     row = store.get(conn, job)
     assert row["state"] == "cancelled"

@@ -151,7 +151,11 @@ def _worker_label(supervisor: Supervisor, worker_instance_id: str | None) -> str
     if worker_instance_id is None:
         return None
     return next(
-        (handle.worker_label for handle in supervisor.handles if handle.worker_id == worker_instance_id),
+        (
+            handle.worker_label
+            for handle in supervisor.handles
+            if handle.worker_id == worker_instance_id
+        ),
         worker_instance_id,
     )
 

@@ -47,7 +47,9 @@ def test_promote_never_overwrites_an_existing_object(tmp_path: Path) -> None:
     assert objects.count_objects(objects_dir) == 1
 
 
-def test_concurrent_promotions_of_same_content_do_not_overwrite(tmp_path: Path, monkeypatch) -> None:
+def test_concurrent_promotions_of_same_content_do_not_overwrite(
+    tmp_path: Path, monkeypatch
+) -> None:
     objects_dir = tmp_path / "objects"
     sources = [tmp_path / "first.json", tmp_path / "second.json"]
     for source in sources:

@@ -227,7 +227,10 @@ def test_windows_process_does_not_run_before_resume(tmp_path: Path) -> None:
         assert seen_before_resume == [False]  # il n'a rien exécuté avant la reprise
         # Sous Windows avec le lanceur Python d'un venv, sys.executable peut
         # créer un interpréteur enfant. Les deux processus doivent appartenir au Job.
-        process_tree = [psutil.Process(popen.pid), *psutil.Process(popen.pid).children(recursive=True)]
+        process_tree = [
+            psutil.Process(popen.pid),
+            *psutil.Process(popen.pid).children(recursive=True),
+        ]
         assert all(container.contains(process.pid) for process in process_tree)
         assert container.active_processes() == len(process_tree), (
             "le compteur du Job Object doit correspondre à l'arbre réel du worker"

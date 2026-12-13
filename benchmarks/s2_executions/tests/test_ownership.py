@@ -206,9 +206,7 @@ def test_cancel_arriving_after_task_return_wins_atomic_finish(
         **kwargs: Any,
     ) -> bool:
         assert store.request_cancel(conn, exec_id) == "running"
-        return original_finish(
-            conn, exec_id, worker_id, attempt, state, error, **kwargs
-        )
+        return original_finish(conn, exec_id, worker_id, attempt, state, error, **kwargs)
 
     monkeypatch.setattr(store, "finish", cancel_immediately_before_finish)
     with closing(store.connect(tmp_path / "queue.db")) as conn:
@@ -222,6 +220,4 @@ def test_cancel_arriving_after_task_return_wins_atomic_finish(
     # l'annulation arrive à cet instant. La collecte sûre est différée.
     assert objects.count_objects(tmp_path / "objects") == 1
     orphan = next(path for path in (tmp_path / "objects").rglob("*") if path.is_file())
-    assert objects.read_json(tmp_path / "objects", objects.sha256_of(orphan)) == {
-        "completed": True
-    }
+    assert objects.read_json(tmp_path / "objects", objects.sha256_of(orphan)) == {"completed": True}
