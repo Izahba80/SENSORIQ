@@ -135,3 +135,29 @@ def test_console_logging_also_redacts_inline_secrets() -> None:
     output = stream.getvalue()
     assert "console-secret-value" not in output
     assert "password=***" in output
+
+
+def test_prefixed_and_header_secret_names_are_redacted_from_free_form_messages() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error(
+        "request failed client_secret=client-value access_token=access-value "
+        "refresh_token=refresh-value x-api-key=header-value X-Auth-Token=auth-value"
+    )
+
+    record = json.loads(stream.getvalue())
+    event = record["event"]
+    for secret in (
+        "client-value",
+        "access-value",
+        "refresh-value",
+        "header-value",
+        "auth-value",
+    ):
+        assert secret not in event
+    assert "client_secret=***" in event
+    assert "access_token=***" in event
+    assert "refresh_token=***" in event
+    assert "x-api-key=***" in event
+    assert "X-Auth-Token=***" in event
