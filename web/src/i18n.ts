@@ -42,6 +42,7 @@ void i18n.use(initReactI18next).init({
           },
         },
         session: {
+          bootstrapErrorTitle: "Unable to open session",
           bootstrapFailed: "The local session could not be opened. Restart SensorIQ.",
           required: "The local session is missing. Restart SensorIQ to reconnect.",
           logout: "Sign out",
@@ -93,6 +94,7 @@ void i18n.use(initReactI18next).init({
           },
         },
         session: {
+          bootstrapErrorTitle: "Ouverture de session impossible",
           bootstrapFailed: "La session locale n’a pas pu être ouverte. Redémarrez SensorIQ.",
           required: "La session locale est absente. Redémarrez SensorIQ pour vous reconnecter.",
           logout: "Déconnexion",
