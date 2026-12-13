@@ -195,7 +195,10 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
         accepted = store.finish(
             conn, claim.id, worker_id, claim.attempt, state, error, result_sha256=result_sha
         )
-        return state if accepted else "lost_ownership"
+        if not accepted:
+            return "lost_ownership"
+        # La finalisation SQL arbitre atomiquement une annulation arrivée au dernier instant.
+        return str(store.get(conn, claim.id)["state"])
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         with contextlib.suppress(OSError):
