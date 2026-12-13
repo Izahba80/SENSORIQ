@@ -98,7 +98,12 @@ def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path
         "os._exit(0)\n"
     )
 
-    subprocess.run([sys.executable, "-c", parent_code], cwd=Path.cwd(), check=True, timeout=15)
+    subprocess.run(  # noqa: S603 - exécutable Python et code de test contrôlés localement
+        [sys.executable, "-c", parent_code],
+        cwd=Path.cwd(),
+        check=True,
+        timeout=15,
+    )
     worker_pid = int(ready_file.read_text(encoding="utf-8"))
 
     deadline = time.monotonic() + 10
