@@ -951,3 +951,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction ciblée : ces deux cas retournent désormais les codes stables `server.startup_failed` et `server.browser_open_failed`. En cas d'échec du navigateur, la CLI demande l'arrêt du serveur avant de retourner. Les exceptions ne sont pas exposées à l'utilisateur dans le message CLI.
 - Tests ajoutés dans `tests/unit/test_cli.py` : `OSError` lors du démarrage serveur et `webbrowser.Error` lors de l'ouverture du navigateur ; les tests existants de retour normal et de refus `False` sont conservés.
 - Aucun changement de contrat CLI, de configuration, de réseau, de dépendance ou de fonctionnalité métier. La CI #301 est déclenchée sur le HEAD de code `255f1a1ab31d82e8cfb4cff2196b10104f9421d3` ; la validation complète reste en attente jusqu'à réussite des quatre jobs sur le HEAD final documentaire.
+
+
+### Revue CLI — validation CI #303 (13 décembre 2026)
+
+- HEAD validé : `8713d68a34fe6b79b0d294565dbc65ee70950187`, CI #303 / run `49104298732` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Les deux tests de non-régression couvrant l'exception de démarrage serveur et l'exception d'ouverture navigateur passent dans la suite Python ; les contrôles web, le packaging isolé et le cycle Alembic PostgreSQL passent également.
+- La correction CLI est validée par la CI complète sur le HEAD contenant les deux fiches documentaires. Clôture de ce point pour le périmètre automatisé couvert ; aucun changement de contrat CLI ni de fonctionnalité métier.
