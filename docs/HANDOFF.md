@@ -1064,3 +1064,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Filtre élargi aux en-têtes complets `Authorization` et `Proxy-Authorization`, jusqu'à la fin de la ligne ; ajout de tests Digest et NTLM. Le filtre Bearer hors en-tête reste actif.
 - Commits : code `578acfa`, ajustement regex `4ebf7c4`, tests `2cff52c`. Vérifier les quatre jobs CI sur le HEAD documentaire final avant clôture.
 - PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — extension SEC-02 aux clés privées PEM (13 décembre 2026)
+
+- CI #325 / run `49112359645` est confirmée verte 4/4 sur le HEAD précédent `16fd346c76541720d25e9346ec278516dda11a27` : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- La revue complémentaire de `src/sensoriq/adapters/logging.py` a révélé que les blocs PEM multilignes pouvaient rester visibles dans les messages libres, même si les champs structurés `private_key` et les formes `private_key=...` étaient filtrés.
+- Le filtre masque désormais les blocs `PRIVATE KEY` et `ENCRYPTED PRIVATE KEY` complets, en plus des en-têtes `Authorization`/`Proxy-Authorization`, Bearer et clés `clé=valeur`. Le test dédié vérifie l’absence des charges utiles et la conservation du contexte non sensible.
+- Commits : `883690d9b1d08d6df09aded022d40130e410982b` (filtre initial), `f410e6ce1697ef8a96703d1a8c1da907c7c9cbca` (backreference de fin de bloc), `83037d91059ab07fad6f9bbfced80779527e7392` (test), `226abcf4f2d60bae03a5b3c5ce563e291a59f19f` (chaînes de test multilignes), `e581d8883ecc94c8218f029ff1e6d77dcfa0fedc` (registre qualité). La présente passation est le commit suivant.
+- **CI du HEAD final à vérifier avant de clôturer SEC-02**. En cas d’échec, consulter les logs et corriger uniquement la cause prouvée. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Aucun merge ni changement de `main` sans autorisation explicite.
