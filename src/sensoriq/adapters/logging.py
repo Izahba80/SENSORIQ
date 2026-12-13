@@ -32,7 +32,7 @@ INLINE_SECRET_PATTERN = re.compile(
 )
 BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 HTTP_AUTH_HEADER_PATTERN = re.compile(
-    r"(?im)(?<![A-Za-z0-9_-])((?:proxy-)?authorization\s*[:=]\s*)[^\\r\\n]*"
+    r"(?im)(?<![A-Za-z0-9_-])((?:proxy-)?authorization\s*[:=]\s*)[^\r\n]*"
 )
 LOG_LEVELS = {
     "DEBUG": logging.DEBUG,
