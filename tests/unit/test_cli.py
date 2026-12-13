@@ -232,6 +232,7 @@ def test_serve_reports_browser_open_exception(monkeypatch: pytest.MonkeyPatch) -
     assert result == "server.browser_open_failed"
     assert server.should_exit
 
+
 def test_serve_reports_settings_load_error_without_starting_server(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
