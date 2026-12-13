@@ -4,10 +4,10 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 from benchmarks.s2_executions import store
 from benchmarks.s2_executions.supervisor import Supervisor
-
-import pytest
 
 
 def test_same_worker_label_gets_unique_identity_and_artifacts_across_supervisors(
