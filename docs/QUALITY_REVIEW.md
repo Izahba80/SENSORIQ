@@ -1102,3 +1102,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Extension du smoke test : il exige exactement une archive source `.tar.gz` et vérifie qu'elle contient `pyproject.toml`, la migration initiale, `src/sensoriq/_web/index.html`, ainsi que des bundles JavaScript et CSS sous `_web/assets/`.
 - Le test de wheel existant (installation isolée, CLI, migration, routes API et ressources web) reste inchangé. Aucun code applicatif ni format de distribution n'est modifié.
 - PKG-01 reste provisoire jusqu'à la réussite de la CI sur le HEAD documentaire final, notamment sur Windows et Ubuntu où le smoke test s'exécute.
+
+
+### Reprise CI #369 — formatage du smoke test de distribution (13 décembre 2026)
+
+- CI #369 / run `49136333607` sur le HEAD `e1b60ae8d68ab9853272926169724462d8651eb8` : Windows et Ubuntu échouent uniquement à l'étape Ruff `Format`, sur `scripts/package_smoke.py`. Les logs indiquent trois différences de formatage : guillemets d'une chaîne f, compréhension d'ensemble et compréhension de liste.
+- Les étapes précédentes de construction/installation et le smoke test de package ont réussi dans les deux environnements. PostgreSQL Integration et Browser E2E Chromium ont également réussi.
+- Correction minimale appliquée au seul formatage du script, sans changement de logique : commit `e4f972af16b4627bd3258fddfc947fc329bc423a`.
+- PKG-01 reste provisoire jusqu'à la CI verte sur le nouveau HEAD.
