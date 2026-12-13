@@ -666,11 +666,11 @@ def test_expired_session_between_authentication_and_status_is_rejected(
         store.close()
 
 
-@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("non_finite", ["NaN", "Infinity", "-Infinity"])
 def test_workspace_metadata_rejects_non_finite_json_numbers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    non_finite: float,
+    non_finite: str,
 ) -> None:
     store = _create_store(tmp_path, monkeypatch)
     owner = _user("non-finite-metadata-owner")
