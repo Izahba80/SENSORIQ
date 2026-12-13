@@ -108,3 +108,26 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
     "Espaces",
   );
 });
+
+
+test("the theme control switches the document theme in both directions", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const tokenResponse = await page.request.get(
+    "http://127.0.0.1:8000/__e2e/launch-token?scenario=default",
+  );
+  expect(tokenResponse.status()).toBe(200);
+  const payload: unknown = await tokenResponse.json();
+  const token = (payload as { token: string }).token;
+
+  await page.goto(`/#launch=${encodeURIComponent(token)}`);
+  await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  await page.getByRole("button", { name: "Mode sombre" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("button", { name: "Mode clair" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Mode clair" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: "Mode sombre" })).toBeVisible();
+});
