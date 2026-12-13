@@ -1110,3 +1110,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les étapes précédentes de construction/installation et le smoke test de package ont réussi dans les deux environnements. PostgreSQL Integration et Browser E2E Chromium ont également réussi.
 - Correction minimale appliquée au seul formatage du script, sans changement de logique : commit `e4f972af16b4627bd3258fddfc947fc329bc423a`.
 - PKG-01 reste provisoire jusqu'à la CI verte sur le nouveau HEAD.
+
+
+### Reprise CI #372 — longueur de lignes Ruff dans le smoke test (13 décembre 2026)
+
+- CI #372 / run `49136756684` sur le HEAD documentaire `4d3f9faa9e4af5fe64d7b539cd557d55dfd73a6c` : Windows et Ubuntu échouent à l'étape `Analyse statique`, sous-étape `ruff check`.
+- Les deux journaux rapportent exactement deux erreurs E501 dans `scripts/package_smoke.py` : ligne 36 (101 caractères) et ligne 135 (109 caractères), au-delà de la limite de 100. Le formatage `ruff format --check` passe désormais (84 fichiers), et le smoke test de distribution réussit dans les deux environnements.
+- Correction minimale : découpage des deux chaînes sur plusieurs lignes, sans changement de contenu ni de logique. Commit `5a6f039d75fd0ed0d3d71a19d6efaa07319e8a59`.
+- PostgreSQL Integration et Browser E2E Chromium réussissent sur #372. PKG-01 reste provisoire jusqu'à CI complète verte sur le nouveau HEAD.
