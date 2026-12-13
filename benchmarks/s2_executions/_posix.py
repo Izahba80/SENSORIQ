@@ -84,25 +84,40 @@ class Containment:
         return None
 
 
-def die_with_parent() -> bool:
-    """Linux : le noyau tue le worker si le superviseur disparaît (PR_SET_PDEATHSIG).
+def _kill_process_group(_signum: int, _frame: Any) -> None:
+    """À la mort du parent, arrêter le worker et tous les fils restés dans son groupe."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(os.getpgrp(), signal.SIGKILL)
 
-    Attention : le signal est lié au *thread* parent ; le superviseur doit donc lancer ses
-    workers depuis son thread principal.
+
+def die_with_parent() -> bool:
+    """Linux : la mort du parent déclenche l'arrêt du groupe de processus du worker.
+
+    PR_SET_PDEATHSIG envoie SIGTERM au worker. Son gestionnaire tue immédiatement son
+    groupe POSIX, descendants compris, avec SIGKILL. Les descendants qui créent leur propre
+    session/groupe échappent à cette garantie. Le superviseur doit lancer le worker depuis
+    son thread principal : le signal noyau est lié au thread parent.
     """
     if not sys.platform.startswith("linux"):
         return False
-    # Capturer le parent AVANT prctl : s'il disparaît dans la fenêtre précédant
-    # l'installation du signal, le noyau peut déjà avoir réadopté le worker
-    # (par PID 1 ou par un subreaper).
     parent_pid = os.getppid()
     if parent_pid <= 1:
         return False
 
+    try:
+        previous_handler = signal.signal(signal.SIGTERM, _kill_process_group)
+    except ValueError:
+        # Python n'autorise l'installation d'un gestionnaire que depuis le thread principal.
+        return False
+
     libc = ctypes.CDLL(None, use_errno=True)
     pr_set_pdeathsig = 1
-    ok = libc.prctl(pr_set_pdeathsig, int(signal.SIGKILL), 0, 0, 0) == 0
-    return ok and os.getppid() == parent_pid
+    ok = libc.prctl(pr_set_pdeathsig, int(signal.SIGTERM), 0, 0, 0) == 0
+    if not ok or os.getppid() != parent_pid:
+        with contextlib.suppress(ValueError):
+            signal.signal(signal.SIGTERM, previous_handler)
+        return False
+    return True
 
 
 def suppress_crash_dialogs() -> None:
