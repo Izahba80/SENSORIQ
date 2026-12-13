@@ -111,3 +111,53 @@ test("revoking a local session clears protected data in every tab", async ({ con
   await thirdPage.close();
   await secondPage.close();
 });
+
+
+test("an auth.required response from openapi-fetch invalidates the React session", async ({ page }) => {
+  const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
+  expect(tokenResponse.status()).toBe(200);
+  const payload: unknown = await tokenResponse.json();
+  const launchToken = (payload as { token: string }).token;
+
+  await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
+  await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
+
+  const creationStatus = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "SEC-01-openapi-fetch-401",
+        description: "Donnée protégée pour le test de l'intercepteur",
+        retention_policy: {},
+        settings: {},
+      }),
+    });
+    return response.status;
+  });
+  expect(creationStatus).toBe(201);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "SEC-01-openapi-fetch-401" })).toBeVisible();
+
+  // Révoquer côté serveur, puis recharger : App effectue son GET via openapi-fetch.
+  // La réponse 401 auth.required doit traverser client.ts et invalider l'état React.
+  const revocationStatus = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/local/session", { method: "DELETE" });
+    return response.status;
+  });
+  expect(revocationStatus).toBe(204);
+
+  const unauthorizedResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/workspaces") &&
+      response.request().method() === "GET" &&
+      response.status() === 401,
+  );
+  await page.reload();
+  await unauthorizedResponse;
+
+  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "SEC-01-openapi-fetch-401" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
+});
