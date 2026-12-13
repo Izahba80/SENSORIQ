@@ -1136,3 +1136,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Les jobs Browser E2E Chromium et PostgreSQL integration étaient verts sur ce run.
 - Correction de style sans changement fonctionnel, commit `50ff666`; compte-rendu ajouté à `docs/QUALITY_REVIEW.md`.
 - HEAD documentaire suivant à revalider : attendre la CI déclenchée par ce commit. Ne pas considérer Windows/Ubuntu validés tant que les quatre jobs ne sont pas verts.
+
+
+### Passation — audit API-04 Content-Length (13 décembre 2026)
+
+- CI #359 / run `49134250801` validée 4/4 sur HEAD `42d74447ccf554814b7d641f3b53df5b13a5c610` après correction Ruff : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Audit de `RequestBodyLimitMiddleware` : l'ancienne implémentation utilisait uniquement la première occurrence de `Content-Length` et ramenait une valeur malformée à zéro.
+- Correctif appliqué : les valeurs malformées ou contradictoires donnent 400 RFC 9457 ; les doublons identiques sont acceptés ; les longueurs supérieures à la limite donnent 413 sans lire le corps. Le comptage des octets réellement reçus reste actif.
+- Tests unitaires couvrent les cinq cas ci-dessus. Commits : `b074257` (code), `e4d2e7c` (tests).
+- La mise à jour documentaire est en cours. Vérifier la CI complète sur le HEAD final avant de considérer API-04 validé. Prochaine étape après validation : examiner le comportement de l'application lorsque le bundle web compilé est absent/incomplet.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans autorisation explicite.
