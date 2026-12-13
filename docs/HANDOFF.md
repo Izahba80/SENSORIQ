@@ -1103,3 +1103,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - **CI après tests et documentation : à vérifier sur le HEAD final.** Le rapport 96 % est la référence avant ces trois tests, pas le résultat après correction.
 - La CI ne publie actuellement que le tableau texte dans les logs ; XML/HTML téléchargeable pourrait être ajouté plus tard si l'équipe en a besoin. Aucun seuil arbitraire ne doit être défini à ce stade.
 - PR #3 reste ouverte, brouillon et non fusionnée. Ne pas modifier `main` ni fusionner sans autorisation explicite.
+
+### Résultat final TEST-01 — 13 décembre 2026
+
+- CI #343 / run `49121406274` : **4/4 réussis** sur le HEAD code `af4fdd01607020309a564b3add8f0ff5712662b9` (Windows, Ubuntu, PostgreSQL, Chromium).
+- Le rapport Ubuntu après les trois tests CLI : **107 passés, 4 ignorés**, couverture globale 97 % (contre 96 % avant les tests), CLI 97 % (contre 91 %). Les quatre tests ignorés dans ce job utilisent PostgreSQL et sont exécutés dans le job dédié.
+- TEST-01 est clôturé pour la mesure initiale. Aucun seuil de couverture n'est imposé.
+- Écarts prioritaires à considérer pour la suite : chemin d'échec de migration au démarrage CLI (`cli/main.py:214-221`) ; quelques chemins de rejet ASGI dans `api/app.py). Le 0 % de `__main__.py` reste non prioritaire car il ne contient que le relais vers la CLI.
+- Mise à jour documentaire finale de TEST-01 effectuée dans `docs/QUALITY_REVIEW.md` au commit `8e6305ea1d2793dd8b4313d31524b869da8c158d`. **La CI du HEAD documentaire courant doit encore être vérifiée** avant de considérer ce dernier commit validé.
