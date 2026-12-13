@@ -983,3 +983,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les journaux Ruff identifient un seul bloc non formaté dans `tests/unit/test_logging.py` : cinq valeurs d’essai placées sur une seule ligne. Aucun échec de test fonctionnel ou de logique de masquage n’a été observé.
 - Correction limitée au formatage de cette liste, sans modification des assertions ni du code de production. Commit `efcedc4ee83db9aba29a413612204039a580e2cd`.
 - CI du nouveau HEAD documentaire à vérifier avant clôture de SEC-02. Ne pas poursuivre l’audit tant que les quatre jobs ne sont pas verts.
+
+
+### SEC-02 — masquage des en-têtes HTTP Authorization Basic (13 décembre 2026)
+
+- Après validation CI #314 (run \`49109061395\`) sur le HEAD \`fd002c85fc50c4e32b94400ca88f65bd211b4eb2\`, la revue des messages libres a identifié un cas non couvert : \`Authorization: Basic <base64>\`. Le motif générique pouvait masquer le schéma \`Basic\` sans masquer la valeur encodée.
+- Ajout d'un motif ciblé qui remplace l'en-tête Basic complet avant les autres filtres ; ajout d'un test unitaire vérifiant l'absence de la chaîne Base64 et la conservation du libellé masqué.
+- Modifications : \`src/sensoriq/adapters/logging.py\` (commits \`665d19d\`, puis correction du motif \`46a8d56\`) et \`tests/unit/test_logging.py\` (commit \`b2f64f7\`). Aucun changement du format JSON/console ou des contrats applicatifs.
+- CI complète requise sur le HEAD documentaire final avant clôture de SEC-02.
