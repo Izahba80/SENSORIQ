@@ -917,3 +917,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Tests E2E ajoutés dans `web/e2e/session.spec.ts` : bootstrap POST 503 (titre/message, spinner absent, bouton de déconnexion absent) et GET espaces 503 (titre/message de chargement, `aria-busy=false`, spinner absent, session prête).
 - Test E2E ajouté dans `web/e2e/accessibility.spec.ts` : force le thème système clair, bascule vers sombre puis revient au clair ; vérifie `data-theme` et le nom accessible du bouton après chaque changement.
 - Le test de changement de langue FR/EN existait déjà dans le parcours d'accessibilité WEB-02. **CI #285 / run `49099001394` verte 4/4** sur le HEAD `1ca3f62d0871211a19903caed539154bdaf95e92` (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium) ; les tests navigateur des trois scénarios et du thème passent. La seule limite observée : après un échec GET, l'utilisateur doit recharger la page pour relancer la lecture ; aucun bouton de nouvelle tentative n'est proposé.
+
+
+### WEB-03 — reprise ciblée après échec du chargement des espaces (13 décembre 2026)
+
+- Revue du HEAD précédent : CI #287 / run `49099214275` verte 4/4 (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium). Le test existant prouvait le rendu d'une erreur GET 503, mais aucun moyen de relancer la requête n'était fourni sans recharger la page.
+- Correction de `web/src/App.tsx` : ajout d'un compteur de tentative qui relance uniquement le GET `/api/v1/workspaces` via le client OpenAPI. Le contrôle « Réessayer » n'est affiché que lorsque la session est prête et que l'erreur ne concerne pas la déconnexion. Il remet la région de résultats en chargement et efface l'erreur avant la nouvelle lecture.
+- Traductions FR/EN ajoutées dans `web/src/i18n.ts`. Style dédié ajouté dans `web/src/App.css` afin que le contrôle reste visible sur petits écrans, où les boutons de la barre d'outils masquent leur texte.
+- Test Playwright remplacé/étendu dans `web/e2e/session.spec.ts` : première lecture GET simulée en 503, clic sur « Réessayer », deuxième lecture transmise au serveur ; vérifie la disparition de l'alerte, le retour de l'état vide et le maintien de la session. Aucun changement backend, API, stockage, authentification ou dépendance.
+- Statut : correction et test ajoutés ; **CI du HEAD final à vérifier** sur les quatre jobs avant clôture. Vérifier en particulier le parcours Chromium et le build/typecheck web.
