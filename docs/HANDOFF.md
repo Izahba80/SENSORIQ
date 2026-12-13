@@ -1171,3 +1171,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Smoke test étendu pour vérifier l'unique archive source `.tar.gz` et la présence de la configuration de build, de la migration initiale, de `_web/index.html` et des bundles JavaScript/CSS. Le test wheel existant est conservé.
 - Commit du script : `697b2a1853e02946c880e5a4a0a7429b3da3a0ac`. Vérifier la CI complète sur le HEAD documentaire final avant clôture PKG-01.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Aucun merge sans autorisation explicite.
+
+
+### Reprise — CI #369 et correction Ruff PKG-01 (13 décembre 2026)
+
+- CI #369 / run `49136333607` sur `e1b60ae8d68ab9853272926169724462d8651eb8` : Windows et Ubuntu échouent à l'étape `Format` de Ruff dans `scripts/package_smoke.py`. Les logs montrent uniquement des divergences de style (guillemets et compréhensions), pas une erreur du smoke test.
+- PostgreSQL Integration et Browser E2E Chromium réussissent ; le contrôle de l'archive source et le test de la wheel ont déjà réussi avant l'étape de formatage sur Windows et Ubuntu.
+- Formatage seul corrigé dans le commit `e4f972af16b4627bd3258fddfc947fc329bc423a`. Attendre et vérifier le run CI déclenché par ce nouveau HEAD avant de valider PKG-01.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée. Aucun merge sans autorisation explicite.
