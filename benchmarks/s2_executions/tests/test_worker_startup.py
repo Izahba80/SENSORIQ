@@ -146,6 +146,7 @@ def _process_gone(pid: int) -> bool:
     except psutil.NoSuchProcess:
         return True
 
+
 @pytest.mark.skipif(sys.platform != "linux", reason="PR_SET_PDEATHSIG est propre à Linux")
 @pytest.mark.parametrize(
     ("parent_pids", "expected"),
