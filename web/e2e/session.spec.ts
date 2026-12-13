@@ -161,3 +161,32 @@ test("an auth.required response from openapi-fetch invalidates the React session
   await expect(page.getByRole("heading", { name: "SEC-01-openapi-fetch-401" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
 });
+
+
+test("a failed sign-out shows a sign-out error and keeps the session available", async ({ page }) => {
+  const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
+  expect(tokenResponse.status()).toBe(200);
+  const payload: unknown = await tokenResponse.json();
+  const launchToken = (payload as { token: string }).token;
+
+  await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
+  await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
+
+  await page.route("**/api/v1/local/session", async (route) => {
+    if (route.request().method() === "DELETE") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.getByRole("button", { name: "Déconnexion" }).click();
+
+  const alert = page.getByRole("alert");
+  await expect(alert.getByText("Déconnexion impossible", { exact: true })).toBeVisible();
+  await expect(alert.getByText("La session n’a pas pu être fermée. Réessayez.", { exact: true })).toBeVisible();
+  await expect(alert.getByText("Impossible de charger les espaces", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
+  await expect(page.locator("#workspaces .workspace-results")).toHaveAttribute("aria-busy", "false");
+});
