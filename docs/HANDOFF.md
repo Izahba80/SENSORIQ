@@ -969,3 +969,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Les nouveaux tests E2E couvrant bootstrap POST 503, lecture des espaces GET 503 et bascule du thème clair/sombre sont passés avec le test de déconnexion DELETE 503. Les tests unitaires UI, build, analyse statique, types, contrôles Python et migrations PostgreSQL sont également verts.
 - Le registre qualité consigne le résultat CI et une limite UX non bloquante : après un échec GET des espaces, il faut recharger la page pour relancer la lecture ; aucun contrôle « Réessayer » n'est actuellement fourni. À décider dans la suite de l'audit, sans ajouter de fonctionnalité métier.
 - La présente passation documentaire crée un nouveau commit ; vérifier à nouveau la CI sur le HEAD qui la contient. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — reprise du chargement des espaces après erreur (13 décembre 2026)
+
+- Point de départ : PR #3, branche `chore/stabilization-pass`, HEAD `71171ba7f7466d5b4bd666f1d157ba364c720bc0`, CI #287 / run `49099214275` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium. PR #3 reste ouverte/en brouillon ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Défaut UX confirmé : après un GET `/api/v1/workspaces` en erreur, l'utilisateur devait recharger la page pour retenter.
+- Correction frontend : contrôle « Réessayer » FR/EN qui relance uniquement la lecture des espaces avec le client OpenAPI. Il n'est pas affiché pour les erreurs de bootstrap, de session fermée ou de déconnexion ; aucune modification du backend, du contrat API, de l'authentification ou du stockage.
+- Test E2E : premier GET simulé en HTTP 503, deuxième GET autorisé ; vérifie l'effacement de l'alerte, le retour de l'état vide et le maintien de la session. Style mobile dédié ajouté pour conserver un bouton textuel visible.
+- Fichiers modifiés : `web/src/App.tsx`, `web/src/i18n.ts`, `web/src/App.css`, `web/e2e/session.spec.ts`, `docs/QUALITY_REVIEW.md`, `docs/HANDOFF.md`.
+- Commits de code successifs : App `72fba809da3f85f9dfb2c2ef09b4f914ac215eef`, traductions `929e751d0be9dd98c51e4d2f69197bef0f62ce56`, test E2E `af8c4fcfad39e18ae54119348f46de1e34f312fd`, CSS `c34c3f04359cf4b8f29dbbbc2019cdcade1d2e43`, registre qualité `1fe99afcaa5c2f355ddd1ce9fbcc1b325153e96a`. Cette note de passation constitue le commit suivant.
+- **CI du HEAD final à vérifier** sur les quatre jobs avant de considérer WEB-03 clôturé. En cas d'échec, examiner les logs et corriger le point précis sans élargir le périmètre. Ne pas fusionner la PR et ne pas modifier `main` sans accord explicite.
