@@ -1179,3 +1179,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - PostgreSQL Integration et Browser E2E Chromium réussissent ; le contrôle de l'archive source et le test de la wheel ont déjà réussi avant l'étape de formatage sur Windows et Ubuntu.
 - Formatage seul corrigé dans le commit `e4f972af16b4627bd3258fddfc947fc329bc423a`. Attendre et vérifier le run CI déclenché par ce nouveau HEAD avant de valider PKG-01.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée. Aucun merge sans autorisation explicite.
+
+
+### Passation — CI #372 et second correctif Ruff PKG-01 (13 décembre 2026)
+
+- CI #372 / run `49136756684` sur HEAD `4d3f9faa9e4af5fe64d7b539cd557d55dfd73a6c` : Windows et Ubuntu échouent à `ruff check` avec deux erreurs E501 dans `scripts/package_smoke.py` (lignes 36 et 135 : 101 et 109 caractères, limite 100).
+- `ruff format --check` passe sur les deux plateformes ; le smoke test wheel/sdist réussit ; PostgreSQL Integration et Browser E2E Chromium sont verts.
+- Correction ciblée : découpage de deux chaînes sur plusieurs lignes, sans modification du comportement. Commit `5a6f039d75fd0ed0d3d71a19d6efaa07319e8a59`.
+- Vérifier la CI déclenchée sur ce nouveau HEAD avant clôture PKG-01. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` inchangée.
