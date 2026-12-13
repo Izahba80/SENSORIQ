@@ -1153,3 +1153,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - CI #362 / run `49134783600` sur le HEAD documentaire `c5cad05343e0ce7c5b317d89e92c6fe51fb5f7f0` : échec Ruff `Format` sur Ubuntu dans `app.py` et `test_api_middleware.py`; PostgreSQL Integration est réussie. Diagnostic par logs, sans échec fonctionnel établi.
 - Formatage corrigé uniquement, commits `a41ec26` et `9ef8c74`. Le registre qualité consigne la reprise.
 - Vérifier la CI complète sur le HEAD documentaire final avant de clôturer API-04. PR #3 reste ouverte/en brouillon/non fusionnée ; ne pas modifier `main` ni fusionner sans accord.
+
+
+### Passation — API-05 bundle web absent ou incomplet (13 décembre 2026)
+
+- API-04 est validé : CI #364 / run `49134939531`, HEAD `51dcd3602b1ad5696a40cbd9ed2497d3968400d2`, quatre jobs réussis (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium).
+- Audit de `create_app()` : l'absence du bundle web ne bloque pas le démarrage. La route `/` et le montage `/assets` ne sont installés que lorsque `index.html` et `assets/` existent tous les deux ; les routes API et `/health` restent indépendantes.
+- Test d'intégration paramétré ajouté pour le répertoire absent, l'index absent et les assets absents. Il vérifie le démarrage, `/health`, `/openapi.json`, ainsi que les réponses 404 de `/` et `/assets/favicon.svg`.
+- Aucun changement fonctionnel n'est requis ; seule la couverture de test est étendue. Vérifier les quatre jobs CI sur le HEAD documentaire final avant de clôturer API-05.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans autorisation explicite.
