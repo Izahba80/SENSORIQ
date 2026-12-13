@@ -72,7 +72,6 @@ def test_main_installs_parent_guard_before_spawning_child(
         raise AssertionError(f"Un enfant a été lancé malgré l'echec de la protection : {spawned}")
 
 
-
 @pytest.mark.skipif(sys.platform != "linux", reason="test du signal de parent propre à Linux")
 def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path) -> None:
     """Vérifie avec le noyau Linux que le worker meurt avec son parent."""
