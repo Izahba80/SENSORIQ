@@ -78,9 +78,7 @@ def test_correlation_middleware_replaces_conflicting_response_ids() -> None:
         message for message in messages if message["type"] == "http.response.start"
     )
     correlation_headers = [
-        value
-        for name, value in response_start["headers"]
-        if name.lower() == b"x-correlation-id"
+        value for name, value in response_start["headers"] if name.lower() == b"x-correlation-id"
     ]
 
     assert len(correlation_headers) == 1
