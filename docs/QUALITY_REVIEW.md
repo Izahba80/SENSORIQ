@@ -1048,3 +1048,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Nouveau rapport Ubuntu : **107 passed, 4 skipped**, 1 023 instructions, 190 branches, 18 instructions manquantes, 14 branches partielles ; couverture globale affichée **97 %**. Le module CLI passe de 91 % à **97 %**.
 - Les tests ajoutés couvrent les erreurs de chargement de configuration, l'échec d'initialisation du propriétaire local et l'échec de démarrage serveur ; les deux derniers vérifient la fermeture du store et la réponse CLI stable.
 - TEST-01 est clôturé pour la mesure et l'analyse initiales. Restent à évaluer par priorité, sans courir après un chiffre : le chemin d'échec de migration `cli/main.py:214-221`, les chemins de rejet ASGI atypiques dans `api/app.py`, et certaines branches défensives des adaptateurs.
+
+## 19. CLI — échec de migration au démarrage (13 décembre 2026)
+
+- Après la clôture de la mesure TEST-01, la revue des instructions manquantes a confirmé que le bloc `cli/main.py:214-221` traitant `OSError`, `CommandError` et `SQLAlchemyError` pendant la préparation de la base n'était pas couvert.
+- Ajout de `test_serve_reports_migration_failure_without_creating_metadata_store` : simule une erreur Alembic `CommandError`, vérifie le code de sortie 2, le code d'erreur stable `server.startup_failed`, l'exposition limitée au type d'erreur et l'absence de création du store après l'échec de migration.
+- Aucun changement applicatif : le test verrouille le comportement existant. Commit : `f31573475fceb8b0f150d332c7b0ae40e7863f6a`.
+- Référence précédente : CI #345 / run `49121695763` verte 4/4 sur le HEAD documentaire `2b70d19e731200e848f3a147ebe9dc5b086e4ad5`.
+- La CI de ce nouveau test et la couverture actualisée restent à vérifier sur le HEAD courant ; ne pas présumer du résultat.
