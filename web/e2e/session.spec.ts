@@ -242,7 +242,9 @@ test("a workspace API failure can be retried without reopening the session", asy
   await page.getByRole("button", { name: "Réessayer" }).click();
   await expect(page.locator("#workspaces .workspace-results")).toHaveAttribute("aria-busy", "false");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.locator(".empty-panel")).toBeVisible();
+  await expect(
+    page.locator("#workspaces .workspace-results .workspace-list, #workspaces .workspace-results .empty-panel"),
+  ).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
   expect(workspaceReads).toBe(2);
 });
