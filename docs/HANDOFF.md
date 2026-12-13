@@ -940,3 +940,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le constat de non-annonce des résultats asynchrones est corrigé dans l'interface par la région nommée `aria-live="polite"` / `aria-busy`; le test Chromium vérifie les attributs et l'état final liste/vide.
 - Le registre qualité a été actualisé. WEB-02 reste partiellement ouvert uniquement pour un essai manuel avec un lecteur d'écran réel ; aucune prétention d'audit WCAG complet.
 - Cette passation documentaire constitue un nouveau commit ; vérifier la CI sur le HEAD qui la contient. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — WEB-03 cohérence des erreurs de déconnexion (13 décembre 2026)
+
+- HEAD de départ : `6d01bd7dd2d69401b832179333b9f98c229e8ae6`, CI #274 / run `49091545070` verte 4/4.
+- Revue de `web/src/App.tsx`, client OpenAPI, bootstrap/session, traductions et tests navigateur : le traitement des erreurs de bootstrap et de chargement existe ; le changement de langue est déjà exercé dans le test d'accessibilité. Un défaut de libellé a été trouvé pour l'échec de déconnexion : le message était juste, mais son titre indiquait à tort une erreur de chargement des espaces.
+- Correction dans `web/src/App.tsx` : titre de l'alerte sélectionné selon le code d'erreur ; ajout des traductions FR/EN dans `web/src/i18n.ts`. Pas de changement de protocole, de logique de session, de backend ou de dépendance.
+- Test ajouté dans `web/e2e/session.spec.ts` : simule un HTTP 503 au DELETE de session et vérifie le titre/message corrects, la conservation de l'état connecté et l'absence du titre erroné.
+- Le registre `docs/QUALITY_REVIEW.md` décrit la découverte, le correctif et les scénarios WEB-03 encore à couvrir (bootstrap/GET 5xx et thème). Vérifier la CI sur le HEAD qui contient cette passation avant toute autre correction.
+- Commits successifs : App `03cef53594b6ec4e324a16ac4dcfb04667c01b7c`, traductions `485c92af23159d6951f68a35748ea10a7a02e11c`, test `2ba5196c76c84c630cd03f02d6be076626b6b91d`, registre qualité `e0dca0063842431ce57c94557f0273e751d28339`. Ce document crée le commit suivant.
+- PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
