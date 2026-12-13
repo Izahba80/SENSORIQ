@@ -183,7 +183,11 @@ def test_private_access_and_credential_fields_are_redacted_everywhere() -> None:
     record = json.loads(stream.getvalue())
     event = record["event"]
     for secret in (
-        "private-value", "access-value", "credential-value", "passwd-value", "phrase-value",
+        "private-value",
+        "access-value",
+        "credential-value",
+        "passwd-value",
+        "phrase-value",
     ):
         assert secret not in event
     assert "private_key=***" in event
