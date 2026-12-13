@@ -975,3 +975,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le filtre reconnaît maintenant ces familles de noms, avec normalisation des séparateurs déjà appliquée aux clés structurées. Les tests vérifient les cinq variantes en texte libre et dans un objet structuré, tout en confirmant qu'un champ non sensible reste visible.
 - Commits : correctif 10e6d574fda1900fed923f2fd64a23f367921e83 ; tests d2d13abce211ad447c19fe7ee9262f83a0fd2285.
 - Validation CI sur le HEAD documentaire final en attente. Ne pas considérer SEC-02 entièrement clos avant réussite des quatre jobs sur ce HEAD.
+
+
+### SEC-02 — correction du formatage du test (13 décembre 2026)
+
+- CI #311 / run `49108078955` : Windows et Ubuntu échouaient tous deux à l’étape `Format` ; PostgreSQL Integration et Browser E2E Chromium réussissaient.
+- Les journaux Ruff identifient un seul bloc non formaté dans `tests/unit/test_logging.py` : cinq valeurs d’essai placées sur une seule ligne. Aucun échec de test fonctionnel ou de logique de masquage n’a été observé.
+- Correction limitée au formatage de cette liste, sans modification des assertions ni du code de production. Commit `efcedc4ee83db9aba29a413612204039a580e2cd`.
+- CI du nouveau HEAD documentaire à vérifier avant clôture de SEC-02. Ne pas poursuivre l’audit tant que les quatre jobs ne sont pas verts.
