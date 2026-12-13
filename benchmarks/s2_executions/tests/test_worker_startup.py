@@ -81,25 +81,25 @@ def test_linux_parent_death_signal_kills_worker_and_descendant(tmp_path: Path) -
     ready_file = tmp_path / "worker-ready"
 
     child_code = (
-        "import os, subprocess, sys, time\\n"
-        "from pathlib import Path\\n"
-        "from benchmarks.s2_executions._posix import die_with_parent\\n"
-        "if not die_with_parent(): raise SystemExit(2)\\n"
-        "grandchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\\n"
-        f"Path({str(ready_file)!r}).write_text(f'{os.getpid()} {grandchild.pid}', encoding='utf-8')\\n"
-        "time.sleep(60)\\n"
+        "import os, subprocess, sys, time\n"
+        "from pathlib import Path\n"
+        "from benchmarks.s2_executions._posix import die_with_parent\n"
+        "if not die_with_parent(): raise SystemExit(2)\n"
+        "grandchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"Path({str(ready_file)!r}).write_text(f'{{os.getpid()}} {{grandchild.pid}}', encoding='utf-8')\n"
+        "time.sleep(60)\n"
     )
     parent_code = (
-        "import subprocess, sys, time, os\\n"
-        "from pathlib import Path\\n"
-        f"ready = Path({str(ready_file)!r})\\n"
-        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}], start_new_session=True)\\n"
-        "deadline = time.monotonic() + 10\\n"
-        "while not ready.exists():\\n"
-        "    if child.poll() is not None: raise SystemExit('worker exited before readiness')\\n"
-        "    if time.monotonic() >= deadline: raise SystemExit('worker readiness timeout')\\n"
-        "    time.sleep(0.02)\\n"
-        "os._exit(0)\\n"
+        "import subprocess, sys, time, os\n"
+        "from pathlib import Path\n"
+        f"ready = Path({str(ready_file)!r})\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}], start_new_session=True)\n"
+        "deadline = time.monotonic() + 10\n"
+        "while not ready.exists():\n"
+        "    if child.poll() is not None: raise SystemExit('worker exited before readiness')\n"
+        "    if time.monotonic() >= deadline: raise SystemExit('worker readiness timeout')\n"
+        "    time.sleep(0.02)\n"
+        "os._exit(0)\n"
     )
 
     parent = subprocess.Popen(  # noqa: S603 - exécutable Python et code de test contrôlés localement
