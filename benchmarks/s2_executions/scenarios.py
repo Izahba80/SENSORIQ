@@ -708,9 +708,7 @@ def parent_death(run: Run) -> dict[str, Any]:
             ),
             "workers_gone": workers_gone,
             "descendants_gone_after_s": (
-                round(descendants_gone_after_s, 3)
-                if descendants_gone_after_s is not None
-                else None
+                round(descendants_gone_after_s, 3) if descendants_gone_after_s is not None else None
             ),
             "descendants_gone": descendants_gone,
             "leftover_worker_pids": [pid for pid in workers if not _gone(pid)],
