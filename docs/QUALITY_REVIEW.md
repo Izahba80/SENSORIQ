@@ -862,3 +862,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le test de récupération après rollback passe sur SQLite et PostgreSQL via le helper partagé : après les échecs d'écriture, une nouvelle création conserve l'espace et son événement d'audit. Le point de récupération transactionnelle est clôturé pour les scénarios couverts.
 - Aucun changement de production, migration, dépendance ou configuration dans le correctif Ruff ; seul le format de l'assertion a changé.
 - Prochaine revue ciblée : SEC-01, test d'intégration de l'intercepteur frontend `openapi-fetch` sur HTTP 401 `auth.required`. Les tests Chromium actuels couvrent la déconnexion multi-onglets et l'expiration, mais leur requête 401 de vérification utilise `fetch` natif et ne sollicite pas directement l'intercepteur `web/src/api/client.ts`. Aucun défaut de production n'est encore démontré.
+
+
+
+### SEC-01 — test E2E de l'intercepteur openapi-fetch ajouté (13 décembre 2026)
+
+- Ajout dans `web/e2e/session.spec.ts` d'un parcours navigateur dédié : échange d'un jeton de lancement, création puis affichage d'un espace protégé, révocation côté serveur, rechargement de l'application et observation du GET des espaces en HTTP 401.
+- Le GET de vérification est exécuté par le code applicatif via `openapi-fetch`, donc traverse réellement l'intercepteur de `web/src/api/client.ts`. Le test vérifie ensuite l'affichage de l'état « déconnecté », la disparition de l'espace et l'absence du bouton de déconnexion.
+- Aucun code de production, schéma API, dépendance ou configuration modifié. Le test est ajouté mais reste **non validé** jusqu'à réussite de la CI Chromium et des quatre jobs sur le nouveau HEAD.
+- Le scénario complète le test multi-onglets existant, qui continue de vérifier la révocation et les réponses tardives.
