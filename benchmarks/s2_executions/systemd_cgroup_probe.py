@@ -4,6 +4,7 @@ This probe never allocates memory intentionally. It reports AVAILABLE only after
 systemd creates a transient scope, memory.max is verified, a child inherits the
 scope, and stopping the scope removes both processes.
 """
+
 from __future__ import annotations
 
 import json
@@ -108,9 +109,8 @@ def main() -> int:
                 stderr = ""
                 if process.poll() is not None:
                     _, stderr = process.communicate(timeout=2)
-                report["reason"] = (
-                    "transient scope could not be started; "
-                    + (stderr.strip()[-1200:] or "no worker marker was produced")
+                report["reason"] = "transient scope could not be started; " + (
+                    stderr.strip()[-1200:] or "no worker marker was produced"
                 )
                 return emit(report)
 
@@ -146,9 +146,9 @@ def main() -> int:
             mount_path = Path("/sys/fs/cgroup") / group.lstrip("/")
             memory_max = mount_path / "memory.max"
             if configured_limit == MEMORY_LIMIT_BYTES and memory_max.is_file():
-                report["memory_max_verified"] = (
-                    memory_max.read_text(encoding="utf-8").strip() == str(MEMORY_LIMIT_BYTES)
-                )
+                report["memory_max_verified"] = memory_max.read_text(
+                    encoding="utf-8"
+                ).strip() == str(MEMORY_LIMIT_BYTES)
             report["worker_placed"] = cgroup_path(worker_pid) == group
             report["child_placed"] = cgroup_path(child_pid) == group
 
