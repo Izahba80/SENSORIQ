@@ -31,8 +31,8 @@ INLINE_SECRET_PATTERN = re.compile(
     r"""(?i)(?<![A-Za-z0-9_])(["']?)([A-Za-z0-9_-]*(?:password|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|authorization|cookie|passwd|passphrase)[A-Za-z0-9_-]*)\1(\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)"""
 )
 BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
-BASIC_AUTH_PATTERN = re.compile(
-    r"(?i)(?<![A-Za-z0-9_])(authorization\s*[:=]\s*)Basic\s+[A-Za-z0-9+/]+=*"
+HTTP_AUTH_HEADER_PATTERN = re.compile(
+    r"(?im)(?<![A-Za-z0-9_-])((?:proxy-)?authorization\s*[:=]\s*)[^\\r\\n]*"
 )
 LOG_LEVELS = {
     "DEBUG": logging.DEBUG,
@@ -43,7 +43,7 @@ LOG_LEVELS = {
 
 
 def _redact_text(value: str) -> str:
-    value = BASIC_AUTH_PATTERN.sub(r"\1***", value)
+    value = HTTP_AUTH_HEADER_PATTERN.sub(r"\1***", value)
     value = BEARER_PATTERN.sub("Bearer ***", value)
     return INLINE_SECRET_PATTERN.sub(r"\1\2\1\3***", value)
 
