@@ -1081,3 +1081,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Correction minimale appliquée dans `tests/unit/test_logging.py`, commit `9584ff0ac9b1479f6a0306d1311d0db357b69908`. Le code de sécurité et les assertions restent inchangés.
 - `docs/QUALITY_REVIEW.md` mis à jour au commit `8e08fd63f148e3fe5fa12508ecdbef65a2b0047a`. Ce document de passation est maintenant à mettre à jour dans ce commit.
 - CI du HEAD documentaire final à vérifier. Ne pas clôturer SEC-02 avant le succès des quatre jobs (Windows, Ubuntu, PostgreSQL, Chromium). PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée.
+
+## Passation — SEC-02 validé, contrôle navigateur CSP ajouté (13 décembre 2026)
+
+- CI #334 / run `49119355614` a terminé avec succès 4/4 sur le HEAD `ae60436a2e84f91a50e69c24455aed90181015a3` : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium. Le contrôle PostgreSQL comprend aussi le cycle downgrade/upgrade.
+- SEC-02 est validé sur le périmètre couvert : filtrage des secrets structurés et libres, clés sensibles, Bearer, Authorization/Proxy-Authorization et blocs de clés privées PEM. Le dernier défaut CI précédent était uniquement une ligne blanche Ruff dans le test PEM ; la correction de style est incluse dans le HEAD validé.
+- Revue statique CSP : politique same-origin et anti-framing dans `src/sensoriq/api/app.py`; `web/index.html` et le frontend examinés chargent les scripts, styles et ressources depuis l'origine locale. Aucun script/style inline ni CDN/font distante repéré dans les fichiers revus.
+- Ajout d'un test Chromium dans `web/e2e/session.spec.ts` qui capture `securitypolicyviolation`, vérifie l'en-tête CSP, le rendu SPA et les interactions de thème/langue. Commits : `e54f8e9a287031c8e8dfdc23f1d1cfd740a431b5`, puis correction du nom accessible français `3a6d51b1a135f6ad5c23e7d76228d321ed2b80c8`.
+- `docs/QUALITY_REVIEW.md` consigne cette revue et la validation SEC-02 au commit `6011ca59dfdd5fab2873122fb839d43b7cf4da20`. La présente passation doit être incluse dans le HEAD final avant de conclure sur la CI du test CSP.
+- **État de CI du HEAD après test CSP et documentation : en attente de vérification.** Vérifier les quatre jobs sur le HEAD exact. En cas d'échec, examiner le log précis et corriger uniquement la cause démontrée.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; PR #1 et PR #2 restent également ouvertes. `main` n'est pas modifiée et reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Aucun merge sans autorisation explicite.
