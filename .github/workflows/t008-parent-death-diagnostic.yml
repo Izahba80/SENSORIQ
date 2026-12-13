@@ -69,6 +69,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: t008-parent-death-report
-          path: |\n            parent-death-report.json\n            systemd-scope-probe.txt
+          path: |
+            parent-death-report.json
+            systemd-scope-probe.txt
           if-no-files-found: warn
           retention-days: 14
