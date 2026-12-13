@@ -1,0 +1,19 @@
+# Vérification « zéro modification du dépôt » (copie propre du dépôt T-001, Linux)
+$ uv run --with psutil pytest benchmarks/s2_executions/tests -q
+SKIPPED [1] benchmarks/s2_executions/tests/test_confinement.py:186: création suspendue : Windows
+SKIPPED [1] benchmarks/s2_executions/tests/test_confinement.py:217: création suspendue : Windows
+43 passed, 2 skipped in 5.62s
+$ uv run --with psutil python -m benchmarks.s2_executions --quick --scenario claim_contention --scenario orphans --out q.json
+PASS     claim.exactly_once[NORMAL]
+PASS     claim.latency_p95_ms[NORMAL]
+PASS     orphan.heartbeat_detection
+PASS     orphan.process_exit_detection
+PASS     orphan.requeue_and_resume
+PASS     orphan.zombie_fencing
+PASS     orphan.zombie_cannot_replace_result
+Rapport : /tmp/q.json  (0 constat(s) en échec)
+$ uv run --with types-psutil --with psutil mypy --explicit-package-bases benchmarks/s2_executions
+Success: no issues found in 23 source files
+$ git status --short   (fichiers du dépôt modifiés par l installation)
+?? benchmarks/s2_executions/
+$ git diff --stat   (doit être vide)

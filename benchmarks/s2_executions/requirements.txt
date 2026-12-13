@@ -1,0 +1,6 @@
+# Dépendances du banc S2 en mode autonome (hors dépôt SensorIQ)
+psutil>=5.9
+pytest>=8.0
+# facultatifs : les scénarios qui en ont besoin sont adaptés s'ils manquent
+numpy
+duckdb

@@ -1,0 +1,13 @@
+# Répétabilité (Linux, 1 cœur, 4 Go)
+
+## 3 runs rapides (sans NumPy ni DuckDB : les constats qui en dépendent sont « skipped »)
+statuts identiques sur les 3 runs : True (19 constats)
+répartition : {'info': 3, 'pass': 15, 'skipped': 1}
+
+## 2 runs complets (avec NumPy et DuckDB)
+statuts identiques sur les 2 runs : True (21 constats)
+répartition : {'info': 3, 'pass': 18}
+
+## Ce qui varie d'un run à l'autre (mesures de temps, propres à la machine)
+run1: prise NORMAL 701.1 jobs/s (p95 1.654 ms) ; FULL 360.8 jobs/s (p95 9.739 ms) ; annulation coopérative p95 0.103 s
+run2: prise NORMAL 645.2 jobs/s (p95 1.839 ms) ; FULL 331.7 jobs/s (p95 18.678 ms) ; annulation coopérative p95 0.104 s

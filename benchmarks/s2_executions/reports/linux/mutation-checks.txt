@@ -1,0 +1,28 @@
+# Contrôles par mutation (Linux) : chaque test visé doit ÉCHOUER quand on casse volontairement le code
+# Méthode : modification temporaire d'une ligne, exécution des seuls tests visés, restauration du fichier.
+
+### MUTATION : 1. finish() n'exige plus d'être le propriétaire (worker, tentative)
+E       AssertionError: assert True is False
+E        +  where True = <function finish at 0x7f9233b5dee0>(<sqlite3.Connection object at 0x7f9233b95d50>, '79edbdec3fa340a39c79b37786dfd036', 'w1', 1, 'succeeded')
+E        +    where <function finish at 0x7f9233b5dee0> = store.finish
+
+### MUTATION : 2. suppression du contrôle de propriété avant publication
+E       AssertionError: assert 1 == 0
+E        +  where 1 = <function count_objects at 0x7f5489ad5da0>((PosixPath('/tmp/pytest-of-root/pytest-18/test_blocking_task_that_finish0') / 'objects'))
+E        +    where <function count_objects at 0x7f5489ad5da0> = objects.count_objects
+
+### MUTATION : 3. le scratch devient partagé entre les tentatives
+E       AssertionError: assert PosixPath('/tmp/pytest-of-root/pytest-19/test_scratch_dirs_are_isolated0/job') != PosixPath('/tmp/pytest-of-root/pytest-19/test_scratch_dirs_are_isolated0/job')
+1 failed, 43 deselected in 0.13s
+
+### MUTATION : 4. le processus est repris AVANT le rattachement confirmé
+E       AssertionError: assert ['spawn', 're...ns', 'resume'] == ['spawn', 'at...ns', 'resume']
+E
+E         At index 1 diff: 'resume' != 'attach'
+
+### MUTATION : 5. le battement de cœur ne signale plus la perte de propriété
+E       assert not True
+E        +  where True = is_alive()
+E        +    where is_alive = <Thread(Thread-1 (target), started daemon 139990589052608)>.is_alive
+
+# Après restauration : 43 passed, 2 skipped in 5.32s

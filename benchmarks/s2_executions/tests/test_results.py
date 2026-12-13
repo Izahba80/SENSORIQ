@@ -1,0 +1,97 @@
+# ruff: noqa: S101  (assert est l'idiome des tests pytest)
+"""Protection des résultats : scratch par tentative, promotion atomique, pointeur gardé (§6.1)."""
+
+import hashlib
+from contextlib import closing
+from pathlib import Path
+
+from benchmarks.s2_executions import objects, store
+from benchmarks.s2_executions.scenarios import Run, Sizing, zombie_fencing
+
+SMALL = Sizing("test", 40, 2, ("NORMAL",), 0.25, 1.0, 0.2, 1, 0.5, 100, 200, (100,), 300, 1)
+
+
+def test_scratch_dirs_are_isolated_per_attempt(tmp_path: Path) -> None:
+    first = objects.scratch_dir(tmp_path, "job", 1)
+    second = objects.scratch_dir(tmp_path, "job", 2)
+    assert first != second
+    assert first not in second.parents
+    assert second not in first.parents
+
+
+def test_promote_is_atomic_and_content_addressed(tmp_path: Path) -> None:
+    source = tmp_path / "result.json"
+    source.write_bytes(b'{"a": 1}')
+    sha = objects.promote_file(tmp_path / "objects", source)
+    assert sha == hashlib.sha256(b'{"a": 1}').hexdigest()
+    assert not source.exists()  # renommé, pas copié
+    assert objects.object_path(tmp_path / "objects", sha).read_bytes() == b'{"a": 1}'
+
+
+def test_promote_never_overwrites_an_existing_object(tmp_path: Path) -> None:
+    objects_dir = tmp_path / "objects"
+    first = tmp_path / "a.json"
+    first.write_bytes(b"same")
+    sha = objects.promote_file(objects_dir, first)
+    before = objects.object_path(objects_dir, sha).stat().st_mtime_ns
+
+    second = tmp_path / "b.json"
+    second.write_bytes(b"same")  # même contenu, autre tentative
+    assert objects.promote_file(objects_dir, second) == sha
+    assert not second.exists()
+    assert objects.object_path(objects_dir, sha).stat().st_mtime_ns == before
+    assert objects.count_objects(objects_dir) == 1
+
+
+def test_old_attempt_cannot_replace_the_result_of_a_newer_attempt(tmp_path: Path) -> None:
+    """Exigence de revue : la tentative 1 reprend après le résultat de la tentative 2."""
+    db = tmp_path / "queue.db"
+    objects_dir = tmp_path / "objects"
+    scratch_root = tmp_path / "scratch"
+    store.init_db(db)
+    with closing(store.connect(db)) as conn:
+        job = store.enqueue(conn, "t")
+        first = store.claim(conn, "w1", now=100.0)  # tentative 1 : le futur zombie
+        assert first is not None
+        scratch1 = objects.scratch_dir(scratch_root, job, first.attempt)
+        scratch1.mkdir(parents=True)
+        (scratch1 / "result.json").write_text('{"attempt": 1}')
+
+        store.sweep_orphans(conn, stale_before=200.0, now=200.0, requeue=True)
+        second = store.claim(conn, "w2", now=201.0)  # tentative 2
+        assert second is not None
+        scratch2 = objects.scratch_dir(scratch_root, job, second.attempt)
+        scratch2.mkdir(parents=True)
+        (scratch2 / "result.json").write_text('{"attempt": 2}')
+        assert scratch1 != scratch2  # aucun fichier partagé entre tentatives
+
+        sha2 = objects.promote_file(objects_dir, scratch2 / "result.json")
+        assert store.finish(conn, job, "w2", second.attempt, "succeeded", result_sha256=sha2)
+
+        # La tentative 1 se réveille. PIRE CAS : elle promeut son fichier sans contrôle préalable.
+        sha1 = objects.promote_file(objects_dir, scratch1 / "result.json")
+        accepted = store.finish(conn, job, "w1", first.attempt, "succeeded", result_sha256=sha1)
+
+        assert accepted is False  # l'instruction gardée refuse
+        row = store.get(conn, job)
+        assert row["state"] == "succeeded"
+        assert row["worker_id"] == "w2"
+        assert row["result_sha256"] == sha2  # le pointeur n'a pas bougé
+        assert objects.read_json(objects_dir, sha2) == {"attempt": 2}  # résultat 2 intact
+        assert sha1 != sha2  # l'objet de la tentative 1 existe mais n'est référencé par personne
+
+
+def test_zombie_with_real_processes_cannot_replace_the_result(tmp_path: Path) -> None:
+    """Même séquence avec de vrais processus : tentative 1 endormie, tentative 2 publie, réveil."""
+    out = zombie_fencing(Run(tmp_path, SMALL))
+    assert out["requeued"] is True
+    assert out["zombie_was_asleep_when_attempt2_finished"] is True
+    assert out["zombie_outcomes"] == {"lost_ownership": 1}
+    assert out["final_state"] == "succeeded"
+    assert out["claim_count"] == 2
+    assert out["finished_by"] == "w-z2"
+    assert out["result_of_attempt2"] == {"attempt": 2}
+    assert out["final_result"] == {"attempt": 2}
+    assert out["result_intact"] is True
+    assert out["objects_in_store"] == 1  # le zombie n'a rien publié
+    assert out["scratch_files_left"] == 0

@@ -1,0 +1,256 @@
+"""Worker du spike S2 : prend des exécutions dans la file SQLite et les traite.
+
+Lancé par le superviseur : ``python -m benchmarks.s2_executions.worker --db ... --worker-id ...``
+
+Règle de propriété : un worker n'agit sur une exécution que tant qu'il en est le propriétaire
+(même worker, même tentative, état ``running``). Dès qu'il constate la perte de propriété, il
+interrompt le travail, ne publie RIEN et n'essaie pas de changer l'état de l'exécution.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import importlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from benchmarks.s2_executions import objects, platform_ops, store
+from benchmarks.s2_executions.tasks import TASKS, Cancelled, OwnershipLost, TaskContext
+
+
+class Heartbeat(threading.Thread):
+    """Renouvelle le battement de cœur dans un fil dédié, avec sa propre connexion SQLite.
+
+    Si le battement est refusé (le worker n'est plus propriétaire), ``lost_event`` est levé et
+    le fil s'arrête : il ne tentera plus jamais de se faire passer pour le propriétaire.
+    """
+
+    def __init__(
+        self, db: str, exec_id: str, worker_id: str, attempt: int, interval: float, sync: str
+    ) -> None:
+        super().__init__(daemon=True)
+        self._args = (db, exec_id, worker_id, attempt, sync)
+        self._interval = interval
+        self._stop_event = threading.Event()
+        self.paused = threading.Event()
+        self.lost_event = threading.Event()
+
+    def run(self) -> None:
+        db, exec_id, worker_id, attempt, sync = self._args
+        conn = store.connect(db, synchronous=sync)
+        try:
+            while not self._stop_event.wait(self._interval):
+                if self.paused.is_set():
+                    continue
+                try:
+                    if not store.heartbeat(conn, exec_id, worker_id, attempt):
+                        self.lost_event.set()
+                        return
+                except sqlite3.OperationalError:
+                    continue  # verrou non obtenu : on réessaiera au prochain battement
+        finally:
+            conn.close()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        self.join(timeout=5)
+
+
+class CancelPoller:
+    """Lit l'indicateur d'annulation en base, au plus une fois par ``interval`` secondes."""
+
+    def __init__(self, conn: sqlite3.Connection, exec_id: str, interval: float) -> None:
+        self._conn = conn
+        self._exec_id = exec_id
+        self._interval = interval
+        self._last = 0.0
+        self._value = False
+
+    def __call__(self) -> bool:
+        now = time.monotonic()
+        if not self._value and now - self._last >= self._interval:
+            self._last = now
+            self._value = store.is_cancel_requested(self._conn, self._exec_id)
+        return self._value
+
+
+def _parse(argv: list[str] | None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="s2-worker")
+    p.add_argument("--db", required=True)
+    p.add_argument("--worker-id", required=True)
+    p.add_argument("--objects-dir", required=True)
+    p.add_argument("--scratch-dir", required=True)
+    p.add_argument("--stats-out", required=True)
+    p.add_argument("--max-jobs", type=int, default=0, help="0 = illimité")
+    p.add_argument("--idle-exit", type=float, default=2.0, help="quitter après N s sans travail")
+    p.add_argument("--poll-ms", type=int, default=20)
+    p.add_argument("--heartbeat-s", type=float, default=0.5)
+    p.add_argument("--cancel-poll-ms", type=int, default=100)
+    p.add_argument("--synchronous", default="NORMAL")
+    p.add_argument("--mem-limit-mb", type=int, default=0)
+    p.add_argument(
+        "--mem-mechanism",
+        default="none",
+        choices=["none", "rlimit_as", "job_process_memory", "job_aggregate_memory"],
+        help="seul rlimit_as est posé par le worker ; les job_* le sont par le superviseur",
+    )
+    p.add_argument("--preimport", default="")
+    p.add_argument("--die-with-parent", action="store_true")
+    p.add_argument(
+        "--spawn-child-first",
+        default="",
+        help="(test) lance un fils AVANT toute autre action et écrit ses pid dans ce fichier",
+    )
+    return p.parse_args(argv)
+
+
+def _spawn_child_first(pid_file: str) -> None:
+    """Crochet de test : un fils créé dès la 1re instruction doit être confiné lui aussi."""
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+    Path(pid_file).write_text(
+        json.dumps({"worker": os.getpid(), "child": child.pid}), encoding="utf-8"
+    )
+
+
+def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.Claim) -> str:
+    """Exécute une exécution prise en charge. Renvoie l'issue (pour les statistiques).
+
+    Issues : ``succeeded``, ``failed``, ``cancelled``, ``lost_ownership``. Dans le dernier cas,
+    rien n'est publié et l'état de l'exécution n'est PAS touché.
+    """
+    worker_id = args.worker_id
+    scratch = objects.scratch_dir(Path(args.scratch_dir), claim.id, claim.attempt)
+    scratch.mkdir(parents=True, exist_ok=True)
+    beat = Heartbeat(
+        args.db, claim.id, worker_id, claim.attempt, args.heartbeat_s, args.synchronous
+    )
+    beat.start()
+    cancel_requested = CancelPoller(conn, claim.id, args.cancel_poll_ms / 1000)
+
+    def progress(value: float) -> None:
+        if not store.set_progress(conn, claim.id, worker_id, claim.attempt, value):
+            beat.lost_event.set()
+            raise OwnershipLost
+
+    def should_cancel() -> bool:
+        return beat.lost_event.is_set() or cancel_requested()
+
+    ctx = TaskContext(
+        attempt=claim.attempt,
+        progress=progress,
+        should_cancel=should_cancel,
+        pause_heartbeat=lambda flag: beat.paused.set() if flag else beat.paused.clear(),
+        result_path=scratch / "result.json",
+        owned=lambda: not beat.lost_event.is_set(),
+    )
+    state: str
+    error: dict[str, Any] | None = None
+    try:
+        try:
+            if not store.record_run(conn, claim.id, claim.attempt, worker_id):
+                state, error = "failed", {"code": "double_run"}
+            else:
+                TASKS[claim.kind](claim.params, ctx)
+                state = "succeeded"
+        except OwnershipLost:
+            state = "lost_ownership"
+        except Cancelled:
+            state = "lost_ownership" if beat.lost_event.is_set() else "cancelled"
+        except MemoryError:
+            state, error = "failed", {"code": "resource.memory_exceeded", "source": "memory_error"}
+        except Exception as exc:
+            state, error = "failed", {"code": "task.exception", "type": type(exc).__name__}
+        finally:
+            beat.stop()
+
+        # --- publication : uniquement si le worker est (et reste) propriétaire -----------------
+        if state == "lost_ownership" or beat.lost_event.is_set():
+            return "lost_ownership"
+        result_sha: str | None = None
+        if state == "succeeded":
+            if not store.still_owner(conn, claim.id, worker_id, claim.attempt):
+                return "lost_ownership"  # contrôle avant publication : rien n'est promu
+            if ctx.result_path.exists():
+                result_sha = objects.promote_file(Path(args.objects_dir), ctx.result_path)
+        # L'instruction gardée enregistre l'état ET le pointeur de résultat d'un seul coup.
+        accepted = store.finish(
+            conn, claim.id, worker_id, claim.attempt, state, error, result_sha256=result_sha
+        )
+        return state if accepted else "lost_ownership"
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            scratch.parent.rmdir()
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse(argv)
+    if args.spawn_child_first:
+        _spawn_child_first(args.spawn_child_first)
+    platform_ops.suppress_crash_dialogs()
+    if args.die_with_parent:
+        platform_ops.die_with_parent()
+    if args.mem_limit_mb and args.mem_mechanism == "rlimit_as":
+        platform_ops.apply_address_space_limit(args.mem_limit_mb)
+
+    stats: dict[str, Any] = {
+        "worker_id": args.worker_id,
+        "claim_ms": [],
+        "empty_polls": 0,
+        "busy_errors": 0,
+        "outcomes": {},
+        "exit": "idle",
+    }
+    try:
+        for name in filter(None, args.preimport.split(",")):
+            importlib.import_module(name)
+    except ImportError as exc:
+        stats["exit"] = f"preimport_failed: {exc}"
+        Path(args.stats_out).write_text(json.dumps(stats), encoding="utf-8")
+        return 3
+
+    conn = store.connect(args.db, synchronous=args.synchronous)
+    stats["ready_at"] = time.time()
+    done = 0
+    idle_since = time.monotonic()
+    try:
+        while True:
+            started = time.perf_counter()
+            try:
+                claim = store.claim(conn, args.worker_id)
+            except sqlite3.OperationalError:
+                stats["busy_errors"] += 1
+                time.sleep(args.poll_ms / 1000)
+                continue
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            if claim is None:
+                stats["empty_polls"] += 1
+                if args.idle_exit and time.monotonic() - idle_since > args.idle_exit:
+                    break
+                time.sleep(args.poll_ms / 1000)
+                continue
+            stats["claim_ms"].append(round(elapsed_ms, 3))
+            outcome = run_claim(args, conn, claim)
+            stats["outcomes"][outcome] = stats["outcomes"].get(outcome, 0) + 1
+            done += 1
+            idle_since = time.monotonic()
+            if args.max_jobs and done >= args.max_jobs:
+                stats["exit"] = "max_jobs"
+                break
+    finally:
+        conn.close()
+        Path(args.stats_out).write_text(json.dumps(stats), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

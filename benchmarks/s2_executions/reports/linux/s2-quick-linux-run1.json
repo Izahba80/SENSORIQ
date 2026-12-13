@@ -1,0 +1,662 @@
+{
+  "spike": "S2",
+  "created_at": "2026-12-12T20:04:19+0000",
+  "sizing": "quick",
+  "environment": {
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "cpu_count": 1,
+    "ram_gb": 3.9,
+    "ram_available_gb": 3.5,
+    "sqlite": "3.45.1",
+    "psutil": "7.2.2",
+    "numpy": null,
+    "duckdb": null,
+    "worker_start_mode": "nouveau groupe de processus créé par le fils avant exec (pas de fenêtre)"
+  },
+  "memory_mechanisms": {
+    "rlimit_as": {
+      "platform": "posix",
+      "scope": "per_process",
+      "measures": "espace d'adressage virtuel (pas la mémoire résidente)",
+      "enforcement": "noyau : l'allocation échoue (MemoryError)",
+      "bounds_process_tree": false,
+      "note": "chaque processus fils hérite de SA propre limite : la somme n'est pas bornée"
+    },
+    "job_process_memory": {
+      "platform": "windows",
+      "scope": "per_process",
+      "measures": "mémoire validée (commit) de chaque processus du job",
+      "enforcement": "noyau : l'allocation échoue",
+      "bounds_process_tree": false,
+      "api": "JOB_OBJECT_LIMIT_PROCESS_MEMORY",
+      "note": "appliquée à chaque processus séparément, PAS à l'ensemble du job"
+    },
+    "job_aggregate_memory": {
+      "platform": "windows",
+      "scope": "aggregate_job_tree",
+      "measures": "mémoire validée (commit) cumulée de tous les processus du job",
+      "enforcement": "noyau : l'allocation qui dépasserait le cumul échoue",
+      "bounds_process_tree": true,
+      "api": "JOB_OBJECT_LIMIT_JOB_MEMORY",
+      "note": "mécanisme supplémentaire, distinct de la limite par processus"
+    },
+    "rss_watchdog": {
+      "platform": "all",
+      "scope": "sampled_tree_sum",
+      "measures": "mémoire résidente (working set) cumulée de l'arbre, échantillonnée",
+      "enforcement": "superviseur : arrêt de l'arbre APRÈS détection (dépassement possible)",
+      "bounds_process_tree": true,
+      "note": "filet de sécurité, pas une barrière : un pic plus rapide que l'échantillon passe"
+    },
+    "duckdb_memory_limit": {
+      "platform": "all",
+      "scope": "per_duckdb_instance",
+      "measures": "tampons gérés par DuckDB (pas le processus entier)",
+      "enforcement": "DuckDB déborde sur disque ou échoue proprement",
+      "bounds_process_tree": false
+    },
+    "cgroup_v2_memory_max": {
+      "platform": "linux",
+      "scope": "aggregate_group",
+      "measures": "mémoire du cgroup (résident + cache)",
+      "enforcement": "noyau : arrêt OOM à l'intérieur du groupe",
+      "bounds_process_tree": true,
+      "status": "sondé seulement (disponibilité), non exercé par ce banc"
+    }
+  },
+  "scenarios": {
+    "claim_contention": {
+      "by_sync": {
+        "NORMAL": {
+          "jobs": 240,
+          "states": {
+            "succeeded": 240
+          },
+          "double_claims": 0,
+          "never_claimed": 0,
+          "run_log_rows": 240,
+          "duration_s": 0.431,
+          "jobs_per_s": 556.8,
+          "claim_ms": {
+            "n": 240.0,
+            "p50": 0.069,
+            "p95": 1.184,
+            "p99": 3.256,
+            "max": 8.551
+          },
+          "busy_errors": 0,
+          "per_worker_jobs": {
+            "w0": 67,
+            "w1": 60,
+            "w2": 61,
+            "w3": 52
+          },
+          "workers_finished": true,
+          "workers_exit_codes": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "seconds": 2.0
+    },
+    "orphans": {
+      "heartbeat_only": {
+        "detect_s": 1.003,
+        "threshold_s": 1.0,
+        "sweep_s": 0.2,
+        "heartbeat_s": 0.25,
+        "final_state": "failed",
+        "error": "{\"code\": \"orphaned\", \"requeued\": false}"
+      },
+      "process_exit_watch": {
+        "detect_s": 0.042,
+        "sample_ms": 50,
+        "final_state": "failed",
+        "error": "{\"code\": \"orphaned\", \"detected_by\": \"process_exit\"}"
+      },
+      "requeue_and_resume": {
+        "requeued": true,
+        "final_state": "succeeded",
+        "claim_count": 2,
+        "finished_by": "w-c2"
+      },
+      "zombie_fencing": {
+        "requeued": true,
+        "zombie_was_asleep_when_attempt2_finished": true,
+        "zombie_outcomes": {
+          "lost_ownership": 1
+        },
+        "final_state": "succeeded",
+        "claim_count": 2,
+        "finished_by": "w-z2",
+        "result_of_attempt2": {
+          "attempt": 2
+        },
+        "final_result": {
+          "attempt": 2
+        },
+        "result_intact": true,
+        "objects_in_store": 1,
+        "scratch_files_left": 0
+      },
+      "seconds": 9.4
+    },
+    "cancellation": {
+      "cooperative": {
+        "cancel_poll_ms": 100,
+        "block_ms": 50,
+        "latency_s": {
+          "n": 3.0,
+          "p50": 0.101,
+          "p95": 0.102,
+          "p99": 0.102,
+          "max": 0.102
+        }
+      },
+      "forced": [
+        {
+          "total_s": 0.802,
+          "grace_s": 0.8,
+          "was_still_running_after_grace": true,
+          "final_state": "cancelled",
+          "tree_gone_after_s": 0.0,
+          "leftover_processes": 0
+        }
+      ],
+      "seconds": 2.2
+    },
+    "memory_watchdog": {
+      "limit_mb": 200,
+      "runs": [
+        {
+          "kind": "mem_hog",
+          "sample_ms": 50,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 221,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 220.9,
+          "overshoot_mb": 20.9,
+          "time_to_detect_s": 0.207
+        },
+        {
+          "kind": "mem_hog",
+          "sample_ms": 250,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 234,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 234.4,
+          "overshoot_mb": 34.4,
+          "time_to_detect_s": 0.211
+        },
+        {
+          "kind": "mem_spike",
+          "sample_ms": 50,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 295,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 294.9,
+          "overshoot_mb": 94.9,
+          "time_to_detect_s": 0.111
+        },
+        {
+          "kind": "mem_spike",
+          "sample_ms": 250,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 522,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 521.9,
+          "overshoot_mb": 321.9,
+          "time_to_detect_s": 0.205
+        }
+      ],
+      "seconds": 1.0
+    },
+    "memory_os_limit": {
+      "mechanism": "rlimit_as",
+      "semantics": {
+        "platform": "posix",
+        "scope": "per_process",
+        "measures": "espace d'adressage virtuel (pas la mémoire résidente)",
+        "enforcement": "noyau : l'allocation échoue (MemoryError)",
+        "bounds_process_tree": false,
+        "note": "chaque processus fils hérite de SA propre limite : la somme n'est pas bornée"
+      },
+      "limit_mb": 600,
+      "cgroup": {
+        "systemd_run": true,
+        "cgroup_v2": false,
+        "own_cgroup_writable": true
+      },
+      "runs": [
+        {
+          "lib": "python",
+          "case": "under",
+          "mb": 180,
+          "outcome": "ok",
+          "detail": null,
+          "worker_exit_code": 0,
+          "job_state": "succeeded",
+          "job_error": null
+        },
+        {
+          "lib": "python",
+          "case": "over",
+          "mb": 900,
+          "outcome": "memory_error",
+          "detail": null,
+          "worker_exit_code": 0,
+          "job_state": "succeeded",
+          "job_error": null
+        }
+      ],
+      "seconds": 0.2
+    },
+    "memory_limit_semantics": {
+      "limit_mb": 600,
+      "children": 2,
+      "child_mb": 360,
+      "tree_total_mb": 720,
+      "runs": [
+        {
+          "mechanism": "none",
+          "declared": null,
+          "job_state": "succeeded",
+          "child_outcomes": [
+            "ok",
+            "ok"
+          ],
+          "killed_by_watchdog": false,
+          "tree_bounded": false,
+          "peak_tree_rss_mb": 764.2
+        },
+        {
+          "mechanism": "rlimit_as",
+          "declared": {
+            "platform": "posix",
+            "scope": "per_process",
+            "measures": "espace d'adressage virtuel (pas la mémoire résidente)",
+            "enforcement": "noyau : l'allocation échoue (MemoryError)",
+            "bounds_process_tree": false,
+            "note": "chaque processus fils hérite de SA propre limite : la somme n'est pas bornée"
+          },
+          "job_state": "succeeded",
+          "child_outcomes": [
+            "ok",
+            "ok"
+          ],
+          "killed_by_watchdog": false,
+          "tree_bounded": false,
+          "peak_tree_rss_mb": 764.1
+        },
+        {
+          "mechanism": "rss_watchdog",
+          "declared": {
+            "platform": "all",
+            "scope": "sampled_tree_sum",
+            "measures": "mémoire résidente (working set) cumulée de l'arbre, échantillonnée",
+            "enforcement": "superviseur : arrêt de l'arbre APRÈS détection (dépassement possible)",
+            "bounds_process_tree": true,
+            "note": "filet de sécurité, pas une barrière : un pic plus rapide que l'échantillon passe"
+          },
+          "job_state": "failed",
+          "child_outcomes": [],
+          "killed_by_watchdog": true,
+          "tree_bounded": true,
+          "peak_tree_rss_mb": 672.7
+        }
+      ],
+      "seconds": 5.2
+    },
+    "duckdb_budget": {
+      "skipped": "duckdb absent",
+      "seconds": 0.0
+    },
+    "parent_death": {
+      "workers": 2,
+      "workers_gone_after_s": 0.011,
+      "leftover_pids": [],
+      "jobs_recovered_by_sweep": 2,
+      "seconds": 0.2
+    },
+    "spawn_latency": {
+      "bare": {
+        "n": 4.0,
+        "p50": 0.045,
+        "p95": 0.046,
+        "p99": 0.046,
+        "max": 0.046
+      },
+      "seconds": 0.3
+    }
+  },
+  "findings": [
+    {
+      "id": "claim.exactly_once[NORMAL]",
+      "status": "pass",
+      "detail": {
+        "succeeded": 240
+      }
+    },
+    {
+      "id": "claim.latency_p95_ms[NORMAL]",
+      "status": "pass",
+      "detail": {
+        "p95_ms": 1.184,
+        "seuil_ms": 50,
+        "jobs_per_s": 556.8,
+        "busy_errors": 0
+      }
+    },
+    {
+      "id": "orphan.heartbeat_detection",
+      "status": "pass",
+      "detail": {
+        "detect_s": 1.003,
+        "threshold_s": 1.0,
+        "sweep_s": 0.2,
+        "heartbeat_s": 0.25,
+        "final_state": "failed",
+        "error": "{\"code\": \"orphaned\", \"requeued\": false}",
+        "max_attendu_s": 1.95
+      }
+    },
+    {
+      "id": "orphan.process_exit_detection",
+      "status": "pass",
+      "detail": {
+        "detect_s": 0.042,
+        "sample_ms": 50,
+        "final_state": "failed",
+        "error": "{\"code\": \"orphaned\", \"detected_by\": \"process_exit\"}"
+      }
+    },
+    {
+      "id": "orphan.requeue_and_resume",
+      "status": "pass",
+      "detail": {
+        "requeued": true,
+        "final_state": "succeeded",
+        "claim_count": 2,
+        "finished_by": "w-c2"
+      }
+    },
+    {
+      "id": "orphan.zombie_fencing",
+      "status": "pass",
+      "detail": {
+        "requeued": true,
+        "zombie_was_asleep_when_attempt2_finished": true,
+        "zombie_outcomes": {
+          "lost_ownership": 1
+        },
+        "final_state": "succeeded",
+        "claim_count": 2,
+        "finished_by": "w-z2",
+        "result_of_attempt2": {
+          "attempt": 2
+        },
+        "final_result": {
+          "attempt": 2
+        },
+        "result_intact": true,
+        "objects_in_store": 1,
+        "scratch_files_left": 0
+      }
+    },
+    {
+      "id": "orphan.zombie_cannot_replace_result",
+      "status": "pass",
+      "detail": {
+        "requeued": true,
+        "zombie_was_asleep_when_attempt2_finished": true,
+        "zombie_outcomes": {
+          "lost_ownership": 1
+        },
+        "final_state": "succeeded",
+        "claim_count": 2,
+        "finished_by": "w-z2",
+        "result_of_attempt2": {
+          "attempt": 2
+        },
+        "final_result": {
+          "attempt": 2
+        },
+        "result_intact": true,
+        "objects_in_store": 1,
+        "scratch_files_left": 0
+      }
+    },
+    {
+      "id": "cancel.cooperative_p95_s",
+      "status": "pass",
+      "detail": {
+        "n": 3.0,
+        "p50": 0.101,
+        "p95": 0.102,
+        "p99": 0.102,
+        "max": 0.102,
+        "seuil_s": 0.5
+      }
+    },
+    {
+      "id": "cancel.forced_tree_kill",
+      "status": "pass",
+      "detail": [
+        {
+          "total_s": 0.802,
+          "grace_s": 0.8,
+          "was_still_running_after_grace": true,
+          "final_state": "cancelled",
+          "tree_gone_after_s": 0.0,
+          "leftover_processes": 0
+        }
+      ]
+    },
+    {
+      "id": "memory.watchdog_clean_failure",
+      "status": "pass",
+      "detail": [
+        {
+          "kind": "mem_hog",
+          "sample_ms": 50,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 221,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 220.9,
+          "overshoot_mb": 20.9,
+          "time_to_detect_s": 0.207
+        },
+        {
+          "kind": "mem_hog",
+          "sample_ms": 250,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 234,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 234.4,
+          "overshoot_mb": 34.4,
+          "time_to_detect_s": 0.211
+        },
+        {
+          "kind": "mem_spike",
+          "sample_ms": 50,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 295,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 294.9,
+          "overshoot_mb": 94.9,
+          "time_to_detect_s": 0.111
+        },
+        {
+          "kind": "mem_spike",
+          "sample_ms": 250,
+          "final_state": "failed",
+          "error": {
+            "code": "resource.memory_exceeded",
+            "mechanism": "rss_watchdog",
+            "scope": "somme RSS de l'arbre, échantillonnée",
+            "rss_mb": 522,
+            "limit_mb": 200
+          },
+          "rss_at_detection_mb": 521.9,
+          "overshoot_mb": 321.9,
+          "time_to_detect_s": 0.205
+        }
+      ]
+    },
+    {
+      "id": "memory.watchdog_overshoot_mb",
+      "status": "info",
+      "detail": {
+        "mem_hog@50ms": 20.9,
+        "mem_hog@250ms": 34.4,
+        "mem_spike@50ms": 94.9,
+        "mem_spike@250ms": 321.9
+      }
+    },
+    {
+      "id": "memory.os_limit_effective",
+      "status": "pass",
+      "detail": {
+        "python": "memory_error"
+      }
+    },
+    {
+      "id": "memory.os_limit_usable_with_libs",
+      "status": "info",
+      "detail": {
+        "python": "ok"
+      }
+    },
+    {
+      "id": "memory.semantics[none]",
+      "status": "pass",
+      "detail": {
+        "mechanism": "none",
+        "declared": null,
+        "job_state": "succeeded",
+        "child_outcomes": [
+          "ok",
+          "ok"
+        ],
+        "killed_by_watchdog": false,
+        "tree_bounded": false,
+        "peak_tree_rss_mb": 764.2,
+        "attendu_borne": false
+      }
+    },
+    {
+      "id": "memory.semantics[rlimit_as]",
+      "status": "pass",
+      "detail": {
+        "mechanism": "rlimit_as",
+        "declared": {
+          "platform": "posix",
+          "scope": "per_process",
+          "measures": "espace d'adressage virtuel (pas la mémoire résidente)",
+          "enforcement": "noyau : l'allocation échoue (MemoryError)",
+          "bounds_process_tree": false,
+          "note": "chaque processus fils hérite de SA propre limite : la somme n'est pas bornée"
+        },
+        "job_state": "succeeded",
+        "child_outcomes": [
+          "ok",
+          "ok"
+        ],
+        "killed_by_watchdog": false,
+        "tree_bounded": false,
+        "peak_tree_rss_mb": 764.1,
+        "attendu_borne": false
+      }
+    },
+    {
+      "id": "memory.semantics[rss_watchdog]",
+      "status": "pass",
+      "detail": {
+        "mechanism": "rss_watchdog",
+        "declared": {
+          "platform": "all",
+          "scope": "sampled_tree_sum",
+          "measures": "mémoire résidente (working set) cumulée de l'arbre, échantillonnée",
+          "enforcement": "superviseur : arrêt de l'arbre APRÈS détection (dépassement possible)",
+          "bounds_process_tree": true,
+          "note": "filet de sécurité, pas une barrière : un pic plus rapide que l'échantillon passe"
+        },
+        "job_state": "failed",
+        "child_outcomes": [],
+        "killed_by_watchdog": true,
+        "tree_bounded": true,
+        "peak_tree_rss_mb": 672.7,
+        "attendu_borne": true
+      }
+    },
+    {
+      "id": "memory.duckdb_budget_holds",
+      "status": "skipped",
+      "detail": "duckdb absent"
+    },
+    {
+      "id": "parent_death.workers_die_with_supervisor",
+      "status": "pass",
+      "detail": {
+        "workers": 2,
+        "workers_gone_after_s": 0.011,
+        "leftover_pids": [],
+        "jobs_recovered_by_sweep": 2,
+        "seconds": 0.2
+      }
+    },
+    {
+      "id": "spawn.latency_s",
+      "status": "info",
+      "detail": {
+        "bare": {
+          "n": 4.0,
+          "p50": 0.045,
+          "p95": 0.046,
+          "p99": 0.046,
+          "max": 0.046
+        },
+        "seconds": 0.3
+      }
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+"""Confinement des processus sous POSIX (Linux, macOS)."""
+
+from __future__ import annotations
+
+import sys
+
+if sys.platform == "win32":  # pragma: no cover
+    msg = "module réservé à POSIX"
+    raise ImportError(msg)
+
+import contextlib
+import ctypes
+import os
+import signal
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import psutil
+
+START_MODE = "nouveau groupe de processus créé par le fils avant exec (pas de fenêtre)"
+
+
+def popen_kwargs() -> dict[str, Any]:
+    """Un groupe de processus par worker : l'arrêt vise tout le groupe, fils compris."""
+    return {"start_new_session": True}
+
+
+def spawn(cmd: list[str], *, cwd: Path, stdout: Any) -> subprocess.Popen[bytes]:
+    """``setsid`` est fait par le fils AVANT exec : il est dans son groupe dès son 1er instant."""
+    return subprocess.Popen(  # noqa: S603  (commande construite par le banc, sans entrée externe)
+        cmd, cwd=cwd, stdout=stdout, stderr=subprocess.STDOUT, start_new_session=True
+    )
+
+
+def resume(popen: subprocess.Popen[bytes]) -> None:
+    """Rien à faire : le processus n'a jamais été suspendu."""
+    return None
+
+
+class Containment:
+    """Groupe de processus d'un worker (le pgid vaut le pid grâce à ``start_new_session``).
+
+    Les limites mémoire POSIX ne sont pas posées par le conteneur : RLIMIT_AS est appliquée
+    par le worker lui-même (voir ``apply_address_space_limit``).
+    """
+
+    def __init__(
+        self,
+        process_memory_limit_mb: int | None = None,
+        aggregate_memory_limit_mb: int | None = None,
+    ) -> None:
+        self._pgid: int | None = None
+
+    def attach(self, pid: int) -> None:
+        self._pgid = pid
+
+    def contains(self, pid: int) -> bool:
+        try:
+            return self._pgid is not None and os.getpgid(pid) == self._pgid
+        except ProcessLookupError:
+            return False
+
+    def active_processes(self) -> int:
+        """Nombre de processus vivants (hors zombies) restant dans le groupe."""
+        if self._pgid is None:
+            return 0
+        count = 0
+        for proc in psutil.process_iter(["pid", "status"]):
+            try:
+                alive = proc.info["status"] != psutil.STATUS_ZOMBIE
+                if alive and os.getpgid(proc.info["pid"]) == self._pgid:
+                    count += 1
+            except (ProcessLookupError, PermissionError):
+                continue
+        return count
+
+    def kill_tree(self) -> None:
+        if self._pgid is not None:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(self._pgid, signal.SIGKILL)
+
+    def close(self) -> None:
+        return None
+
+
+def die_with_parent() -> bool:
+    """Linux : le noyau tue le worker si le superviseur disparaît (PR_SET_PDEATHSIG).
+
+    Attention : le signal est lié au *thread* parent ; le superviseur doit donc lancer ses
+    workers depuis son thread principal.
+    """
+    if not sys.platform.startswith("linux"):
+        return False
+    libc = ctypes.CDLL(None, use_errno=True)
+    pr_set_pdeathsig = 1
+    ok = libc.prctl(pr_set_pdeathsig, int(signal.SIGKILL), 0, 0, 0) == 0
+    return ok and os.getppid() != 1
+
+
+def suppress_crash_dialogs() -> None:
+    """Sans objet sous POSIX."""
+    return None
+
+
+def apply_address_space_limit(limit_mb: int) -> None:
+    """RLIMIT_AS : limite l'espace d'adressage VIRTUEL, PAR PROCESSUS (hérité par les fils)."""
+    import resource
+
+    limit = limit_mb * 1024 * 1024
+    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+
+def cgroup_probe() -> dict[str, Any]:
+    """Ce que le système offre pour une limite mémoire par cgroup v2 (sonde, sans l'utiliser)."""
+    import shutil
+
+    info: dict[str, Any] = {"systemd_run": shutil.which("systemd-run") is not None}
+    controllers = Path("/sys/fs/cgroup/cgroup.controllers")
+    info["cgroup_v2"] = controllers.exists()
+    if controllers.exists():
+        info["memory_controller"] = "memory" in controllers.read_text().split()
+    own = Path("/proc/self/cgroup")
+    if own.exists():
+        path = own.read_text().strip().split(":")[-1]
+        directory = Path("/sys/fs/cgroup") / path.lstrip("/")
+        info["own_cgroup_writable"] = os.access(directory, os.W_OK)
+    return info

@@ -1,0 +1,24 @@
+
+PASS     claim.exactly_once[NORMAL]
+PASS     claim.latency_p95_ms[NORMAL]
+PASS     claim.exactly_once[FULL]
+PASS     claim.latency_p95_ms[FULL]
+PASS     orphan.heartbeat_detection
+PASS     orphan.process_exit_detection
+PASS     orphan.requeue_and_resume
+PASS     orphan.zombie_fencing
+PASS     orphan.zombie_cannot_replace_result
+PASS     cancel.cooperative_p95_s
+PASS     cancel.forced_tree_kill
+PASS     memory.watchdog_clean_failure
+INFO     memory.watchdog_overshoot_mb
+PASS     memory.os_limit_effective
+INFO     memory.os_limit_usable_with_libs
+PASS     memory.semantics[none]
+PASS     memory.semantics[rlimit_as]
+PASS     memory.semantics[rss_watchdog]
+PASS     memory.duckdb_budget_holds
+PASS     parent_death.workers_die_with_supervisor
+INFO     spawn.latency_s
+
+Rapport : /tmp/reports/s2-full-linux.json  (0 constat(s) en échec)
