@@ -63,4 +63,5 @@ def test_main_installs_parent_guard_before_spawning_child(
     with pytest.raises(RuntimeError, match="PR_SET_PDEATHSIG"):
         worker.main([])
 
-    assert spawned == []
+    if spawned:
+        raise AssertionError(f"Un enfant a été lancé malgré l’échec de la protection : {spawned}")
