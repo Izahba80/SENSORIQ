@@ -96,11 +96,37 @@ class RequestBodyLimitMiddleware:
             value for name, value in scope.get("headers", []) if name.lower() == b"content-length"
         ]
         if content_lengths:
-            try:
-                declared_length = int(content_lengths[0])
-            except ValueError:
-                declared_length = 0
-            if declared_length > self.max_body_bytes:
+            normalized_lengths: list[bytes] = []
+            for raw_value in content_lengths:
+                for candidate in raw_value.split(b","):
+                    value = candidate.strip(b" \\t")
+                    if not value or not value.isdigit():
+                        await self._reject(
+                            scope,
+                            receive,
+                            send,
+                            status=400,
+                            code="request.content_length_invalid",
+                        )
+                        return
+                    normalized_lengths.append(value.lstrip(b"0") or b"0")
+
+            if len(set(normalized_lengths)) != 1:
+                await self._reject(
+                    scope,
+                    receive,
+                    send,
+                    status=400,
+                    code="request.content_length_invalid",
+                )
+                return
+
+            declared_length = normalized_lengths[0]
+            maximum_length = str(self.max_body_bytes).encode("ascii")
+            if len(declared_length) > len(maximum_length) or (
+                len(declared_length) == len(maximum_length)
+                and declared_length > maximum_length
+            ):
                 await self._reject(scope, receive, send)
                 return
 
@@ -120,8 +146,16 @@ class RequestBodyLimitMiddleware:
         except _RequestBodyTooLargeError:
             await self._reject(scope, receive, send)
 
-    async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
-        response = problem_response(413, "request.body_too_large")
+    async def _reject(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        *,
+        status: int = 413,
+        code: str = "request.body_too_large",
+    ) -> None:
+        response = problem_response(status, code)
         for header, value in SECURITY_HEADERS.items():
             response.headers[header] = value
         await response(scope, receive, send)
