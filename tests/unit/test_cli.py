@@ -159,13 +159,15 @@ def test_serve_opens_browser_after_server_startup(monkeypatch: pytest.MonkeyPatc
     assert opened_urls == [bootstrap_url]
 
 
-def test_serve_reports_startup_failure_when_server_exits_early() -> None:
+def test_serve_reports_startup_failure_when_server_exits_early(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     server = uvicorn.Server(uvicorn.Config(FastAPI(), host="127.0.0.1", port=0))
 
     async def fake_serve() -> None:
         return None
 
-    server.serve = fake_serve  # type: ignore[method-assign]
+    monkeypatch.setattr(server, "serve", fake_serve)
 
     result = asyncio.run(_serve_until_stopped(server, None))
 
