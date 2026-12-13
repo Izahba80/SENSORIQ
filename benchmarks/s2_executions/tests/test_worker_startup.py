@@ -171,7 +171,7 @@ def test_linux_parent_death_does_not_kill_detached_descendant(tmp_path: Path) ->
         "os._exit(0)\\n"
     )
 
-    parent = subprocess.Popen(
+    parent = subprocess.Popen(  # noqa: S603 - exécutable Python et code de test contrôlés localement
         [sys.executable, "-c", parent_code],
         cwd=Path.cwd(),
         start_new_session=True,
@@ -184,11 +184,14 @@ def test_linux_parent_death_does_not_kill_detached_descendant(tmp_path: Path) ->
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and not _process_gone(worker_pid):
             time.sleep(0.05)
-        assert _process_gone(worker_pid), "le worker aurait dû être arrêté"
+        if not _process_gone(worker_pid):
+            pytest.fail("le worker aurait dû être arrêté")
         try:
             detached = psutil.Process(detached_pid)
-            assert detached.is_running()
-            assert detached.status() != psutil.STATUS_ZOMBIE
+            if not detached.is_running():
+                pytest.fail("le descendant détaché aurait dû survivre")
+            if detached.status() == psutil.STATUS_ZOMBIE:
+                pytest.fail("le descendant détaché ne doit pas être zombie")
         except psutil.NoSuchProcess:
             pytest.fail("le descendant détaché a disparu : la limite n'est plus reproduite")
     finally:
