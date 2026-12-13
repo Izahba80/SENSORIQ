@@ -1,5 +1,11 @@
 """Politique d'installation de la protection contre la disparition du parent."""
 
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import psutil
 import pytest
 from benchmarks.s2_executions import worker
 
@@ -64,3 +70,46 @@ def test_main_installs_parent_guard_before_spawning_child(
 
     if spawned:
         raise AssertionError(f"Un enfant a été lancé malgré l'echec de la protection : {spawned}")
+
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="test du signal de parent propre à Linux")
+def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path) -> None:
+    """Vérifie avec le noyau Linux que le worker meurt avec son parent."""
+    ready_file = tmp_path / "worker-ready"
+
+    child_code = (
+        "import os, time\n"
+        "from pathlib import Path\n"
+        "from benchmarks.s2_executions._posix import die_with_parent\n"
+        "if not die_with_parent(): raise SystemExit(2)\n"
+        f"Path({str(ready_file)!r}).write_text(str(os.getpid()), encoding='utf-8')\n"
+        "time.sleep(60)\n"
+    )
+    parent_code = (
+        "import subprocess, sys, time, os\n"
+        "from pathlib import Path\n"
+        f"ready = Path({str(ready_file)!r})\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+        "deadline = time.monotonic() + 10\n"
+        "while not ready.exists():\n"
+        "    if child.poll() is not None: raise SystemExit('worker exited before readiness')\n"
+        "    if time.monotonic() >= deadline: raise SystemExit('worker readiness timeout')\n"
+        "    time.sleep(0.02)\n"
+        "os._exit(0)\n"
+    )
+
+    subprocess.run([sys.executable, "-c", parent_code], cwd=Path.cwd(), check=True, timeout=15)
+    worker_pid = int(ready_file.read_text(encoding="utf-8"))
+
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            status = psutil.Process(worker_pid).status()
+        except psutil.NoSuchProcess:
+            return
+        if status == psutil.STATUS_ZOMBIE:
+            return
+        time.sleep(0.05)
+
+    pytest.fail(f"le worker {worker_pid} est toujours vivant après la disparition de son parent")
