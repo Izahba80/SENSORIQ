@@ -1,7 +1,6 @@
 """Politique d'installation de la protection contre la disparition du parent."""
 
 import pytest
-
 from benchmarks.s2_executions import worker
 
 
@@ -64,4 +63,4 @@ def test_main_installs_parent_guard_before_spawning_child(
         worker.main([])
 
     if spawned:
-        raise AssertionError(f"Un enfant a été lancé malgré l’échec de la protection : {spawned}")
+        raise AssertionError(f"Un enfant a été lancé malgré l'echec de la protection : {spawned}")
