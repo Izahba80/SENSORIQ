@@ -1079,3 +1079,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Tests ajoutés dans `tests/unit/test_api_middleware.py` : valeur malformée, doublons contradictoires, doublons identiques, valeur combinée identique et longueur numérique de 5 000 chiffres. Vérification que les cas rejetés ne lisent pas le corps et n'appellent pas l'application aval.
 - Commits code/test : `b074257` et `e4d2e7c`. **Validation CI du HEAD documentaire final requise avant clôture.**
 - Périmètre inchangé : route POST de création d'espace uniquement, plafond de 256 Kio, comptage du corps réellement reçu maintenu. PR #3 reste ouverte/en brouillon/non fusionnée ; `main` reste inchangée.
+
+
+### Reprise CI #362 — formatage API-04 (13 décembre 2026)
+
+- CI #362 / run `49134783600` sur le HEAD `c5cad05343e0ce7c5b317d89e92c6fe51fb5f7f0` : Ubuntu échoue à l'étape Ruff `Format`, sur deux expressions dans `src/sensoriq/api/app.py` et `tests/unit/test_api_middleware.py`. PostgreSQL Integration réussit ; les autres jobs n'avaient pas encore terminé au moment du diagnostic.
+- Correction de formatage uniquement : commits `a41ec26` (application) et `9ef8c74` (tests). Aucun changement de comportement.
+- La validation API-04 reste ouverte jusqu'à la CI verte sur le HEAD documentaire final.
