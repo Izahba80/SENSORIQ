@@ -822,3 +822,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Deux tests ajoutés dans `tests/integration/test_api.py` : HTTPException 418 vérifiant le code générique RFC 9457 et la conservation des en-têtes ; statut de session devenu indisponible entre `authenticate()` et `status()`, qui doit rester refusé en 401.
 - Aucun changement du code de production, de l'authentification, des délais, des en-têtes, des dépendances ou des migrations. Ces tests sont en attente de validation CI sur le nouveau SHA.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — correction Ruff Format des tests API (13 décembre 2026)
+
+- CI #250 sur `381b5dd7824536e86cc8bddec3818a9da83ce9ff` : Ubuntu échoue à Ruff Format à cause d'une ligne vide excédentaire avant le test HTTP 418 dans `tests/integration/test_api.py`. Le job PostgreSQL réussit ; Windows et Chromium étaient encore en cours lors de l'inspection.
+- Correctif strictement cosmétique : réduction à deux lignes vides entre fonctions. Aucun changement fonctionnel ou production.
+- Vérifier les quatre jobs sur le nouveau SHA avant de poursuivre les tests API.

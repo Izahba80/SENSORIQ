@@ -607,7 +607,6 @@ def test_workspace_creation_returns_503_when_storage_is_temporarily_unavailable(
         store.close()
 
 
-
 def test_uncommon_http_error_preserves_problem_contract_and_headers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

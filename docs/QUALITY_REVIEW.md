@@ -803,3 +803,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun défaut de production démontré. Deux chemins limites étaient insuffisamment exercés : statut HTTP générique hors des codes 404/405, et session qui expire entre `authenticate()` et `status()`. Ajout de tests d'intégration dédiés : conservation des en-têtes d'une HTTPException 418 et refus 401 lorsque le statut de session est devenu indisponible après authentification.
 - Modification limitée à `tests/integration/test_api.py`. Aucun changement de production, des règles de session, des statuts existants, de la sécurité ou des dépendances. Validation Ruff/Mypy/pytest et CI 4/4 requise avant clôture.
 - Couverture observée au HEAD `7f230e6` : `api/app.py` 93 %, `api/dependencies.py` 92 %, `api/problems.py` 96 %, `api/workspaces.py` 94 %. Ces pourcentages servent à repérer les chemins non exercés, pas à imposer 100 %.
+
+
+### Suivi CI #250 — correction Ruff Format des tests API (13 décembre 2026)
+
+- Sur le HEAD `381b5dd7824536e86cc8bddec3818a9da83ce9ff`, le job Ubuntu de CI #250 échoue à Ruff Format dans `tests/integration/test_api.py` : une ligne vide excédentaire avant le nouveau test HTTP 418.
+- Le job PostgreSQL réussit. Au moment du relevé, Windows et Chromium sont encore en cours ; ne pas conclure sur leur résultat final.
+- Correction limitée à l'espacement entre fonctions de test. Aucun changement d'assertion, de logique ou de code de production.
+- La validation complète des deux tests API est reportée au run du SHA correctif.
