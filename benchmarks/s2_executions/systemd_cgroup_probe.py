@@ -20,8 +20,7 @@ MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 
 def command(args: list[str], timeout: float = 8.0) -> subprocess.CompletedProcess[str]:
-    # noqa: S603 - executable and arguments are fixed by this probe, not user input.
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 - executable and arguments are fixed by this probe.
         args,
         check=False,
         capture_output=True,
@@ -98,8 +97,7 @@ def main() -> int:
                 "-c",
                 worker_code,
             ]
-            # noqa: S603 - systemd-run, Python, and the embedded probe code are controlled.
-            process = subprocess.Popen(
+            process = subprocess.Popen(  # noqa: S603 - executable and embedded code are controlled.
                 args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
             )
             deadline = time.monotonic() + 10
