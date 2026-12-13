@@ -1146,3 +1146,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Tests unitaires couvrent les cinq cas ci-dessus. Commits : `b074257` (code), `e4d2e7c` (tests).
 - La mise à jour documentaire est en cours. Vérifier la CI complète sur le HEAD final avant de considérer API-04 validé. Prochaine étape après validation : examiner le comportement de l'application lorsque le bundle web compilé est absent/incomplet.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans autorisation explicite.
+
+
+### Reprise CI #362 — formatage API-04
+
+- CI #362 / run `49134783600` sur le HEAD documentaire `c5cad05343e0ce7c5b317d89e92c6fe51fb5f7f0` : échec Ruff `Format` sur Ubuntu dans `app.py` et `test_api_middleware.py`; PostgreSQL Integration est réussie. Diagnostic par logs, sans échec fonctionnel établi.
+- Formatage corrigé uniquement, commits `a41ec26` et `9ef8c74`. Le registre qualité consigne la reprise.
+- Vérifier la CI complète sur le HEAD documentaire final avant de clôturer API-04. PR #3 reste ouverte/en brouillon/non fusionnée ; ne pas modifier `main` ni fusionner sans accord.
