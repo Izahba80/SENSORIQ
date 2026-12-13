@@ -1070,3 +1070,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Chromium E2E et PostgreSQL integration ont réussi sur le même commit.
 - Correction minimale : application du formatage Ruff attendu à l'expression `next(...)` dans le test. Aucun changement de logique ni de comportement applicatif.
 - Commit de formatage : `50ff666`. La CI du nouveau HEAD doit confirmer la correction avant validation.
+
+
+### API-04 — validation de Content-Length dans le middleware ASGI (13 décembre 2026)
+
+- Revue de `RequestBodyLimitMiddleware` : le code ne lisait que la première occurrence de `Content-Length` et convertissait une valeur malformée en zéro. Le comptage du corps réellement lu limitait encore la taille, mais l'en-tête ambigu ou invalide n'était pas rejeté explicitement.
+- Correction ciblée dans `src/sensoriq/api/app.py` : validation de tous les éléments d'en-tête, y compris les valeurs combinées par virgule ; rejet HTTP 400 RFC 9457 pour les valeurs non décimales ou contradictoires ; acceptation de doublons identiques après normalisation ; rejet HTTP 413 anticipé des longueurs supérieures à la limite. La comparaison décimale évite de convertir des valeurs arbitrairement longues en entier.
+- Tests ajoutés dans `tests/unit/test_api_middleware.py` : valeur malformée, doublons contradictoires, doublons identiques, valeur combinée identique et longueur numérique de 5 000 chiffres. Vérification que les cas rejetés ne lisent pas le corps et n'appellent pas l'application aval.
+- Commits code/test : `b074257` et `e4d2e7c`. **Validation CI du HEAD documentaire final requise avant clôture.**
+- Périmètre inchangé : route POST de création d'espace uniquement, plafond de 256 Kio, comptage du corps réellement reçu maintenu. PR #3 reste ouverte/en brouillon/non fusionnée ; `main` reste inchangée.
