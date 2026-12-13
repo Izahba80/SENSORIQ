@@ -1091,3 +1091,15 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - `docs/QUALITY_REVIEW.md` consigne cette revue et la validation SEC-02 au commit `6011ca59dfdd5fab2873122fb839d43b7cf4da20`. La présente passation doit être incluse dans le HEAD final avant de conclure sur la CI du test CSP.
 - **État de CI du HEAD après test CSP et documentation : en attente de vérification.** Vérifier les quatre jobs sur le HEAD exact. En cas d'échec, examiner le log précis et corriger uniquement la cause démontrée.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; PR #1 et PR #2 restent également ouvertes. `main` n'est pas modifiée et reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Aucun merge sans autorisation explicite.
+
+## Passation — TEST-01 couverture Python et tests de démarrage CLI (13 décembre 2026)
+
+- CI #338 / run `49120069416` confirmée verte 4/4 sur le HEAD de branche `cf6dba7ba6be2863ada3cc8dc5c34bac8ca9f006` : Windows, Ubuntu, PostgreSQL, Chromium. Le test navigateur CSP est donc validé.
+- Lecture du rapport `pytest-cov` Ubuntu : commande `uv run pytest --cov=sensoriq --cov-branch --cov-report=term-missing`, 104 réussis, 4 ignorés (tests PostgreSQL exécutés séparément), 1 023 instructions, 190 branches, 27 instructions non couvertes, 16 branches partielles, couverture globale affichée 96 %.
+- Principales zones : API problems/session/dependencies et settings loader à 100 % ; app 95 %, workspaces 94 %, logging 94 %, CLI 91 %. `__main__.py` à 0 % mais deux instructions de délégation uniquement, non prioritaire. Aucun seuil de couverture n'est défini ou imposé.
+- Écarts CLI jugés les plus pertinents : propagation sûre des erreurs de configuration/démarrage et fermeture garantie du store si l'initialisation du propriétaire local ou le serveur échoue.
+- Ajout de trois tests dans `tests/unit/test_cli.py` pour ces scénarios. Commit de tests : `00393d27510d4a403a647537ce16d67d69aca653`.
+- `docs/QUALITY_REVIEW.md` mis à jour avec le relevé, l'interprétation et les limites au commit `dc1a51545b37b147942de9838cfde32778f7ed26`.
+- **CI après tests et documentation : à vérifier sur le HEAD final.** Le rapport 96 % est la référence avant ces trois tests, pas le résultat après correction.
+- La CI ne publie actuellement que le tableau texte dans les logs ; XML/HTML téléchargeable pourrait être ajouté plus tard si l'équipe en a besoin. Aucun seuil arbitraire ne doit être défini à ce stade.
+- PR #3 reste ouverte, brouillon et non fusionnée. Ne pas modifier `main` ni fusionner sans autorisation explicite.
