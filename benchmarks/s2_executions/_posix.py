@@ -92,10 +92,17 @@ def die_with_parent() -> bool:
     """
     if not sys.platform.startswith("linux"):
         return False
+    # Capturer le parent AVANT prctl : s'il disparaît dans la fenêtre précédant
+    # l'installation du signal, le noyau peut déjà avoir réadopté le worker
+    # (par PID 1 ou par un subreaper).
+    parent_pid = os.getppid()
+    if parent_pid <= 1:
+        return False
+
     libc = ctypes.CDLL(None, use_errno=True)
     pr_set_pdeathsig = 1
     ok = libc.prctl(pr_set_pdeathsig, int(signal.SIGKILL), 0, 0, 0) == 0
-    return ok and os.getppid() != 1
+    return ok and os.getppid() == parent_pid
 
 
 def suppress_crash_dialogs() -> None:
