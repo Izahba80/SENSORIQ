@@ -43,7 +43,7 @@ def test_non_linux_platforms_do_not_require_linux_parent_death_guard(
 
     monkeypatch.setattr(worker.platform_ops, "die_with_parent", unexpected_call)
     worker._require_parent_death_protection(True)
-\n
+
 
 def test_main_installs_parent_guard_before_spawning_child(
     monkeypatch: pytest.MonkeyPatch,
