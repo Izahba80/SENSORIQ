@@ -66,7 +66,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                     for first in range(0, tasks_per_repetition, 10):
                         with engine.begin() as connection:
                             connection.execute(
-                                text(  # noqa: S608
+                                text(
                                     f"""
                                     INSERT INTO {table} (repetition, task_id)
                                     SELECT :repetition, task_id
@@ -74,7 +74,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                                         CAST(:first AS INTEGER),
                                         CAST(:last AS INTEGER)
                                     ) AS series(task_id)
-                                    """
+                                    """  # noqa: S608
                                 ),
                                 {
                                     "repetition": repetition,
@@ -94,7 +94,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                 while time.monotonic() < deadline:
                     with engine.begin() as connection:
                         row = connection.execute(
-                            text(  # noqa: S608
+                            text(
                                 f"""
                                 SELECT repetition, task_id
                                 FROM {table}
@@ -102,20 +102,20 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                                 ORDER BY repetition, task_id
                                 LIMIT 1
                                 FOR UPDATE SKIP LOCKED
-                                """
+                                """  # noqa: S608
                             )
                         ).first()
                         if row is not None:
                             repetition, task_id = row
                             connection.execute(
-                                text(  # noqa: S608
+                                text(
                                     f"""
                                     UPDATE {table}
                                     SET state = 'succeeded', worker_id = :worker_id
                                     WHERE repetition = :repetition
                                       AND task_id = :task_id
                                       AND state = 'queued'
-                                    """
+                                    """  # noqa: S608
                                 ),
                                 {
                                     "worker_id": worker_id,
