@@ -35,7 +35,7 @@ jobs:
       - name: Sonder la création d'un scope systemd avec MemoryMax
         run: |
           set +e
-          sudo systemd-run --scope --quiet --wait --unit="sensoriq-cgroup-probe-${GITHUB_RUN_ID}" --property=MemoryMax=128M /usr/bin/true
+          sudo systemd-run --scope --quiet --unit="sensoriq-cgroup-probe-${GITHUB_RUN_ID}" --property=MemoryMax=128M /usr/bin/true
           probe_status=$?
           set -e
           if [ "$probe_status" -eq 0 ]; then
