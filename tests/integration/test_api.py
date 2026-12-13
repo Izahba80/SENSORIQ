@@ -704,9 +704,9 @@ def test_workspace_metadata_node_limit_accepts_boundary_and_rejects_next_node(
     try:
         at_limit = _payload("at-node-limit")
         # Un objet racine + 4 095 valeurs = 4 096 nœuds.
-        at_limit["settings"] = {f"key-{index:04d}": True for index in range(4095)}
+        at_limit["settings"] = {f"k{index:x}": True for index in range(4095)}
         over_limit = _payload("over-node-limit")
-        over_limit["settings"] = {f"key-{index:04d}": True for index in range(4096)}
+        over_limit["settings"] = {f"k{index:x}": True for index in range(4096)}
 
         with TestClient(app, base_url="http://127.0.0.1:8000") as client:
             accepted = client.post("/api/v1/workspaces", json=at_limit)
