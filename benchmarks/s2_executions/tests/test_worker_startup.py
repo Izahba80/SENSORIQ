@@ -87,7 +87,7 @@ def test_linux_parent_death_signal_kills_worker_and_descendant(tmp_path: Path) -
         "if not die_with_parent(): raise SystemExit(2)\n"
         "grandchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
         f"Path({str(ready_file)!r}).write_text("
-        "f'{{os.getpid()}} {{grandchild.pid}}', encoding='utf-8')\n"
+        "f'{os.getpid()} {grandchild.pid}', encoding='utf-8')\n"
         "time.sleep(60)\n"
     )
     parent_code = (
