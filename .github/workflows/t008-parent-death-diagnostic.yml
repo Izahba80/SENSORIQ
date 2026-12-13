@@ -60,12 +60,12 @@ jobs:
           child_file = temp / f"{unit}-child.pid"
           result_file = Path("systemd-killmode-probe.txt")
           code = (
-              "import os, subprocess, sys, time\\n"
-              "from pathlib import Path\\n"
-              "child = subprocess.Popen(['/usr/bin/sleep', '600'])\\n"
-              "Path(sys.argv[1]).write_text(str(os.getpid()))\\n"
-              "Path(sys.argv[2]).write_text(str(child.pid))\\n"
-              "time.sleep(600)\\n"
+              "import os, subprocess, sys, time\n"
+              "from pathlib import Path\n"
+              "child = subprocess.Popen(['/usr/bin/sleep', '600'])\n"
+              "Path(sys.argv[1]).write_text(str(os.getpid()))\n"
+              "Path(sys.argv[2]).write_text(str(child.pid))\n"
+              "time.sleep(600)\n"
           )
           command = [
               "sudo",
@@ -105,10 +105,10 @@ jobs:
                   time.sleep(0.05)
               if not child_gone:
                   raise RuntimeError(f"le descendant {child_pid} survit à la mort du processus principal")
-              result_file.write_text("systemd_killmode_control_group=effective\\n", encoding="utf-8")
+              result_file.write_text("systemd_killmode_control_group=effective\n", encoding="utf-8")
               print("systemd_killmode_control_group=effective")
           except Exception as exc:
-              result_file.write_text(f"systemd_killmode_control_group=failed: {exc}\\n", encoding="utf-8")
+              result_file.write_text(f"systemd_killmode_control_group=failed: {exc}\n", encoding="utf-8")
               raise
           finally:
               subprocess.run(
@@ -148,6 +148,7 @@ jobs:
           name: t008-parent-death-report
           path: |
             parent-death-report.json
-            systemd-scope-probe.txt\n            systemd-killmode-probe.txt
+            systemd-scope-probe.txt
+            systemd-killmode-probe.txt
           if-no-files-found: warn
           retention-days: 14
