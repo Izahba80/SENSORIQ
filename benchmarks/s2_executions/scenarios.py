@@ -677,24 +677,32 @@ def parent_death(run: Run) -> dict[str, Any]:
             return {"error": "les PID des processus descendants sont incomplets"}
 
         with contextlib.closing(store.connect(db)) as conn:
-            wait_for(lambda: store.counts(conn).get("running", 0) >= 2, 20)
+            running_wait_s = wait_for(lambda: store.counts(conn).get("running", 0) >= 2, 20)
+            if running_wait_s is None:
+                return {"error": "les deux workers n'étaient pas actifs avant la mort du superviseur"}
             killed_at = time.time()
             psutil.Process(stub.pid).kill()  # arrêt brutal, sans nettoyage possible
             stub.wait(timeout=10)
-            workers_gone = wait_for(lambda: all(_gone(pid) for pid in workers), 10) is not None
-            descendants_gone = (
-                wait_for(lambda: all(_gone(pid) for pid in descendants), 3) is not None
+            workers_gone_after_s = wait_for(lambda: all(_gone(pid) for pid in workers), 10)
+            descendants_gone_after_s = wait_for(
+                lambda: all(_gone(pid) for pid in descendants), 3
             )
+            workers_gone = workers_gone_after_s is not None
+            descendants_gone = descendants_gone_after_s is not None
             stale = store.sweep_orphans(
                 conn, stale_before=time.time() + 1, now=time.time(), requeue=False
             )
         return {
             "workers": len(workers),
             "descendants": len(descendants),
-            "workers_gone_after_s": round(time.time() - killed_at, 3) if workers_gone else None,
+            "workers_gone_after_s": (
+                round(workers_gone_after_s, 3) if workers_gone_after_s is not None else None
+            ),
             "workers_gone": workers_gone,
             "descendants_gone_after_s": (
-                round(time.time() - killed_at, 3) if descendants_gone else None
+                round(descendants_gone_after_s, 3)
+                if descendants_gone_after_s is not None
+                else None
             ),
             "descendants_gone": descendants_gone,
             "leftover_worker_pids": [pid for pid in workers if not _gone(pid)],
