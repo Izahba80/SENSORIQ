@@ -773,3 +773,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Un ajout limité à `tests/unit/test_local_sessions.py` est préparé pour couvrir ces chemins. Il ne modifie pas le code de production, les délais, l'authentification ou les dépendances ; CI du nouveau SHA requise avant validation.
 - `adapters/logging.py` (85 %) et `cli/main.py` (87 %) restent à examiner ensuite selon les risques. TEST-01 reste ouvert ; ne pas adopter de seuil de couverture arbitraire.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+## Suivi CI #243 — échec Ruff Format et correction (13 décembre 2026)
+
+- Run `49044410553`, HEAD `c5711940b8db3184495d6327f057e7caf1f2045a` : Windows et Ubuntu échouent à l'étape Format sur `tests/unit/test_local_sessions.py` (espacement de lignes autour de la ligne 148). PostgreSQL et Chromium réussissent.
+- Les tests Python et Mypy n'ont pas été exécutés sur les jobs Windows/Ubuntu après l'arrêt précoce à Format ; les nouveaux tests restent donc non validés.
+- Correction préparée : une ligne vide supplémentaire entre deux fonctions. Aucun changement fonctionnel.
+- Vérifier le nouveau run sur le HEAD correctif ; PR #3 reste ouverte/draft/non fusionnée et `main` inchangée.

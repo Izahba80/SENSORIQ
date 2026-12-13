@@ -754,3 +754,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun artefact de couverture n'est attaché au run #242 ; le rapport reste disponible dans les logs du job Ubuntu. La publication HTML/XML reste une décision ouverte de TEST-01.
 - Revue ciblée du gestionnaire de sessions : les tests existants couvrent échange unique/concurrent, expirations à l'authentification, révocation et calcul des échéances. Des branches de rejet (jeton absent/incorrect/non ASCII), jeton de session inconnu, expiration détectée par `status()` et révocation d'une entrée non ASCII ne sont pas directement exercées.
 - Ajout en cours, limité à `tests/unit/test_local_sessions.py` : tests déterministes de ces chemins, sans modification du gestionnaire, des règles d'authentification ou des délais par défaut. La validation Ruff/Mypy/pytest et la CI 4/4 du nouveau SHA restent obligatoires.
+
+### Correction CI #243 — formatage des tests de session (13 décembre 2026)
+
+- Run `49044410553` sur le commit `c5711940b8db3184495d6327f057e7caf1f2045a` : Windows et Ubuntu échouent uniquement à l'étape Ruff Format ; Ruff signale un espacement de lignes dans `tests/unit/test_local_sessions.py` autour de la ligne 148.
+- PostgreSQL et Browser E2E Chromium réussissent. Les étapes pytest et Mypy ne sont pas atteintes sur Windows/Ubuntu : aucun résultat sur les nouveaux tests ne peut être déduit de ce run.
+- Correction strictement cosmétique : ajout de la ligne vide requise entre deux fonctions de test. Aucune assertion, logique, configuration ou production code modifié.
+- Nouveau run obligatoire pour confirmer Format, Mypy, pytest et les quatre jobs.

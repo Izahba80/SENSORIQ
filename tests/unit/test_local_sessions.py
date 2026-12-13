@@ -145,6 +145,7 @@ def test_session_status_exposes_deadlines_without_refreshing_idle_timeout() -> N
     assert refreshed.idle_remaining_seconds == 30
     assert refreshed.absolute_remaining_seconds == 80
 
+
 def test_exchange_rejects_missing_mismatched_and_non_ascii_launch_tokens() -> None:
     missing = LocalSessionManager(None)
     assert missing.exchange("bootstrap-value-for-test") is None
