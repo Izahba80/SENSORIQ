@@ -912,3 +912,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le middleware de corrélation crée un UUID par requête, lie/délie le contexte structlog et propage l'identifiant à la réponse. `test_correlation_id_is_unique_and_bound_for_each_request` vérifie deux requêtes successives ; le test 500 vérifie aussi le header.
 - Les points API-02 et SEC-04 sont marqués validés dans `docs/QUALITY_REVIEW.md`. Aucun code de production ou test n'a été modifié pendant cette revue ; seule la traçabilité documentaire a été actualisée.
 - Le commit documentaire qui suit doit passer la CI complète avant de reprendre l'audit. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — correction WEB-02 des annonces dynamiques (13 décembre 2026)
+
+- HEAD de départ : `2e05743a5420fc83e6a0a13ae3de4f92a05172db`, CI #265 / run `49090426819` verte 4/4 (Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium).
+- Revue de `web/src/App.tsx`, `web/src/api/session-notice.mjs`, `web/src/i18n.ts`, des feuilles CSS et du test E2E d'accessibilité : les noms des commandes, états de langue, focus visible, lien d'évitement, statut de chargement et alerte d'erreur sont déjà présents. Une lacune subsistait pour l'annonce du résultat asynchrone après la fin du chargement.
+- Correction de `web/src/App.tsx` : région nommée « Vos espaces », `aria-live="polite"` et `aria-busy={loading}` autour du chargement et des résultats. Les erreurs restent dans leur `role="alert"` indépendant.
+- Test ajouté à `web/e2e/accessibility.spec.ts` pour vérifier la région accessible, les attributs live/busy et le rendu final d'une liste ou de l'état vide.
+- Mise à jour du registre `docs/QUALITY_REVIEW.md`. Aucun changement de logique métier, backend, API, dépendance ou schéma.
+- Commits successifs : App `166befb72d78433786edf8f45bf14bd363b696f0`, test E2E `10cf242372b35f56debbc6ced809fce61b170334`, registre `d049e3b4a27aa8f0dd5dd748b441b2d58033a1a2`. Cette passation est le commit suivant ; vérifier la CI sur le HEAD final avant de clôturer WEB-02.
+- Limite restante : aucun essai manuel avec lecteur d'écran réel n'a été effectué. PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
