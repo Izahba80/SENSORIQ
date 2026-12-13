@@ -96,10 +96,10 @@ class Supervisor:
         die_with_parent: bool = True,
         spawn_child_first: Path | None = None,
     ) -> WorkerHandle:
-        """Lance un worker CONFINÉ avec une identité d’instance globalement unique.
+        """Lance un worker CONFINÉ avec une identité d'instance globalement unique.
 
         ``worker_id`` est un libellé lisible, pas une identité de propriété ni un nom de fichier.
-        L’identifiant interne UUID évite les collisions entre superviseurs, même si deux appels
+        L'identifiant interne UUID évite les collisions entre superviseurs, même si deux appels
         réutilisent le même libellé ou le même répertoire de travail.
         """
         worker_label = worker_id.strip()
