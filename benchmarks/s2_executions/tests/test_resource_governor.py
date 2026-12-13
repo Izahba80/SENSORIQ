@@ -3,9 +3,9 @@
 
 import threading
 
-from benchmarks.s2_executions.resource_governor import ResourceGovernor
-
 import pytest
+
+from benchmarks.s2_executions.resource_governor import ResourceGovernor
 
 
 def test_budget_is_frozen_from_startup_available_memory() -> None:
@@ -93,7 +93,7 @@ def test_release_is_idempotent_and_context_manager_releases() -> None:
 def test_invalid_governor_configuration_is_rejected(
     available: int, fraction: float, max_heavy: int
 ) -> None:
-    with pytest.raises(ValueError, match="."):
+    with pytest.raises(ValueError, match=r".+"):
         ResourceGovernor(
             available_memory_bytes=available,
             budget_fraction=fraction,
