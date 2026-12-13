@@ -114,6 +114,26 @@ def test_cleanup_errors_never_mask_the_original_error() -> None:
     assert "popen.kill" in log  # le nettoyage continue malgré l'échec de kill_tree
 
 
+def test_spawn_failure_closes_container_without_masking_original_error() -> None:
+    log: list[str] = []
+
+    class CloseErrorContainer(FakeContainer):
+        def close(self) -> None:
+            self._log.append("close")
+            raise RuntimeError("échec de fermeture")
+
+    container = CloseErrorContainer(log)
+
+    def spawn() -> subprocess.Popen[bytes]:
+        log.append("spawn")
+        raise OSError("création du processus refusée")
+
+    with pytest.raises(OSError, match="création du processus refusée"):
+        confine.launch_confined(spawn, container, lambda _: None)
+
+    assert log == ["spawn", "close"]
+
+
 # --- arbre de processus réel (Linux, macOS et Windows) ---------------------------------------
 def _gone(pid: int | None) -> bool:
     if pid is None:
