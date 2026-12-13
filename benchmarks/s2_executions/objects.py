@@ -1,7 +1,7 @@
 """Magasin d'objets minimal du spike : promotion atomique de fichiers adressés par contenu.
 
 Reproduit le cycle d'écriture de l'architecture v2.0 (§6.1) :
-  scratch par tentative -> fsync -> SHA-256 -> renommage atomique dans objects/ -> transaction SQL.
+  scratch par tentative -> fsync -> SHA-256 -> création atomique dans objects/ -> transaction SQL.
 Un objet n'est jamais modifié ni écrasé. Le résultat d'une exécution n'est donc PAS un fichier
 partagé : c'est un pointeur (``execution.result_sha256``) que seule la tentative propriétaire
 peut écrire, dans la même instruction qui change l'état.
@@ -36,9 +36,11 @@ def sha256_of(path: Path) -> str:
 
 
 def promote_file(objects_dir: Path, source: Path) -> str:
-    """fsync, SHA-256, puis renommage atomique dans ``objects/`` (même volume). Sans écrasement.
+    """fsync, SHA-256, puis création atomique sans écrasement dans ``objects/``.
 
-    Si l'objet existe déjà (même contenu), la source est simplement supprimée.
+    Un lien physique crée le nom de destination de façon atomique et échoue si ce nom
+    existe déjà. Les deux chemins doivent être sur le même système de fichiers.
+    Si l'objet existe déjà, son contenu est vérifié avant de supprimer la source.
     La durabilité du répertoire (fsync du dossier parent) n'est pas exercée par le spike.
     """
     with source.open("r+b") as handle:
@@ -46,16 +48,20 @@ def promote_file(objects_dir: Path, source: Path) -> str:
     digest = sha256_of(source)
     destination = object_path(objects_dir, digest)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists():
-        source.unlink()
-        return digest
     try:
-        os.replace(source, destination)
-    except (PermissionError, FileExistsError):
-        # Windows : deux promotions simultanées du même contenu ; l'une des deux a gagné.
-        if not destination.exists():
-            raise
-        source.unlink(missing_ok=True)
+        # Contrairement à os.replace(), os.link() ne remplace jamais une destination existante.
+        os.link(source, destination)
+    except FileExistsError:
+        if not destination.is_file() or sha256_of(destination) != digest:
+            raise RuntimeError(
+                f"Objet existant invalide pour le SHA-256 attendu : {destination}"
+            )
+    else:
+        # La destination est désormais publiée ; supprimer le nom temporaire.
+        source.unlink()
+    if source.exists():
+        # Chemin de déduplication : la destination existait déjà et a été vérifiée.
+        source.unlink()
     return digest
 
 
