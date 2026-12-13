@@ -1086,3 +1086,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - CI #362 / run `49134783600` sur le HEAD `c5cad05343e0ce7c5b317d89e92c6fe51fb5f7f0` : Ubuntu échoue à l'étape Ruff `Format`, sur deux expressions dans `src/sensoriq/api/app.py` et `tests/unit/test_api_middleware.py`. PostgreSQL Integration réussit ; les autres jobs n'avaient pas encore terminé au moment du diagnostic.
 - Correction de formatage uniquement : commits `a41ec26` (application) et `9ef8c74` (tests). Aucun changement de comportement.
 - La validation API-04 reste ouverte jusqu'à la CI verte sur le HEAD documentaire final.
+
+
+### API-05 — disponibilité de l'API sans bundle web complet (13 décembre 2026)
+
+- Revue de `create_app()` : le frontend est facultatif au démarrage. Le montage des ressources statiques et la route `/` ne sont créés que si `index.html` et `assets/` existent ensemble ; les routes API et `/health` sont enregistrées indépendamment.
+- Ajout d'un test d'intégration paramétré pour trois états dégradés : répertoire web absent, `index.html` absent, ou répertoire `assets/` absent. Dans chaque cas, l'application démarre, `/health` et `/openapi.json` répondent, tandis que `/` et les ressources statiques répondent 404.
+- Aucun changement du comportement applicatif n'a été nécessaire : le code existant respecte déjà cette séparation. La correction porte sur la couverture de test uniquement.
+- CI #364 / run `49134939531` est verte 4/4 sur le HEAD précédent `51dcd3602b1ad5696a40cbd9ed2497d3968400d2`; elle valide API-04. Le nouveau test API-05 doit être validé par la CI du HEAD documentaire final avant clôture.
