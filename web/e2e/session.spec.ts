@@ -267,7 +267,7 @@ test("the production CSP permits the local SPA without browser violations", asyn
 
   await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
   await page.getByRole("button", { name: "Mode sombre" }).click();
-  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "Anglais" }).click();
 
   const violations = await page.evaluate(() => {
     return (window as Window & { __sensoriqCspViolations: string[] }).__sensoriqCspViolations;
