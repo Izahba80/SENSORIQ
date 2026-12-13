@@ -148,3 +148,20 @@ def test_run_log_rejects_a_second_run_of_the_same_attempt(conn: sqlite3.Connecti
 def test_connect_rejects_unknown_synchronous_mode(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="synchronous"):
         store.connect(tmp_path / "x.db", synchronous="DROP TABLE")
+
+
+def test_finish_converts_late_cancelled_success_to_cancelled_without_result(
+    conn: sqlite3.Connection,
+) -> None:
+    job = store.enqueue(conn, "noop")
+    claim = store.claim(conn, "w")
+    assert claim is not None
+    assert store.request_cancel(conn, job) == "running"
+
+    assert store.finish(
+        conn, job, "w", claim.attempt, "succeeded", result_sha256="must-not-be-published"
+    ) is True
+
+    row = store.get(conn, job)
+    assert row["state"] == "cancelled"
+    assert row["result_sha256"] is None
