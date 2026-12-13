@@ -67,7 +67,7 @@ Une ancienne tentative ne peut donc, au pire, que déposer un objet non référe
 
 ## Limites connues
 
-- `_win.py` est écrit d'après la documentation Win32 et **n'a pas été exécuté par son auteur** (voir `VALIDATION-WINDOWS.md`).
+- `_win.py` est exercé sur un runner Windows dans la CI (`uv run pytest benchmarks/s2_executions/tests`) : les tests spécifiques vérifient le démarrage réellement suspendu, l'appartenance au Job Object, l'isolation vis-à-vis des processus étrangers et l'arrêt de l'arbre. L'auteur ne dispose pas d'un environnement Windows local de validation ; la preuve d'exécution est donc le runner `windows-latest` de GitHub Actions.
 - RLIMIT_AS limite l'espace d'adressage *virtuel* : DuckDB y échoue bien avant la limite voulue quand elle est basse.
 - `PR_SET_PDEATHSIG` (Linux) est lié au *thread* parent : `Supervisor.spawn()` refuse donc les lancements protégés depuis un thread secondaire. Le worker vérifie aussi que le PID parent n'a pas changé pendant l'installation du signal.
 - `PR_SET_PDEATHSIG` ne tue que le worker qui l'installe : il ne propage pas automatiquement le signal à ses propres descendants. Le scénario `parent_death` lance maintenant un descendant réel par worker et les mesure séparément. Tant qu'un mécanisme Linux de confinement agrégé (par exemple un cgroup v2 dédié, avec contrôle des permissions et arrêt effectif du groupe) n'est pas implémenté et validé, le constat `parent_death.descendants_die_with_supervisor` doit rester en échec si un descendant survit. Le groupe POSIX seul permet au superviseur vivant de tuer l'arbre, mais ne fournit aucun nettoyage automatique quand ce superviseur disparaît brutalement.
