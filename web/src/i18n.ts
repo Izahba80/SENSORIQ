@@ -8,11 +8,14 @@ void i18n.use(initReactI18next).init({
         navigation: {
           workspace: "Workspace",
           main: "Main navigation",
+          skipToContent: "Skip to main content",
           workspaces: "Workspaces",
           localMode: "Local mode",
         },
         settings: {
           language: "Language",
+          french: "French",
+          english: "English",
           darkMode: "Dark mode",
           lightMode: "Light mode",
         },
@@ -29,6 +32,7 @@ void i18n.use(initReactI18next).init({
           loading: "Loading workspaces…",
           errorTitle: "Unable to load workspaces",
           loadFailed: "Check that SensorIQ is running, then try again.",
+          retry: "Retry",
           emptyTitle: "No workspaces yet",
           emptyDescription: "Your workspaces will appear here when they are available.",
           noDescription: "No description",
@@ -39,8 +43,13 @@ void i18n.use(initReactI18next).init({
           },
         },
         session: {
+          bootstrapErrorTitle: "Unable to open session",
           bootstrapFailed: "The local session could not be opened. Restart SensorIQ.",
           required: "The local session is missing. Restart SensorIQ to reconnect.",
+          logout: "Sign out",
+          logoutErrorTitle: "Unable to sign out",
+          closed: "You have signed out. Restart SensorIQ to open a new session.",
+          logoutFailed: "The session could not be closed. Please try again.",
         },
         footer: {
           local: "Data stays on this device",
@@ -52,11 +61,14 @@ void i18n.use(initReactI18next).init({
         navigation: {
           workspace: "Espace de travail",
           main: "Navigation principale",
+          skipToContent: "Aller au contenu principal",
           workspaces: "Espaces",
           localMode: "Mode local",
         },
         settings: {
           language: "Langue",
+          french: "Français",
+          english: "Anglais",
           darkMode: "Mode sombre",
           lightMode: "Mode clair",
         },
@@ -73,6 +85,7 @@ void i18n.use(initReactI18next).init({
           loading: "Chargement des espaces…",
           errorTitle: "Impossible de charger les espaces",
           loadFailed: "Vérifiez que SensorIQ fonctionne, puis réessayez.",
+          retry: "Réessayer",
           emptyTitle: "Aucun espace pour le moment",
           emptyDescription: "Vos espaces apparaîtront ici lorsqu’ils seront disponibles.",
           noDescription: "Aucune description",
@@ -83,8 +96,13 @@ void i18n.use(initReactI18next).init({
           },
         },
         session: {
+          bootstrapErrorTitle: "Ouverture de session impossible",
           bootstrapFailed: "La session locale n’a pas pu être ouverte. Redémarrez SensorIQ.",
           required: "La session locale est absente. Redémarrez SensorIQ pour vous reconnecter.",
+          logout: "Déconnexion",
+          logoutErrorTitle: "Déconnexion impossible",
+          closed: "Vous êtes déconnecté. Redémarrez SensorIQ pour ouvrir une nouvelle session.",
+          logoutFailed: "La session n’a pas pu être fermée. Réessayez.",
         },
         footer: {
           local: "Les données restent sur cet appareil",

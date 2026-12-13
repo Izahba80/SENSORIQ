@@ -1,8 +1,6 @@
-"""Échange du jeton de lancement contre le cookie de session locale."""
+"""Échange et révocation des sessions locales."""
 
 from __future__ import annotations
-
-import hmac
 
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,27 +24,46 @@ class LaunchTokenExchange(BaseModel):
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     responses={
-        401: problem_documentation("Jeton de lancement absent ou invalide."),
+        401: problem_documentation("Jeton de lancement absent, déjà consommé ou invalide."),
     },
 )
 def exchange_launch_token(
     payload: LaunchTokenExchange,
     request: Request,
 ) -> Response:
-    """Émet un cookie de session uniquement pour le jeton du processus courant."""
-    expected_token = getattr(request.app.state, "launch_token", None)
-    if (
-        not isinstance(expected_token, str)
-        or not expected_token.isascii()
-        or not payload.token.isascii()
-        or not hmac.compare_digest(payload.token, expected_token)
-    ):
+    """Échange le jeton de lancement à usage unique contre un cookie distinct."""
+    manager = request.app.state.local_session_manager
+    session_token = manager.exchange(payload.token)
+    if session_token is None:
         raise ApiProblemError(401, "auth.launch_invalid")
 
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.set_cookie(
         key=LAUNCH_COOKIE_NAME,
-        value=expected_token,
+        value=session_token,
+        max_age=manager.absolute_timeout_seconds,
+        httponly=True,
+        samesite="strict",
+        secure=False,
+        path="/api/v1",
+    )
+    return response
+
+
+@router.delete(
+    "",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+def close_local_session(request: Request) -> Response:
+    """Révoque la session courante et efface le cookie du navigateur."""
+    session_token = request.cookies.get(LAUNCH_COOKIE_NAME)
+    if isinstance(session_token, str):
+        request.app.state.local_session_manager.revoke(session_token)
+
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(
+        key=LAUNCH_COOKIE_NAME,
         httponly=True,
         samesite="strict",
         secure=False,
