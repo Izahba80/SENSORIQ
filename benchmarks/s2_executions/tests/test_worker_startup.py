@@ -139,4 +139,4 @@ def test_parent_death_guard_detects_parent_replacement_race(
     monkeypatch.setattr(_posix.os, "getppid", lambda: next(observed))
     monkeypatch.setattr(_posix.ctypes, "CDLL", lambda *_args, **_kwargs: FakeLibC())
 
-    assert _posix.die_with_parent() is expected
+    assert _posix.die_with_parent() is expected  # noqa: S101
