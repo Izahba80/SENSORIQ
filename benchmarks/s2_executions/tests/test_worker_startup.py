@@ -119,7 +119,12 @@ def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path
         raise subprocess.CalledProcessError(parent.returncode, parent.args)
 
     worker_pid = int(ready_file.read_text(encoding="utf-8"))
-    worker = psutil.Process(worker_pid)
+    try:
+        worker = psutil.Process(worker_pid)
+    except psutil.NoSuchProcess:
+        # Le signal peut avoir déjà tué le worker avant notre première inspection.
+        return
+
     try:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
