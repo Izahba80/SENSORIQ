@@ -942,3 +942,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le test de reprise couvre désormais les deux résultats de lecture valides (liste non vide ou état vide) ; le scénario Chromium passe, ainsi que les contrôles web, types, Format/Ruff/Mypy, tests Python/couverture, build de roue et migrations PostgreSQL.
 - La correction UX « Réessayer » est validée sur ce HEAD. WEB-03 peut être clôturé pour les scénarios automatisés couverts. La vérification manuelle avec lecteur d'écran réel de WEB-02 reste indépendante et ouverte.
 - Cette note documentaire crée un nouveau commit : vérifier de nouveau les quatre jobs CI sur le HEAD qui la contient avant de reprendre l'audit.
+
+
+## Revue CLI — exceptions au démarrage du serveur et du navigateur (13 décembre 2026)
+
+- HEAD de départ : `e3943e135822c429fec59d41ae4cc6bc77905351`, CI #299 / run `49101590309` verte 4/4 (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium).
+- Revue de `src/sensoriq/cli/main.py` et `tests/unit/test_cli.py` : les retours négatifs simples étaient déjà couverts (serveur terminé avant `started`, navigateur qui retourne `False`). Deux chemins d'exception n'étaient pas normalisés : exception levée par `server.serve()` avant le démarrage et exception levée par `webbrowser.open()`.
+- Correction ciblée : ces deux cas retournent désormais les codes stables `server.startup_failed` et `server.browser_open_failed`. En cas d'échec du navigateur, la CLI demande l'arrêt du serveur avant de retourner. Les exceptions ne sont pas exposées à l'utilisateur dans le message CLI.
+- Tests ajoutés dans `tests/unit/test_cli.py` : `OSError` lors du démarrage serveur et `webbrowser.Error` lors de l'ouverture du navigateur ; les tests existants de retour normal et de refus `False` sont conservés.
+- Aucun changement de contrat CLI, de configuration, de réseau, de dépendance ou de fonctionnalité métier. La CI #301 est déclenchée sur le HEAD de code `255f1a1ab31d82e8cfb4cff2196b10104f9421d3` ; la validation complète reste en attente jusqu'à réussite des quatre jobs sur le HEAD final documentaire.
