@@ -747,3 +747,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le code de production, la configuration Mypy/Ruff, les dépendances et les migrations ne sont pas modifiés. Le correctif de typage précédent n'est pas encore validé par Mypy sur ce SHA puisque Mypy n'a pas été exécuté.
 - PostgreSQL et Chromium ont réussi sur CI #238 ; les étapes précédant Ruff sur Windows et Ubuntu, y compris build de roue et smoke test, ont réussi.
 - Revalider les quatre jobs et vérifier que Mypy et pytest s'exécutent réellement. Garder la PR #3 en brouillon et ne pas modifier `main`.
+
+
+## Passation — correction Mypy de la fabrique PostgreSQL (13 décembre 2026)
+
+- HEAD de départ vérifié : `5f37ef99441e006861342644ceebd7f800dd1e4d`. CI #239 (run `49042708681`) terminée en échec : PostgreSQL et Chromium réussissent ; Windows et Ubuntu échouent à l'étape Mypy.
+- Cause exacte dans les deux logs : trois appels `postgresql.dialect()` dans `tests/unit/test_db_types.py`, diagnostics `no-untyped-call` aux lignes 27, 44 et 68. Ruff passe ; Mypy a bien été exécuté.
+- Le correctif est limité au test : ajout d'un helper `_postgresql_dialect() -> Dialect` et typage de la fabrique avec `cast(Callable[[], Dialect], postgresql.dialect)`. Les trois appels utilisent désormais le helper.
+- Les corrections SQLite/JSON précédentes restent en place. Aucun code de production, configuration Mypy/Ruff, dépendance, migration ou règle de sécurité n'est modifié.
+- PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Résultat Mypy et tests de cette correction non encore confirmé : vérifier les quatre jobs CI sur le nouveau SHA avant toute clôture de TEST-01 ou poursuite.

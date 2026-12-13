@@ -729,3 +729,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction : remplacer cette apostrophe par l'apostrophe ASCII dans la docstring, sans changement fonctionnel. Le correctif précédent des types reste en place ; il devra être effectivement revalidé lorsque la CI atteindra Mypy.
 - Les autres étapes précédant Ruff, dont build de roue, smoke test de package, lint et build frontend, ont réussi sur les deux plateformes. PostgreSQL et Chromium ont réussi dans ce run.
 - TEST-01 reste ouvert jusqu'à réussite des quatre jobs et validation effective des étapes Mypy et pytest.
+
+
+### Suivi CI #239 — diagnostics Mypy sur les tests SQL (13 décembre 2026)
+
+- Run `49042708681` sur HEAD `5f37ef99441e006861342644ceebd7f800dd1e4d` : PostgreSQL et Browser E2E Chromium réussissent ; Windows et Ubuntu échouent tous deux à l'étape `Types`.
+- Les journaux confirment trois diagnostics `no-untyped-call`, tous dans `tests/unit/test_db_types.py`, sur les appels à `postgresql.dialect()` (lignes 27, 44 et 68). Ruff passe cette fois ; Mypy est effectivement exécuté.
+- La correction précédente du dialecte SQLite et l'annotation du document JSON ne déclenchent plus de diagnostic. Le défaut restant est isolé à la fabrique PostgreSQL non typée des stubs SQLAlchemy.
+- Correctif ciblé proposé : centraliser cette fabrique dans `_postgresql_dialect()`, en typant explicitement le callable avec `cast(Callable[[], Dialect], ...)`. Aucun assouplissement de Mypy strict, aucun `type: ignore`, aucune modification du code de production ou des dépendances.
+- Validation attendue : Ruff, Mypy, tests Python et quatre jobs CI sur le nouveau SHA. TEST-01 reste ouvert jusque-là.

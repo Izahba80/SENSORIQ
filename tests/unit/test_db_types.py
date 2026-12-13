@@ -1,5 +1,6 @@
 """Tests des conversions de types SQL portables SQLite/PostgreSQL."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -22,9 +23,15 @@ def _sqlite_dialect() -> Dialect:
         engine.dispose()
 
 
+def _postgresql_dialect() -> Dialect:
+    """Obtient un dialecte PostgreSQL avec une fabrique explicitement typée."""
+    dialect_factory = cast(Callable[[], Dialect], postgresql.dialect)
+    return dialect_factory()
+
+
 def test_uuid_text_handles_sqlite_postgresql_and_null_values() -> None:
     sqlite_dialect = _sqlite_dialect()
-    postgres_dialect = postgresql.dialect()
+    postgres_dialect = _postgresql_dialect()
     column_type = UUIDText()
     identifier = uuid4()
 
@@ -41,7 +48,7 @@ def test_uuid_text_handles_sqlite_postgresql_and_null_values() -> None:
 
 def test_utc_datetime_normalizes_offsets_and_rejects_naive_values() -> None:
     sqlite_dialect = _sqlite_dialect()
-    postgres_dialect = postgresql.dialect()
+    postgres_dialect = _postgresql_dialect()
     column_type = UTCDateTime()
     local_time = datetime(2026, 12, 13, 12, 0, tzinfo=timezone(timedelta(hours=-5)))
     expected_utc = datetime(2026, 12, 13, 17, 0, tzinfo=UTC)
@@ -65,7 +72,7 @@ def test_utc_datetime_normalizes_offsets_and_rejects_naive_values() -> None:
 
 def test_json_document_supports_sqlite_text_and_postgresql_jsonb() -> None:
     sqlite_dialect = _sqlite_dialect()
-    postgres_dialect = postgresql.dialect()
+    postgres_dialect = _postgresql_dialect()
     column_type = JSONDocument()
     document: dict[str, object] = {"station": "N'Djamena", "quality": {"valid": True}}
 
