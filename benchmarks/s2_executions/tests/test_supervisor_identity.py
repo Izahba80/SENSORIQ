@@ -1,7 +1,10 @@
 # ruff: noqa: S101
 """Identité d'instance et isolation des workers supervisés."""
 
+import sys
 from pathlib import Path
+
+import pytest
 
 from benchmarks.s2_executions import store
 from benchmarks.s2_executions.supervisor import Supervisor
