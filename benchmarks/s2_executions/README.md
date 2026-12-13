@@ -34,6 +34,8 @@ Options : `--scenario NOM` (répétable), `--list`, `--keep`, `--workdir DOSSIER
 
 ## Protocoles implémentés
 
+**Identité des workers (`supervisor.py`).** Le libellé fourni à `spawn()` sert uniquement à identifier le worker dans les rapports. Chaque lancement reçoit un identifiant d'instance UUID distinct, utilisé pour la propriété en base et les opérations de supervision. Les fichiers `.stats.json` et `.log` sont nommés avec cet identifiant opaque, jamais avec le libellé fourni. Deux superviseurs peuvent donc lancer le même libellé dans le même répertoire sans se confondre ni écraser leurs fichiers ; le rapport conserve le libellé lisible et expose aussi `worker_instance_id` pour le diagnostic.
+
 **1. Démarrage confiné (`confine.py`).** Un worker ne s'exécute jamais hors de son conteneur.
 - *Windows* : `CreateProcess` en état **suspendu** → `AssignProcessToJobObject` → **confirmation** par `IsProcessInJob` → reprise (`NtResumeProcess` via psutil). Si le rattachement ou la confirmation échoue, le processus est arrêté **avant d'avoir exécuté la moindre instruction**, et le job est fermé.
 - *POSIX* : `setsid` est exécuté par le fils avant `exec` : il est dans son groupe de processus dès son premier instant ; l'arrêt vise le groupe entier.
@@ -61,7 +63,7 @@ Une ancienne tentative ne peut donc, au pire, que déposer un objet non référe
 
 ## Tests (`tests/`)
 
-`test_store` (file et garde de propriété) · `test_results` (scratch par tentative, promotion, zombie) · `test_ownership` (perte de propriété) · `test_confinement` (protocole de démarrage, arbre de processus, deux tests Windows) · `test_limits` (limites par processus ou agrégée) · `test_report` (les constats détectent les anomalies) · `test_workers_e2e` (contention avec de vrais workers). Les tests propres à Windows sont ignorés ailleurs.
+`test_store` (file et garde de propriété) · `test_supervisor_identity` (identifiants d'instance et isolation des artefacts) · `test_results` (scratch par tentative, promotion, zombie) · `test_ownership` (perte de propriété) · `test_confinement` (protocole de démarrage, arbre de processus, deux tests Windows) · `test_limits` (limites par processus ou agrégée) · `test_report` (les constats détectent les anomalies) · `test_workers_e2e` (contention avec de vrais workers). Les tests propres à Windows sont ignorés ailleurs.
 
 ## Limites connues
 
