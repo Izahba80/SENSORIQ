@@ -771,3 +771,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Couverture Ubuntu : 94 % avec branches, 1 009 instructions, 49 manquantes, 188 branches et 22 partielles. `api/session_manager.py` atteint 100 % ; les nouveaux tests de rejet/expiration/révocation sont effectivement exécutés.
 - Revue statique de `adapters/logging.py` : pas de défaut de production confirmé. Les chemins tuples et rendu console étaient présents dans le code mais non directement testés. Ajout ciblé de tests pour vérifier la récursivité du masquage des secrets dans les tuples, la préservation des données d'entrée et le masquage des messages en rendu console.
 - Ces deux nouveaux tests et la présente mise à jour documentaire sont postérieurs au HEAD validé par CI #244 ; ils restent à valider par la prochaine CI. Aucun changement du code de production, de la configuration de journalisation ou des dépendances.
+
+## Revue CLI — chemins d'échec du démarrage (13 décembre 2026)
+
+- Revue statique de `src/sensoriq/cli/main.py` et de `tests/unit/test_cli.py` : configuration, migration, initialisation du propriétaire local, bind loopback et ouverture navigateur sont structurés avec retours d'erreur stables.
+- Aucun défaut de production démontré dans le périmètre inspecté ; aucun changement de code applicatif.
+- Lacunes de tests ciblées : serveur qui termine avant `server.started` et navigateur qui refuse l'ouverture. Deux tests ajoutés pour vérifier les codes `server.startup_failed` et `server.browser_open_failed`, ainsi que l'arrêt demandé du serveur dans le second cas.
+- Validation CI requise sur le nouveau SHA. L'audit CLI n'est pas clôturé avant réussite des quatre jobs et exécution réelle des tests Python.

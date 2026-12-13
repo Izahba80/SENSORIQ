@@ -157,3 +157,35 @@ def test_serve_opens_browser_after_server_startup(monkeypatch: pytest.MonkeyPatc
 
     assert result is None
     assert opened_urls == [bootstrap_url]
+
+
+def test_serve_reports_startup_failure_when_server_exits_early() -> None:
+    server = uvicorn.Server(uvicorn.Config(FastAPI(), host="127.0.0.1", port=0))
+
+    async def fake_serve() -> None:
+        return None
+
+    server.serve = fake_serve  # type: ignore[method-assign]
+
+    result = asyncio.run(_serve_until_stopped(server, None))
+
+    assert result == "server.startup_failed"
+
+
+def test_serve_reports_browser_open_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    server = uvicorn.Server(uvicorn.Config(FastAPI(), host="127.0.0.1", port=0))
+
+    async def fake_serve() -> None:
+        server.started = True
+        while not server.should_exit:
+            await asyncio.sleep(0.001)
+
+    monkeypatch.setattr(server, "serve", fake_serve)
+    monkeypatch.setattr("sensoriq.cli.main.webbrowser.open", lambda _url: False)
+
+    result = asyncio.run(
+        _serve_until_stopped(server, "http://127.0.0.1:8000/#launch=token-for-test")
+    )
+
+    assert result == "server.browser_open_failed"
+    assert server.should_exit

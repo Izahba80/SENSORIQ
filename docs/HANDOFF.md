@@ -791,3 +791,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Ajout ciblé dans `tests/unit/test_logging.py` : vérification du masquage d'un secret dans un mapping contenu dans un tuple, de la non-mutation des données d'origine et du masquage des secrets inline avec le rendu console.
 - Les nouveaux tests et la mise à jour documentaire sont postérieurs à CI #244 et doivent être validés sur le prochain SHA. Aucun changement de code de production, de configuration, de dépendance ou de règle de sécurité.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+## Passation — revue CLI et tests des chemins d'échec (13 décembre 2026)
+
+- HEAD de départ : `31c21ab8bf2c94312fd80e477d06672de9b58b8e`. PR #3 ouverte en brouillon, non fusionnée ; `main` inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Revue de `src/sensoriq/cli/main.py` : flux `info`/ `serve`, migrations Alembic, SQLite local, propriétaire local, écoute loopback et ouverture du navigateur examinés. Aucun défaut de production confirmé ; aucun code applicatif modifié.
+- Ajout dans `tests/unit/test_cli.py` de deux tests : arrêt du serveur avant son état `started` (retour attendu `server.startup_failed`) et échec de `webbrowser.open` (retour attendu `server.browser_open_failed`, serveur arrêté).
+- Les tests et les deux fiches d'audit doivent être validés par la CI sur le nouveau SHA ; ne pas considérer la revue CLI clôturée avant cette validation.
