@@ -154,13 +154,23 @@ async def _serve_until_stopped(
     while not server.started and not server_task.done():
         await asyncio.sleep(0.05)
     if server_task.done():
-        await server_task
+        try:
+            await server_task
+        except Exception:
+            return "server.startup_failed"
         return "server.startup_failed"
 
-    if bootstrap_url is not None and not webbrowser.open(bootstrap_url):
-        server.should_exit = True
-        await server_task
-        return "server.browser_open_failed"
+    if bootstrap_url is not None:
+        try:
+            browser_opened = webbrowser.open(bootstrap_url)
+        except Exception:
+            server.should_exit = True
+            await server_task
+            return "server.browser_open_failed"
+        if not browser_opened:
+            server.should_exit = True
+            await server_task
+            return "server.browser_open_failed"
 
     await server_task
     return None
