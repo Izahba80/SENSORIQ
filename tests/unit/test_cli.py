@@ -12,8 +12,10 @@ import pytest
 import uvicorn
 from alembic.config import Config
 from fastapi import FastAPI
+from sqlalchemy.exc import SQLAlchemyError
 
 import sensoriq
+from sensoriq.adapters.settings_loader import SettingsLoadError
 from sensoriq.cli.main import _serve_until_stopped, main
 
 
@@ -229,3 +231,90 @@ def test_serve_reports_browser_open_exception(monkeypatch: pytest.MonkeyPatch) -
 
     assert result == "server.browser_open_failed"
     assert server.should_exit
+
+
+
+def test_serve_reports_settings_load_error_without_starting_server(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fail_to_load(_overrides: dict[str, object]) -> None:
+        raise SettingsLoadError("settings.config_unreadable", {"error_type": "PermissionError"})
+
+    monkeypatch.setattr("sensoriq.cli.main.load_settings", fail_to_load)
+
+    assert main(["serve"]) == 2
+
+    error = json.loads(capsys.readouterr().err)
+    assert error == {
+        "code": "settings.config_unreadable",
+        "parameters": {"error_type": "PermissionError"},
+    }
+
+
+def test_serve_closes_store_when_local_owner_initialization_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        "sensoriq.adapters.settings_loader.default_config_path",
+        lambda: tmp_path / "absent.toml",
+    )
+    monkeypatch.setattr("sensoriq.cli.main.configure_logging", lambda *_args: None)
+    monkeypatch.setattr("sensoriq.cli.main.command.upgrade", lambda *_args: None)
+    closed: list[bool] = []
+    store = SimpleNamespace(close=lambda: closed.append(True))
+    monkeypatch.setattr(
+        "sensoriq.cli.main.SQLAlchemyMetadataStore.from_url",
+        lambda *_args, **_kwargs: store,
+    )
+
+    def fail_to_initialize_owner(_store: object) -> None:
+        raise SQLAlchemyError("sensitive database diagnostic")
+
+    monkeypatch.setattr("sensoriq.cli.main._ensure_local_owner", fail_to_initialize_owner)
+
+    assert main(["serve", "--data-root", str(tmp_path / "data")]) == 2
+
+    assert closed == [True]
+    error = json.loads(capsys.readouterr().err)
+    assert error == {
+        "code": "server.startup_failed",
+        "parameters": {"error_type": "SQLAlchemyError"},
+    }
+
+
+def test_serve_closes_store_when_server_reports_startup_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        "sensoriq.adapters.settings_loader.default_config_path",
+        lambda: tmp_path / "absent.toml",
+    )
+    monkeypatch.setattr("sensoriq.cli.main.configure_logging", lambda *_args: None)
+    monkeypatch.setattr("sensoriq.cli.main.command.upgrade", lambda *_args: None)
+    closed: list[bool] = []
+    store = SimpleNamespace(close=lambda: closed.append(True))
+    monkeypatch.setattr(
+        "sensoriq.cli.main.SQLAlchemyMetadataStore.from_url",
+        lambda *_args, **_kwargs: store,
+    )
+    monkeypatch.setattr(
+        "sensoriq.cli.main._ensure_local_owner",
+        lambda _store: SimpleNamespace(
+            id=UUID("00000000-0000-7000-8000-000000000001")
+        ),
+    )
+    monkeypatch.setattr(
+        "sensoriq.cli.main._run_server",
+        lambda *_args, **_kwargs: "server.startup_failed",
+    )
+
+    assert main(["serve", "--data-root", str(tmp_path / "data")]) == 2
+
+    assert closed == [True]
+    error = json.loads(capsys.readouterr().err)
+    assert error == {"code": "server.startup_failed", "parameters": {}}
