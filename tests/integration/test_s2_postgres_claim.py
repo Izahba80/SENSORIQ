@@ -70,7 +70,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                                     f"""
                                     INSERT INTO {table} (repetition, task_id)
                                     SELECT :repetition, task_id
-                                    FROM generate_series(:first, :last) AS series(task_id)
+                                    FROM generate_series(CAST(:first AS INTEGER), CAST(:last AS INTEGER)) AS series(task_id)
                                     """
                                 ),
                                 {
@@ -159,9 +159,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
         assert all(count == 1 for count in counts.values())
         with engine.connect() as connection:
             rows = connection.execute(
-                text(
-                    f"SELECT state, count(*) AS count FROM {table} GROUP BY state"
-                )
+                text(f"SELECT state, count(*) AS count FROM {table} GROUP BY state")
             ).all()
         assert rows == [("succeeded", expected)]
     finally:
