@@ -11,6 +11,7 @@ from uuid import UUID
 import pytest
 import uvicorn
 from alembic.config import Config
+from alembic.util.exc import CommandError
 from fastapi import FastAPI
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -315,3 +316,36 @@ def test_serve_closes_store_when_server_reports_startup_failure(
     assert closed == [True]
     error = json.loads(capsys.readouterr().err)
     assert error == {"code": "server.startup_failed", "parameters": {}}
+
+
+
+def test_serve_reports_migration_failure_without_creating_metadata_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        "sensoriq.adapters.settings_loader.default_config_path",
+        lambda: tmp_path / "absent.toml",
+    )
+    monkeypatch.setattr("sensoriq.cli.main.configure_logging", lambda *_args: None)
+
+    def fail_migration(*_args: object) -> None:
+        raise CommandError("sensitive migration diagnostic")
+
+    def unexpected_store_creation(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("Le store ne doit pas être créé si la migration échoue.")
+
+    monkeypatch.setattr("sensoriq.cli.main.command.upgrade", fail_migration)
+    monkeypatch.setattr(
+        "sensoriq.cli.main.SQLAlchemyMetadataStore.from_url",
+        unexpected_store_creation,
+    )
+
+    assert main(["serve", "--data-root", str(tmp_path / "data")]) == 2
+
+    error = json.loads(capsys.readouterr().err)
+    assert error == {
+        "code": "server.startup_failed",
+        "parameters": {"error_type": "CommandError"},
+    }
