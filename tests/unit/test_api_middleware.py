@@ -198,9 +198,7 @@ def test_body_limit_validates_malformed_and_duplicate_content_lengths() -> None:
             message for message in sent if message["type"] == "http.response.start"
         )
         response_body = next(
-            message.get("body", b"")
-            for message in sent
-            if message["type"] == "http.response.body"
+            message.get("body", b"") for message in sent if message["type"] == "http.response.body"
         )
         code = json.loads(response_body)["code"] if response_body else None
         return response_start["status"], code, downstream_called, receive_called
@@ -225,9 +223,7 @@ def test_body_limit_validates_malformed_and_duplicate_content_lengths() -> None:
             oversized,
         )
 
-    malformed, conflicting, identical_duplicates, identical_combined, oversized = (
-        asyncio.run(run())
-    )
+    malformed, conflicting, identical_duplicates, identical_combined, oversized = asyncio.run(run())
     assert malformed == (400, "request.content_length_invalid", False, False)
     assert conflicting == (400, "request.content_length_invalid", False, False)
     assert identical_duplicates == (204, None, True, True)
