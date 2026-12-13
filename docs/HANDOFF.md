@@ -1056,3 +1056,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Cause identifiée dans `tests/unit/test_logging.py` : un appel au logger du test Authorization Basic devait tenir sur une seule ligne selon Ruff.
 - Correction de formatage seule, commit `44fa46c1c20dedca064e67e23bb6ee22011384d3`. Aucun changement fonctionnel. La présente passation et le registre qualité sont mis à jour ; vérifier les quatre jobs sur le HEAD final.
 - PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### SEC-02 — en-têtes Authorization Digest et Proxy-Authorization (13 décembre 2026)
+
+- Après CI #321 verte 4/4 sur le HEAD précédent `5946299eca8f71a4dd7b62400d6d01c13074f6ed`, revue complémentaire : le filtre Basic ne couvrait pas tous les schémas HTTP. Les paramètres Digest et les valeurs NTLM de Proxy-Authorization pouvaient rester dans le message libre.
+- Filtre élargi aux en-têtes complets `Authorization` et `Proxy-Authorization`, jusqu'à la fin de la ligne ; ajout de tests Digest et NTLM. Le filtre Bearer hors en-tête reste actif.
+- Commits : code `578acfa`, ajustement regex `4ebf7c4`, tests `2cff52c`. Vérifier les quatre jobs CI sur le HEAD documentaire final avant clôture.
+- PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
