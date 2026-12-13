@@ -184,3 +184,37 @@ def test_owner_that_is_cancelled_ends_cancelled_without_result(
     assert row["state"] == "cancelled"
     assert row["result_sha256"] is None  # une annulation ne publie rien
     assert objects.count_objects(tmp_path / "objects") == 0
+
+
+def test_cancel_arriving_after_task_return_wins_atomic_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def task(params: dict[str, Any], ctx: TaskContext) -> None:
+        ctx.note({"completed": True})
+
+    monkeypatch.setitem(TASKS, "t_late_cancel", task)
+    job, claim = _claim_first(tmp_path, "t_late_cancel")
+    original_finish = store.finish
+
+    def cancel_immediately_before_finish(
+        conn: Any,
+        exec_id: str,
+        worker_id: str,
+        attempt: int,
+        state: str,
+        error: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> bool:
+        assert store.request_cancel(conn, exec_id) == "running"
+        return original_finish(
+            conn, exec_id, worker_id, attempt, state, error, **kwargs
+        )
+
+    monkeypatch.setattr(store, "finish", cancel_immediately_before_finish)
+    with closing(store.connect(tmp_path / "queue.db")) as conn:
+        outcome = worker.run_claim(_args(tmp_path, "w1"), conn, claim)
+        row = store.get(conn, job)
+
+    assert outcome == "cancelled"
+    assert row["state"] == "cancelled"
+    assert row["result_sha256"] is None
