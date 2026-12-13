@@ -771,3 +771,40 @@ def test_request_body_limit_rejects_oversized_content_length_before_reading() ->
     headers = dict(response_start["headers"])
     assert headers[b"content-type"] == b"application/problem+json"
     assert headers[b"cache-control"] == b"no-store"
+
+
+
+@pytest.mark.parametrize(
+    "bundle_state",
+    ["missing_directory", "missing_index", "missing_assets"],
+)
+def test_api_remains_available_without_a_complete_web_bundle(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    bundle_state: str,
+) -> None:
+    static_root = tmp_path / "web"
+    if bundle_state == "missing_index":
+        (static_root / "assets").mkdir(parents=True)
+    elif bundle_state == "missing_assets":
+        static_root.mkdir()
+        (static_root / "index.html").write_text("<html></html>", encoding="utf-8")
+
+    store = _create_store(tmp_path, monkeypatch)
+    app = create_app(store, web_root=static_root)
+    assert app.state.web_available is False
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            health = client.get("/health")
+            openapi = client.get("/openapi.json")
+            web_index = client.get("/")
+            web_asset = client.get("/assets/favicon.svg")
+
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok"}
+        assert openapi.status_code == 200
+        assert web_index.status_code == 404
+        assert web_asset.status_code == 404
+    finally:
+        store.close()
