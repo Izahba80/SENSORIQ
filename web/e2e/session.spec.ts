@@ -248,3 +248,29 @@ test("a workspace API failure can be retried without reopening the session", asy
   await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
   expect(workspaceReads).toBe(2);
 });
+
+test("the production CSP permits the local SPA without browser violations", async ({ page }) => {
+  await page.addInitScript(() => {
+    const violations: string[] = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      violations.push(`${event.violatedDirective}: ${event.blockedURI}`);
+    });
+    Object.defineProperty(window, "__sensoriqCspViolations", {
+      value: violations,
+      configurable: false,
+    });
+  });
+
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["content-security-policy"]).toContain("default-src 'self'");
+
+  await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
+  await page.getByRole("button", { name: "Mode sombre" }).click();
+  await page.getByRole("button", { name: "English" }).click();
+
+  const violations = await page.evaluate(() => {
+    return (window as Window & { __sensoriqCspViolations: string[] }).__sensoriqCspViolations;
+  });
+  expect(violations).toEqual([]);
+});
