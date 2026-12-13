@@ -30,7 +30,15 @@ def launch_confined(
     resume: Callable[[subprocess.Popen[bytes]], None],
 ) -> subprocess.Popen[bytes]:
     """Lance un processus et ne le libère qu'une fois son rattachement confirmé."""
-    popen = spawn()
+    try:
+        popen = spawn()
+    except BaseException:
+        # Le conteneur (ex. Job Object Windows) est créé avant spawn().
+        # S'il n'y a aucun processus, le fermer suffit ; préserver l'erreur initiale.
+        with contextlib.suppress(Exception):
+            container.close()
+        raise
+
     try:
         container.attach(popen.pid)
         if not container.contains(popen.pid):
