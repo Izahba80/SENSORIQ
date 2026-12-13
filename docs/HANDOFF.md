@@ -988,3 +988,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - La base E2E peut déjà contenir des espaces créés par d'autres scénarios. Après la reprise, le résultat valide peut être une liste ou l'état vide. Le test exige désormais exactement l'un de ces deux états, en plus de la disparition de l'alerte, de `aria-busy=false`, du maintien de la session et de deux lectures GET.
 - Aucun code de production modifié. La correction est dans `web/e2e/session.spec.ts`; le diagnostic est inscrit dans `docs/QUALITY_REVIEW.md`.
 - HEAD courant après les mises à jour : `196bf6165acd61d6d662fa0a7df4ff748e43954f`. Vérifier la CI complète sur ce HEAD et n'annoncer WEB-03 validé qu'après succès des quatre jobs. PR #3 reste ouverte/en brouillon ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans accord explicite.
+
+
+### WEB-03 — reprise des espaces validée par CI #297 (13 décembre 2026)
+
+- HEAD validé : `71746119a757aae87b9937bc8522d2fe1d881146`, CI #297 / run `49101358322` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- L'échec initial de CI #293 provenait de l'hypothèse erronée du test selon laquelle la base serait vide. Après correction, Chromium valide la reprise GET 503 → nouvelle requête réussie, que le résultat soit une liste d'espaces ou l'état vide. L'alerte disparaît, la région sort de l'état busy et la session reste ouverte.
+- WEB-03 est clôturé pour les scénarios automatisés : erreurs de déconnexion/bootstrap/chargement, bascule du thème et reprise du chargement. Aucun changement backend, contrat API, authentification, stockage ou dépendance n'a été introduit pour la reprise.
+- La mise à jour de `docs/QUALITY_REVIEW.md` suit dans le commit `9a332bc97a179b257d0a7590b82f0dc30c19e5f2`. Vérifier la CI du HEAD final qui contiendra les deux fiches à jour avant de reprendre l'audit.
+- WEB-02 conserve une limite indépendante : essai manuel avec un lecteur d'écran réel (NVDA/VoiceOver/TalkBack) non effectué. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
