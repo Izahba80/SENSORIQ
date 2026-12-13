@@ -745,3 +745,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le helper `_postgresql_dialect()` est implémenté dans `tests/unit/test_db_types.py` et les trois appels directs ont été remplacés.
 - Le type du callable est explicité via `Callable[[], Dialect]` et `cast`, sans neutraliser le contrôle strict.
 - HEAD correctif : `236d3d4d7bf2a5a3378326512d74c47532979bfa`. La validation Ruff/Mypy/tests et la CI 4/4 restent en attente ; ne pas considérer TEST-01 comme clôturé.
+
+## 50. TEST-01 — validation des conversions SQL et couverture actualisée (13 décembre 2026)
+
+- CI #242 (run `49043831746`) sur HEAD `d4f3cd40c83cb41bf570ff402249715b93b77d8e` : les quatre jobs réussissent (Windows, Ubuntu, PostgreSQL, Browser E2E Chromium). Les étapes Ruff, Mypy strict, tests Python/couverture, build et smoke test de la roue passent sur Windows et Ubuntu.
+- Le rapport de couverture Ubuntu affiche 93 % avec branches incluses : 1 009 instructions, 56 manquantes, 188 branches, 28 branches partielles. `src/sensoriq/adapters/db_types.py` passe à 100 % (75 instructions, 32 branches, aucune manquante), contre 74 % avant les tests ajoutés.
+- Autres zones à examiner selon le risque : `api/session_manager.py` 87 %, `adapters/logging.py` 85 %, `cli/main.py` 87 %. Les écarts de couverture ne constituent pas à eux seuls des défauts.
+- Aucun artefact de couverture n'est attaché au run #242 ; le rapport reste disponible dans les logs du job Ubuntu. La publication HTML/XML reste une décision ouverte de TEST-01.
+- Revue ciblée du gestionnaire de sessions : les tests existants couvrent échange unique/concurrent, expirations à l'authentification, révocation et calcul des échéances. Des branches de rejet (jeton absent/incorrect/non ASCII), jeton de session inconnu, expiration détectée par `status()` et révocation d'une entrée non ASCII ne sont pas directement exercées.
+- Ajout en cours, limité à `tests/unit/test_local_sessions.py` : tests déterministes de ces chemins, sans modification du gestionnaire, des règles d'authentification ou des délais par défaut. La validation Ruff/Mypy/pytest et la CI 4/4 du nouveau SHA restent obligatoires.

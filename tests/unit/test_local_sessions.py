@@ -144,3 +144,48 @@ def test_session_status_exposes_deadlines_without_refreshing_idle_timeout() -> N
     assert refreshed.session_id == initial.session_id
     assert refreshed.idle_remaining_seconds == 30
     assert refreshed.absolute_remaining_seconds == 80
+
+def test_exchange_rejects_missing_mismatched_and_non_ascii_launch_tokens() -> None:
+    missing = LocalSessionManager(None)
+    assert missing.exchange("bootstrap-value-for-test") is None
+
+    manager = LocalSessionManager("bootstrap-value-for-test")
+    assert manager.exchange("different-bootstrap-value") is None
+    assert manager.exchange("bootstrap-é") is None
+    assert manager.exchange("bootstrap-value-for-test") is not None
+
+
+def test_unknown_and_non_ascii_session_tokens_are_rejected() -> None:
+    manager = LocalSessionManager("bootstrap-value-for-test")
+    token = manager.exchange("bootstrap-value-for-test")
+    assert token is not None
+
+    assert not manager.authenticate("unknown-session-token")
+    assert manager.status("unknown-session-token") is None
+    assert not manager.authenticate("session-é")
+    assert manager.status("session-é") is None
+    manager.revoke("session-é")
+    assert manager.authenticate(token)
+
+
+@pytest.mark.parametrize(
+    ("idle_timeout", "absolute_timeout"),
+    [(30, 120), (120, 30)],
+)
+def test_status_expires_idle_or_absolute_deadline(
+    idle_timeout: int,
+    absolute_timeout: int,
+) -> None:
+    clock = FakeClock()
+    manager = LocalSessionManager(
+        "bootstrap-value-for-test",
+        idle_timeout_seconds=idle_timeout,
+        absolute_timeout_seconds=absolute_timeout,
+        clock=clock,
+    )
+    token = manager.exchange("bootstrap-value-for-test")
+    assert token is not None
+
+    clock.advance(30)
+    assert manager.status(token) is None
+    assert not manager.authenticate(token)

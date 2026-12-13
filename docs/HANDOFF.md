@@ -764,3 +764,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Commit de correction : `236d3d4d7bf2a5a3378326512d74c47532979bfa`. Les trois appels non typés sont remplacés par `_postgresql_dialect()`, qui caste la fabrique en `Callable[[], Dialect]`.
 - Import `cast` ajouté depuis `typing` et imports standards ordonnés selon Ruff.
 - À la dernière vérification, aucun run CI associé à ce SHA n'était encore retourné par l'API ; ne pas annoncer de validation avant d'obtenir le run et ses quatre conclusions.
+
+## Passation — CI #242 verte et revue ciblée du gestionnaire de sessions (13 décembre 2026)
+
+- HEAD validé : `d4f3cd40c83cb41bf570ff402249715b93b77d8e`. CI #242, run `49043831746`, réussit sur les quatre jobs : Windows, Ubuntu, intégration PostgreSQL et Browser E2E Chromium. Ruff, Mypy strict, tests Python/couverture, build frontend, build de roue et smoke test de package passent.
+- Couverture Ubuntu : 93 % (branches incluses), 1 009 instructions, 56 manquantes, 188 branches et 28 partielles. `adapters/db_types.py` atteint 100 %. Le rapport est dans les logs ; aucun artefact n'est attaché.
+- Revue suivante : `api/session_manager.py` (87 %). Les chemins à tester sont les jetons de lancement absent/incorrect/non ASCII, les jetons de session inconnus/non ASCII, l'expiration observée par `status()` et la révocation d'une valeur non ASCII.
+- Un ajout limité à `tests/unit/test_local_sessions.py` est préparé pour couvrir ces chemins. Il ne modifie pas le code de production, les délais, l'authentification ou les dépendances ; CI du nouveau SHA requise avant validation.
+- `adapters/logging.py` (85 %) et `cli/main.py` (87 %) restent à examiner ensuite selon les risques. TEST-01 reste ouvert ; ne pas adopter de seuil de couverture arbitraire.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
