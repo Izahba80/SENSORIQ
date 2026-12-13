@@ -241,7 +241,6 @@ def test_private_access_and_credential_fields_are_redacted_everywhere() -> None:
     }
 
 
-
 def test_pem_private_key_blocks_are_redacted_from_multiline_messages() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
