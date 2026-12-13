@@ -215,14 +215,15 @@ test("a failed launch-token exchange shows a session-specific error and ends loa
   await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
 });
 
-test("a workspace API failure shows a workspace-specific error and ends loading", async ({ page }) => {
+test("a workspace API failure can be retried without reopening the session", async ({ page }) => {
   const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
   expect(tokenResponse.status()).toBe(200);
   const payload: unknown = await tokenResponse.json();
   const launchToken = (payload as { token: string }).token;
+  let workspaceReads = 0;
 
   await page.route("**/api/v1/workspaces", async (route) => {
-    if (route.request().method() === "GET") {
+    if (route.request().method() === "GET" && workspaceReads++ === 0) {
       await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
       return;
     }
@@ -237,4 +238,11 @@ test("a workspace API failure shows a workspace-specific error and ends loading"
   await expect(page.locator("#workspaces .workspace-results")).toHaveAttribute("aria-busy", "false");
   await expect(page.locator(".spinner")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await expect(page.locator("#workspaces .workspace-results")).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator(".empty-panel")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
+  expect(workspaceReads).toBe(2);
 });
