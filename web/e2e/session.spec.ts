@@ -190,3 +190,51 @@ test("a failed sign-out shows a sign-out error and keeps the session available",
   await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
   await expect(page.locator("#workspaces .workspace-results")).toHaveAttribute("aria-busy", "false");
 });
+
+
+test("a failed launch-token exchange shows a session-specific error and ends loading", async ({ page }) => {
+  const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
+  expect(tokenResponse.status()).toBe(200);
+  const payload: unknown = await tokenResponse.json();
+  const launchToken = (payload as { token: string }).token;
+
+  await page.route("**/api/v1/local/session", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
+
+  const alert = page.getByRole("alert");
+  await expect(alert.getByText("Ouverture de session impossible", { exact: true })).toBeVisible();
+  await expect(alert.getByText("La session locale n’a pas pu être ouverte. Redémarrez SensorIQ.", { exact: true })).toBeVisible();
+  await expect(page.locator(".spinner")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
+});
+
+test("a workspace API failure shows a workspace-specific error and ends loading", async ({ page }) => {
+  const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
+  expect(tokenResponse.status()).toBe(200);
+  const payload: unknown = await tokenResponse.json();
+  const launchToken = (payload as { token: string }).token;
+
+  await page.route("**/api/v1/workspaces", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
+
+  const alert = page.getByRole("alert");
+  await expect(alert.getByText("Impossible de charger les espaces", { exact: true })).toBeVisible();
+  await expect(alert.getByText("Vérifiez que SensorIQ fonctionne, puis réessayez.", { exact: true })).toBeVisible();
+  await expect(page.locator("#workspaces .workspace-results")).toHaveAttribute("aria-busy", "false");
+  await expect(page.locator(".spinner")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Déconnexion" })).toBeVisible();
+});
