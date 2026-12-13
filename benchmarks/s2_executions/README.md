@@ -42,7 +42,7 @@ Options : `--scenario NOM` (répétable), `--list`, `--keep`, `--workdir DOSSIER
 **2. Cycle d'écriture des résultats (`objects.py`, architecture §6.1).** Aucun fichier de résultat n'est partagé entre tentatives.
 1. chaque tentative écrit dans **son** dossier `scratch/{exécution}/attempt-{n}/` ;
 2. avant publication, **contrôle de propriété** (`still_owner`) : sinon rien n'est promu ;
-3. `fsync`, SHA-256, puis **renommage atomique** dans `objects/ab/cd/{sha}` (immuable, jamais écrasé) ;
+3. `fsync`, SHA-256, puis **création atomique sans écrasement** du nom final par lien physique (`os.link`) dans `objects/ab/cd/{sha}` ; si l'objet existe déjà, son contenu est re-vérifié avant déduplication ;
 4. une **seule instruction SQL gardée** (worker, tentative, état `running`) enregistre l'état ET le pointeur `result_sha256`.
 Une ancienne tentative ne peut donc, au pire, que déposer un objet non référencé ; elle ne peut jamais remplacer le résultat d'une tentative plus récente.
 
@@ -68,6 +68,6 @@ Une ancienne tentative ne peut donc, au pire, que déposer un objet non référe
 - `_win.py` est écrit d'après la documentation Win32 et **n'a pas été exécuté par son auteur** (voir `VALIDATION-WINDOWS.md`).
 - RLIMIT_AS limite l'espace d'adressage *virtuel* : DuckDB y échoue bien avant la limite voulue quand elle est basse.
 - `PR_SET_PDEATHSIG` (Linux) est lié au *thread* parent : lancer les workers depuis le thread principal.
-- PostgreSQL (`FOR UPDATE SKIP LOCKED`) n'est pas couvert ; la durabilité du répertoire après renommage (fsync du dossier) n'est pas exercée ; les horodatages du spike sont des secondes epoch.
+- PostgreSQL (`FOR UPDATE SKIP LOCKED`) n'est pas couvert ; la durabilité du répertoire après publication (fsync du dossier) n'est pas exercée ; la promotion par lien physique exige que scratch et objects soient sur le même système de fichiers ; les horodatages du spike sont des secondes epoch.
 - La collecte des objets orphelins n'est pas implémentée. En particulier, une annulation arrivée après la promotion du fichier mais avant la finalisation SQL laisse un objet non référencé dans `objects/` : le pointeur SQL reste nul et l'état est correctement `cancelled`, mais l'espace disque n'est pas récupéré. Ne pas supprimer ces fichiers sans mécanisme de collecte coordonné avec les publications concurrentes, car un objet adressé par contenu peut être partagé par plusieurs exécutions.
 - Les temps mesurés sont propres à la machine ; seuls les constats pass/fail sont reproductibles d'un run à l'autre.
