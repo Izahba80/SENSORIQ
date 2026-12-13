@@ -73,7 +73,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                                     f"""
                                     INSERT INTO {table} (repetition, task_id)
                                     SELECT :repetition, task_id
-                                    FROM generate_series(:first, :last) AS task_id
+                                    FROM generate_series(:first, :last) AS series(task_id)
                                     """
                                 ),
                                 {
