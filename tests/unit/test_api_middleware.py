@@ -74,7 +74,9 @@ def test_correlation_middleware_replaces_conflicting_response_ids() -> None:
         return sent, scope
 
     messages, scope = asyncio.run(exercise())
-    response_start = next(message for message in messages if message["type"] == "http.response.start")
+    response_start = next(
+        message for message in messages if message["type"] == "http.response.start"
+    )
     correlation_headers = [
         value
         for name, value in response_start["headers"]
