@@ -923,3 +923,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Mise à jour du registre `docs/QUALITY_REVIEW.md`. Aucun changement de logique métier, backend, API, dépendance ou schéma.
 - Commits successifs : App `166befb72d78433786edf8f45bf14bd363b696f0`, test E2E `10cf242372b35f56debbc6ced809fce61b170334`, registre `d049e3b4a27aa8f0dd5dd748b441b2d58033a1a2`. Cette passation est le commit suivant ; vérifier la CI sur le HEAD final avant de clôturer WEB-02.
 - Limite restante : aucun essai manuel avec lecteur d'écran réel n'a été effectué. PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### Ajustement WEB-02 après CI #269 (13 décembre 2026)
+
+- CI #269 / run `49091146016`, HEAD `993ac935d2c3e35b0180459b989e4f39b7b00915` : Ubuntu et PostgreSQL réussissent ; Browser E2E échoue sur le nouveau test d'accessibilité ; Windows était encore en cours au moment de l'analyse.
+- Le log Chromium montre un strict mode violation : le sélecteur de région « Vos espaces » ciblait à la fois le landmark implicite de la section et la région live ajoutée. Le comportement applicatif n'est pas en cause.
+- Correction du seul test : le locator est désormais scoped à `#workspaces`. Aucun changement de production supplémentaire.
+- Le registre qualité documente le diagnostic. CI du nouveau HEAD (incluant la mise à jour présente) à vérifier avant de poursuivre.
