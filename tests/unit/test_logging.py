@@ -108,3 +108,30 @@ def test_json_text_secrets_with_quoted_keys_are_fully_redacted() -> None:
     record = json.loads(stream.getvalue())
     assert "secret phrase" not in record["event"]
     assert '"password": ***' in record["event"]
+
+
+def test_tuple_values_are_recursively_redacted_without_mutating_input() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+    details = (
+        {"accessToken": "tuple-secret-value"},
+        {"value": "visible"},
+    )
+
+    structlog.get_logger().info("tuple_event", details=details)
+
+    record = json.loads(stream.getvalue())
+    assert record["details"][0]["accessToken"] == "***"
+    assert record["details"][1]["value"] == "visible"
+    assert details[0]["accessToken"] == "tuple-secret-value"
+
+
+def test_console_logging_also_redacts_inline_secrets() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "console", stream=stream)
+
+    structlog.get_logger().warning("request failed password=console-secret-value")
+
+    output = stream.getvalue()
+    assert "console-secret-value" not in output
+    assert "password=***" in output

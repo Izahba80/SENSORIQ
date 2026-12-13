@@ -780,3 +780,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Les tests Python et Mypy n'ont pas été exécutés sur les jobs Windows/Ubuntu après l'arrêt précoce à Format ; les nouveaux tests restent donc non validés.
 - Correction préparée : une ligne vide supplémentaire entre deux fonctions. Aucun changement fonctionnel.
 - Vérifier le nouveau run sur le HEAD correctif ; PR #3 reste ouverte/draft/non fusionnée et `main` inchangée.
+
+
+## Passation — CI #244 verte et revue du filtrage des journaux (13 décembre 2026)
+
+- HEAD validé : `d64001c8ed9039d9c33fd6285be06c99eb08b0b0`. CI #244, run `49044709069`, réussit sur les quatre jobs : Windows, Ubuntu, PostgreSQL et Browser E2E Chromium.
+- Windows et Ubuntu exécutent effectivement Ruff Format, Ruff, Mypy strict, contrats d'architecture et pytest/couverture. Résultat pytest : 72 passed, 4 skipped sur chaque plateforme ; les quatre cas nécessitant PostgreSQL sont exercés dans le job PostgreSQL dédié, qui réussit.
+- Couverture Ubuntu : 94 % (branches incluses), 1 009 instructions, 49 manquantes, 188 branches et 22 partielles. `api/session_manager.py` atteint 100 %.
+- Revue statique de `src/sensoriq/adapters/logging.py` (85 %) : le masquage récursif traite déjà les mappings, listes et tuples ; aucune anomalie de production démontrée. Les branches tuple et rendu console n'étaient pas directement testées.
+- Ajout ciblé dans `tests/unit/test_logging.py` : vérification du masquage d'un secret dans un mapping contenu dans un tuple, de la non-mutation des données d'origine et du masquage des secrets inline avec le rendu console.
+- Les nouveaux tests et la mise à jour documentaire sont postérieurs à CI #244 et doivent être validés sur le prochain SHA. Aucun changement de code de production, de configuration, de dépendance ou de règle de sécurité.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

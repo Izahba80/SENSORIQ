@@ -761,3 +761,13 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - PostgreSQL et Browser E2E Chromium réussissent. Les étapes pytest et Mypy ne sont pas atteintes sur Windows/Ubuntu : aucun résultat sur les nouveaux tests ne peut être déduit de ce run.
 - Correction strictement cosmétique : ajout de la ligne vide requise entre deux fonctions de test. Aucune assertion, logique, configuration ou production code modifié.
 - Nouveau run obligatoire pour confirmer Format, Mypy, pytest et les quatre jobs.
+
+
+## 51. TEST-01 — validation des sessions et revue du filtrage des journaux (13 décembre 2026)
+
+- CI #244 (run `49044709069`) valide le HEAD `d64001c8ed9039d9c33fd6285be06c99eb08b0b0` : 4/4 jobs réussis (Windows, Ubuntu, PostgreSQL, Browser E2E Chromium).
+- Sur Windows et Ubuntu, Ruff Format, Ruff, Mypy strict, contrats d'architecture, tests Python/couverture, analyse et build web, construction de roue et smoke test du package réussissent.
+- Les tests Python donnent 72 réussis et 4 ignorés dans chaque job Windows/Ubuntu ; les 4 ignorés dépendent de l'URL PostgreSQL et sont exécutés dans le job PostgreSQL dédié, lui-même réussi.
+- Couverture Ubuntu : 94 % avec branches, 1 009 instructions, 49 manquantes, 188 branches et 22 partielles. `api/session_manager.py` atteint 100 % ; les nouveaux tests de rejet/expiration/révocation sont effectivement exécutés.
+- Revue statique de `adapters/logging.py` : pas de défaut de production confirmé. Les chemins tuples et rendu console étaient présents dans le code mais non directement testés. Ajout ciblé de tests pour vérifier la récursivité du masquage des secrets dans les tuples, la préservation des données d'entrée et le masquage des messages en rendu console.
+- Ces deux nouveaux tests et la présente mise à jour documentaire sont postérieurs au HEAD validé par CI #244 ; ils restent à valider par la prochaine CI. Aucun changement du code de production, de la configuration de journalisation ou des dépendances.
