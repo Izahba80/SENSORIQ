@@ -1187,3 +1187,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - `ruff format --check` passe sur les deux plateformes ; le smoke test wheel/sdist réussit ; PostgreSQL Integration et Browser E2E Chromium sont verts.
 - Correction ciblée : découpage de deux chaînes sur plusieurs lignes, sans modification du comportement. Commit `5a6f039d75fd0ed0d3d71a19d6efaa07319e8a59`.
 - Vérifier la CI déclenchée sur ce nouveau HEAD avant clôture PKG-01. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` inchangée.
+
+## Reprise audit — PKG-01 et cadrage T-008 (13 décembre 2026)
+
+- PR #3 HEAD vérifié avant cette passation : `ca09fc276d6dbff0fcd3d109f806c625d740a7c5`; CI #376 / run `49137905894` verte **4/4** (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium).
+- PKG-01 clôturé : le smoke test contrôle le contenu sdist, installe et teste la wheel, puis désinstalle celle-ci et installe/teste la sdist dans le même venv temporaire avec les dépendances d'exécution déjà présentes. Les contrôles CLI, bundle web et migration sont rejoués.
+- DOC-05 : comparaison des deux fiches T-008 terminée. La version de 231 lignes portée par la PR #1 est retenue comme référence canonique ; la version de préparation de 200 lignes est plus ancienne et incomplète.
+- DOC-07 : correction du libellé du tableau §2 sur la branche `spike/t-008-s2-execution-queue`, commit `b3de79d44c003d3a294366f9db6edd2d69a487b7` : budget mémoire global applicatif à 60 %, distinct de la limite OS par worker. Aucun run CI associé à ce commit n'a été trouvé ; la CI #376 ne valide pas la PR #1.
+- Suite de l'audit : vérifier les autres critères du protocole T-008 contre l'architecture et l'ADR registry ; notamment confirmer que les seuils, scénarios et contraintes sont cohérents avant de démarrer le spike. Ne pas implémenter le moteur de production avant validation explicite du protocole.
+- PR #3 reste ouverte/en brouillon/non fusionnée ; `main` reste inchangée. PR #1 reste également ouverte/en brouillon/non fusionnée.

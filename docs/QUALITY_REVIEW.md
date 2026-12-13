@@ -1118,3 +1118,19 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les deux journaux rapportent exactement deux erreurs E501 dans `scripts/package_smoke.py` : ligne 36 (101 caractères) et ligne 135 (109 caractères), au-delà de la limite de 100. Le formatage `ruff format --check` passe désormais (84 fichiers), et le smoke test de distribution réussit dans les deux environnements.
 - Correction minimale : découpage des deux chaînes sur plusieurs lignes, sans changement de contenu ni de logique. Commit `5a6f039d75fd0ed0d3d71a19d6efaa07319e8a59`.
 - PostgreSQL Integration et Browser E2E Chromium réussissent sur #372. PKG-01 reste provisoire jusqu'à CI complète verte sur le nouveau HEAD.
+
+### Clôture PKG-01 — installation de la distribution source (13 décembre 2026)
+
+- Le smoke test valide maintenant les deux formats : installation de la wheel dans un environnement virtuel temporaire, vérification du CLI, des ressources web et de la migration Alembic ; puis désinstallation de la wheel, installation de l'archive source avec `pip install --no-deps` et répétition des mêmes vérifications.
+- Le contrôle de contenu de l'archive source exige `pyproject.toml`, la migration initiale, `_web/index.html` et les bundles JavaScript/CSS.
+- L'installation depuis la sdist utilise l'environnement de build isolé par défaut de pip ; `--no-deps` évite de retélécharger les dépendances d'exécution déjà installées depuis la wheel dans le venv de test.
+- CI #376 / run `49137905894`, HEAD `ca09fc276d6dbff0fcd3d109f806c625d740a7c5` : **4/4 réussis** (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium).
+- **PKG-01 clôturé** pour les contrôles automatisés décrits ci-dessus. Cela ne constitue pas une preuve de publication sur PyPI ni de compatibilité avec toutes les versions de Python.
+
+### DOC-05 / DOC-07 — consolidation de la spécification T-008 (13 décembre 2026)
+
+- Comparaison effectuée entre la fiche de la PR #1 (`spike/t-008-s2-execution-queue`, 231 lignes) et la branche de préparation `docs/t-008-s2-spike-spec` (200 lignes).
+- La fiche portée par la PR #1 est retenue comme référence canonique : elle ajoute les répétitions et volumes de charge, la définition mesurable des tâches lourdes, les ressources minimales et les mécanismes précis de confinement mémoire Windows/Linux. La version de préparation est antérieure et ne doit pas être maintenue comme une deuxième spécification concurrente.
+- Incohérence DOC-07 corrigée dans la fiche de la PR #1, commit `b3de79d44c003d3a294366f9db6edd2d69a487b7` : le tableau §2 parle désormais de **budget mémoire global applicatif** (60 % de la mémoire disponible), cohérent avec le protocole §4.3. La limite OS par worker reste un mécanisme distinct (§3.5 et §4.4).
+- La PR #1 reste ouverte/en brouillon/non fusionnée. Le commit documentaire T-008 n'a pas de run CI associé dans les résultats GitHub consultés ; ne pas lui attribuer la validation CI #376, qui porte exclusivement sur le HEAD de la PR #3.
+- DOC-05 est résolu par le choix de la référence canonique ; DOC-07 est corrigé dans le texte, sous réserve de validation/relecture du protocole avant le spike. Aucun prototype de production n'est autorisé par cette fiche.
