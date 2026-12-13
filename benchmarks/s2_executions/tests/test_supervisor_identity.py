@@ -74,7 +74,7 @@ def test_supervisor_rejects_parent_death_worker_spawn_from_non_main_thread(
     def spawn_from_background_thread() -> None:
         try:
             supervisor.spawn("background-thread", idle_exit=0.1, die_with_parent=True)
-        except BaseException as exc:
+        except Exception as exc:
             errors.append(exc)
 
     thread = threading.Thread(target=spawn_from_background_thread)
