@@ -1015,3 +1015,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Ajout d’un filtrage du bloc PEM complet avant les autres substitutions. Les tests vérifient que les charges utiles de clés privées et chiffrées ne paraissent plus dans l’événement journalisé, tout en conservant le contexte non sensible après le bloc.
 - Fichiers touchés : `src/sensoriq/adapters/logging.py` et `tests/unit/test_logging.py`. Aucun changement de format de journal, de corrélation, de niveau, de configuration ou de comportement métier.
 - Commits de code/test : `883690d9b1d08d6df09aded022d40130e410982b`, `f410e6ce1697ef8a96703d1a8c1da907c7c9cbca`, `83037d91059ab07fad6f9bbfced80779527e7392`, `226abcf4f2d60bae03a5b3c5ce563e291a59f19f`. La CI complète sur le HEAD documentaire final reste nécessaire avant clôture SEC-02.
+
+
+### SEC-02 — correction de formatage après CI #331
+
+- La CI #331 / run `49113014090` a échoué uniquement à l’étape `ruff format --check` sur Windows et Ubuntu, au même emplacement : `tests/unit/test_logging.py:244`, nouvelle fonction de test PEM. Les autres étapes précédant le formatage étaient réussies sur les deux plateformes ; les jobs PostgreSQL et Chromium ne signalent pas de problème lié à cette modification.
+- Cause exacte : une ligne blanche supplémentaire avant `test_pem_private_key_blocks_are_redacted_from_multiline_messages`. Correction minimale : suppression de cette ligne superflue, sans toucher au code de masquage ni aux assertions.
+- Commit de correction : `9584ff0ac9b1479f6a0306d1311d0db357b69908`. La validation complète de la CI sur le HEAD final reste obligatoire.
