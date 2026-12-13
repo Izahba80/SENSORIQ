@@ -55,3 +55,36 @@ def test_worker_label_cannot_escape_workdir_when_naming_artifacts(tmp_path: Path
         assert supervisor.stats(handle)["worker_id"] == "../outside"
     finally:
         supervisor.close()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="PR_SET_PDEATHSIG est propre à Linux")
+def test_supervisor_rejects_parent_death_worker_spawn_from_non_main_thread(
+    tmp_path: Path,
+) -> None:
+    import threading
+
+    from benchmarks.s2_executions import store
+    from benchmarks.s2_executions.supervisor import Supervisor
+
+    db = tmp_path / "queue.db"
+    store.init_db(db)
+    supervisor = Supervisor(db, tmp_path / "workers")
+    errors: list[BaseException] = []
+
+    def spawn_from_background_thread() -> None:
+        try:
+            supervisor.spawn("background-thread", idle_exit=0.1, die_with_parent=True)
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=spawn_from_background_thread)
+    try:
+        thread.start()
+        thread.join(timeout=5)
+        assert not thread.is_alive(), "le thread de test ne s'est pas terminé"
+        assert len(errors) == 1
+        assert isinstance(errors[0], RuntimeError)
+        assert "thread principal" in str(errors[0])
+        assert supervisor.handles == []
+    finally:
+        supervisor.close()
