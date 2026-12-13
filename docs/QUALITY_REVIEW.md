@@ -1063,3 +1063,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction : le middleware retire toute occurrence préexistante de cet en-tête, puis ajoute l'identifiant unique qu'il a lié au contexte. Les autres en-têtes sont conservés.
 - Trois tests unitaires couvrent la réponse aval avec des identifiants conflictuels/dupliqués et le passage transparent des scopes WebSocket dans les deux middlewares ASGI. Aucun changement au contrat HTTP public, à l'authentification ou aux routes.
 - Commits : correctif `d560eb8`, tests `26a0f24`. Vérifier la CI complète avant clôture. Les cas de Content-Length malformé/dupliqué et les branches de bundle web indisponible restent à examiner ; aucune conclusion de couverture n'est tirée avant le rapport CI.
+
+### Résolution CI #355 — formatage des tests ASGI (13 décembre 2026)
+
+- La CI #355 a échoué uniquement sur l'étape `Format` des jobs Windows et Ubuntu. Les journaux désignent la même ligne trop longue dans `tests/unit/test_api_middleware.py` (autour de la ligne 77) ; aucun échec fonctionnel n'a été signalé dans ces deux jobs.
+- Chromium E2E et PostgreSQL integration ont réussi sur le même commit.
+- Correction minimale : application du formatage Ruff attendu à l'expression `next(...)` dans le test. Aucun changement de logique ni de comportement applicatif.
+- Commit de formatage : `50ff666`. La CI du nouveau HEAD doit confirmer la correction avant validation.
