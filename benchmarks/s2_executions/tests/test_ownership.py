@@ -218,3 +218,10 @@ def test_cancel_arriving_after_task_return_wins_atomic_finish(
     assert outcome == "cancelled"
     assert row["state"] == "cancelled"
     assert row["result_sha256"] is None
+    # La promotion précède la finalisation SQL : l'objet reste orphelin si
+    # l'annulation arrive à cet instant. La collecte sûre est différée.
+    assert objects.count_objects(tmp_path / "objects") == 1
+    orphan = next((tmp_path / "objects").rglob("*"))
+    assert objects.read_json(tmp_path / "objects", objects.sha256_of(orphan)) == {
+        "completed": True
+    }
