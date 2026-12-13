@@ -639,6 +639,7 @@ def duckdb_budget(run: Run) -> dict[str, Any]:
 
 # --- 6. Mort du superviseur : les workers doivent mourir avec lui ------------------------
 def parent_death(run: Run) -> dict[str, Any]:
+    """Mesure séparément la mort des workers et de leurs descendants après perte du superviseur."""
     db, wd = run.fresh("parent-death")
     pids_file = wd / "stub-pids.json"
     stub = subprocess.Popen(  # noqa: S603  (commande construite ici, sans entrée externe)
@@ -656,32 +657,59 @@ def parent_death(run: Run) -> dict[str, Any]:
         cwd=REPO_ROOT,
         **platform_ops.popen_kwargs(),
     )
+    workers: list[int] = []
+    descendants: list[int] = []
     try:
         if wait_for(pids_file.exists, 30) is None:
             return {"error": "le faux superviseur n'a pas démarré"}
-        workers = (_read_json(pids_file) or {}).get("workers", [])
+        stub_data = _read_json(pids_file) or {}
+        workers = [int(pid) for pid in stub_data.get("workers", [])]
+        child_pid_files = [Path(p) for p in stub_data.get("child_pid_files", [])]
+        if len(workers) != 2 or len(child_pid_files) != 2:
+            return {"error": "le faux superviseur n'a pas publié les PID attendus"}
+        if wait_for(lambda: all(path.exists() for path in child_pid_files), 30) is None:
+            return {"error": "les workers n'ont pas tous lancé leur processus descendant"}
+        for path in child_pid_files:
+            child_pid = (_read_json(path) or {}).get("child")
+            if child_pid is not None:
+                descendants.append(int(child_pid))
+        if len(descendants) != 2:
+            return {"error": "les PID des processus descendants sont incomplets"}
+
         with contextlib.closing(store.connect(db)) as conn:
             wait_for(lambda: store.counts(conn).get("running", 0) >= 2, 20)
             killed_at = time.time()
             psutil.Process(stub.pid).kill()  # arrêt brutal, sans nettoyage possible
             stub.wait(timeout=10)
-            gone_ok = wait_for(lambda: all(_gone(pid) for pid in workers), 10) is not None
-            gone_after = time.time() - killed_at
-            leftover = [pid for pid in workers if not _gone(pid)]
-            now = time.time()
-            stale = store.sweep_orphans(conn, stale_before=now + 1, now=now, requeue=False)
+            workers_gone = wait_for(lambda: all(_gone(pid) for pid in workers), 10) is not None
+            descendants_gone = (
+                wait_for(lambda: all(_gone(pid) for pid in descendants), 3) is not None
+            )
+            stale = store.sweep_orphans(
+                conn, stale_before=time.time() + 1, now=time.time(), requeue=False
+            )
         return {
             "workers": len(workers),
-            "workers_gone_after_s": round(gone_after, 3) if gone_ok else None,
-            "leftover_pids": leftover,
+            "descendants": len(descendants),
+            "workers_gone_after_s": round(time.time() - killed_at, 3) if workers_gone else None,
+            "workers_gone": workers_gone,
+            "descendants_gone_after_s": (
+                round(time.time() - killed_at, 3) if descendants_gone else None
+            ),
+            "descendants_gone": descendants_gone,
+            "leftover_worker_pids": [pid for pid in workers if not _gone(pid)],
+            "leftover_descendant_pids": [pid for pid in descendants if not _gone(pid)],
             "jobs_recovered_by_sweep": len(stale),
         }
     finally:
         with contextlib.suppress(Exception):
             psutil.Process(stub.pid).kill()
-        for pid in (_read_json(pids_file) or {}).get("workers", []):
+        # Le scénario est aussi responsable du nettoyage de ses propres processus de test.
+        for pid in [*workers, *descendants]:
             with contextlib.suppress(Exception):
-                psutil.Process(pid).kill()
+                proc = psutil.Process(pid)
+                if proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE:
+                    proc.kill()
 
 
 # --- 7. Coût de démarrage d'un worker (pool ou processus par exécution ?) ---------------
