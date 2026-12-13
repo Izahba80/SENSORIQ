@@ -117,3 +117,26 @@ def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path
         time.sleep(0.05)
 
     pytest.fail(f"le worker {worker_pid} est toujours vivant après la disparition de son parent")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="PR_SET_PDEATHSIG est propre à Linux")
+@pytest.mark.parametrize(
+    ("parent_pids", "expected"),
+    [([1234, 5678], False), ([1234, 1234], True)],
+)
+def test_parent_death_guard_detects_parent_replacement_race(
+    monkeypatch: pytest.MonkeyPatch,
+    parent_pids: list[int],
+    expected: bool,
+) -> None:
+    from benchmarks.s2_executions import _posix
+
+    class FakeLibC:
+        def prctl(self, *_args: int) -> int:
+            return 0
+
+    observed = iter(parent_pids)
+    monkeypatch.setattr(_posix.os, "getppid", lambda: next(observed))
+    monkeypatch.setattr(_posix.ctypes, "CDLL", lambda *_args, **_kwargs: FakeLibC())
+
+    assert _posix.die_with_parent() is expected
