@@ -242,7 +242,7 @@ def zombie_fencing(run: Run) -> dict[str, Any]:
                     conn, stale_before=now - sz.orphan_after_s, now=now, requeue=True
                 )
                 time.sleep(sz.sweep_s)
-            successor = sup.spawn("w-z2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
+            sup.spawn("w-z2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
             wait_for(_is_state(conn, job, *store.TERMINAL_STATES), 15)
             zombie_still_asleep = zombie.popen.poll() is None
             second_result = _result(conn, wd, job)  # résultat de la tentative 2, avant le réveil
@@ -348,7 +348,7 @@ def orphans(run: Run) -> dict[str, Any]:
                     conn, stale_before=now - sz.orphan_after_s, now=now, requeue=True
                 )
                 time.sleep(sz.sweep_s)
-            successor = sup.spawn("w-c2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
+            sup.spawn("w-c2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
             wait_for(_is_state(conn, job, *store.TERMINAL_STATES), 30)
         finally:
             sup.close()
