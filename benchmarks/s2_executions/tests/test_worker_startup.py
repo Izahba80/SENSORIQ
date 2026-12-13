@@ -131,7 +131,9 @@ def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path
                 return
             time.sleep(0.05)
 
-        pytest.fail(f"le worker {worker_pid} est toujours vivant après la disparition de son parent")
+        pytest.fail(
+            f"le worker {worker_pid} est toujours vivant après la disparition de son parent"
+        )
     finally:
         # Un test qui détecte une régression doit aussi nettoyer le processus orphelin.
         with contextlib.suppress(psutil.Error):
