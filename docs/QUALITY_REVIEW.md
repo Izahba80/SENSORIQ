@@ -967,3 +967,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction ciblée : le motif des messages libres reconnaît maintenant les variantes préfixées/suffixées autour des familles de noms sensibles. Les formats JSON/console, les clés structurées et le contexte de corrélation ne sont pas modifiés.
 - Test de non-régression ajouté avec ces cinq variantes et vérification de l'absence de chacune des valeurs sensibles.
 - Commits de code/test : 04d4a15c30ef91dbe863b07e766fb8052e8b22b6 et 5f2884111159268896703128c7f47c6a4b9666be. Validation CI en attente sur le HEAD documentaire final ; ne pas clôturer SEC-02 avant les quatre jobs verts.
+
+
+### SEC-02 — extension aux autres identifiants d'authentification (13 décembre 2026)
+
+- Après validation CI de la première extension, poursuite de la revue des noms de champs sensibles : private_key, access_key, credential, passwd et passphrase n'étaient pas explicitement couverts par le filtre des messages libres ni par la liste des clés structurées.
+- Le filtre reconnaît maintenant ces familles de noms, avec normalisation des séparateurs déjà appliquée aux clés structurées. Les tests vérifient les cinq variantes en texte libre et dans un objet structuré, tout en confirmant qu'un champ non sensible reste visible.
+- Commits : correctif 10e6d574fda1900fed923f2fd64a23f367921e83 ; tests d2d13abce211ad447c19fe7ee9262f83a0fd2285.
+- Validation CI sur le HEAD documentaire final en attente. Ne pas considérer SEC-02 entièrement clos avant réussite des quatre jobs sur ce HEAD.
