@@ -89,3 +89,42 @@ jobs:
         run: uv sync --locked
       - name: Tests d'intégration PostgreSQL
         run: uv run pytest tests/integration -m integration
+
+  t008-linux-parent-death-diagnostic:
+    name: T-008 Linux parent-death diagnostic
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Installer uv
+        run: python -m pip install uv
+      - name: Dépendances (verrouillées)
+        run: uv sync --locked
+      - name: Sonder cgroup v2 et mesurer workers / descendants
+        run: |
+          uv run python - <<'PY'
+          import json
+          import tempfile
+          from pathlib import Path
+
+          from benchmarks.s2_executions import platform_ops
+          from benchmarks.s2_executions.scenarios import QUICK, Run, parent_death
+
+          print("CGROUP_PROBE")
+          print(json.dumps(platform_ops.cgroup_probe(), indent=2))
+          with tempfile.TemporaryDirectory(prefix="sensoriq-parent-death-") as directory:
+              result = parent_death(Run(Path(directory), QUICK))
+          print("PARENT_DEATH_RESULT")
+          print(json.dumps(result, indent=2))
+          if result.get("error") or not result.get("workers_gone"):
+              raise SystemExit("Échec du contrôle de disparition des workers")
+          if not result.get("descendants_gone"):
+              print(
+                  "LIMITATION CONFIRMÉE : au moins un descendant survit "
+                  "à la disparition du superviseur; nettoyage de test effectué."
+              )
+          else:
+              print("Tous les descendants ont disparu dans ce run.")
+          PY
