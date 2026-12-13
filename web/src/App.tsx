@@ -30,6 +30,7 @@ function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string>();
+  const [workspaceRetry, setWorkspaceRetry] = useState(0);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -101,7 +102,7 @@ function App() {
         }
       });
     return () => controller.abort();
-  }, [session]);
+  }, [session, workspaceRetry]);
 
   const closeSession = async () => {
     try {
@@ -255,16 +256,31 @@ function App() {
             </div>
 
             {errorMessage && (
-              <SessionNotice
-                title={t(
-                  session === "failed"
-                    ? "session.bootstrapErrorTitle"
-                    : errorCode === "session.logoutFailed"
-                      ? "session.logoutErrorTitle"
-                      : "workspaces.errorTitle",
+              <>
+                <SessionNotice
+                  title={t(
+                    session === "failed"
+                      ? "session.bootstrapErrorTitle"
+                      : errorCode === "session.logoutFailed"
+                        ? "session.logoutErrorTitle"
+                        : "workspaces.errorTitle",
+                  )}
+                  message={errorMessage}
+                />
+                {session === "ready" && errorCode !== "session.logoutFailed" && (
+                  <button
+                    className="theme-button retry-button"
+                    type="button"
+                    onClick={() => {
+                      setLoading(true);
+                      setErrorCode(undefined);
+                      setWorkspaceRetry((attempt) => attempt + 1);
+                    }}
+                  >
+                    {t("workspaces.retry")}
+                  </button>
                 )}
-                message={errorMessage}
-              />
+              </>
             )}
 
             <div
