@@ -1007,3 +1007,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Tests ajoutés dans `tests/unit/test_cli.py` : OSError au démarrage serveur et `webbrowser.Error` à l'ouverture navigateur. Les scénarios précédents sont conservés.
 - Commits : code `91ee224a6624afc7f7831a061484f29415804350`, tests `255f1a1ab31d82e8cfb4cff2196b10104f9421d3`, registre qualité `80c843f00844cb33a1b2d6db093bf6e8f5f95a6f`. Cette passation constitue le commit suivant.
 - CI #301 a été déclenchée sur le code ; vérifier les quatre jobs sur le HEAD documentaire final avant clôture. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans autorisation explicite.
+
+
+### Revue CLI — validation CI #303 (13 décembre 2026)
+
+- HEAD validé avant cette mise à jour : `8713d68a34fe6b79b0d294565dbc65ee70950187`, CI #303 / run `49104298732` verte 4/4 (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium).
+- Les exceptions au démarrage serveur et à l'ouverture navigateur sont normalisées en codes CLI stables ; les deux tests dédiés et l'ensemble des contrôles CI passent.
+- Le registre qualité marque ce point validé sur le périmètre automatisé couvert. La présente mise à jour crée un nouveau commit : vérifier les quatre jobs CI sur le HEAD documentaire final avant de poursuivre.
+- PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans accord explicite.
