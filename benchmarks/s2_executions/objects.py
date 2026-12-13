@@ -55,7 +55,7 @@ def promote_file(objects_dir: Path, source: Path) -> str:
         if not destination.is_file() or sha256_of(destination) != digest:
             raise RuntimeError(
                 f"Objet existant invalide pour le SHA-256 attendu : {destination}"
-            )
+            ) from None
     else:
         # La destination est désormais publiée ; supprimer le nom temporaire.
         source.unlink()
