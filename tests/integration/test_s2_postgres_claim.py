@@ -57,10 +57,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                 )
             )
             connection.execute(
-                text(
-                    f"CREATE INDEX ix_{table}_queue "
-                    f"ON {table} (state, repetition, task_id)"
-                )
+                text(f"CREATE INDEX ix_{table}_queue ON {table} (state, repetition, task_id)")
             )
 
         def produce() -> None:
@@ -140,8 +137,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
 
         producer = threading.Thread(target=produce, name="s2-postgres-producer")
         consumers = [
-            threading.Thread(target=consume, args=(f"worker-{index}",))
-            for index in range(workers)
+            threading.Thread(target=consume, args=(f"worker-{index}",)) for index in range(workers)
         ]
         for thread in consumers:
             thread.start()
