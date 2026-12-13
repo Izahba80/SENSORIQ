@@ -29,7 +29,7 @@ Options : `--scenario NOM` (répétable), `--list`, `--keep`, `--workdir DOSSIER
 | `memory_os_limit` | La limite **par processus** du système est-elle effective ? Que deviennent NumPy et DuckDB ? | limite effective ; comportement par bibliothèque (information) |
 | `memory_limit_semantics` | **Que borne réellement chaque mécanisme ?** Un worker lance 2 fils de 0,6 L (somme 1,2 L). | chaque mécanisme se comporte comme déclaré dans `limits.py` |
 | `duckdb_budget` | Le `memory_limit` de DuckDB tient-il (débordement sur disque) ? | résultat exact, pas d'arrêt par le garde-fou |
-| `parent_death` | Les workers meurent-ils avec le superviseur ? | tous disparus en ≤ 3 s |
+| `parent_death` | Les workers ET leurs descendants meurent-ils avec le superviseur ? | workers disparus en ≤ 3 s ; descendants contrôlés séparément (aucun survivant) |
 | `spawn_latency` | Coût de démarrage d'un worker (processus par exécution, ou pool) ? | information |
 
 ## Protocoles implémentés
@@ -70,6 +70,7 @@ Une ancienne tentative ne peut donc, au pire, que déposer un objet non référe
 - `_win.py` est écrit d'après la documentation Win32 et **n'a pas été exécuté par son auteur** (voir `VALIDATION-WINDOWS.md`).
 - RLIMIT_AS limite l'espace d'adressage *virtuel* : DuckDB y échoue bien avant la limite voulue quand elle est basse.
 - `PR_SET_PDEATHSIG` (Linux) est lié au *thread* parent : `Supervisor.spawn()` refuse donc les lancements protégés depuis un thread secondaire. Le worker vérifie aussi que le PID parent n'a pas changé pendant l'installation du signal.
+- `PR_SET_PDEATHSIG` ne tue que le worker qui l'installe : il ne propage pas automatiquement le signal à ses propres descendants. Le scénario `parent_death` lance maintenant un descendant réel par worker et les mesure séparément. Tant qu'un mécanisme Linux de confinement agrégé (par exemple un cgroup v2 dédié, avec contrôle des permissions et arrêt effectif du groupe) n'est pas implémenté et validé, le constat `parent_death.descendants_die_with_supervisor` doit rester en échec si un descendant survit. Le groupe POSIX seul permet au superviseur vivant de tuer l'arbre, mais ne fournit aucun nettoyage automatique quand ce superviseur disparaît brutalement.
 - PostgreSQL (`FOR UPDATE SKIP LOCKED`) n'est pas couvert ; la durabilité du répertoire après publication (fsync du dossier) n'est pas exercée ; la promotion par lien physique exige que scratch et objects soient sur le même système de fichiers ; les horodatages du spike sont des secondes epoch.
 - La collecte des objets orphelins n'est pas implémentée. En particulier, une annulation arrivée après la promotion du fichier mais avant la finalisation SQL laisse un objet non référencé dans `objects/` : le pointeur SQL reste nul et l'état est correctement `cancelled`, mais l'espace disque n'est pas récupéré. Ne pas supprimer ces fichiers sans mécanisme de collecte coordonné avec les publications concurrentes, car un objet adressé par contenu peut être partagé par plusieurs exécutions.
 - Les temps mesurés sont propres à la machine ; seuls les constats pass/fail sont reproductibles d'un run à l'autre.
