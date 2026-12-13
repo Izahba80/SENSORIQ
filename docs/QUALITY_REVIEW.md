@@ -1056,3 +1056,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun changement applicatif : le test verrouille le comportement existant. Commit : `f31573475fceb8b0f150d332c7b0ae40e7863f6a`.
 - Référence précédente : CI #345 / run `49121695763` verte 4/4 sur le HEAD documentaire `2b70d19e731200e848f3a147ebe9dc5b086e4ad5`.
 - CI #349 / run `49122131469` est **verte 4/4** sur le HEAD `6d5136c9f8f9113cd5faf9b0d20810c6c5808dfe` (Windows, Ubuntu, PostgreSQL, Chromium). Le rapport Ubuntu affiche **108 passed, 4 skipped**, 1 023 instructions, 190 branches, 15 instructions manquantes, 14 branches partielles et **98 %** de couverture globale ; `cli/main.py` passe à **98 %**. Le chemin d'échec Alembic est désormais couvert. Les quatre tests ignorés dans le job Ubuntu nécessitent la base PostgreSQL et sont exécutés dans le job PostgreSQL dédié.
+
+### Revue API — cohérence de l'identifiant de corrélation (13 décembre 2026)
+
+- L'examen de `RequestCorrelationMiddleware` a montré qu'un en-tête `X-Correlation-ID` déjà émis par une réponse aval était conservé, alors que le middleware avait généré et lié un autre identifiant au contexte de requête. La réponse et les journaux pouvaient donc référencer des identifiants différents.
+- Correction : le middleware retire toute occurrence préexistante de cet en-tête, puis ajoute l'identifiant unique qu'il a lié au contexte. Les autres en-têtes sont conservés.
+- Trois tests unitaires couvrent la réponse aval avec des identifiants conflictuels/dupliqués et le passage transparent des scopes WebSocket dans les deux middlewares ASGI. Aucun changement au contrat HTTP public, à l'authentification ou aux routes.
+- Commits : correctif `d560eb8`, tests `26a0f24`. Vérifier la CI complète avant clôture. Les cas de Content-Length malformé/dupliqué et les branches de bundle web indisponible restent à examiner ; aucune conclusion de couverture n'est tirée avant le rapport CI.
