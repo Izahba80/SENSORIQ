@@ -193,9 +193,9 @@ def evaluate(scenarios: dict[str, Any], sizing: Sizing) -> list[dict[str, Any]]:
             "pass" if workers_ok else "fail",
             parent,
         )
-        descendants_ok = (
-            parent["descendants_gone"] and not parent["leftover_descendant_pids"]
-        )
+        descendants_gone = parent["descendants_gone"]
+        leftover_descendants = parent["leftover_descendant_pids"]
+        descendants_ok = descendants_gone and not leftover_descendants
         add(
             "parent_death.descendants_die_with_supervisor",
             "pass" if descendants_ok else "fail",
