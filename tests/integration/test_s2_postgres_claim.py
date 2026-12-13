@@ -66,8 +66,8 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                     for first in range(0, tasks_per_repetition, 10):
                         with engine.begin() as connection:
                             connection.execute(
-                                text(
-                                    f"""  # noqa: S608
+                                text(  # noqa: S608
+                                    f"""
                                     INSERT INTO {table} (repetition, task_id)
                                     SELECT :repetition, task_id
                                     FROM generate_series(
@@ -94,8 +94,8 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                 while time.monotonic() < deadline:
                     with engine.begin() as connection:
                         row = connection.execute(
-                            text(
-                                f"""  # noqa: S608
+                            text(  # noqa: S608
+                                f"""
                                 SELECT repetition, task_id
                                 FROM {table}
                                 WHERE state = 'queued'
@@ -108,8 +108,8 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                         if row is not None:
                             repetition, task_id = row
                             connection.execute(
-                                text(
-                                    f"""  # noqa: S608
+                                text(  # noqa: S608
+                                    f"""
                                     UPDATE {table}
                                     SET state = 'succeeded', worker_id = :worker_id
                                     WHERE repetition = :repetition
