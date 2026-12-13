@@ -829,3 +829,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - CI #250 sur `381b5dd7824536e86cc8bddec3818a9da83ce9ff` : Ubuntu échoue à Ruff Format à cause d'une ligne vide excédentaire avant le test HTTP 418 dans `tests/integration/test_api.py`. Le job PostgreSQL réussit ; Windows et Chromium étaient encore en cours lors de l'inspection.
 - Correctif strictement cosmétique : réduction à deux lignes vides entre fonctions. Aucun changement fonctionnel ou production.
 - Vérifier les quatre jobs sur le nouveau SHA avant de poursuivre les tests API.
+
+
+## Passation — revue des gardes Host/Origin (13 décembre 2026)
+
+- Point de départ : HEAD `214ebb3efe3db56c4268ba721680401cb9df80db`, CI #251 verte 4/4 (Windows, Ubuntu, PostgreSQL, Chromium). PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Revue de `_local_authority`, `_origin_authority` et du middleware local : aucun défaut de production confirmé. Les règles actuelles restreignent l'autorité à localhost/127.0.0.1 et au port 8000, et rejettent les origines non concordantes.
+- Tests ajoutés dans `tests/security/test_api_identity.py` pour ports non autorisés, userinfo, chemin/query dans Host, schéma/port/userinfo/chemin/query et origine `null`. Vérification des security headers et correlation ID sur les refus.
+- Changement limité aux tests et aux documents de revue. Le nouveau SHA doit passer les quatre jobs avant validation.
+- Prochaine étape : tester les bornes de validation des métadonnées JSON et le chemin de précontrôle Content-Length du middleware, sans modifier la production sans défaut reproduit.

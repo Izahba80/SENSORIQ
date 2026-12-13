@@ -811,3 +811,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Le job PostgreSQL réussit. Au moment du relevé, Windows et Chromium sont encore en cours ; ne pas conclure sur leur résultat final.
 - Correction limitée à l'espacement entre fonctions de test. Aucun changement d'assertion, de logique ou de code de production.
 - La validation complète des deux tests API est reportée au run du SHA correctif.
+
+
+### Revue API — cas limites Host/Origin (13 décembre 2026)
+
+- La CI #251 valide le HEAD `214ebb3efe3db56c4268ba721680401cb9df80db` sur les quatre jobs : Windows, Ubuntu, PostgreSQL et Browser E2E Chromium.
+- Revue de `_local_authority`, `_origin_authority` et du middleware `enforce_local_request_security` : les contrôles rejettent les hôtes non loopback, ports non autorisés, userinfo, chemins, query strings, fragments et origines hors HTTP ou non concordantes. Aucun défaut de production démontré.
+- Couverture de sécurité renforcée dans `tests/security/test_api_identity.py` par des cas Host/Origin malformés et non locaux, et vérification des en-têtes de sécurité ainsi que du correlation ID sur les réponses rejetées.
+- Aucun changement du code de production, des règles de confiance, des ports, des sessions ou des dépendances. Validation CI 4/4 du nouveau SHA requise.
+- Point suivant de la revue API : limites de métadonnées JSON (valeurs non finies, nombre de nœuds) et chemins de limite du middleware de corps.
