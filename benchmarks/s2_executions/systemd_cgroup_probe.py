@@ -96,7 +96,7 @@ def main() -> int:
                 "-c",
                 worker_code,
             ]
-            process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            process = subprocess.Popen(\n                args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True\n            )
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline and not marker.exists():
                 if process.poll() is not None:
@@ -118,10 +118,10 @@ def main() -> int:
             report["scope_created"] = True
 
             show = command(
-                [systemctl, "show", unit, "--property=ControlGroup", "--property=MemoryMax", "--value"]
+                [\n                    systemctl,\n                    "show",\n                    unit,\n                    "--property=ControlGroup",\n                    "--property=MemoryMax",\n                    "--value",\n                ]
             )
             if show.returncode != 0:
-                report["reason"] = "systemctl could not inspect the transient scope: " + show.stderr.strip()
+                report["reason"] = (\n                    "systemctl could not inspect the transient scope: " + show.stderr.strip()\n                )
                 return emit(report)
             values = show.stdout.splitlines()
             if len(values) < 2:
@@ -162,7 +162,7 @@ def main() -> int:
             )
             if all(report[key] is True for key in required):
                 report["status"] = "AVAILABLE"
-                report["reason"] = "transient scope, aggregate memory.max, process placement and cleanup verified"
+                report["reason"] = (\n                    "transient scope, aggregate memory.max, process placement and cleanup verified"\n                )
             else:
                 report["reason"] = "one or more cgroup scope verification checks failed"
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
