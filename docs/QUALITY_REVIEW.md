@@ -1007,3 +1007,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Remplacement du motif Basic spécialisé par un filtre des en-têtes `Authorization` et `Proxy-Authorization` complets, quel que soit le schéma, jusqu'à la fin de la ligne. Le filtre Bearer générique reste présent pour les jetons Bearer rencontrés hors d'un en-tête.
 - Tests de non-régression ajoutés pour Digest et Proxy-Authorization/NTLM ; ils vérifient l'absence des valeurs sensibles et la présence du libellé masqué.
 - Commits : implémentation `578acfa`, correction de la frontière de ligne `4ebf7c4`, tests `2cff52c`. Validation CI complète requise sur le HEAD documentaire final. SEC-02 reste ouvert.
+
+
+### SEC-02 — blocs PEM de clés privées dans les messages libres (13 décembre 2026)
+
+- Après la validation CI #325 / run `49112359645` (HEAD `16fd346c76541720d25e9346ec278516dda11a27`, 4/4), la revue du filtre a identifié un dernier cas concret : un message libre contenant un bloc PEM multilignes (`BEGIN/END PRIVATE KEY`, y compris `ENCRYPTED PRIVATE KEY`) n’était pas couvert par les motifs `clé=valeur`.
+- Ajout d’un filtrage du bloc PEM complet avant les autres substitutions. Les tests vérifient que les charges utiles de clés privées et chiffrées ne paraissent plus dans l’événement journalisé, tout en conservant le contexte non sensible après le bloc.
+- Fichiers touchés : `src/sensoriq/adapters/logging.py` et `tests/unit/test_logging.py`. Aucun changement de format de journal, de corrélation, de niveau, de configuration ou de comportement métier.
+- Commits de code/test : `883690d9b1d08d6df09aded022d40130e410982b`, `f410e6ce1697ef8a96703d1a8c1da907c7c9cbca`, `83037d91059ab07fad6f9bbfced80779527e7392`, `226abcf4f2d60bae03a5b3c5ce563e291a59f19f`. La CI complète sur le HEAD documentaire final reste nécessaire avant clôture SEC-02.
