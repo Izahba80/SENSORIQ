@@ -121,6 +121,16 @@ def _spawn_child_first(pid_file: str) -> None:
     )
 
 
+def _require_parent_death_protection(enabled: bool) -> None:
+    """Échoue fermé sous Linux si la protection noyau demandée n'a pas été installée.
+
+    Sur Windows, le Job Object assure la terminaison à la fermeture du superviseur.
+    Sur macOS, PR_SET_PDEATHSIG n'existe pas : le mécanisme Linux n'est donc pas requis.
+    """
+    if enabled and sys.platform.startswith("linux") and not platform_ops.die_with_parent():
+        raise RuntimeError("impossible d'installer PR_SET_PDEATHSIG pour ce worker")
+
+
 def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.Claim) -> str:
     """Exécute une exécution prise en charge. Renvoie l'issue (pour les statistiques).
 
@@ -197,8 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.spawn_child_first:
         _spawn_child_first(args.spawn_child_first)
     platform_ops.suppress_crash_dialogs()
-    if args.die_with_parent:
-        platform_ops.die_with_parent()
+    _require_parent_death_protection(args.die_with_parent)
     if args.mem_limit_mb and args.mem_mechanism == "rlimit_as":
         platform_ops.apply_address_space_limit(args.mem_limit_mb)
 
