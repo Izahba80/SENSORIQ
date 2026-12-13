@@ -239,3 +239,30 @@ def test_private_access_and_credential_fields_are_redacted_everywhere() -> None:
         "passphrase": "***",
         "status": "visible",
     }
+
+
+
+def test_pem_private_key_blocks_are_redacted_from_multiline_messages() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error(
+        "configuration failed; key material:\\n"
+        "-----BEGIN PRIVATE KEY-----\\n"
+        "private-key-payload-placeholder\\n"
+        "-----END PRIVATE KEY-----\\n"
+        "encrypted key:\\n"
+        "-----BEGIN ENCRYPTED PRIVATE KEY-----\\n"
+        "encrypted-key-payload-placeholder\\n"
+        "-----END ENCRYPTED PRIVATE KEY-----\\n"
+        "startup context remains visible"
+    )
+
+    record = json.loads(stream.getvalue())
+    event = record["event"]
+    assert "private-key-payload-placeholder" not in event
+    assert "encrypted-key-payload-placeholder" not in event
+    assert "BEGIN PRIVATE KEY" not in event
+    assert "BEGIN ENCRYPTED PRIVATE KEY" not in event
+    assert "***" in event
+    assert "startup context remains visible" in event
