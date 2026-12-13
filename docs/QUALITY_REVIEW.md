@@ -958,3 +958,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - HEAD validé : `8713d68a34fe6b79b0d294565dbc65ee70950187`, CI #303 / run `49104298732` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
 - Les deux tests de non-régression couvrant l'exception de démarrage serveur et l'exception d'ouverture navigateur passent dans la suite Python ; les contrôles web, le packaging isolé et le cycle Alembic PostgreSQL passent également.
 - La correction CLI est validée par la CI complète sur le HEAD contenant les deux fiches documentaires. Clôture de ce point pour le périmètre automatisé couvert ; aucun changement de contrat CLI ni de fonctionnalité métier.
+
+
+### SEC-02 — extension du filtrage des noms de secrets en texte libre (13 décembre 2026)
+
+- Revue de src/sensoriq/adapters/logging.py et tests/unit/test_logging.py : le filtrage récursif des champs structurés couvre déjà les clés composées, mais le filtre des messages libres ne reconnaissait que les noms courts (password, secret, token, api_key, etc.).
+- Risque identifié : des noms fréquents comme client_secret, access_token, refresh_token, x-api-key et X-Auth-Token pouvaient laisser leur valeur visible dans un message de journal.
+- Correction ciblée : le motif des messages libres reconnaît maintenant les variantes préfixées/suffixées autour des familles de noms sensibles. Les formats JSON/console, les clés structurées et le contexte de corrélation ne sont pas modifiés.
+- Test de non-régression ajouté avec ces cinq variantes et vérification de l'absence de chacune des valeurs sensibles.
+- Commits de code/test : 04d4a15c30ef91dbe863b07e766fb8052e8b22b6 et 5f2884111159268896703128c7f47c6a4b9666be. Validation CI en attente sur le HEAD documentaire final ; ne pas clôturer SEC-02 avant les quatre jobs verts.
