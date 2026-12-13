@@ -141,7 +141,6 @@ def test_linux_parent_death_signal_kills_worker_and_descendant(tmp_path: Path) -
                     proc.wait(timeout=5)
 
 
-
 @pytest.mark.skipif(sys.platform != "linux", reason="test du signal de parent propre à Linux")
 def test_linux_parent_death_does_not_kill_detached_descendant(tmp_path: Path) -> None:
     """Documente la limite : un descendant dans une nouvelle session échappe au groupe."""
@@ -181,9 +180,7 @@ def test_linux_parent_death_does_not_kill_detached_descendant(tmp_path: Path) ->
         parent.wait(timeout=15)
         if parent.returncode:
             raise subprocess.CalledProcessError(parent.returncode, parent.args)
-        worker_pid, detached_pid = map(
-            int, ready_file.read_text(encoding="utf-8").split()
-        )
+        worker_pid, detached_pid = map(int, ready_file.read_text(encoding="utf-8").split())
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and not _process_gone(worker_pid):
             time.sleep(0.05)
