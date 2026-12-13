@@ -991,3 +991,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Ajout d'un motif ciblé qui remplace l'en-tête Basic complet avant les autres filtres ; ajout d'un test unitaire vérifiant l'absence de la chaîne Base64 et la conservation du libellé masqué.
 - Modifications : \`src/sensoriq/adapters/logging.py\` (commits \`665d19d\`, puis correction du motif \`46a8d56\`) et \`tests/unit/test_logging.py\` (commit \`b2f64f7\`). Aucun changement du format JSON/console ou des contrats applicatifs.
 - CI complète requise sur le HEAD documentaire final avant clôture de SEC-02.
+
+
+### SEC-02 — correction du formatage du test Authorization Basic (13 décembre 2026)
+
+- CI #319 / run `49109939508` sur le HEAD `70f849b881869316d439e98d8d6da49516d44e69` : Windows et Ubuntu échouaient uniquement à l'étape Ruff `Format`; PostgreSQL Integration et Browser E2E Chromium réussissaient.
+- Cause : appel `structlog.get_logger().error(...)` dans le nouveau test `test_basic_authorization_header_is_fully_redacted` réparti sur plusieurs lignes alors que Ruff le compacte sur une ligne.
+- Correction strictement stylistique dans `tests/unit/test_logging.py`, commit `44fa46c1c20dedca064e67e23bb6ee22011384d3`. Assertions et logique de masquage inchangées.
+- Relancer et vérifier les quatre jobs sur le HEAD documentaire final avant de clôturer SEC-02.
