@@ -931,3 +931,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le log Chromium montre un strict mode violation : le sélecteur de région « Vos espaces » ciblait à la fois le landmark implicite de la section et la région live ajoutée. Le comportement applicatif n'est pas en cause.
 - Correction du seul test : le locator est désormais scoped à `#workspaces`. Aucun changement de production supplémentaire.
 - Le registre qualité documente le diagnostic. CI du nouveau HEAD (incluant la mise à jour présente) à vérifier avant de poursuivre.
+
+
+### WEB-02 — correction live-region validée par CI #272 (13 décembre 2026)
+
+- HEAD validé : `db859de58df2696f86172e717922c0a12aebef1e`, CI #272 / run `49091294082` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Le test E2E d'accessibilité passe après avoir limité son locator à la région live interne de `#workspaces`. Build web, tests UI, Format, Ruff, Mypy, tests Python/couverture, package et migrations PostgreSQL réussissent également.
+- Le constat de non-annonce des résultats asynchrones est corrigé dans l'interface par la région nommée `aria-live="polite"` / `aria-busy`; le test Chromium vérifie les attributs et l'état final liste/vide.
+- Le registre qualité a été actualisé. WEB-02 reste partiellement ouvert uniquement pour un essai manuel avec un lecteur d'écran réel ; aucune prétention d'audit WCAG complet.
+- Cette passation documentaire constitue un nouveau commit ; vérifier la CI sur le HEAD qui la contient. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
