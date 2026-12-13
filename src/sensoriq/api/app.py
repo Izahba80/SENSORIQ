@@ -149,9 +149,12 @@ class RequestCorrelationMiddleware:
 
         async def send_with_correlation(message: Message) -> None:
             if message["type"] == "http.response.start":
-                headers = list(message.get("headers", []))
-                if not any(name.lower() == b"x-correlation-id" for name, _ in headers):
-                    headers.append((b"x-correlation-id", correlation_id.encode("ascii")))
+                headers = [
+                    (name, value)
+                    for name, value in message.get("headers", [])
+                    if name.lower() != b"x-correlation-id"
+                ]
+                headers.append((b"x-correlation-id", correlation_id.encode("ascii")))
                 message["headers"] = headers
             await send(message)
 
