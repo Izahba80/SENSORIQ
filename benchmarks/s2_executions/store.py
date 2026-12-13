@@ -210,12 +210,17 @@ def finish(
     ``False`` si le worker a perdu la propriété : ni l'état ni le résultat ne sont alors modifiés.
     """
     cur = conn.execute(
-        "UPDATE execution SET state=?, finished_at=?, error=?, result_sha256=? WHERE id=?"
-        " AND worker_id=? AND claim_count=? AND state='running'",
+        "UPDATE execution SET state=CASE"
+        " WHEN cancel_requested=1 AND ?='succeeded' THEN 'cancelled' ELSE ? END,"
+        " finished_at=?, error=?, result_sha256=CASE"
+        " WHEN cancel_requested=1 AND ?='succeeded' THEN NULL ELSE ? END"
+        " WHERE id=? AND worker_id=? AND claim_count=? AND state='running'",
         (
+            state,
             state,
             time.time() if now is None else now,
             json.dumps(error) if error else None,
+            state,
             result_sha256,
             exec_id,
             worker_id,
