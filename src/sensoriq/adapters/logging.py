@@ -33,7 +33,7 @@ INLINE_SECRET_PATTERN = re.compile(
 BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 PEM_PRIVATE_KEY_PATTERN = re.compile(
     r"-----BEGIN ((?:ENCRYPTED |RSA |EC |OPENSSH |DSA )?PRIVATE KEY)-----"
-    r".*?-----END \\1-----",
+    r".*?-----END \1-----",
     re.IGNORECASE | re.DOTALL,
 )
 HTTP_AUTH_HEADER_PATTERN = re.compile(
