@@ -232,8 +232,6 @@ def test_serve_reports_browser_open_exception(monkeypatch: pytest.MonkeyPatch) -
     assert result == "server.browser_open_failed"
     assert server.should_exit
 
-
-
 def test_serve_reports_settings_load_error_without_starting_server(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -304,9 +302,7 @@ def test_serve_closes_store_when_server_reports_startup_failure(
     )
     monkeypatch.setattr(
         "sensoriq.cli.main._ensure_local_owner",
-        lambda _store: SimpleNamespace(
-            id=UUID("00000000-0000-7000-8000-000000000001")
-        ),
+        lambda _store: SimpleNamespace(id=UUID("00000000-0000-7000-8000-000000000001")),
     )
     monkeypatch.setattr(
         "sensoriq.cli.main._run_server",
