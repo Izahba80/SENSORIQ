@@ -1024,3 +1024,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Commits : correctif 04d4a15c30ef91dbe863b07e766fb8052e8b22b6, test 5f2884111159268896703128c7f47c6a4b9666be, registre qualité 2d78196f967c0e3b058cb332bdbb98e4aa86a0f5 ; présente mise à jour à suivre.
 - CI complète en attente sur le HEAD documentaire final. Le run #304 / 49106879374 concerne le HEAD précédent b0a5ec7da31ce9d3ff748584f8e200224b8a8c8a et ne valide pas ces nouveaux changements.
 - PR #3 reste ouverte/en brouillon et non fusionnée ; main reste inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3.
+
+
+### SEC-02 — revue complémentaire des champs d'identification (13 décembre 2026)
+
+- Ajout de la couverture private_key, access_key, credential, passwd et passphrase au filtrage des messages libres et des champs structurés.
+- Tests couvrant les cinq identifiants, plus vérification qu'un champ non sensible demeure lisible. Commits : 10e6d574fda1900fed923f2fd64a23f367921e83 et d2d13abce211ad447c19fe7ee9262f83a0fd2285.
+- Mise à jour du registre qualité : 5729d6bf4ec7fbf311d40190ad9efd7509e58a6d. CI sur le HEAD final après cette fiche en attente.
+- PR #3 reste ouverte/en brouillon et non fusionnée ; main inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3.
