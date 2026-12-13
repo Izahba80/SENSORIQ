@@ -207,6 +207,7 @@ def test_linux_parent_death_does_not_kill_detached_descendant(tmp_path: Path) ->
                         proc.kill()
                         proc.wait(timeout=5)
 
+
 def _process_gone(pid: int) -> bool:
     try:
         proc = psutil.Process(pid)
