@@ -1111,3 +1111,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - TEST-01 est clôturé pour la mesure initiale. Aucun seuil de couverture n'est imposé.
 - Écarts prioritaires à considérer pour la suite : chemin d'échec de migration au démarrage CLI (`cli/main.py:214-221`) ; quelques chemins de rejet ASGI dans `api/app.py). Le 0 % de `__main__.py` reste non prioritaire car il ne contient que le relais vers la CLI.
 - Mise à jour documentaire finale de TEST-01 effectuée dans `docs/QUALITY_REVIEW.md` au commit `8e6305ea1d2793dd8b4313d31524b869da8c158d`. **La CI du HEAD documentaire courant doit encore être vérifiée** avant de considérer ce dernier commit validé.
+
+### Suite de l'audit CLI — échec de migration (13 décembre 2026)
+
+- CI #345 / run `49121695763` : **4/4 réussis** sur le HEAD documentaire `2b70d19e731200e848f3a147ebe9dc5b086e4ad5`.
+- La revue du rapport 97 % a identifié le chemin de préparation DB `cli/main.py:214-221` comme la principale branche CLI encore non testée.
+- Test ajouté dans `tests/unit/test_cli.py` : simule un `CommandError` Alembic et vérifie la sortie stable, la non-divulgation du diagnostic interne et l'absence d'ouverture du store après l'échec de migration.
+- Commit du test : `f31573475fceb8b0f150d332c7b0ae40e7863f6a`. La fiche qualité a été mise à jour au commit `cc2804df353c4cce00f28e8869e3225b5d44b475`.
+- **CI après test et documentation : à vérifier sur le HEAD final.** En cas d'échec, corriger uniquement la cause prouvée. Aucun changement applicatif n'a été effectué.
+- PR #3 reste ouverte, brouillon et non fusionnée ; `main` reste intacte.
