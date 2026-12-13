@@ -1041,3 +1041,10 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun seuil arbitraire de couverture n'est fixé : le 96 % est une mesure de départ, pas un objectif de conformité. La couverture doit être interprétée avec les branches, les scénarios critiques et la nature des lignes manquantes.
 - La CI ne publie pour le moment que le rapport texte `term-missing` dans les logs ; aucun artefact XML/HTML durable n'est configuré. Ce point est une amélioration de visibilité facultative, distincte de la qualité des tests.
 - Les trois tests CLI ajoutés et la présente mise à jour sont en attente de validation CI sur le HEAD résultant. TEST-01 ne sera clôturé qu'après vérification du nouveau rapport et des quatre jobs ; aucun résultat post-correction n'est présumé.
+
+### Validation finale TEST-01 — 13 décembre 2026
+
+- Après ajout des trois tests CLI et correction de format Ruff, CI #343 / run `49121406274` est **verte 4/4** sur le HEAD `af4fdd01607020309a564b3add8f0ff5712662b9` : Windows, Ubuntu, PostgreSQL et Chromium.
+- Nouveau rapport Ubuntu : **107 passed, 4 skipped**, 1 023 instructions, 190 branches, 18 instructions manquantes, 14 branches partielles ; couverture globale affichée **97 %**. Le module CLI passe de 91 % à **97 %**.
+- Les tests ajoutés couvrent les erreurs de chargement de configuration, l'échec d'initialisation du propriétaire local et l'échec de démarrage serveur ; les deux derniers vérifient la fermeture du store et la réponse CLI stable.
+- TEST-01 est clôturé pour la mesure et l'analyse initiales. Restent à évaluer par priorité, sans courir après un chiffre : le chemin d'échec de migration `cli/main.py:214-221`, les chemins de rejet ASGI atypiques dans `api/app.py`, et certaines branches défensives des adaptateurs.
