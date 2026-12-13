@@ -951,3 +951,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le registre `docs/QUALITY_REVIEW.md` décrit la découverte, le correctif et les scénarios WEB-03 encore à couvrir (bootstrap/GET 5xx et thème). Vérifier la CI sur le HEAD qui contient cette passation avant toute autre correction.
 - Commits successifs : App `03cef53594b6ec4e324a16ac4dcfb04667c01b7c`, traductions `485c92af23159d6951f68a35748ea10a7a02e11c`, test `2ba5196c76c84c630cd03f02d6be076626b6b91d`, registre qualité `e0dca0063842431ce57c94557f0273e751d28339`. Ce document crée le commit suivant.
 - PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### WEB-03 — extension des scénarios d'erreur et du thème (13 décembre 2026)
+
+- À la suite du correctif de déconnexion, la revue a constaté que le POST bootstrap en échec affichait lui aussi un titre incorrect (« Impossible de charger les espaces »), bien que le message et la fin du chargement soient corrects.
+- Titre spécifique d'ouverture de session ajouté en français et anglais ; le titre de déconnexion reste indépendant. Aucun changement au protocole d'authentification.
+- Tests navigateur ajoutés : bootstrap POST 503 (titre/message, fin du spinner, absence du bouton logout) ; GET espaces 503 (alerte de chargement, `aria-busy=false`, fin du spinner, session toujours prête) ; thème clair → sombre → clair avec vérification du `data-theme` et du nom accessible du bouton.
+- Le changement de langue FR/EN était déjà vérifié par `web/e2e/accessibility.spec.ts`.
+- Commits successifs : titre bootstrap App `9a327b79367b4530afde7c47352054ceef29b366`, traductions `e9b1f4cdf222f0cc738003d794fbf4b2e9d55b6d`, tests erreurs `7f07b4d25fae71092a67640bb016c4b3226f320b`, test thème `4fc7ec759d29d483783f3349be56ffd8866ae60f`, registre qualité `2510e8983bb8ba3f3aec5fdc0d4914a91ee7730e`. Ce document constitue le commit suivant.
+- La CI complète doit être vérifiée sur le HEAD incluant cette passation. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
