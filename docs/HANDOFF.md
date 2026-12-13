@@ -903,3 +903,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - SEC-01 est clôturé sur le périmètre livré. Risque résiduel : pas de fallback explicite à `BroadcastChannel` ; à réévaluer selon la matrice de navigateurs supportés.
 - Mise à jour de `docs/QUALITY_REVIEW.md` effectuée dans le commit `69f52b33932dfd499e5f50c208d6702403a4cf29`. La présente mise à jour de passation est le commit suivant ; vérifier sa CI avant de reprendre la revue.
 - PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — API-02 et SEC-04 validés par la CI #263 (13 décembre 2026)
+
+- HEAD de référence avant cette mise à jour : `46b56c2479e1c4c61bf5ed7b91a5aca187c76bb0`, CI #263 / run `49089672466` verte 4/4 (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium).
+- Revue ciblée de `src/sensoriq/api/app.py`, `src/sensoriq/api/problems.py` et `tests/integration/test_api.py` : le gestionnaire des exceptions inattendues renvoie une réponse RFC 9457 générique, n'expose pas le message interne, réapplique les en-têtes de sécurité et conserve le correlation ID. Le test `test_unexpected_exception_returns_safe_problem_and_security_headers` protège ces invariants.
+- Le middleware de corrélation crée un UUID par requête, lie/délie le contexte structlog et propage l'identifiant à la réponse. `test_correlation_id_is_unique_and_bound_for_each_request` vérifie deux requêtes successives ; le test 500 vérifie aussi le header.
+- Les points API-02 et SEC-04 sont marqués validés dans `docs/QUALITY_REVIEW.md`. Aucun code de production ou test n'a été modifié pendant cette revue ; seule la traçabilité documentaire a été actualisée.
+- Le commit documentaire qui suit doit passer la CI complète avant de reprendre l'audit. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
