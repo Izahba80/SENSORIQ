@@ -934,3 +934,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Cause : la base de test peut déjà contenir un espace créé par un scénario précédent. La seconde lecture réussit, mais le résultat légitime peut donc être une liste plutôt que l'état vide. Le test faisait une hypothèse injustifiée sur le contenu de la base ; aucun défaut de production n'est établi.
 - Correction du test : exiger exactement un des deux états possibles dans la région de résultats (`.workspace-list` ou `.empty-panel`), tout en conservant les assertions sur la disparition de l'alerte, la fin du chargement et le maintien de la session.
 - Aucun code applicatif, backend, API, authentification, stockage ou dépendance modifié par cet ajustement. CI complète à relancer sur le nouveau HEAD ; ne pas clôturer WEB-03 avant réussite des quatre jobs.
+
+
+### Validation WEB-03 après correction du test — CI #297 (13 décembre 2026)
+
+- HEAD validé : `71746119a757aae87b9937bc8522d2fe1d881146`, CI #297 / run `49101358322` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Le test de reprise couvre désormais les deux résultats de lecture valides (liste non vide ou état vide) ; le scénario Chromium passe, ainsi que les contrôles web, types, Format/Ruff/Mypy, tests Python/couverture, build de roue et migrations PostgreSQL.
+- La correction UX « Réessayer » est validée sur ce HEAD. WEB-03 peut être clôturé pour les scénarios automatisés couverts. La vérification manuelle avec lecteur d'écran réel de WEB-02 reste indépendante et ouverte.
+- Cette note documentaire crée un nouveau commit : vérifier de nouveau les quatre jobs CI sur le HEAD qui la contient avant de reprendre l'audit.
