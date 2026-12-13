@@ -8,7 +8,6 @@ from pathlib import Path
 from threading import Barrier
 
 import pytest
-
 from benchmarks.s2_executions import objects, store
 from benchmarks.s2_executions.scenarios import Run, Sizing, zombie_fencing
 
