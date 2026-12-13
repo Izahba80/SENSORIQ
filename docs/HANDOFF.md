@@ -1129,3 +1129,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Trois tests unitaires ajoutés dans `tests/unit/test_api_middleware.py` : unicité/cohérence de l'en-tête de corrélation et passage transparent des scopes WebSocket par les deux middlewares.
 - Commits : correctif `d560eb8`, tests `26a0f24`. La CI du HEAD documentaire final doit être vérifiée sur Windows, Ubuntu, PostgreSQL et Chromium avant de considérer ce point validé.
 - Suite d'audit : vérifier les cas Content-Length malformé/dupliqué et le chemin où le bundle web compilé est indisponible. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée. Aucun merge sans accord explicite.
+
+### CI #355 — correction du formatage (13 décembre 2026)
+
+- Diagnostic confirmé par les journaux Windows et Ubuntu : seule l'étape Ruff `Format` échouait, sur une expression `next(...)` trop longue dans `tests/unit/test_api_middleware.py`.
+- Les jobs Browser E2E Chromium et PostgreSQL integration étaient verts sur ce run.
+- Correction de style sans changement fonctionnel, commit `50ff666`; compte-rendu ajouté à `docs/QUALITY_REVIEW.md`.
+- HEAD documentaire suivant à revalider : attendre la CI déclenchée par ce commit. Ne pas considérer Windows/Ubuntu validés tant que les quatre jobs ne sont pas verts.
