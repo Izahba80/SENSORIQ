@@ -318,7 +318,6 @@ def test_serve_closes_store_when_server_reports_startup_failure(
     assert error == {"code": "server.startup_failed", "parameters": {}}
 
 
-
 def test_serve_reports_migration_failure_without_creating_metadata_store(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
