@@ -33,14 +33,12 @@ def main() -> int:
     )
     if len(sdists) != 1:
         raise RuntimeError(
-            f'Une seule distribution source SensorIQ est attendue dans dist/, trouvé : {len(sdists)}'
+            f"Une seule distribution source SensorIQ est attendue dans dist/, trouvé : {len(sdists)}"
         )
 
     with tarfile.open(sdists[0], mode="r:gz") as archive:
         source_files = {
-            member.name.rstrip("/")
-            for member in archive.getmembers()
-            if member.isfile()
+            member.name.rstrip("/") for member in archive.getmembers() if member.isfile()
         }
     required_source_files = (
         "pyproject.toml",
@@ -52,11 +50,7 @@ def main() -> int:
         for suffix in required_source_files
         if not any(path.endswith(suffix) for path in source_files)
     ]
-    source_assets = [
-        path
-        for path in source_files
-        if "/src/sensoriq/_web/assets/" in path
-    ]
+    source_assets = [path for path in source_files if "/src/sensoriq/_web/assets/" in path]
     if missing_source_files or not any(path.endswith(".js") for path in source_assets):
         raise RuntimeError(
             "La distribution source est incomplète : "
