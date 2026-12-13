@@ -90,9 +90,7 @@ def test_basic_authorization_header_is_fully_redacted() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
 
-    structlog.get_logger().error(
-        "request failed Authorization: Basic dXNlcjpwYXNzd29yZA=="
-    )
+    structlog.get_logger().error("request failed Authorization: Basic dXNlcjpwYXNzd29yZA==")
 
     record = json.loads(stream.getvalue())
     assert "dXNlcjpwYXNzd29yZA==" not in record["event"]
