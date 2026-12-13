@@ -32,6 +32,17 @@ jobs:
         run: python -m pip install uv
       - name: Dépendances verrouillées
         run: uv sync --locked
+      - name: Sonder la création d'un scope systemd avec MemoryMax
+        run: |
+          set +e
+          sudo systemd-run --scope --quiet --wait --unit="sensoriq-cgroup-probe-${GITHUB_RUN_ID}" --property=MemoryMax=128M /usr/bin/true
+          probe_status=$?
+          set -e
+          if [ "$probe_status" -eq 0 ]; then
+            echo "systemd_scope_memorymax=available" | tee systemd-scope-probe.txt
+          else
+            echo "systemd_scope_memorymax=unavailable (exit $probe_status)" | tee systemd-scope-probe.txt
+          fi
       - name: Exécuter le scénario réel parent_death
         run: uv run python -m benchmarks.s2_executions --scenario parent_death --quick --out parent-death-report.json
       - name: Résumé du diagnostic
@@ -58,6 +69,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: t008-parent-death-report
-          path: parent-death-report.json
+          path: |\n            parent-death-report.json\n            systemd-scope-probe.txt
           if-no-files-found: warn
           retention-days: 14
