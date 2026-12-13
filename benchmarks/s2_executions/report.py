@@ -182,12 +182,34 @@ def evaluate(scenarios: dict[str, Any], sizing: Sizing) -> list[dict[str, Any]]:
 
     parent = usable("parent_death")
     if parent:
-        ok = (
+        workers_ok = (
             parent["workers_gone_after_s"] is not None
             and parent["workers_gone_after_s"] <= 3.0
-            and not parent["leftover_pids"]
+            and parent["workers_gone"]
+            and not parent["leftover_worker_pids"]
         )
-        add("parent_death.workers_die_with_supervisor", "pass" if ok else "fail", parent)
+        add(
+            "parent_death.workers_die_with_supervisor",
+            "pass" if workers_ok else "fail",
+            parent,
+        )
+        descendants_ok = (
+            parent["descendants_gone"]
+            and not parent["leftover_descendant_pids"]
+        )
+        add(
+            "parent_death.descendants_die_with_supervisor",
+            "pass" if descendants_ok else "fail",
+            {
+                "descendants": parent["descendants"],
+                "descendants_gone": parent["descendants_gone"],
+                "leftover_descendant_pids": parent["leftover_descendant_pids"],
+                "note": (
+                    "PR_SET_PDEATHSIG tue le worker, mais ne tue pas automatiquement "
+                    "ses descendants ; un confinement de groupe noyau est nécessaire."
+                ),
+            },
+        )
 
     spawn = usable("spawn_latency")
     if spawn:
