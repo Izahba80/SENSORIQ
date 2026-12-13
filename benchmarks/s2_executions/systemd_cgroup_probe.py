@@ -54,12 +54,12 @@ def main() -> int:
         "reason": "",
         "systemd_run": False,
         "scope_created": False,
-        "memory_max_verified": False,
-        "worker_placed": False,
-        "child_placed": False,
-        "scope_stopped": False,
-        "worker_gone": False,
-        "child_gone": False,
+        "memory_max_verified": None,
+        "worker_placed": None,
+        "child_placed": None,
+        "scope_stopped": None,
+        "worker_gone": None,
+        "child_gone": None,
     }
     systemd_run = shutil_which("systemd-run")
     systemctl = shutil_which("systemctl")
