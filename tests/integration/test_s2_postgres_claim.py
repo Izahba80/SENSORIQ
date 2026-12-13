@@ -67,10 +67,13 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                         with engine.begin() as connection:
                             connection.execute(
                                 text(
-                                    f"""
+                                    f"""  # noqa: S608
                                     INSERT INTO {table} (repetition, task_id)
                                     SELECT :repetition, task_id
-                                    FROM generate_series(CAST(:first AS INTEGER), CAST(:last AS INTEGER)) AS series(task_id)
+                                    FROM generate_series(
+                                        CAST(:first AS INTEGER),
+                                        CAST(:last AS INTEGER)
+                                    ) AS series(task_id)
                                     """
                                 ),
                                 {
@@ -92,7 +95,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                     with engine.begin() as connection:
                         row = connection.execute(
                             text(
-                                f"""
+                                f"""  # noqa: S608
                                 SELECT repetition, task_id
                                 FROM {table}
                                 WHERE state = 'queued'
@@ -106,7 +109,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                             repetition, task_id = row
                             connection.execute(
                                 text(
-                                    f"""
+                                    f"""  # noqa: S608
                                     UPDATE {table}
                                     SET state = 'succeeded', worker_id = :worker_id
                                     WHERE repetition = :repetition
@@ -126,7 +129,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
                         if producer_done.is_set():
                             with engine.connect() as connection:
                                 remaining = connection.scalar(
-                                    text(f"SELECT count(*) FROM {table} WHERE state = 'queued'")
+                                    text(f"SELECT count(*) FROM {table} WHERE state = 'queued'")  # noqa: S608
                                 )
                             if remaining == 0:
                                 return
@@ -159,7 +162,7 @@ def test_postgresql_skip_locked_claims_each_task_once() -> None:
         assert all(count == 1 for count in counts.values())
         with engine.connect() as connection:
             rows = connection.execute(
-                text(f"SELECT state, count(*) AS count FROM {table} GROUP BY state")
+                text(f"SELECT state, count(*) AS count FROM {table} GROUP BY state")  # noqa: S608
             ).all()
         assert rows == [("succeeded", expected)]
     finally:
