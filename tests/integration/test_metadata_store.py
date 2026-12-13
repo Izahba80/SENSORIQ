@@ -234,6 +234,23 @@ def _assert_workspace_creation_audit_is_atomic(
             == 0
         )
 
+    # Une transaction en échec ne doit pas laisser le store inutilisable :
+    # une nouvelle création doit encore persister l'espace et son audit.
+    recovered_workspace = _make_workspace(owner.id, f"recovered-{new_id()}")
+    recovered_event = _make_workspace_created_event(recovered_workspace)
+    store.create_workspace_with_audit_event(recovered_workspace, recovered_event)
+    assert {
+        item.id for item in store.list_workspaces(owner.id)
+    } == {workspace.id, recovered_workspace.id}
+    with store._engine.connect() as connection:
+        assert (
+            connection.scalar(
+                text("SELECT COUNT(*) FROM audit_event WHERE id = :id"),
+                {"id": str(recovered_event.id)},
+            )
+            == 1
+        )
+
 
 def _create_audited_workspace(
     store: SQLAlchemyMetadataStore,

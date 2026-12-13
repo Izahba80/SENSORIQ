@@ -855,3 +855,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - CI #253 / run `49049594409` : 3 cas non finis échouaient avant l'appel HTTP, car `TestClient.post(json=...)` ne peut pas encoder NaN/Infinity. Le test a été corrigé pour transmettre les tokens JSON bruts avec `content=` et `Content-Type: application/json`.
 - Reformatage Ruff d'une expression `next(...)` dans le test ASGI.
 - Aucun code de production modifié. Vérifier les quatre jobs CI sur le nouveau HEAD avant de continuer.
+
+
+## Passation — test de récupération après échec transactionnel (13 décembre 2026)
+
+- Dernier HEAD validé avant ce test : `c4e59f1ec32b56eb4a53ed78f564fb3369c9537d`, CI #256 (run `49051914458`) verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- La revue de `SQLAlchemyMetadataStore._write_session` et des tests d'atomicité montre que le rollback des écritures espace + audit est déjà testé sur SQLite et PostgreSQL. Les cas couverts incluent l'événement d'audit en conflit, le propriétaire absent et le nom d'espace dupliqué.
+- Ajout d'une assertion de récupération dans le helper partagé : après les échecs transactionnels, une nouvelle création valide doit persister à la fois l'espace et son événement d'audit. Cela teste le réemploi du même store après rollback sur les deux moteurs.
+- Changement limité à `tests/integration/test_metadata_store.py` et aux deux fiches d'audit. Aucun code de production, migration, dépendance ou réglage de transaction modifié.
+- La CI du nouveau SHA doit être vérifiée sur les quatre jobs avant de clôturer ce point. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

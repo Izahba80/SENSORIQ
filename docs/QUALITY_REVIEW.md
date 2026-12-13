@@ -837,3 +837,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Correction du test : envoi du corps JSON brut contenant les tokens NaN/Infinity, afin que le parseur JSON serveur puis le validateur `allow_nan=False` soient effectivement exercés.
 - Ruff a également demandé un reformatage d'une expression `next(...)` dans le test ASGI Content-Length ; correction de présentation uniquement.
 - Le job Chromium était vert ; les échecs des jobs Linux/PostgreSQL et Windows sont attribués aux défauts de test/formatage identifiés. Nouvelle CI obligatoire sur le nouveau SHA.
+
+
+### Revue persistance — récupération après rollback transactionnel (13 décembre 2026)
+
+- La revue de `SQLAlchemyMetadataStore._write_session` confirme que chaque opération d'écriture utilise une session/transaction dédiée ; les exceptions de flush doivent annuler toute la transaction.
+- Les tests existants vérifient déjà le rollback d'une création d'espace lorsque l'insertion de l'événement d'audit échoue, ainsi que les conflits de nom et de propriétaire absent. Ils ne prouvaient pas explicitement qu'une écriture valide suivante réussit sur le même objet store après ces échecs.
+- Test complémentaire ajouté dans le helper d'intégration partagé SQLite/PostgreSQL : après les scénarios de rollback et de contraintes, créer un nouvel espace avec son événement, puis vérifier les deux persistances. Aucun changement de production, de schéma, de délai, de configuration ou de dépendance.
+- Validation attendue : CI complète Windows, Ubuntu, PostgreSQL et Chromium sur le nouveau SHA. La revue de récupération transactionnelle reste ouverte jusqu'à cette validation.
