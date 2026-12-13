@@ -1094,3 +1094,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Ajout d'un test d'intégration paramétré pour trois états dégradés : répertoire web absent, `index.html` absent, ou répertoire `assets/` absent. Dans chaque cas, l'application démarre, `/health` et `/openapi.json` répondent, tandis que `/` et les ressources statiques répondent 404.
 - Aucun changement du comportement applicatif n'a été nécessaire : le code existant respecte déjà cette séparation. La correction porte sur la couverture de test uniquement.
 - CI #364 / run `49134939531` est verte 4/4 sur le HEAD précédent `51dcd3602b1ad5696a40cbd9ed2497d3968400d2`; elle valide API-04. Le nouveau test API-05 doit être validé par la CI du HEAD documentaire final avant clôture.
+
+
+### PKG-01 — contenu de la distribution source (13 décembre 2026)
+
+- La CI construit les distributions wheel et sdist avec `uv build`, mais le smoke test `scripts/package_smoke.py` n'installait et ne contrôlait que la wheel. La présence des ressources web dans la distribution source n'était donc pas vérifiée explicitement.
+- Extension du smoke test : il exige exactement une archive source `.tar.gz` et vérifie qu'elle contient `pyproject.toml`, la migration initiale, `src/sensoriq/_web/index.html`, ainsi que des bundles JavaScript et CSS sous `_web/assets/`.
+- Le test de wheel existant (installation isolée, CLI, migration, routes API et ressources web) reste inchangé. Aucun code applicatif ni format de distribution n'est modifié.
+- PKG-01 reste provisoire jusqu'à la réussite de la CI sur le HEAD documentaire final, notamment sur Windows et Ubuntu où le smoke test s'exécute.
