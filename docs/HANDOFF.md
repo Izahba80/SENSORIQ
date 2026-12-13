@@ -1073,3 +1073,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le filtre masque désormais les blocs `PRIVATE KEY` et `ENCRYPTED PRIVATE KEY` complets, en plus des en-têtes `Authorization`/`Proxy-Authorization`, Bearer et clés `clé=valeur`. Le test dédié vérifie l’absence des charges utiles et la conservation du contexte non sensible.
 - Commits : `883690d9b1d08d6df09aded022d40130e410982b` (filtre initial), `f410e6ce1697ef8a96703d1a8c1da907c7c9cbca` (backreference de fin de bloc), `83037d91059ab07fad6f9bbfced80779527e7392` (test), `226abcf4f2d60bae03a5b3c5ce563e291a59f19f` (chaînes de test multilignes), `e581d8883ecc94c8218f029ff1e6d77dcfa0fedc` (registre qualité). La présente passation est le commit suivant.
 - **CI du HEAD final à vérifier avant de clôturer SEC-02**. En cas d’échec, consulter les logs et corriger uniquement la cause prouvée. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Aucun merge ni changement de `main` sans autorisation explicite.
+
+
+## Suite à l’échec CI #331 — formatage du test PEM
+
+- CI #331 / run `49113014090` : échec identique sur Windows et Ubuntu à l’étape `ruff format --check`, signalant `tests/unit/test_logging.py:244`. Il s’agissait d’une ligne blanche excédentaire avant le test `test_pem_private_key_blocks_are_redacted_from_multiline_messages`, et non d’un échec fonctionnel du filtre PEM.
+- Correction minimale appliquée dans `tests/unit/test_logging.py`, commit `9584ff0ac9b1479f6a0306d1311d0db357b69908`. Le code de sécurité et les assertions restent inchangés.
+- `docs/QUALITY_REVIEW.md` mis à jour au commit `8e08fd63f148e3fe5fa12508ecdbef65a2b0047a`. Ce document de passation est maintenant à mettre à jour dans ce commit.
+- CI du HEAD documentaire final à vérifier. Ne pas clôturer SEC-02 avant le succès des quatre jobs (Windows, Ubuntu, PostgreSQL, Chromium). PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée.
