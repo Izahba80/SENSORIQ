@@ -1015,3 +1015,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Les exceptions au démarrage serveur et à l'ouverture navigateur sont normalisées en codes CLI stables ; les deux tests dédiés et l'ensemble des contrôles CI passent.
 - Le registre qualité marque ce point validé sur le périmètre automatisé couvert. La présente mise à jour crée un nouveau commit : vérifier les quatre jobs CI sur le HEAD documentaire final avant de poursuivre.
 - PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans accord explicite.
+
+
+### SEC-02 — extension du filtrage des secrets dans les messages libres (13 décembre 2026)
+
+- Audit de src/sensoriq/adapters/logging.py : le filtrage des champs structurés couvrait les variantes de clés, mais le motif des messages libres pouvait manquer client_secret, access_token, refresh_token, x-api-key et X-Auth-Token.
+- Motif étendu aux variantes préfixées/suffixées ; test unitaire ajouté pour vérifier que les cinq valeurs sont absentes des journaux. Aucun changement de format, de niveau, de corrélation ou de configuration.
+- Commits : correctif 04d4a15c30ef91dbe863b07e766fb8052e8b22b6, test 5f2884111159268896703128c7f47c6a4b9666be, registre qualité 2d78196f967c0e3b058cb332bdbb98e4aa86a0f5 ; présente mise à jour à suivre.
+- CI complète en attente sur le HEAD documentaire final. Le run #304 / 49106879374 concerne le HEAD précédent b0a5ec7da31ce9d3ff748584f8e200224b8a8c8a et ne valide pas ces nouveaux changements.
+- PR #3 reste ouverte/en brouillon et non fusionnée ; main reste inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3.
