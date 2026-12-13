@@ -1032,3 +1032,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Tests couvrant les cinq identifiants, plus vérification qu'un champ non sensible demeure lisible. Commits : 10e6d574fda1900fed923f2fd64a23f367921e83 et d2d13abce211ad447c19fe7ee9262f83a0fd2285.
 - Mise à jour du registre qualité : 5729d6bf4ec7fbf311d40190ad9efd7509e58a6d. CI sur le HEAD final après cette fiche en attente.
 - PR #3 reste ouverte/en brouillon et non fusionnée ; main inchangée à a704fce9daf252b48dc6b8d46466d10d05feb5d3.
+
+
+### Reprise après échec de CI #311 — formatage SEC-02 (13 décembre 2026)
+
+- HEAD en échec : `51dea12fe255adaff5028439813869656fc7d3d1`. CI #311 / run `49108078955` : Windows et Ubuntu échouaient à l’étape Ruff `Format`; PostgreSQL Integration et Browser E2E Chromium réussissaient.
+- Cause commune : liste de cinq chaînes dans `tests/unit/test_logging.py` non conforme au format Ruff. Correction de style uniquement, commit `efcedc4ee83db9aba29a413612204039a580e2cd`.
+- `docs/QUALITY_REVIEW.md` mis à jour pour conserver le diagnostic et la correction. La présente passation est le commit suivant.
+- Vérifier la CI sur le HEAD documentaire final avant de déclarer SEC-02 validé ou de reprendre l’audit. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
