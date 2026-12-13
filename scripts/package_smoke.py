@@ -1,4 +1,4 @@
-"""Vérifie la roue SensorIQ dans un environnement Python réellement isolé."""
+"""Vérifie la roue et la distribution source SensorIQ dans un environnement isolé."""
 
 import os
 import subprocess
@@ -138,6 +138,23 @@ print(
     "app routes and Alembic migration."
 )
 """
+        _run([python, "-c", smoke], cwd=temporary)
+
+        # Reuse installed runtime dependencies while exercising pip's isolated sdist build.
+        _run([python, "-m", "pip", "uninstall", "--yes", "sensoriq"], cwd=temporary)
+        _run(
+            [
+                python,
+                "-m",
+                "pip",
+                "install",
+                "--disable-pip-version-check",
+                "--no-deps",
+                sdists[0],
+            ],
+            cwd=temporary,
+        )
+        _run([executable, "--version"], cwd=temporary)
         _run([python, "-c", smoke], cwd=temporary)
 
     return 0
