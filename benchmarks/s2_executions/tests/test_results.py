@@ -2,8 +2,12 @@
 """Protection des résultats : scratch par tentative, promotion atomique, pointeur gardé (§6.1)."""
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from threading import Barrier
+
+import pytest
 
 from benchmarks.s2_executions import objects, store
 from benchmarks.s2_executions.scenarios import Run, Sizing, zombie_fencing
@@ -24,7 +28,7 @@ def test_promote_is_atomic_and_content_addressed(tmp_path: Path) -> None:
     source.write_bytes(b'{"a": 1}')
     sha = objects.promote_file(tmp_path / "objects", source)
     assert sha == hashlib.sha256(b'{"a": 1}').hexdigest()
-    assert not source.exists()  # renommé, pas copié
+    assert not source.exists()  # publié sous son nom adressé par contenu
     assert objects.object_path(tmp_path / "objects", sha).read_bytes() == b'{"a": 1}'
 
 
@@ -41,6 +45,47 @@ def test_promote_never_overwrites_an_existing_object(tmp_path: Path) -> None:
     assert not second.exists()
     assert objects.object_path(objects_dir, sha).stat().st_mtime_ns == before
     assert objects.count_objects(objects_dir) == 1
+
+
+def test_concurrent_promotions_of_same_content_do_not_overwrite(tmp_path: Path, monkeypatch) -> None:
+    objects_dir = tmp_path / "objects"
+    sources = [tmp_path / "first.json", tmp_path / "second.json"]
+    for source in sources:
+        source.write_bytes(b"identical payload")
+
+    real_link = objects.os.link
+    barrier = Barrier(2)
+
+    def synchronized_link(source: Path, destination: Path) -> None:
+        barrier.wait(timeout=5)
+        real_link(source, destination)
+
+    monkeypatch.setattr(objects.os, "link", synchronized_link)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(objects.promote_file, objects_dir, source) for source in sources]
+        digests = [future.result(timeout=10) for future in futures]
+
+    assert digests[0] == digests[1]
+    assert all(not source.exists() for source in sources)
+    destination = objects.object_path(objects_dir, digests[0])
+    assert destination.read_bytes() == b"identical payload"
+    assert objects.count_objects(objects_dir) == 1
+
+
+def test_promote_rejects_corrupt_existing_content_addressed_object(tmp_path: Path) -> None:
+    objects_dir = tmp_path / "objects"
+    source = tmp_path / "valid.json"
+    source.write_bytes(b"expected payload")
+    digest = hashlib.sha256(b"expected payload").hexdigest()
+    destination = objects.object_path(objects_dir, digest)
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(b"corrupt payload")
+
+    with pytest.raises(RuntimeError, match="Objet existant invalide"):
+        objects.promote_file(objects_dir, source)
+
+    assert source.read_bytes() == b"expected payload"
+    assert destination.read_bytes() == b"corrupt payload"
 
 
 def test_old_attempt_cannot_replace_the_result_of_a_newer_attempt(tmp_path: Path) -> None:
