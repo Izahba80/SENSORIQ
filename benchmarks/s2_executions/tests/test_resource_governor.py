@@ -1,0 +1,101 @@
+# ruff: noqa: S101  (assert est l'idiome des tests pytest)
+"""Tests du budget global et du plafond d'exécutions lourdes."""
+
+import threading
+
+import pytest
+
+from benchmarks.s2_executions.resource_governor import ResourceGovernor
+
+
+def test_budget_is_frozen_from_startup_available_memory() -> None:
+    governor = ResourceGovernor(available_memory_bytes=10_000)
+
+    state = governor.snapshot()
+
+    assert state["budget_bytes"] == 6_000
+    assert state["reserved_bytes"] == 0
+    assert state["remaining_bytes"] == 6_000
+
+
+def test_memory_reservations_cannot_exceed_global_budget() -> None:
+    governor = ResourceGovernor(available_memory_bytes=10_000)
+    first = governor.acquire(4_000)
+
+    with pytest.raises(TimeoutError):
+        governor.acquire(2_001, timeout=0)
+
+    assert governor.snapshot()["reserved_bytes"] == 4_000
+    first.release()
+    assert governor.snapshot()["remaining_bytes"] == 6_000
+
+
+def test_estimate_larger_than_budget_is_rejected_immediately() -> None:
+    governor = ResourceGovernor(available_memory_bytes=10_000)
+
+    with pytest.raises(ValueError, match="supérieure au budget"):
+        governor.acquire(6_001)
+
+
+def test_heavy_admission_is_limited_to_two_and_resumes_after_release() -> None:
+    governor = ResourceGovernor(available_memory_bytes=10_000)
+    first = governor.acquire(1_000, heavy=True)
+    second = governor.acquire(1_000, heavy=True)
+    entered = threading.Event()
+    finished = threading.Event()
+
+    def third_heavy() -> None:
+        with governor.acquire(1_000, heavy=True, timeout=2):
+            entered.set()
+            finished.wait(2)
+
+    thread = threading.Thread(target=third_heavy)
+    thread.start()
+    try:
+        assert not entered.wait(0.05)
+        assert governor.snapshot()["active_heavy"] == 2
+        first.release()
+        assert entered.wait(1)
+        assert governor.snapshot()["active_heavy"] == 2
+    finally:
+        finished.set()
+        second.release()
+        first.release()
+        thread.join(timeout=2)
+
+    assert not thread.is_alive()
+    assert governor.snapshot()["active_heavy"] == 0
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_release_is_idempotent_and_context_manager_releases() -> None:
+    governor = ResourceGovernor(available_memory_bytes=10_000)
+
+    with governor.acquire(2_000, heavy=True) as lease:
+        assert governor.snapshot()["reserved_bytes"] == 2_000
+        lease.release()
+        lease.release()
+
+    state = governor.snapshot()
+    assert state["reserved_bytes"] == 0
+    assert state["active_heavy"] == 0
+
+
+@pytest.mark.parametrize(
+    ("available", "fraction", "max_heavy"),
+    [
+        (0, 0.6, 2),
+        (100, 0, 2),
+        (100, 1.1, 2),
+        (100, 0.6, -1),
+    ],
+)
+def test_invalid_governor_configuration_is_rejected(
+    available: int, fraction: float, max_heavy: int
+) -> None:
+    with pytest.raises(ValueError):
+        ResourceGovernor(
+            available_memory_bytes=available,
+            budget_fraction=fraction,
+            max_heavy=max_heavy,
+        )
