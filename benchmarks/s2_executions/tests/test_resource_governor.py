@@ -1,4 +1,4 @@
-# ruff: noqa: S101  (assert est l'idiome des tests pytest)
+# ruff: noqa: S101, I001  (assert idiomatique ; import du banc isolé)
 """Tests du budget global et du plafond d'exécutions lourdes."""
 
 import threading
