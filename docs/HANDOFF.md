@@ -1120,3 +1120,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Commit du test : `f31573475fceb8b0f150d332c7b0ae40e7863f6a`. La fiche qualité a été mise à jour au commit `cc2804df353c4cce00f28e8869e3225b5d44b475`.
 - CI #349 / run `49122131469` est **verte 4/4** sur le HEAD `6d5136c9f8f9113cd5faf9b0d20810c6c5808dfe` : Windows, Ubuntu, PostgreSQL et Chromium. Le rapport Ubuntu indique 108 passés, 4 ignorés, 98 % de couverture globale et 98 % sur `cli/main.py`. Le nouveau test migration est donc validé sur les deux plateformes et la suite complète.
 - PR #3 reste ouverte, brouillon et non fusionnée ; `main` reste intacte.
+
+### Passation — revue API ASGI (13 décembre 2026)
+
+- HEAD de départ : `9399573cc56b28d1be24fe7c45f69441829379d8`, CI #351 verte 4/4.
+- Nouveau point identifié : le middleware de corrélation pouvait laisser un `X-Correlation-ID` aval différent de celui placé dans le contexte structlog, ce qui rompait la corrélation réponse/journaux.
+- Correction dans `src/sensoriq/api/app.py` : suppression des valeurs préexistantes et dupliquées de l'en-tête avant insertion de l'identifiant généré pour la requête. Les autres en-têtes restent inchangés.
+- Trois tests unitaires ajoutés dans `tests/unit/test_api_middleware.py` : unicité/cohérence de l'en-tête de corrélation et passage transparent des scopes WebSocket par les deux middlewares.
+- Commits : correctif `d560eb8`, tests `26a0f24`. La CI du HEAD documentaire final doit être vérifiée sur Windows, Ubuntu, PostgreSQL et Chromium avant de considérer ce point validé.
+- Suite d'audit : vérifier les cas Content-Length malformé/dupliqué et le chemin où le bundle web compilé est indisponible. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée. Aucun merge sans accord explicite.
