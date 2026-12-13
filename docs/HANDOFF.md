@@ -1118,5 +1118,5 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - La revue du rapport 97 % a identifié le chemin de préparation DB `cli/main.py:214-221` comme la principale branche CLI encore non testée.
 - Test ajouté dans `tests/unit/test_cli.py` : simule un `CommandError` Alembic et vérifie la sortie stable, la non-divulgation du diagnostic interne et l'absence d'ouverture du store après l'échec de migration.
 - Commit du test : `f31573475fceb8b0f150d332c7b0ae40e7863f6a`. La fiche qualité a été mise à jour au commit `cc2804df353c4cce00f28e8869e3225b5d44b475`.
-- **CI après test et documentation : à vérifier sur le HEAD final.** En cas d'échec, corriger uniquement la cause prouvée. Aucun changement applicatif n'a été effectué.
+- CI #349 / run `49122131469` est **verte 4/4** sur le HEAD `6d5136c9f8f9113cd5faf9b0d20810c6c5808dfe` : Windows, Ubuntu, PostgreSQL et Chromium. Le rapport Ubuntu indique 108 passés, 4 ignorés, 98 % de couverture globale et 98 % sur `cli/main.py`. Le nouveau test migration est donc validé sur les deux plateformes et la suite complète.
 - PR #3 reste ouverte, brouillon et non fusionnée ; `main` reste intacte.
