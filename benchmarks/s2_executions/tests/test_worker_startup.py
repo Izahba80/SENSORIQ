@@ -76,29 +76,30 @@ def test_main_installs_parent_guard_before_spawning_child(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="test du signal de parent propre à Linux")
-def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path) -> None:
-    """Vérifie avec le noyau Linux que le worker meurt avec son parent."""
+def test_linux_parent_death_signal_kills_worker_and_descendant(tmp_path: Path) -> None:
+    """La mort du parent arrête le worker et les fils restés dans son groupe POSIX."""
     ready_file = tmp_path / "worker-ready"
 
     child_code = (
-        "import os, time\n"
-        "from pathlib import Path\n"
-        "from benchmarks.s2_executions._posix import die_with_parent\n"
-        "if not die_with_parent(): raise SystemExit(2)\n"
-        f"Path({str(ready_file)!r}).write_text(str(os.getpid()), encoding='utf-8')\n"
-        "time.sleep(60)\n"
+        "import os, subprocess, sys, time\\n"
+        "from pathlib import Path\\n"
+        "from benchmarks.s2_executions._posix import die_with_parent\\n"
+        "if not die_with_parent(): raise SystemExit(2)\\n"
+        "grandchild = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\\n"
+        f"Path({str(ready_file)!r}).write_text(f'{os.getpid()} {grandchild.pid}', encoding='utf-8')\\n"
+        "time.sleep(60)\\n"
     )
     parent_code = (
-        "import subprocess, sys, time, os\n"
-        "from pathlib import Path\n"
-        f"ready = Path({str(ready_file)!r})\n"
-        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
-        "deadline = time.monotonic() + 10\n"
-        "while not ready.exists():\n"
-        "    if child.poll() is not None: raise SystemExit('worker exited before readiness')\n"
-        "    if time.monotonic() >= deadline: raise SystemExit('worker readiness timeout')\n"
-        "    time.sleep(0.02)\n"
-        "os._exit(0)\n"
+        "import subprocess, sys, time, os\\n"
+        "from pathlib import Path\\n"
+        f"ready = Path({str(ready_file)!r})\\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}], start_new_session=True)\\n"
+        "deadline = time.monotonic() + 10\\n"
+        "while not ready.exists():\\n"
+        "    if child.poll() is not None: raise SystemExit('worker exited before readiness')\\n"
+        "    if time.monotonic() >= deadline: raise SystemExit('worker readiness timeout')\\n"
+        "    time.sleep(0.02)\\n"
+        "os._exit(0)\\n"
     )
 
     parent = subprocess.Popen(  # noqa: S603 - exécutable Python et code de test contrôlés localement
@@ -118,34 +119,32 @@ def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path
             os.killpg(parent.pid, signal.SIGKILL)
         raise subprocess.CalledProcessError(parent.returncode, parent.args)
 
-    worker_pid = int(ready_file.read_text(encoding="utf-8"))
-    try:
-        worker = psutil.Process(worker_pid)
-    except psutil.NoSuchProcess:
-        # Le signal peut avoir déjà tué le worker avant notre première inspection.
-        return
-
+    worker_pid, descendant_pid = map(int, ready_file.read_text(encoding="utf-8").split())
     try:
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            try:
-                status = worker.status()
-            except psutil.NoSuchProcess:
-                return
-            if status == psutil.STATUS_ZOMBIE:
+            if all(_process_gone(pid) for pid in (worker_pid, descendant_pid)):
                 return
             time.sleep(0.05)
-
         pytest.fail(
-            f"le worker {worker_pid} est toujours vivant après la disparition de son parent"
+            "après la disparition du parent, des processus sont encore vivants : "
+            f"worker={worker_pid}, descendant={descendant_pid}"
         )
     finally:
-        # Un test qui détecte une régression doit aussi nettoyer le processus orphelin.
-        with contextlib.suppress(psutil.Error):
-            if worker.is_running() and worker.status() != psutil.STATUS_ZOMBIE:
-                worker.kill()
-                worker.wait(timeout=5)
+        for pid in (worker_pid, descendant_pid):
+            with contextlib.suppress(psutil.Error):
+                proc = psutil.Process(pid)
+                if proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE:
+                    proc.kill()
+                    proc.wait(timeout=5)
 
+
+def _process_gone(pid: int) -> bool:
+    try:
+        proc = psutil.Process(pid)
+        return proc.status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
 
 @pytest.mark.skipif(sys.platform != "linux", reason="PR_SET_PDEATHSIG est propre à Linux")
 @pytest.mark.parametrize(
