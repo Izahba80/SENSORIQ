@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ class WorkerHandle:
     """Un worker lancé et son confinement."""
 
     worker_id: str
+    worker_label: str
     popen: subprocess.Popen[bytes]
     containment: platform_ops.Containment
     spawned_at: float
@@ -94,9 +96,19 @@ class Supervisor:
         die_with_parent: bool = True,
         spawn_child_first: Path | None = None,
     ) -> WorkerHandle:
-        """Lance un worker CONFINÉ : jamais de fenêtre sans confinement (voir ``confine``)."""
-        stats_path = self.workdir / f"{worker_id}.stats.json"
-        log_path = self.workdir / f"{worker_id}.log"
+        """Lance un worker CONFINÉ avec une identité d’instance globalement unique.
+
+        ``worker_id`` est un libellé lisible, pas une identité de propriété ni un nom de fichier.
+        L’identifiant interne UUID évite les collisions entre superviseurs, même si deux appels
+        réutilisent le même libellé ou le même répertoire de travail.
+        """
+        worker_label = worker_id.strip()
+        if not worker_label:
+            raise ValueError("worker_id doit être un libellé non vide")
+        instance_id = uuid.uuid4().hex
+        worker_instance_id = instance_id
+        stats_path = self.workdir / f"{instance_id}.stats.json"
+        log_path = self.workdir / f"{instance_id}.log"
         cmd = [
             sys.executable,
             "-m",
@@ -104,7 +116,7 @@ class Supervisor:
             "--db",
             str(self.db),
             "--worker-id",
-            worker_id,
+            worker_instance_id,
             "--objects-dir",
             str(self.objects_dir),
             "--scratch-dir",
@@ -148,7 +160,9 @@ class Supervisor:
                 containment,
                 platform_ops.resume,
             )
-        handle = WorkerHandle(worker_id, popen, containment, spawned_at, stats_path, log_path)
+        handle = WorkerHandle(
+            worker_instance_id, worker_label, popen, containment, spawned_at, stats_path, log_path
+        )
         self.handles.append(handle)
         return handle
 
@@ -176,6 +190,9 @@ class Supervisor:
     def stats(self, handle: WorkerHandle) -> dict[str, Any]:
         if handle.stats_path.exists():
             data: dict[str, Any] = json.loads(handle.stats_path.read_text(encoding="utf-8"))
+            # Libellé stable pour les rapports, identité technique unique pour la base.
+            data["worker_instance_id"] = data.get("worker_id", handle.worker_id)
+            data["worker_id"] = handle.worker_label
             return data
         return {}
 
