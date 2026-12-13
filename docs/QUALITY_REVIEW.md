@@ -926,3 +926,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Traductions FR/EN ajoutées dans `web/src/i18n.ts`. Style dédié ajouté dans `web/src/App.css` afin que le contrôle reste visible sur petits écrans, où les boutons de la barre d'outils masquent leur texte.
 - Test Playwright remplacé/étendu dans `web/e2e/session.spec.ts` : première lecture GET simulée en 503, clic sur « Réessayer », deuxième lecture transmise au serveur ; vérifie la disparition de l'alerte, le retour de l'état vide et le maintien de la session. Aucun changement backend, API, stockage, authentification ou dépendance.
 - Statut : correction et test ajoutés ; **CI du HEAD final à vérifier** sur les quatre jobs avant clôture. Vérifier en particulier le parcours Chromium et le build/typecheck web.
+
+
+### Ajustement du test de reprise après CI #293 (13 décembre 2026)
+
+- CI #293 / run `49101144607` sur le HEAD `4b72eb1652e359acfe98eb8e0f91aa146a721af4` : Windows et Ubuntu passent leurs contrôles, PostgreSQL Integration réussit ; Browser E2E échoue uniquement sur l'assertion qui attendait systématiquement `.empty-panel` après la reprise.
+- Cause : la base de test peut déjà contenir un espace créé par un scénario précédent. La seconde lecture réussit, mais le résultat légitime peut donc être une liste plutôt que l'état vide. Le test faisait une hypothèse injustifiée sur le contenu de la base ; aucun défaut de production n'est établi.
+- Correction du test : exiger exactement un des deux états possibles dans la région de résultats (`.workspace-list` ou `.empty-panel`), tout en conservant les assertions sur la disparition de l'alerte, la fin du chargement et le maintien de la session.
+- Aucun code applicatif, backend, API, authentification, stockage ou dépendance modifié par cet ajustement. CI complète à relancer sur le nouveau HEAD ; ne pas clôturer WEB-03 avant réussite des quatre jobs.
