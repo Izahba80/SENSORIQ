@@ -161,3 +161,41 @@ def test_prefixed_and_header_secret_names_are_redacted_from_free_form_messages()
     assert "refresh_token=***" in event
     assert "x-api-key=***" in event
     assert "X-Auth-Token=***" in event
+
+
+def test_private_access_and_credential_fields_are_redacted_everywhere() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+
+    structlog.get_logger().error(
+        "authentication failed private_key=private-value access-key=access-value "
+        "credential=credential-value passwd=passwd-value passphrase=phrase-value",
+        details={
+            "private_key": "structured-private-value",
+            "accessKey": "structured-access-value",
+            "credential_payload": "structured-credential-value",
+            "passwd": "structured-passwd-value",
+            "passphrase": "structured-phrase-value",
+            "status": "visible",
+        },
+    )
+
+    record = json.loads(stream.getvalue())
+    event = record["event"]
+    for secret in (
+        "private-value", "access-value", "credential-value", "passwd-value", "phrase-value",
+    ):
+        assert secret not in event
+    assert "private_key=***" in event
+    assert "access-key=***" in event
+    assert "credential=***" in event
+    assert "passwd=***" in event
+    assert "passphrase=***" in event
+    assert record["details"] == {
+        "private_key": "***",
+        "accessKey": "***",
+        "credential_payload": "***",
+        "passwd": "***",
+        "passphrase": "***",
+        "status": "visible",
+    }
