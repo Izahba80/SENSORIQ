@@ -146,6 +146,16 @@ def _result(conn: Any, workdir: Path, job: str) -> dict[str, Any] | None:
     return objects.read_json(workdir / "objects", sha) if sha else None
 
 
+def _worker_label(supervisor: Supervisor, worker_instance_id: str | None) -> str | None:
+    """Traduit l'identité interne persistée en libellé lisible pour les rapports."""
+    if worker_instance_id is None:
+        return None
+    return next(
+        (handle.worker_label for handle in supervisor.handles if handle.worker_id == worker_instance_id),
+        worker_instance_id,
+    )
+
+
 def _available(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
 
@@ -232,7 +242,7 @@ def zombie_fencing(run: Run) -> dict[str, Any]:
                     conn, stale_before=now - sz.orphan_after_s, now=now, requeue=True
                 )
                 time.sleep(sz.sweep_s)
-            sup.spawn("w-z2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
+            successor = sup.spawn("w-z2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
             wait_for(_is_state(conn, job, *store.TERMINAL_STATES), 15)
             zombie_still_asleep = zombie.popen.poll() is None
             second_result = _result(conn, wd, job)  # résultat de la tentative 2, avant le réveil
@@ -248,7 +258,8 @@ def zombie_fencing(run: Run) -> dict[str, Any]:
             "zombie_outcomes": zombie_stats.get("outcomes"),
             "final_state": row["state"],
             "claim_count": row["claim_count"],
-            "finished_by": row["worker_id"],
+            "finished_by": _worker_label(sup, row["worker_id"]),
+            "finished_by_instance_id": row["worker_id"],
             "result_of_attempt2": second_result,
             "final_result": final_result,
             "result_intact": second_result is not None and final_result == second_result,
@@ -337,7 +348,7 @@ def orphans(run: Run) -> dict[str, Any]:
                     conn, stale_before=now - sz.orphan_after_s, now=now, requeue=True
                 )
                 time.sleep(sz.sweep_s)
-            sup.spawn("w-c2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
+            successor = sup.spawn("w-c2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
             wait_for(_is_state(conn, job, *store.TERMINAL_STATES), 30)
         finally:
             sup.close()
@@ -346,7 +357,8 @@ def orphans(run: Run) -> dict[str, Any]:
             "requeued": requeued,
             "final_state": row["state"],
             "claim_count": row["claim_count"],
-            "finished_by": row["worker_id"],
+            "finished_by": _worker_label(sup, row["worker_id"]),
+            "finished_by_instance_id": row["worker_id"],
         }
 
     out["zombie_fencing"] = zombie_fencing(run)
