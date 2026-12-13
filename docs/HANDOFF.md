@@ -997,3 +997,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - WEB-03 est clôturé pour les scénarios automatisés : erreurs de déconnexion/bootstrap/chargement, bascule du thème et reprise du chargement. Aucun changement backend, contrat API, authentification, stockage ou dépendance n'a été introduit pour la reprise.
 - La mise à jour de `docs/QUALITY_REVIEW.md` suit dans le commit `9a332bc97a179b257d0a7590b82f0dc30c19e5f2`. Vérifier la CI du HEAD final qui contiendra les deux fiches à jour avant de reprendre l'audit.
 - WEB-02 conserve une limite indépendante : essai manuel avec un lecteur d'écran réel (NVDA/VoiceOver/TalkBack) non effectué. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### Revue CLI — exceptions de démarrage (13 décembre 2026)
+
+- Point de départ : HEAD `e3943e135822c429fec59d41ae4cc6bc77905351`, CI #299 / run `49101590309` verte 4/4.
+- Contrôle de `_serve_until_stopped()` : les tests couvraient déjà un serveur qui termine avant son état `started` et un navigateur qui retourne `False`, mais pas les exceptions de ces deux frontières externes.
+- Correctif dans `src/sensoriq/cli/main.py` : une exception levée par le serveur avant démarrage est ramenée à `server.startup_failed` ; une exception levée par `webbrowser.open()` est ramenée à `server.browser_open_failed` après demande d'arrêt du serveur.
+- Tests ajoutés dans `tests/unit/test_cli.py` : OSError au démarrage serveur et `webbrowser.Error` à l'ouverture navigateur. Les scénarios précédents sont conservés.
+- Commits : code `91ee224a6624afc7f7831a061484f29415804350`, tests `255f1a1ab31d82e8cfb4cff2196b10104f9421d3`, registre qualité `80c843f00844cb33a1b2d6db093bf6e8f5f95a6f`. Cette passation constitue le commit suivant.
+- CI #301 a été déclenchée sur le code ; vérifier les quatre jobs sur le HEAD documentaire final avant clôture. PR #3 reste ouverte/en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans autorisation explicite.
