@@ -102,6 +102,15 @@ class Supervisor:
         L'identifiant interne UUID évite les collisions entre superviseurs, même si deux appels
         réutilisent le même libellé ou le même répertoire de travail.
         """
+        if (
+            die_with_parent
+            and sys.platform.startswith("linux")
+            and threading.current_thread() is not threading.main_thread()
+        ):
+            raise RuntimeError(
+                "les workers protégés par PR_SET_PDEATHSIG doivent être lancés "
+                "depuis le thread principal"
+            )
         worker_label = worker_id.strip()
         if not worker_label:
             raise ValueError("worker_id doit être un libellé non vide")
