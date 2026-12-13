@@ -32,7 +32,7 @@ INLINE_SECRET_PATTERN = re.compile(
 )
 BEARER_PATTERN = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*")
 BASIC_AUTH_PATTERN = re.compile(
-    r"(?i)(?<![A-Za-z0-9_])(["']?authorization["']?\s*[:=]\s*)Basic\s+[A-Za-z0-9+/]+=*"
+    r"(?i)(?<![A-Za-z0-9_])(authorization\s*[:=]\s*)Basic\s+[A-Za-z0-9+/]+=*"
 )
 LOG_LEVELS = {
     "DEBUG": logging.DEBUG,
