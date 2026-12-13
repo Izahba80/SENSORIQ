@@ -204,10 +204,11 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse(argv)
+    # Installer la protection avant toute création de processus ou action de travail.
+    _require_parent_death_protection(args.die_with_parent)
     if args.spawn_child_first:
         _spawn_child_first(args.spawn_child_first)
     platform_ops.suppress_crash_dialogs()
-    _require_parent_death_protection(args.die_with_parent)
     if args.mem_limit_mb and args.mem_mechanism == "rlimit_as":
         platform_ops.apply_address_space_limit(args.mem_limit_mb)
 
