@@ -961,3 +961,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le changement de langue FR/EN était déjà vérifié par `web/e2e/accessibility.spec.ts`.
 - Commits successifs : titre bootstrap App `9a327b79367b4530afde7c47352054ceef29b366`, traductions `e9b1f4cdf222f0cc738003d794fbf4b2e9d55b6d`, tests erreurs `7f07b4d25fae71092a67640bb016c4b3226f320b`, test thème `4fc7ec759d29d483783f3349be56ffd8866ae60f`, registre qualité `2510e8983bb8ba3f3aec5fdc0d4914a91ee7730e`. Ce document constitue le commit suivant.
 - La CI complète doit être vérifiée sur le HEAD incluant cette passation. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### WEB-03 — validation CI #285 (13 décembre 2026)
+
+- HEAD testé : `1ca3f62d0871211a19903caed539154bdaf95e92`, CI #285 / run `49099001394` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Les nouveaux tests E2E couvrant bootstrap POST 503, lecture des espaces GET 503 et bascule du thème clair/sombre sont passés avec le test de déconnexion DELETE 503. Les tests unitaires UI, build, analyse statique, types, contrôles Python et migrations PostgreSQL sont également verts.
+- Le registre qualité consigne le résultat CI et une limite UX non bloquante : après un échec GET des espaces, il faut recharger la page pour relancer la lecture ; aucun contrôle « Réessayer » n'est actuellement fourni. À décider dans la suite de l'audit, sans ajouter de fonctionnalité métier.
+- La présente passation documentaire crée un nouveau commit ; vérifier à nouveau la CI sur le HEAD qui la contient. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
