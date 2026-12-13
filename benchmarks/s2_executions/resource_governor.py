@@ -76,9 +76,8 @@ class ResourceGovernor:
 
         deadline = None if timeout is None else time.monotonic() + timeout
         with self._condition:
-            while (
-                self._reserved_bytes + estimated_bytes > self.budget_bytes
-                or (heavy and self._active_heavy >= self.max_heavy)
+            while self._reserved_bytes + estimated_bytes > self.budget_bytes or (
+                heavy and self._active_heavy >= self.max_heavy
             ):
                 remaining = None if deadline is None else deadline - time.monotonic()
                 if remaining is not None and remaining <= 0:
