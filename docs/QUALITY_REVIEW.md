@@ -829,3 +829,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les tests antérieurs couvraient la profondeur et la taille en octets, mais pas explicitement NaN/±Infinity ni la frontière exacte 4 096/4 097 nœuds. Tests d'intégration ajoutés pour ces cas, sans modification du validateur.
 - Revue de `RequestBodyLimitMiddleware` : le précontrôle d'un `Content-Length` supérieur à la limite renvoie déjà 413 avant lecture du flux ; le contrôle streaming demeure en défense complémentaire. Test ASGI direct ajouté pour prouver l'absence de lecture et d'appel de la route lorsque la longueur déclarée dépasse la limite.
 - Aucun changement du code de production, des limites 256 KiB/64 KiB/16 niveaux/4 096 nœuds, des contrats HTTP, des dépendances ou de la sécurité. Validation Ruff/Mypy/pytest et CI 4/4 du nouveau SHA requise.
+
+
+### Correction du banc de test des valeurs JSON non finies (13 décembre 2026)
+
+- CI #253 (run `49049594409`) a échoué : les trois cas NaN/±Infinity étaient rejetés par l'encodeur JSON de TestClient avant l'envoi HTTP. Le test ne sollicitait donc pas le validateur de l'API. Aucun défaut de production n'est établi.
+- Correction du test : envoi du corps JSON brut contenant les tokens NaN/Infinity, afin que le parseur JSON serveur puis le validateur `allow_nan=False` soient effectivement exercés.
+- Ruff a également demandé un reformatage d'une expression `next(...)` dans le test ASGI Content-Length ; correction de présentation uniquement.
+- Le job Chromium était vert ; les échecs des jobs Linux/PostgreSQL et Windows sont attribués aux défauts de test/formatage identifiés. Nouvelle CI obligatoire sur le nouveau SHA.

@@ -679,10 +679,19 @@ def test_workspace_metadata_rejects_non_finite_json_numbers(
     app.dependency_overrides[get_current_owner_id] = lambda: owner.id
 
     try:
-        payload = _payload("non-finite")
-        payload["settings"] = {"measurement": non_finite}
+        # Envoyer les tokens JSON bruts : l'encodeur de TestClient refuse
+        # NaN/Infinity avant l'envoi lorsqu'on utilise son paramètre json=.
+        body = (
+            '{"name":"non-finite","description":null,'
+            '"retention_policy":{},"settings":{"measurement":'
+            f"{non_finite}}}"
+        )
         with TestClient(app, base_url="http://127.0.0.1:8000") as client:
-            response = client.post("/api/v1/workspaces", json=payload)
+            response = client.post(
+                "/api/v1/workspaces",
+                content=body,
+                headers={"content-type": "application/json"},
+            )
 
         assert response.status_code == 422
         assert response.headers["content-type"] == "application/problem+json"
@@ -755,7 +764,9 @@ def test_request_body_limit_rejects_oversized_content_length_before_reading() ->
         return sent
 
     messages = asyncio.run(exercise())
-    response_start = next(message for message in messages if message["type"] == "http.response.start")
+    response_start = next(
+        message for message in messages if message["type"] == "http.response.start"
+    )
     assert response_start["status"] == 413
     headers = dict(response_start["headers"])
     assert headers[b"content-type"] == b"application/problem+json"

@@ -848,3 +848,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Test ASGI direct ajouté pour confirmer qu'un `Content-Length` supérieur à la limite entraîne 413 sans lire le corps ni appeler la route. Le contrôle du flux streaming existant reste inchangé.
 - Aucun changement de production ou de configuration. Ces tests et la présente passation doivent être validés par Ruff, Mypy, pytest et les quatre jobs CI sur le nouveau SHA.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### Ajustement après CI #253 (13 décembre 2026)
+
+- CI #253 / run `49049594409` : 3 cas non finis échouaient avant l'appel HTTP, car `TestClient.post(json=...)` ne peut pas encoder NaN/Infinity. Le test a été corrigé pour transmettre les tokens JSON bruts avec `content=` et `Content-Type: application/json`.
+- Reformatage Ruff d'une expression `next(...)` dans le test ASGI.
+- Aucun code de production modifié. Vérifier les quatre jobs CI sur le nouveau HEAD avant de continuer.
