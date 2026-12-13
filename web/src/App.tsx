@@ -257,9 +257,11 @@ function App() {
             {errorMessage && (
               <SessionNotice
                 title={t(
-                  errorCode === "session.logoutFailed"
-                    ? "session.logoutErrorTitle"
-                    : "workspaces.errorTitle",
+                  session === "failed"
+                    ? "session.bootstrapErrorTitle"
+                    : errorCode === "session.logoutFailed"
+                      ? "session.logoutErrorTitle"
+                      : "workspaces.errorTitle",
                 )}
                 message={errorMessage}
               />
