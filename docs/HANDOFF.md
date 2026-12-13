@@ -893,3 +893,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Seul un test E2E et les deux fiches documentaires sont modifiés ; aucun code de production, dépendance, configuration ou schéma API touché.
 - Test en attente : vérifier les quatre jobs CI sur le nouveau HEAD, notamment Browser E2E Chromium. Ne pas clôturer SEC-01 avant réussite.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — SEC-01 clôturé après CI #261 (13 décembre 2026)
+
+- HEAD validé : `5e54401f11165d6a0ddeb93c2801d846559bb30d`, CI #261 / run `49089159118` verte 4/4 : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Le test E2E ajouté dans `web/e2e/session.spec.ts` prouve qu'un HTTP 401 `auth.required` reçu par `openapi-fetch` invalide la session React, retire l'espace protégé et masque le bouton de déconnexion.
+- Les tests existants couvrent l'expiration idle/absolue, la révocation multi-onglets et les réponses authentifiées tardives. La revue statique de `App.tsx`, `client.ts` et `session-coordination.mjs` ne montre aucun heartbeat/polling périodique ; les échéances idle ne sont rafraîchies que par une réponse authentifiée effective, avec plafond absolu.
+- SEC-01 est clôturé sur le périmètre livré. Risque résiduel : pas de fallback explicite à `BroadcastChannel` ; à réévaluer selon la matrice de navigateurs supportés.
+- Mise à jour de `docs/QUALITY_REVIEW.md` effectuée dans le commit `69f52b33932dfd499e5f50c208d6702403a4cf29`. La présente mise à jour de passation est le commit suivant ; vérifier sa CI avant de reprendre la revue.
+- PR #3 doit rester ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
