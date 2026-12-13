@@ -41,6 +41,7 @@ def environment() -> dict[str, Any]:
         "numpy": _version("numpy"),
         "duckdb": _version("duckdb"),
         "worker_start_mode": platform_ops.START_MODE,
+        "cgroup_probe": platform_ops.cgroup_probe(),
     }
 
 
