@@ -254,18 +254,25 @@ function App() {
               )}
             </div>
 
-            {loading && (
-              <p className="status-panel" role="status">
-                <span className="spinner" aria-hidden="true" />
-                {t("workspaces.loading")}
-              </p>
-            )}
-
             {errorMessage && (
               <SessionNotice title={t("workspaces.errorTitle")} message={errorMessage} />
             )}
 
-            {!loading && !errorMessage && workspaces.length === 0 && (
+            <div
+              className="workspace-results"
+              role="region"
+              aria-label={t("workspace.listTitle")}
+              aria-live="polite"
+              aria-busy={loading}
+            >
+              {loading && (
+                <p className="status-panel">
+                  <span className="spinner" aria-hidden="true" />
+                  {t("workspaces.loading")}
+                </p>
+              )}
+
+              {!loading && !errorMessage && workspaces.length === 0 && (
               <div className="empty-panel">
                 <span className="empty-icon" aria-hidden="true">
                   <svg viewBox="0 0 48 48" fill="none">
@@ -301,6 +308,7 @@ function App() {
                 ))}
               </ul>
             )}
+            </div>
           </section>
         </main>
         <footer className="app-footer">
