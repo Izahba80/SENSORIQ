@@ -778,3 +778,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun défaut de production démontré dans le périmètre inspecté ; aucun changement de code applicatif.
 - Lacunes de tests ciblées : serveur qui termine avant `server.started` et navigateur qui refuse l'ouverture. Deux tests ajoutés pour vérifier les codes `server.startup_failed` et `server.browser_open_failed`, ainsi que l'arrêt demandé du serveur dans le second cas.
 - Validation CI requise sur le nouveau SHA. L'audit CLI n'est pas clôturé avant réussite des quatre jobs et exécution réelle des tests Python.
+
+## Revue du chargeur de configuration — chemins d'erreur (13 décembre 2026)
+
+- Rapport CI #247 : `src/sensoriq/adapters/settings_loader.py` à 91 % de couverture (branches incluses dans le calcul global).
+- Inspection du chargeur et de `tests/unit/test_settings_loader.py` : les priorités défaut/fichier/environnement/CLI et les rejets de clés inconnues TOML/environnement sont déjà testés.
+- Trois chemins insuffisamment couverts ont été ciblés : fichier illisible (PermissionError), valeur invalide d'une variable d'environnement connue et surcharge CLI inconnue.
+- Tests ajoutés uniquement dans `tests/unit/test_settings_loader.py`. Aucun changement des règles de configuration, du chargeur, des dépendances ou du code de production.
+- CI du nouveau SHA requise avant clôture.

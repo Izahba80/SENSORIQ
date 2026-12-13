@@ -798,3 +798,10 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Revue de `src/sensoriq/cli/main.py` : flux `info`/ `serve`, migrations Alembic, SQLite local, propriétaire local, écoute loopback et ouverture du navigateur examinés. Aucun défaut de production confirmé ; aucun code applicatif modifié.
 - Ajout dans `tests/unit/test_cli.py` de deux tests : arrêt du serveur avant son état `started` (retour attendu `server.startup_failed`) et échec de `webbrowser.open` (retour attendu `server.browser_open_failed`, serveur arrêté).
 - Les tests et les deux fiches d'audit doivent être validés par la CI sur le nouveau SHA ; ne pas considérer la revue CLI clôturée avant cette validation.
+
+## Passation — tests des erreurs du chargeur de configuration (13 décembre 2026)
+
+- HEAD de départ : `2a5eff0d9658b0a4ee30afbd912bf6e0a13e28cb`, validé par CI #247 (4/4 jobs). PR #3 ouverte en brouillon, non fusionnée ; `main` inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+- Revue de `src/sensoriq/adapters/settings_loader.py` et de ses tests : couverture 91 % ; la priorité des sources et plusieurs rejets de configuration sont déjà protégés.
+- Trois tests ajoutés : PermissionError à la lecture TOML avec code stable `settings.config_unreadable`, valeur `SENSORIQ_LOG_LEVEL=TRACE` rejetée avec source environnement, et surcharge CLI inconnue rejetée avec source ligne de commande.
+- Aucun changement du code de production, des priorités, des dépendances ni de la sécurité. Vérifier les quatre jobs CI sur le nouveau SHA avant clôture.
