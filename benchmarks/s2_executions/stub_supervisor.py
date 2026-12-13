@@ -21,12 +21,23 @@ def main(argv: list[str] | None = None) -> int:
     db = Path(args.db)
     store.init_db(db)
     conn = store.connect(db)
-    for _ in range(2):
-        store.enqueue(conn, "blocks", {"n_blocks": 100000, "block_ms": 50})
+    child_pid_files = [Path(args.pids_out).with_name(f"stub-child-{i}.json") for i in range(2)]
+    for pid_file in child_pid_files:
+        store.enqueue(
+            conn,
+            "ignore_cancel",
+            {"seconds": 600, "spawn_child": True, "pid_file": str(pid_file)},
+        )
     sup = Supervisor(db, Path(args.workdir))
     handles = [sup.spawn(f"w-stub-{i}", idle_exit=0, heartbeat_s=0.25) for i in range(2)]
     Path(args.pids_out).write_text(
-        json.dumps({"workers": [h.popen.pid for h in handles]}), encoding="utf-8"
+        json.dumps(
+            {
+                "workers": [h.popen.pid for h in handles],
+                "child_pid_files": [str(path) for path in child_pid_files],
+            }
+        ),
+        encoding="utf-8",
     )
     time.sleep(600)  # le scénario nous tue bien avant
     return 0
