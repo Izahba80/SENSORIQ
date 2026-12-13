@@ -882,3 +882,14 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Le scénario de récupération du store après rollback est validé sur SQLite et PostgreSQL ; point clôturé dans le périmètre testé.
 - Revue suivante : SEC-01. Le code frontend possède un intercepteur qui invalide la session sur un 401 RFC 9457 `auth.required`, puis l'événement React vide la liste des espaces. Les tests de coordination et d'expiration sont présents ; toutefois, le test E2E qui observe un 401 utilise `fetch` natif, pas le client `openapi-fetch`. Ajouter un test ciblé de l'intercepteur avant de clôturer SEC-01 globalement. Ne modifier la production que si un défaut est reproduit.
 - PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+
+## Passation — test E2E de l'intercepteur HTTP 401 (13 décembre 2026)
+
+- HEAD de départ : `b288573cc5b446211ca9f8cfd6388fa0f1760200`, CI #259 validée 4/4.
+- Ajout dans `web/e2e/session.spec.ts` d'un parcours qui crée et affiche un espace, révoque la session locale côté serveur, puis recharge l'application. Le GET des espaces est alors exécuté par l'application via `openapi-fetch` et doit recevoir HTTP 401 `auth.required`.
+- Assertions : l'application affiche l'état déconnecté, retire l'espace protégé et masque le bouton de déconnexion. Ce test couvre directement `web/src/api/client.ts` et l'invalidation d'état React, contrairement au contrôle 401 précédent réalisé avec `fetch` natif.
+- Seul un test E2E et les deux fiches documentaires sont modifiés ; aucun code de production, dépendance, configuration ou schéma API touché.
+- Test en attente : vérifier les quatre jobs CI sur le nouveau HEAD, notamment Browser E2E Chromium. Ne pas clôturer SEC-01 avant réussite.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
