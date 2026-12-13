@@ -786,3 +786,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Trois chemins insuffisamment couverts ont été ciblés : fichier illisible (PermissionError), valeur invalide d'une variable d'environnement connue et surcharge CLI inconnue.
 - Tests ajoutés uniquement dans `tests/unit/test_settings_loader.py`. Aucun changement des règles de configuration, du chargeur, des dépendances ou du code de production.
 - CI du nouveau SHA requise avant clôture.
+
+
+### Suivi CI #248 — correction du formatage settings_loader (13 décembre 2026)
+
+- CI #248 (run `49047352157`) sur le HEAD `578177b76141aa3514b6371ea336cb79a5aacdca` : Windows et Ubuntu échouent à l'étape Ruff Format ; les deux signalent une ligne vide manquante avant `test_unreadable_config_file_has_stable_error` dans `tests/unit/test_settings_loader.py`.
+- PostgreSQL et Browser E2E Chromium réussissent. Les étapes Ruff, Mypy et pytest/couverture n'ont pas été exécutées sur Windows/Ubuntu après l'échec du formatage.
+- Correctif limité à l'espacement PEP 8 dans le fichier de tests ; aucun changement d'assertion, de logique de configuration ou de code de production.
+- La CI du nouveau SHA doit confirmer Format, Mypy, pytest/couverture et les quatre jobs avant clôture de la revue du chargeur.

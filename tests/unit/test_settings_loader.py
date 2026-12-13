@@ -166,6 +166,7 @@ def test_default_config_path_uses_platformdirs(
 
     assert default_config_path() == Path("user-config") / "config.toml"
 
+
 def test_unreadable_config_file_has_stable_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

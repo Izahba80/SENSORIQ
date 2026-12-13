@@ -805,3 +805,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Revue de `src/sensoriq/adapters/settings_loader.py` et de ses tests : couverture 91 % ; la priorité des sources et plusieurs rejets de configuration sont déjà protégés.
 - Trois tests ajoutés : PermissionError à la lecture TOML avec code stable `settings.config_unreadable`, valeur `SENSORIQ_LOG_LEVEL=TRACE` rejetée avec source environnement, et surcharge CLI inconnue rejetée avec source ligne de commande.
 - Aucun changement du code de production, des priorités, des dépendances ni de la sécurité. Vérifier les quatre jobs CI sur le nouveau SHA avant clôture.
+
+
+## Passation — correction Ruff Format du chargeur de configuration (13 décembre 2026)
+
+- CI #248, run `49047352157`, sur le HEAD `578177b76141aa3514b6371ea336cb79a5aacdca` : Windows et Ubuntu échouent à Ruff Format. Cause identique sur les deux runners : une ligne vide manquante avant `test_unreadable_config_file_has_stable_error` dans `tests/unit/test_settings_loader.py`.
+- PostgreSQL et Browser E2E Chromium réussissent. Les étapes Ruff, Mypy et pytest/couverture n'ont pas été atteintes sur Windows/Ubuntu ; les trois nouveaux tests du chargeur ne sont donc pas encore validés.
+- Correction limitée au formatage du fichier de tests. Aucun changement du code de production, des assertions, des règles de configuration, des dépendances ou de la sécurité.
+- Correctif poussé sur la branche de stabilisation ; vérifier la CI sur le nouveau SHA exact. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
