@@ -930,7 +930,7 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 
 ### Ajustement du test de reprise après CI #293 (13 décembre 2026)
 
-- CI #293 / run `49101144607` sur le HEAD `4b72eb1652e359acfe98eb8e0f91aa146a721af4` : Windows et Ubuntu passent leurs contrôles, PostgreSQL Integration réussit ; Browser E2E échoue uniquement sur l'assertion qui attendait systématiquement `.empty-panel` après la reprise.
+- CI #293 / run `49101144607` sur le HEAD `4b72eb1652e359acfe98eb8e0f91aa146a721af4` : Ubuntu et PostgreSQL Integration réussissent ; Browser E2E échoue uniquement sur l'assertion qui attendait systématiquement `.empty-panel` après la reprise. Le job Windows a été annulé lors du déclenchement du run suivant ; il n'a donc pas de verdict pour ce SHA.
 - Cause : la base de test peut déjà contenir un espace créé par un scénario précédent. La seconde lecture réussit, mais le résultat légitime peut donc être une liste plutôt que l'état vide. Le test faisait une hypothèse injustifiée sur le contenu de la base ; aucun défaut de production n'est établi.
 - Correction du test : exiger exactement un des deux états possibles dans la région de résultats (`.workspace-list` ou `.empty-panel`), tout en conservant les assertions sur la disparition de l'alerte, la fin du chargement et le maintien de la session.
 - Aucun code applicatif, backend, API, authentification, stockage ou dépendance modifié par cet ajustement. CI complète à relancer sur le nouveau HEAD ; ne pas clôturer WEB-03 avant réussite des quatre jobs.
