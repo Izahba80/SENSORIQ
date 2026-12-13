@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import tarfile
 import tempfile
 import venv
 
@@ -24,6 +25,46 @@ def main() -> int:
         raise RuntimeError(
             f"Une seule roue SensorIQ est attendue dans dist/, trouvé : {len(wheels)}"
         )
+
+    sdists = sorted(
+        os.path.join(distribution_dir, name)
+        for name in os.listdir(distribution_dir)
+        if name.startswith("sensoriq-") and name.endswith(".tar.gz")
+    )
+    if len(sdists) != 1:
+        raise RuntimeError(
+            f'Une seule distribution source SensorIQ est attendue dans dist/, trouvé : {len(sdists)}'
+        )
+
+    with tarfile.open(sdists[0], mode="r:gz") as archive:
+        source_files = {
+            member.name.rstrip("/")
+            for member in archive.getmembers()
+            if member.isfile()
+        }
+    required_source_files = (
+        "pyproject.toml",
+        "src/sensoriq/_web/index.html",
+        "migrations/versions/0001_metadata.py",
+    )
+    missing_source_files = [
+        suffix
+        for suffix in required_source_files
+        if not any(path.endswith(suffix) for path in source_files)
+    ]
+    source_assets = [
+        path
+        for path in source_files
+        if "/src/sensoriq/_web/assets/" in path
+    ]
+    if missing_source_files or not any(path.endswith(".js") for path in source_assets):
+        raise RuntimeError(
+            "La distribution source est incomplète : "
+            f"fichiers manquants={missing_source_files}, "
+            f"bundle JavaScript présent={any(path.endswith('.js') for path in source_assets)}"
+        )
+    if not any(path.endswith(".css") for path in source_assets):
+        raise RuntimeError("La distribution source ne contient aucun bundle CSS.")
 
     with tempfile.TemporaryDirectory(prefix="sensoriq-wheel-smoke-") as temporary:
         environment = os.path.join(temporary, "venv")
@@ -97,7 +138,7 @@ with TemporaryDirectory(prefix="sensoriq-installed-migration-") as temporary:
     finally:
         store.close()
 
-print("Wheel smoke test passed: CLI, web assets, app routes and Alembic migration.")
+print("Package smoke test passed: source archive, wheel, CLI, web assets, app routes and Alembic migration.")
 """
         _run([python, "-c", smoke], cwd=temporary)
 
