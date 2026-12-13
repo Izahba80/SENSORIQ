@@ -853,3 +853,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - PostgreSQL Integration et Browser E2E Chromium réussissent. Les étapes ultérieures d'analyse statique, de typage et de tests Python sont sautées sur Windows/Ubuntu à cause de l'échec précoce du formatage ; il ne s'agit pas d'échecs de tests métier.
 - Correction strictement conforme au format Ruff. Aucune assertion, logique de persistance, transaction, production, migration ou dépendance modifiée.
 - Relancer la CI complète sur le SHA correctif avant de conclure le point.
+
+
+### Validation CI #258 — récupération transactionnelle (13 décembre 2026)
+
+- HEAD validé : `4fa9381471d84062c8649119ff2db6abf8810cac`. CI #258 / run `49052769733` réussit sur les quatre jobs : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Windows et Ubuntu exécutent effectivement Format, Ruff, Mypy strict, contrats d'architecture et pytest/couverture. Ubuntu : 97 tests réussis, 4 ignorés (cas PostgreSQL réservés au job dédié) ; couverture globale 96 % (1 009 instructions, 27 manquantes, 188 branches, 15 partielles).
+- Le test de récupération après rollback passe sur SQLite et PostgreSQL via le helper partagé : après les échecs d'écriture, une nouvelle création conserve l'espace et son événement d'audit. Le point de récupération transactionnelle est clôturé pour les scénarios couverts.
+- Aucun changement de production, migration, dépendance ou configuration dans le correctif Ruff ; seul le format de l'assertion a changé.
+- Prochaine revue ciblée : SEC-01, test d'intégration de l'intercepteur frontend `openapi-fetch` sur HTTP 401 `auth.required`. Les tests Chromium actuels couvrent la déconnexion multi-onglets et l'expiration, mais leur requête 401 de vérification utilise `fetch` natif et ne sollicite pas directement l'intercepteur `web/src/api/client.ts`. Aucun défaut de production n'est encore démontré.

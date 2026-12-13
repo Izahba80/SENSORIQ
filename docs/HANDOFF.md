@@ -872,3 +872,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - PostgreSQL Integration et Browser E2E Chromium réussissent. Les étapes Ruff check, Mypy, architecture et pytest sont ignorées après l'échec Format ; elles ne sont donc pas encore validées sur ce commit.
 - Correctif limité au formatage de l'assertion, sans changement de test attendu ni de code de production.
 - Nouveau run CI requis sur le commit correctif. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — CI #258 verte et prochaine revue SEC-01 (13 décembre 2026)
+
+- HEAD validé : `4fa9381471d84062c8649119ff2db6abf8810cac`, CI #258 / run `49052769733` : 4/4 jobs réussis (Windows, Ubuntu, PostgreSQL Integration, Browser E2E Chromium).
+- Windows et Ubuntu passent Format, Ruff, Mypy strict, contrats d'architecture, pytest/couverture, build web, build de roue et smoke test de la distribution. PostgreSQL exécute les tests d'intégration et le cycle de migration. Chromium exécute 4 tests E2E réussis : accessibilité clavier/mobile, expiration idle au retour d'un onglet, expiration absolue et révocation multi-onglets.
+- Ubuntu : 97 passed, 4 skipped (tests PostgreSQL absents de ce job), couverture globale 96 % ; aucun seuil arbitraire ajouté.
+- Le scénario de récupération du store après rollback est validé sur SQLite et PostgreSQL ; point clôturé dans le périmètre testé.
+- Revue suivante : SEC-01. Le code frontend possède un intercepteur qui invalide la session sur un 401 RFC 9457 `auth.required`, puis l'événement React vide la liste des espaces. Les tests de coordination et d'expiration sont présents ; toutefois, le test E2E qui observe un 401 utilise `fetch` natif, pas le client `openapi-fetch`. Ajouter un test ciblé de l'intercepteur avant de clôturer SEC-01 globalement. Ne modifier la production que si un défaut est reproduit.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
