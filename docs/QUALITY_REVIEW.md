@@ -999,3 +999,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Cause : appel `structlog.get_logger().error(...)` dans le nouveau test `test_basic_authorization_header_is_fully_redacted` réparti sur plusieurs lignes alors que Ruff le compacte sur une ligne.
 - Correction strictement stylistique dans `tests/unit/test_logging.py`, commit `44fa46c1c20dedca064e67e23bb6ee22011384d3`. Assertions et logique de masquage inchangées.
 - Relancer et vérifier les quatre jobs sur le HEAD documentaire final avant de clôturer SEC-02.
+
+
+### SEC-02 — masquage complet des en-têtes HTTP d'authentification (13 décembre 2026)
+
+- Poursuite de la revue après CI #321 verte 4/4 : le masquage spécifique de Basic ne couvrait pas tous les schémas d'authentification HTTP. Un en-tête Digest peut contenir notamment une preuve de réponse et un nonce client ; Proxy-Authorization peut également transporter un jeton NTLM.
+- Remplacement du motif Basic spécialisé par un filtre des en-têtes `Authorization` et `Proxy-Authorization` complets, quel que soit le schéma, jusqu'à la fin de la ligne. Le filtre Bearer générique reste présent pour les jetons Bearer rencontrés hors d'un en-tête.
+- Tests de non-régression ajoutés pour Digest et Proxy-Authorization/NTLM ; ils vérifient l'absence des valeurs sensibles et la présence du libellé masqué.
+- Commits : implémentation `578acfa`, correction de la frontière de ligne `4ebf7c4`, tests `2cff52c`. Validation CI complète requise sur le HEAD documentaire final. SEC-02 reste ouvert.
