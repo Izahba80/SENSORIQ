@@ -980,3 +980,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Fichiers modifiés : `web/src/App.tsx`, `web/src/i18n.ts`, `web/src/App.css`, `web/e2e/session.spec.ts`, `docs/QUALITY_REVIEW.md`, `docs/HANDOFF.md`.
 - Commits de code successifs : App `72fba809da3f85f9dfb2c2ef09b4f914ac215eef`, traductions `929e751d0be9dd98c51e4d2f69197bef0f62ce56`, test E2E `af8c4fcfad39e18ae54119348f46de1e34f312fd`, CSS `c34c3f04359cf4b8f29dbbbc2019cdcade1d2e43`, registre qualité `1fe99afcaa5c2f355ddd1ce9fbcc1b325153e96a`. Cette note de passation constitue le commit suivant.
 - **CI du HEAD final à vérifier** sur les quatre jobs avant de considérer WEB-03 clôturé. En cas d'échec, examiner les logs et corriger le point précis sans élargir le périmètre. Ne pas fusionner la PR et ne pas modifier `main` sans accord explicite.
+
+
+### Correction du test E2E de reprise après CI #293 (13 décembre 2026)
+
+- CI #293 / run `49101144607` : Ubuntu et PostgreSQL Integration ont réussi ; Browser E2E Chromium a échoué sur une hypothèse de test trop stricte, qui attendait toujours l'état vide après une nouvelle lecture. Windows a été annulé lors du déclenchement du run suivant et n'a pas de verdict sur ce SHA.
+- La base E2E peut déjà contenir des espaces créés par d'autres scénarios. Après la reprise, le résultat valide peut être une liste ou l'état vide. Le test exige désormais exactement l'un de ces deux états, en plus de la disparition de l'alerte, de `aria-busy=false`, du maintien de la session et de deux lectures GET.
+- Aucun code de production modifié. La correction est dans `web/e2e/session.spec.ts`; le diagnostic est inscrit dans `docs/QUALITY_REVIEW.md`.
+- HEAD courant après les mises à jour : `196bf6165acd61d6d662fa0a7df4ff748e43954f`. Vérifier la CI complète sur ce HEAD et n'annoncer WEB-03 validé qu'après succès des quatre jobs. PR #3 reste ouverte/en brouillon ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`. Ne pas fusionner sans accord explicite.
