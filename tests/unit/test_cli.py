@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import webbrowser
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
@@ -174,6 +175,21 @@ def test_serve_reports_startup_failure_when_server_exits_early(
     assert result == "server.startup_failed"
 
 
+def test_serve_reports_startup_exception_with_stable_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server = uvicorn.Server(uvicorn.Config(FastAPI(), host="127.0.0.1", port=0))
+
+    async def fake_serve() -> None:
+        raise OSError("address already in use")
+
+    monkeypatch.setattr(server, "serve", fake_serve)
+
+    result = asyncio.run(_serve_until_stopped(server, None))
+
+    assert result == "server.startup_failed"
+
+
 def test_serve_reports_browser_open_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     server = uvicorn.Server(uvicorn.Config(FastAPI(), host="127.0.0.1", port=0))
 
@@ -184,6 +200,28 @@ def test_serve_reports_browser_open_failure(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(server, "serve", fake_serve)
     monkeypatch.setattr("sensoriq.cli.main.webbrowser.open", lambda _url: False)
+
+    result = asyncio.run(
+        _serve_until_stopped(server, "http://127.0.0.1:8000/#launch=token-for-test")
+    )
+
+    assert result == "server.browser_open_failed"
+    assert server.should_exit
+
+
+def test_serve_reports_browser_open_exception(monkeypatch: pytest.MonkeyPatch) -> None:
+    server = uvicorn.Server(uvicorn.Config(FastAPI(), host="127.0.0.1", port=0))
+
+    async def fake_serve() -> None:
+        server.started = True
+        while not server.should_exit:
+            await asyncio.sleep(0.001)
+
+    def fail_to_open(_url: str) -> bool:
+        raise webbrowser.Error("browser unavailable")
+
+    monkeypatch.setattr(server, "serve", fake_serve)
+    monkeypatch.setattr("sensoriq.cli.main.webbrowser.open", fail_to_open)
 
     result = asyncio.run(
         _serve_until_stopped(server, "http://127.0.0.1:8000/#launch=token-for-test")
