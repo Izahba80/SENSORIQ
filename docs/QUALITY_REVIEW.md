@@ -820,3 +820,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Couverture de sécurité renforcée dans `tests/security/test_api_identity.py` par des cas Host/Origin malformés et non locaux, et vérification des en-têtes de sécurité ainsi que du correlation ID sur les réponses rejetées.
 - Aucun changement du code de production, des règles de confiance, des ports, des sessions ou des dépendances. Validation CI 4/4 du nouveau SHA requise.
 - Point suivant de la revue API : limites de métadonnées JSON (valeurs non finies, nombre de nœuds) et chemins de limite du middleware de corps.
+
+
+### Revue API — bornes des métadonnées et précontrôle du corps (13 décembre 2026)
+
+- CI #252 (run `49049279806`) valide le HEAD `7b83f3a62fdf2864669d53c06bea45fc7ddc52e9` : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium réussissent (4/4).
+- Revue de `WorkspaceCreate.validate_metadata_bounds` : le code rejette déjà les nombres JSON non finis avec `allow_nan=False`, et compte les nœuds de l'arbre JSON avec une limite inclusive de 4 096 par objet. Aucun défaut de production démontré.
+- Les tests antérieurs couvraient la profondeur et la taille en octets, mais pas explicitement NaN/±Infinity ni la frontière exacte 4 096/4 097 nœuds. Tests d'intégration ajoutés pour ces cas, sans modification du validateur.
+- Revue de `RequestBodyLimitMiddleware` : le précontrôle d'un `Content-Length` supérieur à la limite renvoie déjà 413 avant lecture du flux ; le contrôle streaming demeure en défense complémentaire. Test ASGI direct ajouté pour prouver l'absence de lecture et d'appel de la route lorsque la longueur déclarée dépasse la limite.
+- Aucun changement du code de production, des limites 256 KiB/64 KiB/16 niveaux/4 096 nœuds, des contrats HTTP, des dépendances ou de la sécurité. Validation Ruff/Mypy/pytest et CI 4/4 du nouveau SHA requise.

@@ -838,3 +838,13 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Tests ajoutés dans `tests/security/test_api_identity.py` pour ports non autorisés, userinfo, chemin/query dans Host, schéma/port/userinfo/chemin/query et origine `null`. Vérification des security headers et correlation ID sur les refus.
 - Changement limité aux tests et aux documents de revue. Le nouveau SHA doit passer les quatre jobs avant validation.
 - Prochaine étape : tester les bornes de validation des métadonnées JSON et le chemin de précontrôle Content-Length du middleware, sans modifier la production sans défaut reproduit.
+
+
+## Passation — limites des métadonnées JSON et Content-Length (13 décembre 2026)
+
+- CI #252, run `49049279806`, valide le HEAD `7b83f3a62fdf2864669d53c06bea45fc7ddc52e9` sur les quatre jobs : Windows, Ubuntu, PostgreSQL Integration et Browser E2E Chromium.
+- Revue de `WorkspaceCreate.validate_metadata_bounds` : comportement de rejet des valeurs non finies et limite de 4 096 nœuds déjà présents dans le code ; les tests ne prouvaient pas explicitement ces frontières.
+- Tests ajoutés dans `tests/integration/test_api.py` pour NaN, +Infinity, -Infinity, l'acceptation de 4 096 nœuds et le rejet de 4 097.
+- Test ASGI direct ajouté pour confirmer qu'un `Content-Length` supérieur à la limite entraîne 413 sans lire le corps ni appeler la route. Le contrôle du flux streaming existant reste inchangé.
+- Aucun changement de production ou de configuration. Ces tests et la présente passation doivent être validés par Ruff, Mypy, pytest et les quatre jobs CI sur le nouveau SHA.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

@@ -664,3 +664,99 @@ def test_expired_session_between_authentication_and_status_is_rejected(
         assert response.json()["code"] == "auth.required"
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("non_finite", [float("nan"), float("inf"), float("-inf")])
+def test_workspace_metadata_rejects_non_finite_json_numbers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    non_finite: float,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("non-finite-metadata-owner")
+    store.create_user(owner)
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    try:
+        payload = _payload("non-finite")
+        payload["settings"] = {"measurement": non_finite}
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            response = client.post("/api/v1/workspaces", json=payload)
+
+        assert response.status_code == 422
+        assert response.headers["content-type"] == "application/problem+json"
+        assert response.json()["code"] == "request.validation_failed"
+    finally:
+        store.close()
+
+
+def test_workspace_metadata_node_limit_accepts_boundary_and_rejects_next_node(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("node-limit-owner")
+    store.create_user(owner)
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    try:
+        at_limit = _payload("at-node-limit")
+        # Un objet racine + 4 095 valeurs = 4 096 nœuds.
+        at_limit["settings"] = {f"key-{index:04d}": True for index in range(4095)}
+        over_limit = _payload("over-node-limit")
+        over_limit["settings"] = {f"key-{index:04d}": True for index in range(4096)}
+
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            accepted = client.post("/api/v1/workspaces", json=at_limit)
+            rejected = client.post("/api/v1/workspaces", json=over_limit)
+
+        assert accepted.status_code == 201
+        assert rejected.status_code == 422
+        assert rejected.headers["content-type"] == "application/problem+json"
+        assert rejected.json()["code"] == "request.validation_failed"
+    finally:
+        store.close()
+
+
+def test_request_body_limit_rejects_oversized_content_length_before_reading() -> None:
+    async def exercise() -> list[Message]:
+        sent: list[Message] = []
+        receive_called = False
+
+        async def receive() -> Message:
+            nonlocal receive_called
+            receive_called = True
+            raise AssertionError("Le corps ne doit pas être lu après un Content-Length excessif.")
+
+        async def send(message: Message) -> None:
+            sent.append(message)
+
+        async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+            raise AssertionError("La route ne doit pas être appelée.")
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/v1/workspaces",
+            "raw_path": b"/api/v1/workspaces",
+            "query_string": b"",
+            "headers": [(b"host", b"localhost"), (b"content-length", b"4")],
+            "server": ("localhost", 8000),
+            "client": ("127.0.0.1", 12345),
+            "root_path": "",
+        }
+        await RequestBodyLimitMiddleware(downstream, max_body_bytes=3)(scope, receive, send)
+        assert not receive_called
+        return sent
+
+    messages = asyncio.run(exercise())
+    response_start = next(message for message in messages if message["type"] == "http.response.start")
+    assert response_start["status"] == 413
+    headers = dict(response_start["headers"])
+    assert headers[b"content-type"] == b"application/problem+json"
+    assert headers[b"cache-control"] == b"no-store"
