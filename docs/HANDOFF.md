@@ -813,3 +813,12 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - PostgreSQL et Browser E2E Chromium réussissent. Les étapes Ruff, Mypy et pytest/couverture n'ont pas été atteintes sur Windows/Ubuntu ; les trois nouveaux tests du chargeur ne sont donc pas encore validés.
 - Correction limitée au formatage du fichier de tests. Aucun changement du code de production, des assertions, des règles de configuration, des dépendances ou de la sécurité.
 - Correctif poussé sur la branche de stabilisation ; vérifier la CI sur le nouveau SHA exact. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+## Passation — revue des erreurs API et des expirations à la frontière d'authentification (13 décembre 2026)
+
+- HEAD de départ validé : `7f230e6289aa1212787aa6406d9769373d3191e2`, CI #249 verte 4/4 (Windows, Ubuntu, PostgreSQL, Chromium). Windows et Ubuntu exécutent Ruff Format, Ruff, Mypy strict et pytest : 79 réussis, 4 ignorés ; couverture globale 96 %, `settings_loader.py` 100 %.
+- Revue de `api/app.py`, `api/problems.py`, `api/dependencies.py`, `api/workspaces.py` et `api/local_session.py` ainsi que des tests d'intégration/sécurité. Les principaux contrats d'erreur sont déjà protégés ; aucun défaut de production confirmé.
+- Deux tests ajoutés dans `tests/integration/test_api.py` : HTTPException 418 vérifiant le code générique RFC 9457 et la conservation des en-têtes ; statut de session devenu indisponible entre `authenticate()` et `status()`, qui doit rester refusé en 401.
+- Aucun changement du code de production, de l'authentification, des délais, des en-têtes, des dépendances ou des migrations. Ces tests sont en attente de validation CI sur le nouveau SHA.
+- PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.

@@ -14,6 +14,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Message, Receive, Scope, Send
 
 from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
@@ -602,5 +603,65 @@ def test_workspace_creation_returns_503_when_storage_is_temporarily_unavailable(
             assert "locked" not in response.text.casefold()
             schema = client.get("/openapi.json").json()
             assert "503" in schema["paths"]["/api/v1/workspaces"]["post"]["responses"]
+    finally:
+        store.close()
+
+
+
+def test_uncommon_http_error_preserves_problem_contract_and_headers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    app = create_app(store)
+
+    @app.get("/test/teapot")
+    def teapot() -> None:
+        raise StarletteHTTPException(
+            status_code=418,
+            detail="internal detail must not be exposed",
+            headers={"X-Example-Policy": "preserved"},
+        )
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            response = client.get("/test/teapot")
+
+        assert response.status_code == 418
+        assert response.headers["content-type"] == "application/problem+json"
+        assert response.json()["code"] == "http.error"
+        assert response.json()["status"] == 418
+        assert response.headers["x-example-policy"] == "preserved"
+        assert "internal detail must not be exposed" not in response.text
+    finally:
+        store.close()
+
+
+def test_expired_session_between_authentication_and_status_is_rejected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("expiry-race-owner")
+    store.create_user(owner)
+    app = create_app(store, local_owner_id=owner.id)
+
+    class ExpiredBetweenChecks:
+        def authenticate(self, _token: str) -> bool:
+            return True
+
+        def status(self, _token: str) -> None:
+            return None
+
+    app.state.local_session_manager = ExpiredBetweenChecks()
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            client.cookies.set("sensoriq_launch", "expired-at-boundary", path="/api/v1")
+            response = client.get("/api/v1/workspaces")
+
+        assert response.status_code == 401
+        assert response.headers["content-type"] == "application/problem+json"
+        assert response.json()["code"] == "auth.required"
     finally:
         store.close()

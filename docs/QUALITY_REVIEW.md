@@ -794,3 +794,12 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - PostgreSQL et Browser E2E Chromium réussissent. Les étapes Ruff, Mypy et pytest/couverture n'ont pas été exécutées sur Windows/Ubuntu après l'échec du formatage.
 - Correctif limité à l'espacement PEP 8 dans le fichier de tests ; aucun changement d'assertion, de logique de configuration ou de code de production.
 - La CI du nouveau SHA doit confirmer Format, Mypy, pytest/couverture et les quatre jobs avant clôture de la revue du chargeur.
+
+
+## Revue API — erreurs HTTP et cohérence de l'authentification (13 décembre 2026)
+
+- Revue statique de `api/app.py`, `api/problems.py`, `api/dependencies.py`, `api/workspaces.py` et `api/local_session.py`, avec lecture des tests d'intégration et de sécurité.
+- Les contrats courants sont déjà testés : problèmes RFC 9457, 401 avec `WWW-Authenticate`, 404, 405 avec `Allow`, validation 422 sans écho des valeurs, 409, 413, 500 sans détails internes, 503, correlation ID et en-têtes de sécurité.
+- Aucun défaut de production démontré. Deux chemins limites étaient insuffisamment exercés : statut HTTP générique hors des codes 404/405, et session qui expire entre `authenticate()` et `status()`. Ajout de tests d'intégration dédiés : conservation des en-têtes d'une HTTPException 418 et refus 401 lorsque le statut de session est devenu indisponible après authentification.
+- Modification limitée à `tests/integration/test_api.py`. Aucun changement de production, des règles de session, des statuts existants, de la sécurité ou des dépendances. Validation Ruff/Mypy/pytest et CI 4/4 requise avant clôture.
+- Couverture observée au HEAD `7f230e6` : `api/app.py` 93 %, `api/dependencies.py` 92 %, `api/problems.py` 96 %, `api/workspaces.py` 94 %. Ces pourcentages servent à repérer les chemins non exercés, pas à imposer 100 %.
