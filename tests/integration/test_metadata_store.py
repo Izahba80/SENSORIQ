@@ -239,9 +239,10 @@ def _assert_workspace_creation_audit_is_atomic(
     recovered_workspace = _make_workspace(owner.id, f"recovered-{new_id()}")
     recovered_event = _make_workspace_created_event(recovered_workspace)
     store.create_workspace_with_audit_event(recovered_workspace, recovered_event)
-    assert {
-        item.id for item in store.list_workspaces(owner.id)
-    } == {workspace.id, recovered_workspace.id}
+    assert {item.id for item in store.list_workspaces(owner.id)} == {
+        workspace.id,
+        recovered_workspace.id,
+    }
     with store._engine.connect() as connection:
         assert (
             connection.scalar(

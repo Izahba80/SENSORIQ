@@ -845,3 +845,11 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les tests existants vérifient déjà le rollback d'une création d'espace lorsque l'insertion de l'événement d'audit échoue, ainsi que les conflits de nom et de propriétaire absent. Ils ne prouvaient pas explicitement qu'une écriture valide suivante réussit sur le même objet store après ces échecs.
 - Test complémentaire ajouté dans le helper d'intégration partagé SQLite/PostgreSQL : après les scénarios de rollback et de contraintes, créer un nouvel espace avec son événement, puis vérifier les deux persistances. Aucun changement de production, de schéma, de délai, de configuration ou de dépendance.
 - Validation attendue : CI complète Windows, Ubuntu, PostgreSQL et Chromium sur le nouveau SHA. La revue de récupération transactionnelle reste ouverte jusqu'à cette validation.
+
+
+### Correction CI #257 — formatage du test de récupération transactionnelle (13 décembre 2026)
+
+- CI #257 (run `49052412658`) : Ubuntu et Windows échouent tous deux à l'étape `ruff format --check` sur la même assertion de `tests/integration/test_metadata_store.py`. Ruff demande de reformater le set-comprehension sur plusieurs lignes en une assertion compacte avec l'ensemble attendu réparti sur plusieurs lignes.
+- PostgreSQL Integration et Browser E2E Chromium réussissent. Les étapes ultérieures d'analyse statique, de typage et de tests Python sont sautées sur Windows/Ubuntu à cause de l'échec précoce du formatage ; il ne s'agit pas d'échecs de tests métier.
+- Correction strictement conforme au format Ruff. Aucune assertion, logique de persistance, transaction, production, migration ou dépendance modifiée.
+- Relancer la CI complète sur le SHA correctif avant de conclure le point.

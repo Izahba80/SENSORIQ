@@ -864,3 +864,11 @@ Ne pas fusionner PR #3 ni modifier `main` sans autorisation explicite.
 - Ajout d'une assertion de récupération dans le helper partagé : après les échecs transactionnels, une nouvelle création valide doit persister à la fois l'espace et son événement d'audit. Cela teste le réemploi du même store après rollback sur les deux moteurs.
 - Changement limité à `tests/integration/test_metadata_store.py` et aux deux fiches d'audit. Aucun code de production, migration, dépendance ou réglage de transaction modifié.
 - La CI du nouveau SHA doit être vérifiée sur les quatre jobs avant de clôturer ce point. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
+
+
+### Correction CI #257 — formatage Ruff (13 décembre 2026)
+
+- CI #257 / run `49052412658` : Windows et Ubuntu échouent sur la seule étape `Format`, dans la même assertion de `tests/integration/test_metadata_store.py`. Ruff demande une disposition différente de l'assertion de comparaison des identifiants.
+- PostgreSQL Integration et Browser E2E Chromium réussissent. Les étapes Ruff check, Mypy, architecture et pytest sont ignorées après l'échec Format ; elles ne sont donc pas encore validées sur ce commit.
+- Correctif limité au formatage de l'assertion, sans changement de test attendu ni de code de production.
+- Nouveau run CI requis sur le commit correctif. PR #3 reste ouverte, en brouillon et non fusionnée ; `main` reste inchangée à `a704fce9daf252b48dc6b8d46466d10d05feb5d3`.
