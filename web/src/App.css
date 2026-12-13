@@ -621,3 +621,11 @@ h1 {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+.retry-button {
+  width: fit-content;
+  min-height: 36px;
+  margin-top: 12px;
+  font-size: 12px;
+}
