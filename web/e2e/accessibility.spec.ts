@@ -14,7 +14,7 @@ test("navigation clavier et actions restent visibles et nommées sur mobile", as
   await page.goto(`/#launch=${encodeURIComponent(token)}`);
   await expect(page.getByRole("heading", { name: "Vos espaces" })).toBeVisible();
 
-  const workspaceResults = page.getByRole("region", { name: "Vos espaces" });
+  const workspaceResults = page.locator("#workspaces").getByRole("region", { name: "Vos espaces" });
   await expect(workspaceResults).toHaveAttribute("aria-live", "polite");
   await expect(workspaceResults).toHaveAttribute("aria-busy", "false");
   await expect(workspaceResults.locator(".empty-panel, .workspace-list")).toBeVisible();
