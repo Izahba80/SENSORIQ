@@ -1,5 +1,8 @@
 """Politique d'installation de la protection contre la disparition du parent."""
 
+import contextlib
+import os
+import signal
 import subprocess
 import sys
 import time
@@ -98,25 +101,43 @@ def test_linux_parent_death_signal_kills_worker_after_parent_exit(tmp_path: Path
         "os._exit(0)\n"
     )
 
-    subprocess.run(  # noqa: S603 - exécutable Python et code de test contrôlés localement
+    parent = subprocess.Popen(  # noqa: S603 - exécutable Python et code de test contrôlés localement
         [sys.executable, "-c", parent_code],
         cwd=Path.cwd(),
-        check=True,
-        timeout=15,
+        start_new_session=True,
     )
+    try:
+        parent.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(parent.pid, signal.SIGKILL)
+        parent.wait(timeout=5)
+        raise
+    if parent.returncode:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(parent.pid, signal.SIGKILL)
+        raise subprocess.CalledProcessError(parent.returncode, parent.args)
+
     worker_pid = int(ready_file.read_text(encoding="utf-8"))
+    worker = psutil.Process(worker_pid)
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                status = worker.status()
+            except psutil.NoSuchProcess:
+                return
+            if status == psutil.STATUS_ZOMBIE:
+                return
+            time.sleep(0.05)
 
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        try:
-            status = psutil.Process(worker_pid).status()
-        except psutil.NoSuchProcess:
-            return
-        if status == psutil.STATUS_ZOMBIE:
-            return
-        time.sleep(0.05)
-
-    pytest.fail(f"le worker {worker_pid} est toujours vivant après la disparition de son parent")
+        pytest.fail(f"le worker {worker_pid} est toujours vivant après la disparition de son parent")
+    finally:
+        # Un test qui détecte une régression doit aussi nettoyer le processus orphelin.
+        with contextlib.suppress(psutil.Error):
+            if worker.is_running() and worker.status() != psutil.STATUS_ZOMBIE:
+                worker.kill()
+                worker.wait(timeout=5)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="PR_SET_PDEATHSIG est propre à Linux")
