@@ -141,6 +141,72 @@ def test_linux_parent_death_signal_kills_worker_and_descendant(tmp_path: Path) -
                     proc.wait(timeout=5)
 
 
+
+@pytest.mark.skipif(sys.platform != "linux", reason="test du signal de parent propre à Linux")
+def test_linux_parent_death_does_not_kill_detached_descendant(tmp_path: Path) -> None:
+    """Documente la limite : un descendant dans une nouvelle session échappe au groupe."""
+    ready_file = tmp_path / "detached-worker-ready"
+    child_code = (
+        "import os, subprocess, sys, time\\n"
+        "from pathlib import Path\\n"
+        "from benchmarks.s2_executions._posix import die_with_parent\\n"
+        "if not die_with_parent(): raise SystemExit(2)\\n"
+        "detached = subprocess.Popen("
+        "[sys.executable, '-c', 'import time; time.sleep(60)'], "
+        "start_new_session=True)\\n"
+        f"Path({str(ready_file)!r}).write_text("
+        "f'{os.getpid()} {detached.pid}', encoding='utf-8')\\n"
+        "time.sleep(60)\\n"
+    )
+    parent_code = (
+        "import subprocess, sys, time, os\\n"
+        "from pathlib import Path\\n"
+        f"ready = Path({str(ready_file)!r})\\n"
+        f"worker = subprocess.Popen([sys.executable, '-c', "
+        f"{child_code!r}], start_new_session=True)\\n"
+        "deadline = time.monotonic() + 10\\n"
+        "while not ready.exists():\\n"
+        "    if worker.poll() is not None: raise SystemExit('worker exited early')\\n"
+        "    if time.monotonic() >= deadline: raise SystemExit('worker readiness timeout')\\n"
+        "    time.sleep(0.02)\\n"
+        "os._exit(0)\\n"
+    )
+
+    parent = subprocess.Popen(
+        [sys.executable, "-c", parent_code],
+        cwd=Path.cwd(),
+        start_new_session=True,
+    )
+    try:
+        parent.wait(timeout=15)
+        if parent.returncode:
+            raise subprocess.CalledProcessError(parent.returncode, parent.args)
+        worker_pid, detached_pid = map(
+            int, ready_file.read_text(encoding="utf-8").split()
+        )
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not _process_gone(worker_pid):
+            time.sleep(0.05)
+        assert _process_gone(worker_pid), "le worker aurait dû être arrêté"
+        try:
+            detached = psutil.Process(detached_pid)
+            assert detached.is_running()
+            assert detached.status() != psutil.STATUS_ZOMBIE
+        except psutil.NoSuchProcess:
+            pytest.fail("le descendant détaché a disparu : la limite n'est plus reproduite")
+    finally:
+        if parent.poll() is None:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(parent.pid, signal.SIGKILL)
+            parent.wait(timeout=5)
+        if ready_file.exists():
+            for pid in map(int, ready_file.read_text(encoding="utf-8").split()):
+                with contextlib.suppress(psutil.Error):
+                    proc = psutil.Process(pid)
+                    if proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE:
+                        proc.kill()
+                        proc.wait(timeout=5)
+
 def _process_gone(pid: int) -> bool:
     try:
         proc = psutil.Process(pid)
