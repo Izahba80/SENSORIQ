@@ -124,8 +124,7 @@ class RequestBodyLimitMiddleware:
             declared_length = normalized_lengths[0]
             maximum_length = str(self.max_body_bytes).encode("ascii")
             if len(declared_length) > len(maximum_length) or (
-                len(declared_length) == len(maximum_length)
-                and declared_length > maximum_length
+                len(declared_length) == len(maximum_length) and declared_length > maximum_length
             ):
                 await self._reject(scope, receive, send)
                 return
