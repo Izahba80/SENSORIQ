@@ -33,7 +33,8 @@ def main() -> int:
     )
     if len(sdists) != 1:
         raise RuntimeError(
-            f"Une seule distribution source SensorIQ est attendue dans dist/, trouvé : {len(sdists)}"
+            f"Une seule distribution source SensorIQ est attendue "
+            f"dans dist/, trouvé : {len(sdists)}"
         )
 
     with tarfile.open(sdists[0], mode="r:gz") as archive:
@@ -132,7 +133,10 @@ with TemporaryDirectory(prefix="sensoriq-installed-migration-") as temporary:
     finally:
         store.close()
 
-print("Package smoke test passed: source archive, wheel, CLI, web assets, app routes and Alembic migration.")
+print(
+    "Package smoke test passed: source archive, wheel, CLI, web assets, "
+    "app routes and Alembic migration."
+)
 """
         _run([python, "-c", smoke], cwd=temporary)
 
