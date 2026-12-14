@@ -2,10 +2,10 @@
 
 ## Référence
 - Branche : spike/t-008-s2-v2-review.
-- Dernier commit examiné : 4bfdc1fce480db081753e008e1aca1ac05986e3d.
-- CI READINESS-05 : run 49393042777 — PostgreSQL et diagnostic Linux réussis; jobs Windows et Ubuntu bloqués à l'étape Ruff format.
-- Cause précise : une condition de validation du PID dans readiness.py n'était pas formatée selon Ruff 0.17.6.
-- Correctif FORMAT-06 : appliquer la mise en forme Ruff à cette condition avant de relancer la CI.
+- Dernier commit : e357e4fbfc82fb387b471905514b7173431cb146.
+- CI du commit 28aad9a : run 49393512115 — PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent à l'étape Ruff check (pas Ruff format).
+- Cause exacte dans les deux plateformes : test_readiness.py déclenchait I001 (ordre des imports), S106 (valeur de jeton de test interprétée comme secret) et S101 (assert interdit par la configuration).
+- Correctif appliqué dans e357e4f : imports réorganisés, jeton de test neutralisé, assertion remplacée par pytest.fail. CI de ce commit à confirmer.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
@@ -18,15 +18,16 @@
 | AUD-06 | P1 | confine.launch_confined() valide popen.pid. | Contrôleur dédié. | Ouvert |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
-| FORMAT-06 | P2 | readiness.py échoue à Ruff format sur Windows et Ubuntu. | Reformater la condition PID et relancer CI. | Corrigé dans le commit de suivi; CI à confirmer |
+| FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
+| LINT-07 | P2 | test_readiness.py échouait à Ruff check (I001, S106, S101). | Corriger imports, faux secret et assert. | Corrigé dans e357e4f; CI à confirmer |
 
 ## READINESS-05 — codec isolé
-- Nouveau module : benchmarks/s2_executions/readiness.py.
-- Nouveau jeu de tests : benchmarks/s2_executions/tests/test_readiness.py.
+- Module : benchmarks/s2_executions/readiness.py.
+- Tests : benchmarks/s2_executions/tests/test_readiness.py.
 - Contrat : JSON UTF-8 borné à 4096 octets, schéma exact, version explicite, champs bornés, PID strictement entier, nom de scope validé, comparaison constante du jeton et des identifiants.
 - Tests : round-trip, mauvais jeton/instance/scope, PID invalide, schéma/version incorrects, clés dupliquées, JSON malformé et dépassement de taille.
-- Limite explicite : ce lot ne crée pas de socket, ne vérifie pas les credentials Unix du pair, ne vérifie pas le PID/cgroup et ne rend pas le worker prêt.
-- Les étapes de transport et validation du pair restent à implémenter/tester avant raccordement au superviseur.
+- Limite : aucune socket, aucun contrôle des credentials Unix du pair, aucune vérification PID/cgroup et aucune readiness réelle.
+- Transport et authentification du pair restent à implémenter avant raccordement au superviseur.
 
 ## Décision
 ADR : docs/adr/0010-systemd-worker-lifecycle.md.

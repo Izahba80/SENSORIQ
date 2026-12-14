@@ -2,12 +2,13 @@
 
 ## État
 - Branche : spike/t-008-s2-v2-review.
-- Dernier commit de référence : 4bfdc1fce480db081753e008e1aca1ac05986e3d.
-- CI READINESS-05 : run 49393042777; PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent uniquement à l'étape `uv run ruff format --check`.
-- Cause identifiée dans les deux logs : condition de validation de `message.worker_pid` dans `benchmarks/s2_executions/readiness.py`, ligne 44.
-- Correctif appliqué dans le commit de suivi : condition mise en forme selon Ruff. Attendre la CI du nouveau commit avant de déclarer le lot validé.
+- Dernier commit : e357e4fbfc82fb387b471905514b7173431cb146.
+- CI du commit précédent 28aad9a : run 49393512115; diagnostic Linux et PostgreSQL réussis; Windows et Ubuntu échouent à Ruff check.
+- Échec exact : test_readiness.py déclenche I001 (imports), S106 (jeton de test détecté comme secret) et S101 (assert interdit). Le formatage Ruff, lint frontend et build frontend passent sur les deux plateformes.
+- Correctif publié dans e357e4f : imports rapprochés, chaîne de jeton de test remplacée par une valeur non sensible, assertion explicite remplacée par pytest.fail.
+- CI de e357e4f à vérifier avant validation du lot.
 - Aucun raccordement à Supervisor.spawn(); aucune socket créée.
-- Ne pas fusionner vers main avant la clôture des gates.
+- Ne pas fusionner vers main avant clôture des gates.
 
 ## READINESS-05
 Module `benchmarks/s2_executions/readiness.py` et tests `benchmarks/s2_executions/tests/test_readiness.py`.
@@ -21,4 +22,4 @@ Le codec vérifie schéma exact, version, limites de taille, champs, PID, scope,
 5. Conserver intégralement le chemin Windows Job Object.
 
 ## Prochaine étape
-Vérifier la CI du commit de correction de formatage. Si elle est verte, ajouter le transport socket Unix dans un lot isolé, avec permissions, credentials du pair, timeout et tests à usage unique. Ne pas intégrer encore au superviseur.
+Vérifier la CI du commit e357e4f. Si elle est verte, ajouter le transport socket Unix dans un lot isolé, avec permissions, credentials du pair, timeout et tests à usage unique. Ne pas intégrer encore au superviseur.
