@@ -2,6 +2,7 @@
 """Tests du budget global et du plafond d'exécutions lourdes."""
 
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -101,7 +102,7 @@ def test_invalid_governor_configuration_is_rejected(
         )
 
 
-def test_sqlite_governor_shares_heavy_limit_between_independent_clients(tmp_path) -> None:
+def test_sqlite_governor_shares_heavy_limit_between_independent_clients(tmp_path: Path) -> None:
     database = tmp_path / "governor.db"
     first_client = SQLiteResourceGovernor(database, 10_000)
     second_client = SQLiteResourceGovernor(database, 10_000)
