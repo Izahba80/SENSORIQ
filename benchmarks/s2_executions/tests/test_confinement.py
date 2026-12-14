@@ -136,12 +136,14 @@ def test_spawn_failure_closes_container_without_masking_original_error() -> None
 
 # --- arbre de processus réel (Linux, macOS et Windows) ---------------------------------------
 def _gone(pid: int | None) -> bool:
+    """Un PID encore présent, y compris zombie, ne compte pas comme disparu."""
     if pid is None:
         return True
     try:
-        return bool(psutil.Process(pid).status() == psutil.STATUS_ZOMBIE)
+        psutil.Process(pid)
     except psutil.NoSuchProcess:
         return True
+    return False
 
 
 def _wait(predicate: Callable[[], bool], timeout: float = 10.0) -> bool:
