@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 from shutil import which
-from typing import Sequence
+from collections.abc import Sequence
 
 
 class ScopeVerificationError(RuntimeError):
@@ -119,7 +119,7 @@ def exec_worker(unit: str, expected_memory_limit_bytes: int | None, command: Seq
     if not command:
         raise ScopeVerificationError("commande worker absente")
     verify_scope(unit, expected_memory_limit_bytes)
-    os.execvpe(command[0], list(command), os.environ)
+    os.execvpe(command[0], list(command), os.environ)  # noqa: S606 - exec remplace le bootstrap après vérification du scope.
 
 
 def main(argv: Sequence[str] | None = None) -> int:
