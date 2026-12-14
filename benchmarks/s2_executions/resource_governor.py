@@ -151,6 +151,33 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS resource_governor_config (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    available_memory_bytes INTEGER NOT NULL,
+                    budget_bytes INTEGER NOT NULL,
+                    max_heavy INTEGER NOT NULL
+                )
+                """
+            )
+            conn.execute("BEGIN IMMEDIATE")
+            config = conn.execute(
+                "SELECT available_memory_bytes, budget_bytes, max_heavy "
+                "FROM resource_governor_config WHERE singleton = 1"
+            ).fetchone()
+            expected = (self.available_memory_bytes, self.budget_bytes, self.max_heavy)
+            if config is None:
+                conn.execute(
+                    "INSERT INTO resource_governor_config "
+                    "(singleton, available_memory_bytes, budget_bytes, max_heavy) "
+                    "VALUES (1, ?, ?, ?)",
+                    expected,
+                )
+            elif tuple(config) != expected:
+                conn.execute("ROLLBACK")
+                raise ValueError("configuration du gouverneur différente de celle du superviseur")
+            conn.execute("COMMIT")
         finally:
             conn.close()
 
