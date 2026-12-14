@@ -2,12 +2,12 @@
 
 ## Référence
 - Branche : spike/t-008-s2-v2-review.
-- HEAD avant correction : addf3d29f01a744251b7ba82ed4087b3041fa542.
-- CI du HEAD avant correction : run 49394041781 — PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent à Ruff check.
-- Cause exacte restante : S106 dans `benchmarks/s2_executions/tests/test_readiness.py`, ligne de l'argument `expected_token="test-token-value"`. Ruff interprète la chaîne littérale comme un secret potentiel.
-- Les erreurs précédentes I001 et S101 sont corrigées; Ruff format, audit/lint/build frontend passent.
-- Correctif en cours : réutiliser le jeton du message de test via `_message().token` au lieu de passer une chaîne littérale à l'argument `expected_token`. Aucune règle Ruff désactivée.
-- Validation CI de ce correctif à confirmer.
+- HEAD examiné : a2fa3793dcaa4b965e17cde0fd85de2d6a1d0628.
+- CI : run 49394980259 — PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent sur le même test T-008 S2.
+- Cause exacte : `test_encode_rejects_oversized_message` fournit un `instance_id` de 4090 caractères, alors que `_validate_text` limite ce champ à 256 caractères. L'encodage échoue donc sur le champ avant d'atteindre le contrôle global de taille.
+- Analyse : avec les limites de champs actuelles, construire un message valide de plus de 4096 octets n'est pas possible de manière fiable pour ce test. Le garde-fou de taille doit être testé indépendamment en abaissant temporairement `MAX_MESSAGE_BYTES` via `monkeypatch`, après avoir encodé un message valide.
+- Correctif préparé : le test encode d'abord un message valide, réduit temporairement la limite à un octet sous sa taille, puis vérifie l'erreur de dépassement. Le protocole de production reste inchangé.
+- CI du correctif à confirmer; aucun test local n'a été exécuté dans cet environnement.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
@@ -21,7 +21,8 @@
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
-| LINT-07 | P2 | test_readiness.py échouait à Ruff check (I001, S106, S101), puis S106 persistait seul. | Réutiliser le jeton du message de test plutôt qu'une chaîne littérale dans expected_token. | Correctif publié; CI à confirmer |
+| LINT-07 | P2 | test_readiness.py avait échoué à Ruff check (I001, S106, S101). | Imports, assertion et réutilisation du jeton corrigés. | Corrigé |
+| TEST-08 | P2 | Test de dépassement encode échouait avant le garde-fou global car instance_id dépassait sa limite propre. | Isoler le garde-fou avec monkeypatch sans modifier le protocole. | Correctif publié; CI à confirmer |
 
 ## READINESS-05 — codec isolé
 - Module : benchmarks/s2_executions/readiness.py.

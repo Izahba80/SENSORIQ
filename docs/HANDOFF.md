@@ -2,12 +2,11 @@
 
 ## État
 - Branche : spike/t-008-s2-v2-review.
-- HEAD avant correction : addf3d29f01a744251b7ba82ed4087b3041fa542.
-- CI du HEAD : run 49394041781. PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent à Ruff check sur S106 uniquement.
-- Erreur exacte : `expected_token="test-token-value"` dans `benchmarks/s2_executions/tests/test_readiness.py`, détectée comme secret potentiel.
-- I001 et S101 des runs précédents ont été corrigées. Format Ruff, audit/lint/build frontend passent.
-- Correctif publié dans le commit suivant : `expected_token=_message().token`, afin de réutiliser la valeur du message de test sans littéral directement affecté à l'argument sensible. La règle S106 reste active.
-- CI du correctif à vérifier.
+- HEAD examiné : a2fa3793dcaa4b965e17cde0fd85de2d6a1d0628.
+- CI : run 49394980259. PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent sur `test_encode_rejects_oversized_message`.
+- Cause : le test utilisait `instance_id="x" * 4090`, alors que la validation du champ limite sa longueur à 256. Le test échouait donc avant le contrôle de taille global.
+- Correctif préparé : encoder un message valide, réduire temporairement `MAX_MESSAGE_BYTES` à `len(payload) - 1` avec `monkeypatch`, puis vérifier le rejet. Le contrat de production de 4096 octets n'est pas modifié.
+- CI du correctif à vérifier. Aucun test local n'a été exécuté dans cet environnement.
 - Aucun raccordement à Supervisor.spawn(); aucune socket créée.
 - Ne pas fusionner vers main avant clôture des gates.
 
@@ -23,4 +22,4 @@ Le codec vérifie schéma exact, version, limites de taille, champs, PID, scope,
 5. Conserver intégralement le chemin Windows Job Object.
 
 ## Prochaine étape
-Attendre et vérifier la CI du correctif S106. Si elle est verte, ajouter le transport socket Unix dans un lot isolé, avec permissions, credentials du pair, timeout et tests à usage unique. Ne pas intégrer encore au superviseur.
+Vérifier la CI du correctif TEST-08. Si elle est verte, commencer le transport socket Unix dans un lot isolé, avec permissions, credentials du pair, timeout et tests à usage unique. Ne pas intégrer encore au superviseur.

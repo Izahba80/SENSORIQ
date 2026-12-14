@@ -89,6 +89,9 @@ def test_decode_rejects_unknown_or_missing_fields() -> None:
         _decode(json.dumps(payload).encode())
 
 
-def test_encode_rejects_oversized_message() -> None:
+def test_encode_rejects_oversized_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    message = _message()
+    payload = readiness.encode_message(message)
+    monkeypatch.setattr(readiness, "MAX_MESSAGE_BYTES", len(payload) - 1)
     with pytest.raises(readiness.ReadinessProtocolError, match="volumineux"):
-        readiness.encode_message(_message(instance_id="x" * 4090))
+        readiness.encode_message(message)
