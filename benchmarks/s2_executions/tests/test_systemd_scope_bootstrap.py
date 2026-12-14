@@ -37,9 +37,7 @@ def test_current_cgroup_path_reads_unified_hierarchy(tmp_path: Path) -> None:
     "content",
     ["2:cpu:/user.slice/job.scope\n", "0::relative/path\n", "0::/safe/../escape\n"],
 )
-def test_current_cgroup_path_rejects_missing_or_unsafe_path(
-    tmp_path: Path, content: str
-) -> None:
+def test_current_cgroup_path_rejects_missing_or_unsafe_path(tmp_path: Path, content: str) -> None:
     proc_cgroup = tmp_path / "cgroup"
     proc_cgroup.write_text(content, encoding="utf-8")
     with pytest.raises(bootstrap.ScopeVerificationError):
@@ -127,9 +125,7 @@ def test_verify_scope_rejects_invalid_unit_before_systemctl(
         bootstrap.verify_scope("bad unit", 67108864, systemctl="/usr/bin/systemctl")
 
 
-def test_exec_worker_verifies_before_replacing_process(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_exec_worker_verifies_before_replacing_process(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(bootstrap, "verify_scope", lambda *args, **kwargs: Path("/unused"))
     monkeypatch.setattr(
@@ -143,9 +139,7 @@ def test_exec_worker_verifies_before_replacing_process(
     assert calls == [("python", ["python", "-m", "worker"])]
 
 
-def test_exec_worker_does_not_exec_when_verification_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_exec_worker_does_not_exec_when_verification_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     executed: list[bool] = []
     monkeypatch.setattr(
         bootstrap,
