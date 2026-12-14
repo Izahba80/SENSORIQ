@@ -59,3 +59,7 @@ Ensuite seulement, valider Windows et la CI complète.
 
 ## Risques bloquants non résolus
 AUD-01 à AUD-06 restent ouverts. C9/C10 doivent prouver que la mort du superviseur et du launcher supprime le scope et tous les descendants. PDEATHSIG seul ne constitue pas une preuve. Le watchdog doit lire memory.current du cgroup validé, pas substituer tree_rss_mb(launcher_pid). Aucun raccordement à Supervisor.spawn() et aucun merge vers main avant preuve end-to-end et accord explicite.
+
+
+## Correctif Ruff complémentaire — 091c7f5
+Le contrôle statique Ubuntu après ad2dc2a a révélé trois erreurs résiduelles dans `test_readiness_transport.py` : directive `noqa` I001 inutilisée (RUF100) et deux chaînes littérales encore passées à `expected_token` (S106). Le commit 091c7f5 réduit la directive à `S101` et remplace les deux littéraux par `_SAMPLE_CREDENTIAL`. À vérifier : Ruff complet, tests readiness ciblés, puis CI Windows/Ubuntu/PostgreSQL et diagnostic Linux. Les résultats précédents restent non concluants pour cette révision.
