@@ -176,7 +176,10 @@ def main() -> int:
         pids: dict[str, int] = {}
         launcher_pid: int | None = None
         try:
-            if not wait_until(lambda: pids_file.exists() or error_file.exists(), 25):
+            if not wait_until(
+                lambda: (pids_file.exists() and supervisor_file.exists()) or error_file.exists(),
+                25,
+            ):
                 report["reason"] = "worker did not start in the transient scope"
                 return emit(report)
             if error_file.exists():
