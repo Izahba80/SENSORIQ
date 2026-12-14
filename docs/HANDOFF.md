@@ -9,6 +9,7 @@
 - Ne pas fusionner vers main avant la clôture des gates.
 
 ## READINESS-05
+Revue statique : expression régulière de validation du suffixe `.scope` corrigée dans le commit de suivi.
 Module benchmarks/s2_executions/readiness.py et tests/test_readiness.py.
 Le codec vérifie schéma exact, version, limites de taille, champs, PID, scope, instance et jeton. Il ne prouve pas l'identité du pair, l'existence du PID, l'appartenance cgroup ou la readiness réelle.
 

@@ -18,6 +18,7 @@
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
 
 ## READINESS-05 — codec isolé
+- Revue statique après push : correction de l'expression régulière du nom de scope avant validation CI.
 - Nouveau module : benchmarks/s2_executions/readiness.py.
 - Nouveau jeu de tests : benchmarks/s2_executions/tests/test_readiness.py.
 - Contrat : JSON UTF-8 borné à 4096 octets, schéma exact, version explicite, champs bornés, PID strictement entier, nom de scope validé, comparaison constante du jeton et des identifiants.
