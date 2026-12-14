@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -18,6 +19,18 @@ from shutil import which
 
 class ScopeVerificationError(RuntimeError):
     """Le bootstrap n'est pas dans le scope attendu ou ses limites sont incorrectes."""
+
+
+_SCOPE_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\\.scope\\Z")
+
+
+def _validated_cgroup_path(path: str, *, allow_root: bool) -> PurePosixPath:
+    """Valide un chemin cgroup absolu sans segment vide ou de traversée."""
+    if not path.startswith("/") or (path == "/" and not allow_root):
+        raise ScopeVerificationError("chemin cgroup absolu non valide")
+    if path != "/" and any(part in {"", ".", ".."} for part in path[1:].split("/")):
+        raise ScopeVerificationError("chemin cgroup non canonique")
+    return PurePosixPath(path)
 
 
 def current_cgroup_path(proc_cgroup: Path = Path("/proc/self/cgroup")) -> str:
@@ -30,15 +43,16 @@ def current_cgroup_path(proc_cgroup: Path = Path("/proc/self/cgroup")) -> str:
     for line in lines:
         if line.startswith("0::"):
             path = line[3:]
-            parsed = PurePosixPath(path)
-            if not path.startswith("/") or ".." in parsed.parts:
+            try:
+                _validated_cgroup_path(path, allow_root=True)
+            except ScopeVerificationError:
                 break
             return path
     raise ScopeVerificationError("aucune entrée cgroup v2 unifiée trouvée")
 
 
 def _scope_properties(unit: str, systemctl: str) -> tuple[str, str]:
-    if not unit.endswith(".scope") or any(char.isspace() for char in unit):
+    if not _SCOPE_UNIT_RE.fullmatch(unit):
         raise ScopeVerificationError("nom de scope systemd invalide")
 
     try:
@@ -65,9 +79,14 @@ def _scope_properties(unit: str, systemctl: str) -> tuple[str, str]:
             "systemd ne peut pas inspecter le scope: " + result.stderr.strip()
         )
     values = result.stdout.splitlines()
-    if len(values) != 2 or not values[0].startswith("/"):
+    if len(values) != 2:
         raise ScopeVerificationError("propriétés ControlGroup/MemoryMax incomplètes")
-    return values[0].strip(), values[1].strip()
+    control_group = values[0].strip()
+    try:
+        _validated_cgroup_path(control_group, allow_root=False)
+    except ScopeVerificationError as error:
+        raise ScopeVerificationError("chemin ControlGroup systemd invalide") from error
+    return control_group, values[1].strip()
 
 
 def verify_scope(
@@ -90,9 +109,7 @@ def verify_scope(
             f"processus hors du scope attendu: cgroup={own_group!r}, attendu={control_group!r}"
         )
 
-    group_path = PurePosixPath(control_group)
-    if ".." in group_path.parts:
-        raise ScopeVerificationError("chemin ControlGroup systemd invalide")
+    group_path = _validated_cgroup_path(control_group, allow_root=False)
     memory_file = cgroup_root.joinpath(*group_path.parts[1:]) / "memory.max"
 
     if expected_memory_limit_bytes is not None:
