@@ -220,7 +220,8 @@ def test_memory_admission_scenario_reports_third_request_waiting(tmp_path: Path)
 
 def test_release_owner_only_releases_that_workers_reservations(tmp_path: Path) -> None:
     database = tmp_path / "owners.db"
-    governor = SQLiteResourceGovernor(database, 10_000)
+    # 6 500 octets doivent tenir dans le budget (60 % de 12 000).
+    governor = SQLiteResourceGovernor(database, 12_000)
     governor.acquire(1_000, heavy=True, owner_id="worker-a")
     governor.acquire(2_000, owner_id="worker-a")
     governor.acquire(3_000, heavy=True, owner_id="worker-b")
