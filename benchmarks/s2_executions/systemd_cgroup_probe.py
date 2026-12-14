@@ -7,6 +7,7 @@ scope, and stopping the scope removes both processes.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -182,10 +183,8 @@ def main() -> int:
             # has disappeared; otherwise a just-killed worker can remain a zombie
             # until its parent is reaped and produce a false NOT_AVAILABLE result.
             if process is not None:
-                try:
+                with contextlib.suppress(subprocess.TimeoutExpired):
                     process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
                 if process_gone(worker_pid) and process_gone(child_pid):
