@@ -122,14 +122,13 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
     def __init__(
         self,
-        database_path: str | "Path",
+        database_path: str | Path,
         available_memory_bytes: int,
         *,
         budget_fraction: float = 0.60,
         max_heavy: int = 2,
         poll_interval: float = 0.02,
     ) -> None:
-        from pathlib import Path
         import sqlite3
 
         super().__init__(
@@ -140,7 +139,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
         self.database_path = Path(database_path)
         self.poll_interval = poll_interval
         self._sqlite3 = sqlite3
-        with self._connect() as conn:
+        conn = self._connect()
+        try:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_reservation (
@@ -150,6 +150,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
                 """
             )
+        finally:
+            conn.close()
 
     def _connect(self):
         conn = self._sqlite3.connect(str(self.database_path), timeout=10, isolation_level=None)
@@ -176,7 +178,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
         deadline = None if timeout is None else time.monotonic() + timeout
         lease_id = uuid.uuid4().hex
         while True:
-            with self._connect() as conn:
+            conn = self._connect()
+            try:
                 conn.execute("BEGIN IMMEDIATE")
                 reserved, active_heavy = conn.execute(
                     "SELECT COALESCE(SUM(estimated_bytes), 0), "
@@ -196,6 +199,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     lease._lease_id = lease_id
                     return lease
                 conn.execute("ROLLBACK")
+            finally:
+                conn.close()
 
             if deadline is not None and time.monotonic() >= deadline:
                 raise TimeoutError("capacité mémoire indisponible avant le délai")
@@ -205,16 +210,22 @@ class SQLiteResourceGovernor(ResourceGovernor):
         lease_id = getattr(lease, "_lease_id", None)
         if lease_id is None:
             return
-        with self._connect() as conn:
+        conn = self._connect()
+        try:
             conn.execute("DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,))
+        finally:
+            conn.close()
         lease._released = True
 
     def snapshot(self) -> dict[str, int]:
-        with self._connect() as conn:
+        conn = self._connect()
+        try:
             reserved, active_heavy = conn.execute(
                 "SELECT COALESCE(SUM(estimated_bytes), 0), "
                 "COALESCE(SUM(heavy), 0) FROM resource_reservation"
             ).fetchone()
+        finally:
+            conn.close()
         return {
             "available_memory_bytes": self.available_memory_bytes,
             "budget_bytes": self.budget_bytes,
