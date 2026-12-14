@@ -218,7 +218,6 @@ def test_memory_admission_scenario_reports_third_request_waiting(tmp_path: Path)
     assert result["heavy_after_cleanup"] == 0
 
 
-
 def test_release_owner_only_releases_that_workers_reservations(tmp_path: Path) -> None:
     database = tmp_path / "owners.db"
     governor = SQLiteResourceGovernor(database, 10_000)
