@@ -63,3 +63,31 @@ AUD-01 à AUD-06 restent ouverts. C9/C10 doivent prouver que la mort du supervis
 
 ## Correctif Ruff complémentaire — 091c7f5
 Le contrôle statique Ubuntu après ad2dc2a a révélé trois erreurs résiduelles dans `test_readiness_transport.py` : directive `noqa` I001 inutilisée (RUF100) et deux chaînes littérales encore passées à `expected_token` (S106). Le commit 091c7f5 réduit la directive à `S101` et remplace les deux littéraux par `_SAMPLE_CREDENTIAL`. À vérifier : Ruff complet, tests readiness ciblés, puis CI Windows/Ubuntu/PostgreSQL et diagnostic Linux. Les résultats précédents restent non concluants pour cette révision.
+
+
+## Mise à jour de passation — 14 décembre 2026
+
+Cette section fait foi par rapport aux consignes de validation immédiate plus anciennes qui figurent plus haut dans cette note.
+
+### Référence et résultats confirmés
+- HEAD de référence avant la présente mise à jour documentaire : `a0ebf16ae1d21b0b355af24256a4196eb194978c`.
+- Dernier commit de correction du code READINESS-06B : `091c7f5fb01e8b55c1847bf15cb84a28be0b7d6e`. Le commit `a0ebf16` a ensuite actualisé la passation.
+- CI #540 / run ID `49406963034` : **success, 4/4 jobs**, sur le commit `a0ebf16`. Jobs : Windows, Ubuntu, PostgreSQL integration et Linux parent-death diagnostic. https://github.com/Izahba80/SENSORIQ/actions/runs/49406963034
+- Ubuntu WSL2 : **40 tests readiness ciblés réussis**; Ruff format/check réussis. Mypy (39 fichiers) et lint-imports (4 contrats, 0 cassé) avaient aussi été validés dans les contrôles locaux précédents.
+- Windows : **20 tests réussis, 20 ignorés comme prévu** pour les cas nécessitant les primitives socket Unix; Ruff format/check, mypy (39 fichiers) et lint-imports (4 contrats, 0 cassé) réussis.
+
+### Statut exact de READINESS-06B
+Le contrôle des credentials du pair via SO_PEERCRED et la vérification du PID déclaré sont implémentés et leurs tests ciblés passent sur les plateformes applicables. Cela valide le composant isolé, **pas son intégration au cycle de vie de l'exécution**. Il n'existe toujours pas de preuve que `Supervisor.spawn()` utilise le transport, le bootstrap systemd et la vérification du cgroup ensemble.
+
+SO_PEERCRED authentifie l'identité noyau du pair; il ne prouve pas son appartenance au cgroup attendu. Cette dernière vérification doit rester explicite. Le GID est collecté mais aucune politique de comparaison n'est définie.
+
+### Travail restant — ordre impératif
+1. Faire une cartographie en lecture seule des responsabilités, PID et transitions entre `Supervisor.spawn()`, `WorkerHandle`, `worker.py`, `systemd_scope_bootstrap.py`, `confine.py` et le stockage des résultats.
+2. Résoudre AUD-01 (identité launcher/worker) avant de décider comment raccorder le protocole readiness.
+3. Définir le propriétaire du scope et démontrer les gates C9/C10 avec systemd réel : mort du superviseur, mort du launcher, disparition du scope et de tous les descendants.
+4. Examiner AUD-03 : mesurer la mémoire au niveau cgroup avec `memory.current` et appliquer la limite validée `memory.max`.
+5. Traiter AUD-04 et AUD-06 avec des tests de cycle de vie réels; conserver la protection Windows Job Object.
+6. Après chaque correction : tests ciblés, contrôles statiques, tests Windows/Ubuntu, puis CI complète sur le dernier commit.
+
+### Décision de fusion
+AUD-01 à AUD-06 restent **ouverts** et C9/C10 restent **bloquants**. La CI #540 verte ne lève aucun de ces risques. Ne pas fusionner vers `main` avant les preuves end-to-end, la revue finale des différences et l'accord explicite de l'utilisateur.
