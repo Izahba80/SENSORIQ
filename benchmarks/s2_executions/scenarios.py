@@ -639,8 +639,6 @@ def duckdb_budget(run: Run) -> dict[str, Any]:
         }
 
 
-
-
 # --- 5 quater. Admission globale : budget mémoire et plafond de tâches lourdes -------------
 def memory_admission(run: Run) -> dict[str, Any]:
     """Trois demandes lourdes partagent un budget transactionnel SQLite.
@@ -648,7 +646,7 @@ def memory_admission(run: Run) -> dict[str, Any]:
     Le budget de départ est volontairement synthétique (1 000 Mio) : ce scénario vérifie
     l'arbitrage et la concurrence entre clients SQLite, pas la mémoire physique de l'hôte.
     """
-    db, wd = run.fresh("memory-admission")
+    db, _ = run.fresh("memory-admission")
     available_bytes = 1_000 * 1024 * 1024
     estimate_bytes = 200 * 1024 * 1024
     governor = SQLiteResourceGovernor(db, available_bytes, budget_fraction=0.60, max_heavy=2)
