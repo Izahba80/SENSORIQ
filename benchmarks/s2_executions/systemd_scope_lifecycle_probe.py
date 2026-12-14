@@ -10,16 +10,15 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from shutil import which
-from typing import Callable
 
 import psutil
 
@@ -168,7 +167,7 @@ def main() -> int:
         )
 
         supervisor = subprocess.Popen(
-            [sys.executable, "-c", supervisor_code],
+            [sys.executable, "-c", supervisor_code],  # noqa: S603 - fixed interpreter and generated probe code.
             start_new_session=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -243,7 +242,8 @@ def main() -> int:
             if all(report[key] is True for key in required):
                 report["status"] = "AVAILABLE"
                 report["reason"] = (
-                    "parent death triggered systemd scope stop; worker and detached child disappeared"
+                    "parent death triggered systemd scope stop; "
+                    "worker and detached child disappeared"
                 )
             else:
                 report["reason"] = "one or more lifecycle or cgroup verification checks failed"
