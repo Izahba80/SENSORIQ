@@ -110,3 +110,116 @@ class ResourceGovernor:
                 "active_heavy": self._active_heavy,
                 "max_heavy": self.max_heavy,
             }
+
+
+class SQLiteResourceGovernor(ResourceGovernor):
+    """Gouverneur partagé entre processus via réservations transactionnelles SQLite.
+
+    Contrairement au ResourceGovernor en mémoire, chaque client peut être dans un processus
+    distinct. La transaction BEGIN IMMEDIATE sérialise le contrôle du budget et l'insertion
+    de la réservation : deux workers ne peuvent pas dépasser simultanément le plafond.
+    """
+
+    def __init__(
+        self,
+        database_path: str | "Path",
+        available_memory_bytes: int,
+        *,
+        budget_fraction: float = 0.60,
+        max_heavy: int = 2,
+        poll_interval: float = 0.02,
+    ) -> None:
+        from pathlib import Path
+        import sqlite3
+
+        super().__init__(
+            available_memory_bytes,
+            budget_fraction=budget_fraction,
+            max_heavy=max_heavy,
+        )
+        self.database_path = Path(database_path)
+        self.poll_interval = poll_interval
+        self._sqlite3 = sqlite3
+        with self._connect() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS resource_reservation (
+                    lease_id TEXT PRIMARY KEY,
+                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0),
+                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1))
+                )
+                """
+            )
+
+    def _connect(self):
+        conn = self._sqlite3.connect(str(self.database_path), timeout=10, isolation_level=None)
+        conn.execute("PRAGMA busy_timeout=10000")
+        return conn
+
+    def acquire(
+        self,
+        estimated_bytes: int,
+        *,
+        heavy: bool = False,
+        timeout: float | None = None,
+    ) -> ResourceLease:
+        import time
+        import uuid
+
+        if estimated_bytes <= 0:
+            raise ValueError("estimated_bytes doit être positif")
+        if estimated_bytes > self.budget_bytes:
+            raise ValueError("estimation supérieure au budget mémoire global")
+        if heavy and self.max_heavy == 0:
+            raise ValueError("aucune exécution lourde n'est autorisée")
+
+        deadline = None if timeout is None else time.monotonic() + timeout
+        lease_id = uuid.uuid4().hex
+        while True:
+            with self._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                reserved, active_heavy = conn.execute(
+                    "SELECT COALESCE(SUM(estimated_bytes), 0), "
+                    "COALESCE(SUM(heavy), 0) FROM resource_reservation"
+                ).fetchone()
+                if (
+                    reserved + estimated_bytes <= self.budget_bytes
+                    and (not heavy or active_heavy < self.max_heavy)
+                ):
+                    conn.execute(
+                        "INSERT INTO resource_reservation "
+                        "(lease_id, estimated_bytes, heavy) VALUES (?, ?, ?)",
+                        (lease_id, estimated_bytes, int(heavy)),
+                    )
+                    conn.execute("COMMIT")
+                    lease = ResourceLease(self, estimated_bytes, heavy)
+                    lease._lease_id = lease_id
+                    return lease
+                conn.execute("ROLLBACK")
+
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("capacité mémoire indisponible avant le délai")
+            time.sleep(self.poll_interval)
+
+    def _release(self, lease: ResourceLease) -> None:
+        lease_id = getattr(lease, "_lease_id", None)
+        if lease_id is None:
+            return
+        with self._connect() as conn:
+            conn.execute("DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,))
+        lease._released = True
+
+    def snapshot(self) -> dict[str, int]:
+        with self._connect() as conn:
+            reserved, active_heavy = conn.execute(
+                "SELECT COALESCE(SUM(estimated_bytes), 0), "
+                "COALESCE(SUM(heavy), 0) FROM resource_reservation"
+            ).fetchone()
+        return {
+            "available_memory_bytes": self.available_memory_bytes,
+            "budget_bytes": self.budget_bytes,
+            "reserved_bytes": reserved,
+            "remaining_bytes": self.budget_bytes - reserved,
+            "active_heavy": active_heavy,
+            "max_heavy": self.max_heavy,
+        }
