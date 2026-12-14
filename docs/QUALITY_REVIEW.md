@@ -63,3 +63,32 @@
 4. Garder l'intégration à Supervisor.spawn() bloquée jusqu'aux tests systemd réels et gates C9/C10.
 
 - CI/local follow-up after ad2dc2a: Ubuntu `ruff check` still found RUF100 (unused I001 noqa) and two remaining direct `expected_token="test-token-value"` literals (S106). This shows the earlier fixture replacement was incomplete. Corrected in 091c7f5: noqa narrowed to S101 and both calls now use `_SAMPLE_CREDENTIAL`. Awaiting fresh Ubuntu controls and CI.
+
+
+## Mise à jour de validation — 14 décembre 2026 (référence a0ebf16)
+
+Cette section remplace les indications de validation provisoires plus anciennes ci-dessus lorsqu'elles se contredisent.
+
+- HEAD de référence vérifié avant cette mise à jour documentaire : `a0ebf16ae1d21b0b355af24256a4196eb194978c`.
+- Commit de correction code READINESS-06B : `091c7f5fb01e8b55c1847bf15cb84a28be0b7d6e`; `a0ebf16` est le commit documentaire de passation qui a suivi.
+- CI GitHub Actions run **#540**, ID `49406963034`, sur `a0ebf16` : terminé avec succès, **4/4 jobs réussis** (contrôles Windows, contrôles Ubuntu, intégration PostgreSQL et diagnostic Linux parent-death). Résultat vérifié : https://github.com/Izahba80/SENSORIQ/actions/runs/49406963034.
+- Ubuntu WSL2 : tests ciblés READINESS-05 + READINESS-06B, **40 pass**; Ruff format/check réussis. Les contrôles mypy (39 fichiers) et lint-imports (4 contrats, 0 cassé) avaient également réussi sur la révision locale documentée.
+- Windows : tests ciblés readiness, **20 pass et 20 skip attendus** pour les tests dépendant des primitives socket Unix; Ruff format/check, mypy (39 fichiers) et lint-imports (4 contrats, 0 cassé) réussis.
+- READINESS-06B : **implémentation isolée et tests ciblés validés**, mais **intégration système non réalisée**. Aucun raccordement à `Supervisor.spawn()`, `worker.py` ou au bootstrap systemd n'est attesté.
+- Les validations locales ciblées et la CI #540 ne constituent pas une preuve end-to-end du cycle de vie systemd ni de l'élimination des descendants.
+
+## État des gates après CI #540
+
+- AUD-01 à AUD-06 : **ouverts**; aucun statut n'est clos par la réussite de la CI.
+- C9/C10 : **bloquants**. Il reste à démontrer, par tests Linux systemd réels, que la mort du superviseur et du launcher entraîne la suppression du scope et de tous ses descendants.
+- La vérification d'appartenance au cgroup reste distincte de l'authentification SO_PEERCRED.
+- Le watchdog doit être évalué sur les métriques cgroup (`memory.current` / `memory.max`), pas seulement sur le RSS psutil.
+- Le chemin Windows Job Object doit rester préservé et être revalidé après toute évolution.
+- **Aucun merge vers `main` autorisé à ce stade.**
+
+## Prochaine étape d'audit
+
+1. Cartographier en lecture seule les responsabilités et PID de `Supervisor.spawn()`, `WorkerHandle`, `worker.py`, `systemd_scope_bootstrap.py`, `confine.py` et du stockage des résultats.
+2. Définir explicitement les identités launcher/worker et le propriétaire du scope avant de concevoir le raccordement READINESS-06B.
+3. Construire les tests systemd réels et les preuves C9/C10 avant toute intégration qui modifierait le cycle de vie.
+4. Traiter AUD-01 à AUD-06 un par un, avec tests de régression Windows et Linux, puis CI complète.
