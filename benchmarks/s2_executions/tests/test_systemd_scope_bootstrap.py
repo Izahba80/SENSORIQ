@@ -181,8 +181,6 @@ def test_scope_properties_rejects_noncanonical_control_group(
         stdout = f"{control_group}\n67108864\n"
         stderr = ""
 
-    monkeypatch.setattr(
-        bootstrap.subprocess, "run", lambda *args, **kwargs: InvalidControlGroup()
-    )
+    monkeypatch.setattr(bootstrap.subprocess, "run", lambda *args, **kwargs: InvalidControlGroup())
     with pytest.raises(bootstrap.ScopeVerificationError, match="ControlGroup"):
         bootstrap._scope_properties("sensoriq.scope", "/usr/bin/systemctl")
