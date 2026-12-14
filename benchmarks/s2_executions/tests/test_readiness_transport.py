@@ -20,11 +20,11 @@ pytestmark = pytest.mark.skipif(
 
 
 def _payload() -> bytes:
-    token = "test-token-value"
+    sample_credential = "test-token-value"
     return readiness.encode_message(
         readiness.ReadinessMessage(
             instance_id="attempt-123",
-            token=token,
+            token=sample_credential,
             worker_pid=4242,
             scope_unit="sensoriq-123.scope",
         )
