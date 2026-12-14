@@ -177,7 +177,7 @@ def test_scope_properties_rejects_noncanonical_control_group(
 ) -> None:
     class InvalidControlGroup:
         returncode = 0
-        stdout = f"{control_group}\\n67108864\\n"
+        stdout = f"{control_group}\n67108864\n"
         stderr = ""
 
     monkeypatch.setattr(
