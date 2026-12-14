@@ -109,8 +109,7 @@ def verify_scope(
             raise ScopeVerificationError(f"lecture de {memory_file} impossible: {error}") from error
         if actual_memory != str(expected_memory_limit_bytes):
             raise ScopeVerificationError(
-                f"memory.max incorrect: {actual_memory!r}, "
-                f"attendu {expected_memory_limit_bytes}"
+                f"memory.max incorrect: {actual_memory!r}, attendu {expected_memory_limit_bytes}"
             )
     return memory_file
 
