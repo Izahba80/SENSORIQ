@@ -166,8 +166,8 @@ def main() -> int:
             """
         )
 
-        supervisor = subprocess.Popen(
-            [sys.executable, "-c", supervisor_code],  # noqa: S603 - fixed interpreter and generated probe code.
+        supervisor = subprocess.Popen(  # noqa: S603 - fixed interpreter and generated probe code.
+            [sys.executable, "-c", supervisor_code],
             start_new_session=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -196,8 +196,13 @@ def main() -> int:
 
             show = command(
                 [
-                    systemctl, "--user", "show", unit,
-                    "--property=ControlGroup", "--property=MemoryMax", "--value",
+                    systemctl,
+                    "--user",
+                    "show",
+                    unit,
+                    "--property=ControlGroup",
+                    "--property=MemoryMax",
+                    "--value",
                 ]
             )
             if show.returncode != 0:
