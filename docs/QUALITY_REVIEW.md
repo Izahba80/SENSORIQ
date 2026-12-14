@@ -41,6 +41,7 @@
 - Commit 20b65c4 : ajout de decode_message_from_peer(), qui exige l'égalité entre worker_pid déclaré et PID du noyau.
 - Commit ff178f8 : tests transport couvrant credentials réels, UID différent, absence de SO_PEERCRED, PID annoncé falsifié et PID du pair invalide.
 - Commit cb47dc6 : correction de l'expression régulière du nom de scope après revue du contenu poussé.
+- Commit f939b00 : correction Ruff du paramètre inutilisé dans le test UID discordant.
 - À ce stade, ces commits constituent une implémentation en cours, PAS une validation. Les tests ciblés, contrôles statiques, tests Windows/Ubuntu et CI restent à exécuter.
 - Le GID est conservé comme donnée de preuve mais n'est pas comparé : aucune politique de groupe distincte n'a été définie.
 - Aucun raccordement à worker.py, systemd_scope_bootstrap.py ou Supervisor.spawn(). Le cgroup et le scope restent à vérifier indépendamment.
