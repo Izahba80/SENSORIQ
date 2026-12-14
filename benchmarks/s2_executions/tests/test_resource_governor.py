@@ -2,6 +2,7 @@
 """Tests du budget global et du plafond d'exécutions lourdes."""
 
 import multiprocessing
+import os
 import threading
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,13 @@ def _hold_sqlite_lease(database: str, ready: Any, release: Any) -> None:
     ready.set()
     release.wait(5)
     lease.release()
+
+
+def _crash_with_sqlite_lease(database: str, ready: Any) -> None:
+    governor = SQLiteResourceGovernor(database, 10_000)
+    governor.acquire(1_000, heavy=True, timeout=5, owner_id="worker-crashed")
+    ready.set()
+    os._exit(0)
 
 
 def test_budget_is_frozen_from_startup_available_memory() -> None:
@@ -208,3 +216,41 @@ def test_memory_admission_scenario_reports_third_request_waiting(tmp_path: Path)
     assert result["thread_finished"] is True
     assert result["reservations_after_cleanup"] == 0
     assert result["heavy_after_cleanup"] == 0
+
+
+
+def test_release_owner_only_releases_that_workers_reservations(tmp_path: Path) -> None:
+    database = tmp_path / "owners.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    governor.acquire(1_000, heavy=True, owner_id="worker-a")
+    governor.acquire(2_000, owner_id="worker-a")
+    governor.acquire(3_000, heavy=True, owner_id="worker-b")
+    governor.acquire(500, owner_id=None)
+
+    assert governor.release_owner("worker-a") == 2
+    state = governor.snapshot()
+    assert state["reserved_bytes"] == 3_500
+    assert state["active_heavy"] == 1
+    assert governor.release_owner("worker-a") == 0
+
+
+def test_release_owner_recovers_lease_after_confirmed_process_death(tmp_path: Path) -> None:
+    database = tmp_path / "crashed-owner.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    process = context.Process(
+        target=_crash_with_sqlite_lease,
+        args=(str(database), ready),
+    )
+    process.start()
+    assert ready.wait(5)
+    process.join(timeout=5)
+
+    assert not process.is_alive()
+    assert process.exitcode == 0
+    assert governor.snapshot()["reserved_bytes"] == 1_000
+
+    # Le superviseur n'appelle cette purge qu'après avoir confirmé la mort du processus.
+    assert governor.release_owner("worker-crashed") == 1
+    assert governor.snapshot()["reserved_bytes"] == 0
