@@ -1,12 +1,22 @@
 # ruff: noqa: S101, I001  (assert idiomatique ; import du banc isolé)
 """Tests du budget global et du plafond d'exécutions lourdes."""
 
+import multiprocessing
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from benchmarks.s2_executions.resource_governor import ResourceGovernor, SQLiteResourceGovernor
+
+
+def _hold_sqlite_lease(database: str, ready: Any, release: Any) -> None:
+    governor = SQLiteResourceGovernor(database, 10_000)
+    lease = governor.acquire(1_000, heavy=True, timeout=5)
+    ready.set()
+    release.wait(5)
+    lease.release()
 
 
 def test_budget_is_frozen_from_startup_available_memory() -> None:
@@ -146,3 +156,55 @@ def test_sqlite_governor_enforces_memory_budget_across_clients(tmp_path) -> None
     assert second_client.snapshot()["reserved_bytes"] == 4_000
     first.release()
     assert second_client.snapshot()["remaining_bytes"] == 6_000
+
+
+def test_sqlite_governor_shares_reservations_across_processes(tmp_path: Path) -> None:
+    database = tmp_path / "process-shared.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    first = governor.acquire(1_000, heavy=True)
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    release_child = context.Event()
+    process = context.Process(
+        target=_hold_sqlite_lease,
+        args=(str(database), ready, release_child),
+    )
+    process.start()
+    try:
+        assert ready.wait(5)
+        with pytest.raises(TimeoutError):
+            governor.acquire(1_000, heavy=True, timeout=0.1)
+        first.release()
+        third = governor.acquire(1_000, heavy=True, timeout=2)
+        third.release()
+    finally:
+        release_child.set()
+        first.release()
+        process.join(timeout=5)
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=5)
+
+    assert process.exitcode == 0
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_governor_rejects_inconsistent_client_configuration(tmp_path: Path) -> None:
+    database = tmp_path / "config.db"
+    SQLiteResourceGovernor(database, 10_000)
+
+    with pytest.raises(ValueError, match="configuration"):
+        SQLiteResourceGovernor(database, 20_000)
+
+
+def test_memory_admission_scenario_reports_third_request_waiting(tmp_path: Path) -> None:
+    from benchmarks.s2_executions.scenarios import QUICK, Run, memory_admission
+
+    result = memory_admission(Run(tmp_path, QUICK))
+
+    assert result["third_blocked_while_two_heavy_active"] is True
+    assert result["third_admitted_after_first_release"] is True
+    assert result["active_heavy_after_admission"] == 2
+    assert result["thread_finished"] is True
+    assert result["reservations_after_cleanup"] == 0
+    assert result["heavy_after_cleanup"] == 0
