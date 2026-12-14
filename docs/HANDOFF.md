@@ -2,9 +2,8 @@
 
 ## État de référence
 - Branche : spike/t-008-s2-v2-review.
-- HEAD avant READINESS-06A : a957e3873bc6e0f65d7480b267e3234517260f3a.
-- CI a957e38 : run 49397744792, Windows, Ubuntu, PostgreSQL et diagnostic Linux parent-death tous réussis.
 - READINESS-05 validé localement Windows et Ubuntu : 20/20 tests ciblés sur chaque OS; suites complètes 42 passés, 3 ignorés.
+- CI du commit ba2d78a : PostgreSQL integration et diagnostic Linux parent-death réussis; jobs Windows et Ubuntu échoués tous deux sur Ruff S105 dans test_readiness_transport.py.
 
 ## READINESS-06A — transport isolé ajouté
 Nouveaux fichiers :
@@ -27,12 +26,19 @@ Limites délibérées de 06A :
 - aucune intégration worker, bootstrap ou Supervisor.spawn();
 - aucun changement Windows Job Object.
 
-## Validation en attente
-Le code vient d'être ajouté à GitHub. Il n'est pas encore déclaré validé :
-1. attendre la CI du commit;
-2. sur Windows, tirer la branche puis lancer les tests ciblés et just check;
-3. sur Ubuntu, tirer la branche puis lancer les mêmes contrôles (ou commandes équivalentes si just absent);
-4. corriger les échecs avant 06B.
+## Correction CI en cours
+- Cause exacte : Ruff S105 signalait `token = "test-token-value"` dans le test; Windows et Ubuntu échouaient au même contrôle.
+- Correction poussée sur GitHub : variable locale renommée `sample_credential`; le champ `token=` du message reste inchangé.
+- Fiche qualité mise à jour pour consigner l'échec et la correction.
+- Commit de correction du code : 2e5f27215d943bba0ad6544df7c26646532eacef.
+- Commit de mise à jour de la fiche qualité : f0cf6c467e4601fafa39410d5649a5d272a8dfae.
+- La note de passation est mise à jour dans le présent commit.
+- Nouvelle CI à vérifier. Aucune validation 06A annoncée avant CI verte et tests locaux Windows + Ubuntu.
+
+## Étapes immédiates
+1. Vérifier la CI de la dernière tête de branche.
+2. Si verte, demander les tests ciblés et contrôles complets sur Windows et Ubuntu.
+3. Corriger tout échec local avant de commencer 06B.
 
 ## Risques bloquants
 AUD-01 à AUD-06 ouverts. Les tests réels C9/C10 doivent démontrer la disparition du scope et des descendants après mort du superviseur/launcher. PDEATHSIG seul n'est pas une preuve. Aucun merge vers main sans validation et accord explicite.
