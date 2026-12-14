@@ -124,7 +124,7 @@ def test_verify_scope_rejects_systemd_property_mismatch(
     [
         "bad unit",
         "../sensoriq.scope",
-        "/tmp/sensoriq.scope",
+        "/opt/sensoriq.scope",
         "--help.scope",
         "sensoriq.scope/other",
         ".scope",
