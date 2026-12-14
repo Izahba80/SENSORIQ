@@ -147,10 +147,16 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 CREATE TABLE IF NOT EXISTS resource_reservation (
                     lease_id TEXT PRIMARY KEY,
                     estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0),
-                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1))
+                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
+                    owner_id TEXT
                 )
                 """
             )
+            reservation_columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
+            }
+            if "owner_id" not in reservation_columns:
+                conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_governor_config (
@@ -192,6 +198,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         *,
         heavy: bool = False,
         timeout: float | None = None,
+        owner_id: str | None = None,
     ) -> ResourceLease:
         import time
         import uuid
@@ -218,8 +225,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 ):
                     conn.execute(
                         "INSERT INTO resource_reservation "
-                        "(lease_id, estimated_bytes, heavy) VALUES (?, ?, ?)",
-                        (lease_id, estimated_bytes, int(heavy)),
+                        "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
+                        (lease_id, estimated_bytes, int(heavy), owner_id),
                     )
                     conn.execute("COMMIT")
                     lease = ResourceLease(self, estimated_bytes, heavy)
@@ -243,6 +250,23 @@ class SQLiteResourceGovernor(ResourceGovernor):
         finally:
             conn.close()
         lease._released = True
+
+    def release_owner(self, owner_id: str) -> int:
+        """Libère toutes les réservations d'un propriétaire après arrêt confirmé du processus.
+
+        Cette méthode ne doit jamais être appelée sur la seule base d'un heartbeat expiré :
+        le superviseur doit d'abord avoir confirmé que le processus propriétaire est mort.
+        """
+        if not owner_id:
+            raise ValueError("owner_id doit être non vide")
+        conn = self._connect()
+        try:
+            cursor = conn.execute(
+                "DELETE FROM resource_reservation WHERE owner_id = ?", (owner_id,)
+            )
+            return cursor.rowcount
+        finally:
+            conn.close()
 
     def snapshot(self) -> dict[str, int]:
         conn = self._connect()
