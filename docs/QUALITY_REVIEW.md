@@ -2,10 +2,10 @@
 
 ## Référence
 - Branche : spike/t-008-s2-v2-review.
-- HEAD avant READINESS-06A : a957e3873bc6e0f65d7480b267e3234517260f3a.
-- CI du commit a957e38 : run 49397744792, 4/4 jobs réussis (Windows, Ubuntu, PostgreSQL, diagnostic Linux systemd).
-- READINESS-05 : codec validé localement sur Windows et Ubuntu; 20/20 tests ciblés sur chaque plateforme; suites pytest 42 passés et 3 ignorés.
-- Les 3 tests ignorés localement : bundle web non construit (1), variable SENSORIQ_TEST_POSTGRES_URL absente (2). Le job PostgreSQL CI dédié est vert.
+- READINESS-05 : codec validé localement sur Windows et Ubuntu; 20/20 tests ciblés sur chaque plateforme.
+- READINESS-06A : transport Unix validé par confirmation explicite de l'utilisateur après les contrôles locaux et la CI. Le transport 06A ne contrôlait pas encore l'identité du pair.
+- Les trois tests ignorés dans la suite pytest locale sont liés au bundle web non construit (1) et à l'absence de SENSORIQ_TEST_POSTGRES_URL (2); le job PostgreSQL CI dédié constitue le contrôle séparé.
+- Dernier HEAD de référence avant 06B : c3de7af1acd430154f3f4d0ce601533541472796.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
@@ -21,26 +21,38 @@
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
 | LINT-07 | P2 | test_readiness.py avait échoué à Ruff check (I001, S106, S101). | Imports, assertion et réutilisation du jeton corrigés. | Corrigé |
 | TEST-08 | P2 | Test de dépassement encode échouait avant le garde-fou global. | Garde-fou isolé par monkeypatch. | Corrigé |
-| LINT-09 | P2 | Le test readiness transport affectait une chaîne littérale à une variable nommée token; Ruff S105 échouait sur Windows et Ubuntu. | Renommer la variable locale en sample_credential, sans modifier le champ token du message. | Corrigé, CI à relancer |
+| LINT-09 | P2 | Le test readiness transport affectait une chaîne littérale à une variable nommée token; Ruff S105 échouait. | Renommer la variable locale en sample_credential. | Corrigé |
 
 ## READINESS-05 — codec
 - Module : benchmarks/s2_executions/readiness.py.
 - Tests : benchmarks/s2_executions/tests/test_readiness.py.
 - Contrat : JSON UTF-8 borné à 4096 octets, schéma exact, version, champs bornés, PID strict, scope validé et comparaison du jeton/identifiants.
-- Résultats : 20/20 tests ciblés sur Windows et Ubuntu; contrôles statiques et tests complets réussis.
+- Résultats antérieurs : 20/20 tests ciblés sur Windows et Ubuntu; contrôles statiques et tests complets réussis.
 
 ## READINESS-06A — transport socket Unix isolé
 - Modules : benchmarks/s2_executions/readiness_transport.py et tests/test_readiness_transport.py.
 - Contrat : socket AF_UNIX/SOCK_STREAM, répertoire temporaire privé, permissions POSIX 0700/0600, préfixe réseau de 4 octets, corps limité à MAX_MESSAGE_BYTES avant lecture, lecture exacte, délai monotone, acceptation unique et nettoyage idempotent.
-- Le transport transmet un payload brut : il ne décode pas le message, n'authentifie pas les credentials du pair et ne vérifie ni PID ni cgroup.
-- Tests ajoutés : aller-retour client/serveur, permissions, seconde réception, longueur nulle/surdimensionnée, trame tronquée, timeout et payload/timeout invalides.
-- CI du commit ba2d78a : PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échoués sur le même lint Ruff S105 (variable token affectée à une chaîne de test).
-- Correction poussée après ce run : variable renommée sample_credential dans le test. Nouvelle CI requise; ne pas déclarer 06A validé avant CI verte et résultats locaux Windows/Ubuntu.
+- Le transport 06A transmettait un payload brut sans contrôle des credentials du pair, du PID ou du cgroup.
+- La correction Ruff S105 (variable sample_credential) a été poussée; l'utilisateur a ensuite confirmé que l'étape 06A et sa CI étaient validées.
+
+## READINESS-06B — authentification du pair Linux
+- Sonde utilisateur sous WSL2 Linux : AF_UNIX=True, SO_PEERCRED=True; getsockopt(SOL_SOCKET, SO_PEERCRED) a retourné le PID 3048, UID 1000 et GID 1000 attendus. Résultat confirmé : SO_PEERCRED VALIDE.
+- Commit 344a164 : ajout de PeerCredentials et ReadinessFrame; lecture du triplet PID/UID/GID du socket accepté; refus fermé si SO_PEERCRED absent ou illisible; UID du pair comparé à os.geteuid().
+- Commit 20b65c4 : ajout de decode_message_from_peer(), qui exige l'égalité entre worker_pid déclaré et PID du noyau.
+- Commit ff178f8 : tests transport couvrant credentials réels, UID différent, absence de SO_PEERCRED, PID annoncé falsifié et PID du pair invalide.
+- Commit cb47dc6 : correction de l'expression régulière du nom de scope après revue du contenu poussé.
+- À ce stade, ces commits constituent une implémentation en cours, PAS une validation. Les tests ciblés, contrôles statiques, tests Windows/Ubuntu et CI restent à exécuter.
+- Le GID est conservé comme donnée de preuve mais n'est pas comparé : aucune politique de groupe distincte n'a été définie.
+- Aucun raccordement à worker.py, systemd_scope_bootstrap.py ou Supervisor.spawn(). Le cgroup et le scope restent à vérifier indépendamment.
 
 ## Risques et gates
 - AUD-01 à AUD-06 restent ouverts.
 - C9/C10 restent bloquants : prouver que la mort du superviseur et du launcher retire le scope et tous ses descendants. PDEATHSIG seul ne suffit pas.
-- Windows Job Object inchangé. Aucun raccordement à Supervisor.spawn(). Pas de fusion vers main.
+- Windows Job Object inchangé. Aucun merge vers main.
+- La présence de SO_PEERCRED dans WSL2 prouve le support du noyau de cet environnement; elle ne prouve pas le fonctionnement sur toutes les distributions/hôtes Linux.
 
 ## Prochaine étape
-Vérifier la CI du commit de correction, valider 06A sur Windows et Ubuntu, puis 06B : credentials du pair (SO_PEERCRED Linux), PID réel, identité de tentative et scope. Ensuite contrôleur simulé, tests systemd réels et gates C9/C10.
+1. Exécuter les tests ciblés READINESS-05/06B et les contrôles statiques sur Ubuntu.
+2. Corriger chaque échec avant la validation Windows/CI.
+3. Vérifier ensuite le comportement Windows (tests Unix correctement ignorés si SO_PEERCRED absent), la CI complète et les preuves cgroup.
+4. Garder l'intégration à Supervisor.spawn() bloquée jusqu'aux tests systemd réels et gates C9/C10.
