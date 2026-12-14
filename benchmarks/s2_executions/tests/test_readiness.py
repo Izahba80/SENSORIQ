@@ -1,0 +1,93 @@
+"""Tests unitaires du codec readiness systemd."""
+
+import json
+
+import pytest
+
+from benchmarks.s2_executions import readiness
+
+
+def _message(**overrides: object) -> readiness.ReadinessMessage:
+    values: dict[str, object] = {
+        "instance_id": "attempt-123",
+        "token": "secret-random-token",
+        "worker_pid": 4242,
+        "scope_unit": "sensoriq-123.scope",
+    }
+    values.update(overrides)
+    return readiness.ReadinessMessage(**values)  # type: ignore[arg-type]
+
+
+def _decode(payload: bytes) -> readiness.ReadinessMessage:
+    return readiness.decode_message(
+        payload,
+        expected_instance_id="attempt-123",
+        expected_token="secret-random-token",
+        expected_scope_unit="sensoriq-123.scope",
+    )
+
+
+def test_readiness_message_round_trip() -> None:
+    message = _message()
+    assert _decode(readiness.encode_message(message)) == message
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("instance_id", "", "instance_id"),
+        ("token", "", "token"),
+        ("worker_pid", 1, "PID"),
+        ("worker_pid", True, "PID"),
+        ("scope_unit", "../bad.scope", "scope"),
+        ("scope_unit", "bad unit.scope", "scope"),
+    ],
+)
+def test_encode_rejects_invalid_fields(field: str, value: object, error: str) -> None:
+    with pytest.raises(readiness.ReadinessProtocolError, match=error):
+        readiness.encode_message(_message(**{field: value}))
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("instance_id", "other-attempt", "instance"),
+        ("token", "wrong-token", "jeton"),
+        ("scope_unit", "other.scope", "scope"),
+        ("worker_pid", 0, "PID"),
+        ("version", 99, "version"),
+    ],
+)
+def test_decode_rejects_untrusted_identity(field: str, value: object, error: str) -> None:
+    payload = json.loads(readiness.encode_message(_message()))
+    payload[field] = value
+    with pytest.raises(readiness.ReadinessProtocolError, match=error):
+        _decode(json.dumps(payload).encode())
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"",
+        b"not-json",
+        b"[]",
+        b'{"version":1,"version":1}',
+        b'{"version":true}',
+        b" " * (readiness.MAX_MESSAGE_BYTES + 1),
+    ],
+)
+def test_decode_rejects_malformed_or_oversized_payload(payload: bytes) -> None:
+    with pytest.raises(readiness.ReadinessProtocolError):
+        _decode(payload)
+
+
+def test_decode_rejects_unknown_or_missing_fields() -> None:
+    payload = json.loads(readiness.encode_message(_message()))
+    del payload["token"]
+    with pytest.raises(readiness.ReadinessProtocolError, match="schéma"):
+        _decode(json.dumps(payload).encode())
+
+
+def test_encode_rejects_oversized_message() -> None:
+    with pytest.raises(readiness.ReadinessProtocolError, match="volumineux"):
+        readiness.encode_message(_message(instance_id="x" * 4090))

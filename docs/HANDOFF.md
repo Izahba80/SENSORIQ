@@ -1,37 +1,23 @@
 # Note de passation — T-008 S2
 
-## État du dépôt
+## État
 - Branche : spike/t-008-s2-v2-review.
-- HEAD avant TESTPLAN-04 : d14c3400d7d58221988743e0b123ff2ac9ad82e2.
-- CI exacte : run 49391083325, 4/4 jobs réussis (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death).
-- Aucun changement de code d'exécution dans les lots documentaires récents.
-- Ne pas fusionner vers main avant clôture et validation explicite.
+- Dernier commit de référence avant READINESS-05 : 4b0d0c795be698203f303e33d2c5a2411339b991.
+- CI précédente connue : run 49391083325, 4/4 jobs réussis sur d14c340.
+- READINESS-05 ajoute un codec pur; sa CI doit encore être observée.
+- Aucun raccordement à Supervisor.spawn(); aucune socket créée.
+- Ne pas fusionner vers main avant la clôture des gates.
 
-## État technique
-Le bootstrap systemd n'est pas intégré à Supervisor.spawn(). Le probe existant ne prouve pas le chemin complet superviseur → launcher → scope → bootstrap → worker.
+## READINESS-05
+Module benchmarks/s2_executions/readiness.py et tests/test_readiness.py.
+Le codec vérifie schéma exact, version, limites de taille, champs, PID, scope, instance et jeton. Il ne prouve pas l'identité du pair, l'existence du PID, l'appartenance cgroup ou la readiness réelle.
 
-## Risques bloquants
-1. Distinguer launcher PID, worker PID et scope unit.
-2. Ne pas traiter le PID launcher comme PID worker.
-3. Readiness liée à une instance et vérifiée avant retour du handle.
-4. Bootstrap vérifie scope/cgroup et MemoryMax avant exec.
-5. Annulation et arrêt portent sur le scope entier.
-6. Watchdog systemd lit memory.current.
-7. Prouver la mort du superviseur et du launcher; un scope survivant au client systemd-run exige un mécanisme de nettoyage indépendant.
-8. Chemin Windows Job Object inchangé.
+## Risques toujours ouverts
+1. Séparer PID launcher, PID worker et unité scope.
+2. Prouver la chaîne complète superviseur → launcher → systemd scope → bootstrap → worker.
+3. Prouver le nettoyage à la mort du superviseur et du launcher (gates bloquants).
+4. Vérifier cgroup et MemoryMax; watchdog basé sur memory.current.
+5. Conserver intégralement le chemin Windows Job Object.
 
-## Documents
-- docs/QUALITY_REVIEW.md : registre.
-- docs/adr/0010-systemd-worker-lifecycle.md : conception.
-- docs/design/T-008-S2-systemd-test-plan.md : tests et gates.
-- docs/tasks/T-008.md : spécification du spike.
-- CHANGELOG-T008.md : historique.
-
-## Prochaine séquence
-1. Implémenter le protocole readiness isolé et les tests unitaires.
-2. Implémenter le contrôleur launcher derrière une interface dédiée et les tests simulés.
-3. Prouver les cas réels systemd de mort superviseur/launcher avant connexion à Supervisor.spawn().
-4. Connecter le contrôleur au superviseur après réussite des gates.
-5. Adapter handle, arrêt, attente et watchdog sans régression Windows.
-6. Exécuter CI Linux/Windows/PostgreSQL; ensuite validation locale Windows/Ubuntu.
-7. Préparer la décision de fusion seulement après revue du diff.
+## Prochaine étape
+Exécuter Ruff et pytest ciblé sur readiness. Corriger tout échec avant d'ajouter le transport socket Unix et ses tests de permissions/credentials/timeout. Ensuite seulement, construire le contrôleur launcher.
