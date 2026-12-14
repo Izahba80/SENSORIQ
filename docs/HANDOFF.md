@@ -1,14 +1,17 @@
 # Note de passation — T-008 S2
 
-## État
+## État confirmé
 - Branche : spike/t-008-s2-v2-review.
-- HEAD examiné : a2fa3793dcaa4b965e17cde0fd85de2d6a1d0628.
-- CI : run 49394980259. PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent sur `test_encode_rejects_oversized_message`.
-- Cause : le test utilisait `instance_id="x" * 4090`, alors que la validation du champ limite sa longueur à 256. Le test échouait donc avant le contrôle de taille global.
-- Correctif préparé : encoder un message valide, réduire temporairement `MAX_MESSAGE_BYTES` à `len(payload) - 1` avec `monkeypatch`, puis vérifier le rejet. Le contrat de production de 4096 octets n'est pas modifié.
-- CI du correctif à vérifier. Aucun test local n'a été exécuté dans cet environnement.
+- HEAD de référence : 44328f983ce10ee1b6b4f3f10d9941ff9ddaef20.
+- CI run 49395613205 : 4/4 jobs principaux réussis (Windows, Ubuntu, PostgreSQL, diagnostic Linux systemd).
+- Diagnostic strict séparé run 49395613231 : réussi.
+- Validation locale Windows sur 44328f9 : 20/20 tests READINESS; `just check` réussi; suite pytest 42 passés, 3 ignorés.
+- Validation locale Ubuntu sur 44328f9 : 20/20 tests READINESS; Ruff format (120 fichiers), Ruff check, mypy (39 fichiers), import-linter (4 contrats) réussis; pytest 42 passés, 3 ignorés.
+- Sur Ubuntu, `just` n'est pas installé. Les cinq commandes correspondant exactement aux dépendances de la recette `check` du `justfile` ont été lancées manuellement et ont réussi.
+- Les trois tests ignorés localement concernent le bundle web absent (1) et la variable `SENSORIQ_TEST_POSTGRES_URL` absente (2). Le job PostgreSQL CI dédié est vert.
+- READINESS-05 est validé localement sur les deux systèmes.
 - Aucun raccordement à Supervisor.spawn(); aucune socket créée.
-- Ne pas fusionner vers main avant clôture des gates.
+- Ne pas fusionner vers main avant clôture des gates et accord explicite.
 
 ## READINESS-05
 Module `benchmarks/s2_executions/readiness.py` et tests `benchmarks/s2_executions/tests/test_readiness.py`.
@@ -16,10 +19,12 @@ Le codec vérifie schéma exact, version, limites de taille, champs, PID, scope,
 
 ## Risques toujours ouverts
 1. Séparer PID launcher, PID worker et unité scope.
-2. Prouver la chaîne complète superviseur → launcher → systemd scope → bootstrap → worker.
-3. Prouver le nettoyage à la mort du superviseur et du launcher (gates bloquants).
+2. Prouver la chaîne complète superviseur → launcher → scope → bootstrap → worker.
+3. Prouver le nettoyage à la mort du superviseur et du launcher (gates bloquants C9/C10).
 4. Vérifier cgroup et MemoryMax; watchdog basé sur memory.current.
 5. Conserver intégralement le chemin Windows Job Object.
 
-## Prochaine étape
-Vérifier la CI du correctif TEST-08. Si elle est verte, commencer le transport socket Unix dans un lot isolé, avec permissions, credentials du pair, timeout et tests à usage unique. Ne pas intégrer encore au superviseur.
+## Prochaine étape : READINESS-06
+Étudier le contrat socket Unix, puis créer un transport isolé : répertoire 0700, socket 0600, jeton aléatoire par tentative et usage unique, credentials du pair, validation PID/scope, limite 4 Kio, timeout monotone et nettoyage garanti.
+Ordre : tests unitaires déterministes, tests du transport, contrôleur simulé, puis tests réels Linux/systemd. Ne pas raccorder à Supervisor.spawn() tant que les contrôles d'identité, d'ownership et de nettoyage ne sont pas prouvés.
+Les tests réels C9/C10 doivent démontrer la disparition du scope et de tous les descendants après mort du superviseur et du launcher. Un PDEATHSIG seul ne constitue pas une preuve. Windows Job Object reste inchangé.
