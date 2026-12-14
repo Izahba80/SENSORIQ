@@ -166,5 +166,7 @@ def test_invalid_timeout_is_rejected(timeout: object) -> None:
 def test_client_rejects_invalid_payload(payload: object, tmp_path: Path) -> None:
     with pytest.raises(readiness_transport.ReadinessTransportError, match="payload"):
         readiness_transport.send_readiness(
-            tmp_path / "missing.sock", payload, timeout=1  # type: ignore[arg-type]
+            tmp_path / "missing.sock",
+            payload,
+            timeout=1,  # type: ignore[arg-type]
         )

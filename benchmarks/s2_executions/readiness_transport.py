@@ -46,9 +46,13 @@ def _recv_exact(connection: socket.socket, size: int, deadline: float) -> bytes:
         except TimeoutError:
             raise
         except OSError as error:
-            raise ReadinessTransportError(f"lecture socket readiness impossible: {error}") from error
+            raise ReadinessTransportError(
+                f"lecture socket readiness impossible: {error}"
+            ) from error
         if not chunk:
-            raise ReadinessTransportError("connexion readiness interrompue avant la fin de la trame")
+            raise ReadinessTransportError(
+                "connexion readiness interrompue avant la fin de la trame"
+            )
         chunks.extend(chunk)
     return bytes(chunks)
 
@@ -85,7 +89,9 @@ class UnixReadinessServer:
             self._listener = listener
         except (OSError, NotImplementedError) as error:
             self.close()
-            raise ReadinessTransportError(f"création du canal readiness impossible: {error}") from error
+            raise ReadinessTransportError(
+                f"création du canal readiness impossible: {error}"
+            ) from error
 
     @property
     def socket_path(self) -> Path:
@@ -115,7 +121,9 @@ class UnixReadinessServer:
                     raise ReadinessTransportError("longueur de trame readiness invalide")
                 return _recv_exact(connection, length, deadline)
             except TimeoutError as error:
-                raise ReadinessTransportError("expiration du délai de réception readiness") from error
+                raise ReadinessTransportError(
+                    "expiration du délai de réception readiness"
+                ) from error
         finally:
             if connection is not None:
                 connection.close()
