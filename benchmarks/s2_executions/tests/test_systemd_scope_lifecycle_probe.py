@@ -1,9 +1,10 @@
 """Tests du contrat de sortie du probe systemd : aucun scope réel n'est créé."""
 
+# ruff: noqa: S101
+
 from __future__ import annotations
 
 import pytest
-
 from benchmarks.s2_executions import systemd_scope_lifecycle_probe as probe
 
 
