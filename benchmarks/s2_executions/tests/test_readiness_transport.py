@@ -1,6 +1,6 @@
 """Tests déterministes du transport socket Unix et de l'authentification du pair."""
 
-# ruff: noqa: I001, S101
+# ruff: noqa: S101
 
 import os
 import socket
@@ -214,7 +214,7 @@ def test_protocol_rejects_claimed_pid_different_from_kernel_peer() -> None:
             payload,
             peer_pid=os.getpid(),
             expected_instance_id="attempt-123",
-            expected_token="test-token-value",
+            expected_token=_SAMPLE_CREDENTIAL,
             expected_scope_unit="sensoriq-123.scope",
         )
 
@@ -225,7 +225,7 @@ def test_protocol_rejects_invalid_peer_pid() -> None:
             _payload(),
             peer_pid=True,
             expected_instance_id="attempt-123",
-            expected_token="test-token-value",
+            expected_token=_SAMPLE_CREDENTIAL,
             expected_scope_unit="sensoriq-123.scope",
         )
 
