@@ -11,9 +11,9 @@ import argparse
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from shutil import which
-from collections.abc import Sequence
 
 
 class ScopeVerificationError(RuntimeError):
