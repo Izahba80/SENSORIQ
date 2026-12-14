@@ -185,9 +185,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     "SELECT COALESCE(SUM(estimated_bytes), 0), "
                     "COALESCE(SUM(heavy), 0) FROM resource_reservation"
                 ).fetchone()
-                if (
-                    reserved + estimated_bytes <= self.budget_bytes
-                    and (not heavy or active_heavy < self.max_heavy)
+                if reserved + estimated_bytes <= self.budget_bytes and (
+                    not heavy or active_heavy < self.max_heavy
                 ):
                     conn.execute(
                         "INSERT INTO resource_reservation "
