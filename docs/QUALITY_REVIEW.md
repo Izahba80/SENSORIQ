@@ -61,3 +61,5 @@
 2. Corriger chaque échec avant la validation Windows/CI.
 3. Vérifier ensuite le comportement Windows (tests Unix correctement ignorés si SO_PEERCRED absent), la CI complète et les preuves cgroup.
 4. Garder l'intégration à Supervisor.spawn() bloquée jusqu'aux tests systemd réels et gates C9/C10.
+
+- CI/local follow-up after ad2dc2a: Ubuntu `ruff check` still found RUF100 (unused I001 noqa) and two remaining direct `expected_token="test-token-value"` literals (S106). This shows the earlier fixture replacement was incomplete. Corrected in 091c7f5: noqa narrowed to S101 and both calls now use `_SAMPLE_CREDENTIAL`. Awaiting fresh Ubuntu controls and CI.
