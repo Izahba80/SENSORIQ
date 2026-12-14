@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 4096
-_SCOPE_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\.scope\Z")
+_SCOPE_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\\.scope\\Z")
 
 
 class ReadinessProtocolError(ValueError):
@@ -108,3 +108,27 @@ def decode_message(
     if not hmac.compare_digest(scope_unit, expected_scope_unit):
         raise ReadinessProtocolError("scope readiness inattendu")
     return ReadinessMessage(instance_id, token, pid, scope_unit)
+
+
+def decode_message_from_peer(
+    payload: bytes,
+    *,
+    peer_pid: int,
+    expected_instance_id: str,
+    expected_token: str,
+    expected_scope_unit: str,
+) -> ReadinessMessage:
+    """Authentifie le protocole et lie le PID déclaré au PID noyau du pair."""
+    if isinstance(peer_pid, bool) or not isinstance(peer_pid, int) or peer_pid <= 1:
+        raise ReadinessProtocolError("PID du pair readiness invalide")
+    message = decode_message(
+        payload,
+        expected_instance_id=expected_instance_id,
+        expected_token=expected_token,
+        expected_scope_unit=expected_scope_unit,
+    )
+    if message.worker_pid != peer_pid:
+        raise ReadinessProtocolError(
+            "PID worker déclaré différent du PID réel du pair"
+        )
+    return message
