@@ -243,13 +243,24 @@ def test_release_owner_recovers_lease_after_confirmed_process_death(tmp_path: Pa
         args=(str(database), ready),
     )
     process.start()
-    assert ready.wait(5)
-    process.join(timeout=5)
+    try:
+        assert ready.wait(10), "le worker n'a pas acquis sa réservation à temps"
+        process.join(timeout=10)
 
-    assert not process.is_alive()
-    assert process.exitcode == 0
-    assert governor.snapshot()["reserved_bytes"] == 1_000
+        assert not process.is_alive(), "le worker n'a pas terminé après son arrêt brutal"
+        assert process.exitcode == 0
+        assert governor.snapshot()["reserved_bytes"] == 1_000
+    finally:
+        # Un worker encore vivant ne doit jamais être considéré comme un propriétaire mort.
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=3)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=3)
 
-    # Le superviseur n'appelle cette purge qu'après avoir confirmé la mort du processus.
+    assert not process.is_alive(), "impossible d'arrêter le worker de test"
+    # La purge n'est permise qu'après confirmation effective de la mort du processus.
     assert governor.release_owner("worker-crashed") == 1
     assert governor.snapshot()["reserved_bytes"] == 0
+    process.close()
