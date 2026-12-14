@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from benchmarks.s2_executions import systemd_scope_bootstrap as bootstrap
-
 import pytest
+
+from benchmarks.s2_executions import systemd_scope_bootstrap as bootstrap
 
 
 class FakeCompletedProcess:
