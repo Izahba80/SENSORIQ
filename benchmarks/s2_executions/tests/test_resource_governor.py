@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from benchmarks.s2_executions.resource_governor import ResourceGovernor
+from benchmarks.s2_executions.resource_governor import ResourceGovernor, SQLiteResourceGovernor
 
 
 def test_budget_is_frozen_from_startup_available_memory() -> None:
@@ -99,3 +99,51 @@ def test_invalid_governor_configuration_is_rejected(
             budget_fraction=fraction,
             max_heavy=max_heavy,
         )
+
+
+def test_sqlite_governor_shares_heavy_limit_between_independent_clients(tmp_path) -> None:
+    database = tmp_path / "governor.db"
+    first_client = SQLiteResourceGovernor(database, 10_000)
+    second_client = SQLiteResourceGovernor(database, 10_000)
+    first = first_client.acquire(1_000, heavy=True)
+    second = second_client.acquire(1_000, heavy=True)
+    entered = threading.Event()
+    release_third = threading.Event()
+
+    def third_client() -> None:
+        with SQLiteResourceGovernor(database, 10_000).acquire(
+            1_000, heavy=True, timeout=2
+        ):
+            entered.set()
+            release_third.wait(2)
+
+    thread = threading.Thread(target=third_client)
+    thread.start()
+    try:
+        assert not entered.wait(0.1)
+        assert first_client.snapshot()["active_heavy"] == 2
+        first.release()
+        assert entered.wait(1)
+        assert second_client.snapshot()["active_heavy"] == 2
+    finally:
+        release_third.set()
+        first.release()
+        second.release()
+        thread.join(timeout=2)
+
+    assert not thread.is_alive()
+    assert first_client.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_governor_enforces_memory_budget_across_clients(tmp_path) -> None:
+    database = tmp_path / "budget.db"
+    first_client = SQLiteResourceGovernor(database, 10_000)
+    second_client = SQLiteResourceGovernor(database, 10_000)
+    first = first_client.acquire(4_000)
+
+    with pytest.raises(TimeoutError):
+        second_client.acquire(2_001, timeout=0)
+
+    assert second_client.snapshot()["reserved_bytes"] == 4_000
+    first.release()
+    assert second_client.snapshot()["remaining_bytes"] == 6_000
