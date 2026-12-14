@@ -209,11 +209,12 @@ def test_linux_parent_death_does_not_kill_detached_descendant(tmp_path: Path) ->
 
 
 def _process_gone(pid: int) -> bool:
+    """Un PID encore présent, y compris zombie, ne compte pas comme disparu."""
     try:
-        proc = psutil.Process(pid)
-        return proc.status() == psutil.STATUS_ZOMBIE
+        psutil.Process(pid)
     except psutil.NoSuchProcess:
         return True
+    return False
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="PR_SET_PDEATHSIG est propre à Linux")
