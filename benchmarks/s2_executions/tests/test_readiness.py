@@ -3,14 +3,13 @@
 import json
 
 import pytest
-
 from benchmarks.s2_executions import readiness
 
 
 def _message(**overrides: object) -> readiness.ReadinessMessage:
     values: dict[str, object] = {
         "instance_id": "attempt-123",
-        "token": "secret-random-token",
+        "token": "test-token-value",
         "worker_pid": 4242,
         "scope_unit": "sensoriq-123.scope",
     }
@@ -22,14 +21,16 @@ def _decode(payload: bytes) -> readiness.ReadinessMessage:
     return readiness.decode_message(
         payload,
         expected_instance_id="attempt-123",
-        expected_token="secret-random-token",
+        expected_token="test-token-value",
         expected_scope_unit="sensoriq-123.scope",
     )
 
 
 def test_readiness_message_round_trip() -> None:
     message = _message()
-    assert _decode(readiness.encode_message(message)) == message
+    decoded = _decode(readiness.encode_message(message))
+    if decoded != message:
+        pytest.fail("le message décodé diffère du message initial")
 
 
 @pytest.mark.parametrize(
