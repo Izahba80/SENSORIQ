@@ -4,7 +4,7 @@
 - Branche : spike/t-008-s2-v2-review.
 - READINESS-05 : validé localement Windows et Ubuntu, 20/20 tests ciblés sur chaque OS.
 - READINESS-06A : validé selon la confirmation explicite de l'utilisateur après les contrôles locaux et la CI.
-- Dernier HEAD de code READINESS-06B : f939b005a95ddd9582556f92866115e9ba02f1e8.
+- Dernier HEAD de code READINESS-06B : b1c4686801c4b9d11286da067ae7cb149eb1066a.
 
 ## READINESS-06A — transport isolé
 Fichiers :
@@ -33,6 +33,7 @@ Implémentation poussée sur la branche :
 - ff178f8 : nouveaux tests pour credentials réels, UID discordant, SO_PEERCRED absent, PID déclaré discordant et PID du pair invalide.
 - cb47dc6 : correction de la regex du nom de scope après vérification du fichier.
 - f939b00 : correction Ruff du paramètre inutilisé dans le test UID discordant.
+- 26d11a2 et b1c4686 : correction des deux lignes Ruff format signalées par la CI Ubuntu.
 
 Contrat d'utilisation futur :
 1. Le serveur reçoit un ReadinessFrame.
@@ -47,7 +48,7 @@ Limites :
 - Aucun changement à worker.py, systemd_scope_bootstrap.py, supervisor.py ou au chemin Windows Job Object.
 
 ## Validation restante immédiate
-Les commits 344a164, 20b65c4, ff178f8, cb47dc6 et f939b00 ne sont pas encore validés par les tests. Sur Ubuntu :
+CI run 49406173364 a signalé deux lignes non formatées dans readiness.py et readiness_transport.py; les corrections sont poussées dans 26d11a2 et b1c4686. Windows et PostgreSQL avaient été annulés avant validation. Les commits de code restent à valider par les tests. Sur Ubuntu :
 1. synchroniser la branche;
 2. lancer les tests ciblés readiness codec et transport;
 3. lancer Ruff format/check, mypy et lint-imports;
