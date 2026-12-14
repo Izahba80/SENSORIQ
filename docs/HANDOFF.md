@@ -91,3 +91,21 @@ SO_PEERCRED authentifie l'identité noyau du pair; il ne prouve pas son apparten
 
 ### Décision de fusion
 AUD-01 à AUD-06 restent **ouverts** et C9/C10 restent **bloquants**. La CI #540 verte ne lève aucun de ces risques. Ne pas fusionner vers `main` avant les preuves end-to-end, la revue finale des différences et l'accord explicite de l'utilisateur.
+
+
+## Cartographie du cycle de lancement — 14 décembre 2026
+
+Revue en lecture seule du code et des tests sur le HEAD précédent `5d5b45586f4e7589ff563f1e99f3449af8f613df` :
+
+- Le chemin courant de `Supervisor.spawn()` lance directement `python -m benchmarks.s2_executions.worker`. Le `Popen` est stocké dans `WorkerHandle`; liveness, wait, kill et mesure RSS utilisent son PID.
+- Sous POSIX, `_posix.spawn()` crée une nouvelle session. Le worker installe PR_SET_PDEATHSIG avant le travail; son gestionnaire tue le groupe de processus. Un descendant qui crée sa propre session/groupe peut échapper à ce mécanisme.
+- `systemd_scope_bootstrap.py` sait vérifier le scope et `memory.max`, puis faire `execvpe()` en conservant son PID. Il n'est actuellement pas appelé par `Supervisor.spawn()`.
+- `confine.launch_confined()` attache et valide le PID initial renvoyé par `Popen`, puis le libère; ce contrat est à réexaminer si le processus initial devient un launcher.
+- Le probe systemd possède sa propre chaîne supervisor → launcher → client systemd-run → worker + enfant détaché. Il n'est pas le chemin de production.
+- Les tests `test_systemd_scope_bootstrap.py` sont explicitement isolés : aucun scope réel n'est créé; les appels systemd et fichiers cgroup sont simulés.
+- Le watchdog courant utilise `tree_rss_mb(popen.pid)` (psutil). Le chemin de production observé ne lit pas `memory.current`.
+
+### Décision de conception à prendre avant toute modification
+Ne pas raccorder READINESS-06B avant d'avoir défini les identités et responsabilités distinctes : processus superviseur, processus launcher, PID du worker après bootstrap/exec, unité/scope systemd et conteneur de confinement. Il faut aussi définir qui demande l'arrêt du scope quand le superviseur ou le launcher disparaît et comment le superviseur retrouve le vrai worker pour liveness, statistiques, mémoire, arrêt et récupération des résultats.
+
+Cette cartographie confirme les risques AUD-01 à AUD-06, mais ne les ferme pas. Elle ne démontre ni C9 ni C10. Aucune modification de code n'a été faite; préserver le chemin Windows Job Object pendant la conception.
