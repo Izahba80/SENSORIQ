@@ -18,8 +18,8 @@ from typing import Any
 
 import psutil
 from benchmarks.s2_executions import limits, objects, platform_ops, store
-from benchmarks.s2_executions.supervisor import REPO_ROOT, Supervisor
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
+from benchmarks.s2_executions.supervisor import REPO_ROOT, Supervisor
 
 
 @dataclass(frozen=True)
