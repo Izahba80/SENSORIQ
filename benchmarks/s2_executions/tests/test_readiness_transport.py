@@ -1,6 +1,6 @@
 """Tests déterministes du transport socket Unix readiness."""
 
-# ruff: noqa: S101
+# ruff: noqa: I001, S101
 
 import os
 import socket
@@ -20,10 +20,11 @@ pytestmark = pytest.mark.skipif(
 
 
 def _payload() -> bytes:
+    token = "test-token-value"
     return readiness.encode_message(
         readiness.ReadinessMessage(
             instance_id="attempt-123",
-            token="test-token-value",
+            token=token,
             worker_pid=4242,
             scope_unit="sensoriq-123.scope",
         )
