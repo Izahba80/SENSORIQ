@@ -8,6 +8,7 @@ import json
 import random
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -18,6 +19,7 @@ from typing import Any
 import psutil
 from benchmarks.s2_executions import limits, objects, platform_ops, store
 from benchmarks.s2_executions.supervisor import REPO_ROOT, Supervisor
+from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 
 @dataclass(frozen=True)
@@ -637,6 +639,69 @@ def duckdb_budget(run: Run) -> dict[str, Any]:
         }
 
 
+
+
+# --- 5 quater. Admission globale : budget mémoire et plafond de tâches lourdes -------------
+def memory_admission(run: Run) -> dict[str, Any]:
+    """Trois demandes lourdes partagent un budget transactionnel SQLite.
+
+    Le budget de départ est volontairement synthétique (1 000 Mio) : ce scénario vérifie
+    l'arbitrage et la concurrence entre clients SQLite, pas la mémoire physique de l'hôte.
+    """
+    db, wd = run.fresh("memory-admission")
+    available_bytes = 1_000 * 1024 * 1024
+    estimate_bytes = 200 * 1024 * 1024
+    governor = SQLiteResourceGovernor(db, available_bytes, budget_fraction=0.60, max_heavy=2)
+    first = governor.acquire(estimate_bytes, heavy=True)
+    second = governor.acquire(estimate_bytes, heavy=True)
+    third_entered = threading.Event()
+    third_release = threading.Event()
+    third_wait_s: list[float] = []
+    third_error: list[str] = []
+
+    def request_third() -> None:
+        started = time.monotonic()
+        try:
+            with SQLiteResourceGovernor(
+                db, available_bytes, budget_fraction=0.60, max_heavy=2
+            ).acquire(estimate_bytes, heavy=True, timeout=5):
+                third_wait_s.append(time.monotonic() - started)
+                third_entered.set()
+                third_release.wait(5)
+        except Exception as exc:
+            third_error.append(type(exc).__name__)
+            third_entered.set()
+
+    thread = threading.Thread(target=request_third, name="s2-memory-admission-third")
+    thread.start()
+    blocked_before_release = not third_entered.wait(0.15)
+    before_release = governor.snapshot()
+    first.release()
+    admitted_after_release = third_entered.wait(2)
+    after_release = governor.snapshot()
+    third_release.set()
+    second.release()
+    thread.join(timeout=5)
+    final_state = governor.snapshot()
+
+    return {
+        "available_memory_mb_synthetic": 1_000,
+        "budget_fraction": 0.60,
+        "budget_mb": round(governor.budget_bytes / (1024 * 1024), 1),
+        "heavy_limit": 2,
+        "each_estimate_mb": 200,
+        "third_blocked_while_two_heavy_active": blocked_before_release,
+        "active_heavy_before_release": before_release["active_heavy"],
+        "third_admitted_after_first_release": admitted_after_release and not third_error,
+        "third_wait_s": round(third_wait_s[0], 3) if third_wait_s else None,
+        "active_heavy_after_admission": after_release["active_heavy"],
+        "errors": third_error,
+        "thread_finished": not thread.is_alive(),
+        "reservations_after_cleanup": final_state["reserved_bytes"],
+        "heavy_after_cleanup": final_state["active_heavy"],
+    }
+
+
 # --- 6. Mort du superviseur : les workers doivent mourir avec lui ------------------------
 def parent_death(run: Run) -> dict[str, Any]:
     """Mesure séparément la mort des workers et de leurs descendants après perte du superviseur."""
@@ -762,6 +827,7 @@ SCENARIOS: dict[str, Callable[[Run], dict[str, Any]]] = {
     "memory_os_limit": memory_os_limit,
     "memory_limit_semantics": memory_limit_semantics,
     "duckdb_budget": duckdb_budget,
+    "memory_admission": memory_admission,
     "parent_death": parent_death,
     "spawn_latency": spawn_latency,
 }
