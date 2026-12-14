@@ -21,7 +21,7 @@ class ScopeVerificationError(RuntimeError):
     """Le bootstrap n'est pas dans le scope attendu ou ses limites sont incorrectes."""
 
 
-_SCOPE_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\\.scope\\Z")
+_SCOPE_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\.scope\Z")
 
 
 def _validated_cgroup_path(path: str, *, allow_root: bool) -> PurePosixPath:
