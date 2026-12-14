@@ -1,4 +1,7 @@
-"""Transport socket Unix borné pour la readiness; aucune intégration worker/superviseur."""
+"""Transport socket Unix borné avec authentification du pair Linux.
+
+Aucune intégration worker/superviseur n'est effectuée dans cette étape.
+"""
 
 from __future__ import annotations
 
@@ -8,16 +11,35 @@ import socket
 import struct
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from benchmarks.s2_executions.readiness import MAX_MESSAGE_BYTES
 
 _HEADER = struct.Struct("!I")
+_PEER_CREDENTIALS = struct.Struct("3i")
 _DEFAULT_TIMEOUT_SECONDS = 5.0
 
 
 class ReadinessTransportError(RuntimeError):
-    """Erreur de création, d'attente ou de transfert du message readiness."""
+    """Erreur de création, d'attente, d'authentification ou de transfert."""
+
+
+@dataclass(frozen=True, slots=True)
+class PeerCredentials:
+    """Identité du processus pair fournie par le noyau Linux."""
+
+    pid: int
+    uid: int
+    gid: int
+
+
+@dataclass(frozen=True, slots=True)
+class ReadinessFrame:
+    """Payload brut accompagné des credentials du processus connecté."""
+
+    payload: bytes
+    peer: PeerCredentials
 
 
 def _validate_timeout(timeout: float) -> None:
@@ -57,14 +79,39 @@ def _recv_exact(connection: socket.socket, size: int, deadline: float) -> bytes:
     return bytes(chunks)
 
 
+def _get_peer_credentials(connection: socket.socket) -> PeerCredentials:
+    """Lit les credentials authentifiés par le noyau sur le socket accepté."""
+    if not hasattr(socket, "SO_PEERCRED"):
+        raise ReadinessTransportError("SO_PEERCRED indisponible; refus fermé")
+    try:
+        raw = connection.getsockopt(
+            socket.SOL_SOCKET,
+            socket.SO_PEERCRED,
+            _PEER_CREDENTIALS.size,
+        )
+    except OSError as error:
+        raise ReadinessTransportError(
+            f"lecture SO_PEERCRED impossible: {error}"
+        ) from error
+    if len(raw) != _PEER_CREDENTIALS.size:
+        raise ReadinessTransportError("credentials SO_PEERCRED incomplets")
+    pid, uid, gid = _PEER_CREDENTIALS.unpack(raw)
+    if pid <= 1 or uid < 0 or gid < 0:
+        raise ReadinessTransportError("credentials SO_PEERCRED invalides")
+    return PeerCredentials(pid=pid, uid=uid, gid=gid)
+
+
 class UnixReadinessServer:
-    """Serveur à usage unique, isolé dans un répertoire temporaire privé."""
+    """Serveur Linux à usage unique, isolé dans un répertoire temporaire privé."""
 
     def __init__(self, *, timeout: float = _DEFAULT_TIMEOUT_SECONDS) -> None:
         _validate_timeout(timeout)
         if not hasattr(socket, "AF_UNIX"):
             raise ReadinessTransportError("les sockets Unix ne sont pas disponibles")
+        if not hasattr(socket, "SO_PEERCRED") or not hasattr(os, "geteuid"):
+            raise ReadinessTransportError("SO_PEERCRED indisponible; refus fermé")
         self._timeout = float(timeout)
+        self._expected_uid = os.geteuid()
         self._temporary_directory = tempfile.TemporaryDirectory(prefix="sr-")
         self._directory = Path(self._temporary_directory.name)
         self._socket_path = self._directory / "r.sock"
@@ -73,13 +120,11 @@ class UnixReadinessServer:
         self._closed = False
         self._socket_identity: tuple[int, int] | None = None
         try:
-            if os.name == "posix":
-                os.chmod(self._directory, 0o700)
+            os.chmod(self._directory, 0o700)
             listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:
                 listener.bind(str(self._socket_path))
-                if os.name == "posix":
-                    os.chmod(self._socket_path, 0o600)
+                os.chmod(self._socket_path, 0o600)
                 info = self._socket_path.lstat()
                 self._socket_identity = (info.st_dev, info.st_ino)
                 listener.listen(1)
@@ -100,8 +145,8 @@ class UnixReadinessServer:
             raise ReadinessTransportError("serveur readiness déjà fermé")
         return self._socket_path
 
-    def receive(self) -> bytes:
-        """Accepte un seul client et retourne une trame brute bornée."""
+    def receive(self) -> ReadinessFrame:
+        """Accepte un seul pair authentifié et retourne une trame brute bornée."""
         if self._closed:
             raise ReadinessTransportError("serveur readiness fermé")
         if self._consumed:
@@ -115,11 +160,17 @@ class UnixReadinessServer:
             self._listener.settimeout(_remaining(deadline))
             try:
                 connection, _ = self._listener.accept()
+                peer = _get_peer_credentials(connection)
+                if peer.uid != self._expected_uid:
+                    raise ReadinessTransportError(
+                        "UID du pair readiness différent de l'UID du superviseur"
+                    )
                 header = _recv_exact(connection, _HEADER.size, deadline)
                 (length,) = _HEADER.unpack(header)
                 if length == 0 or length > MAX_MESSAGE_BYTES:
                     raise ReadinessTransportError("longueur de trame readiness invalide")
-                return _recv_exact(connection, length, deadline)
+                payload = _recv_exact(connection, length, deadline)
+                return ReadinessFrame(payload=payload, peer=peer)
             except TimeoutError as error:
                 raise ReadinessTransportError(
                     "expiration du délai de réception readiness"
