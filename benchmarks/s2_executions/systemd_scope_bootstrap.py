@@ -115,11 +115,7 @@ def verify_scope(
     return memory_file
 
 
-def exec_worker(
-    unit: str,
-    expected_memory_limit_bytes: int | None,
-    command: Sequence[str],
-) -> None:
+def exec_worker(unit: str, expected_memory_limit_bytes: int | None, command: Sequence[str]) -> None:
     """Vérifie le confinement, puis remplace le bootstrap par le worker."""
     if not command:
         raise ScopeVerificationError("commande worker absente")
