@@ -133,6 +133,8 @@ def main() -> int:
                 if stopped or client.poll() is not None:
                     break
                 time.sleep(0.05)
+            if not os.path.exists({str(pids_file)!r}) and client.poll() is None:
+                stopped = True
 
             while client.poll() is None:
                 if stopped:
@@ -143,7 +145,6 @@ def main() -> int:
                         timeout=10,
                         check=False,
                     )
-                    break
                 time.sleep(0.05)
 
             try:
