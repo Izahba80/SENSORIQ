@@ -85,32 +85,53 @@ def main() -> int:
         process: subprocess.Popen[str] | None = None
         worker_pid: int | None = None
         child_pid: int | None = None
+        manager_args: list[str] = []
         try:
-            args = [
-                systemd_run,
-                "--scope",
-                f"--unit={unit_name}",
-                f"--property=MemoryMax={MEMORY_LIMIT_BYTES}",
-                "--quiet",
-                "--",
-                sys.executable,
-                "-c",
-                worker_code,
-            ]
-            process = subprocess.Popen(  # noqa: S603 - executable and embedded code are controlled.
-                args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-            )
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline and not marker.exists():
-                if process.poll() is not None:
+            start_error = ""
+            # Prefer the system manager (CI/server); fall back to the delegated
+            # user manager (e.g. WSL) when system-manager authorization is absent.
+            for candidate in ([], ["--user"]):
+                manager_args = candidate
+                args = [
+                    systemd_run,
+                    *manager_args,
+                    "--scope",
+                    f"--unit={unit_name}",
+                    f"--property=MemoryMax={MEMORY_LIMIT_BYTES}",
+                    "--quiet",
+                    "--",
+                    sys.executable,
+                    "-c",
+                    worker_code,
+                ]
+                process = subprocess.Popen(  # noqa: S603 - executable and embedded code are controlled.
+                    args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+                )
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and not marker.exists():
+                    if process.poll() is not None:
+                        break
+                    time.sleep(0.1)
+                if marker.exists():
                     break
-                time.sleep(0.1)
-            if not marker.exists():
+
                 stderr = ""
                 if process.poll() is not None:
                     _, stderr = process.communicate(timeout=2)
-                report["reason"] = "transient scope could not be started; " + (
-                    stderr.strip()[-1200:] or "no worker marker was produced"
+                else:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=2)
+                process = None
+                start_error = stderr.strip()[-1200:] or "no worker marker was produced"
+
+            if not marker.exists():
+                report["reason"] = (
+                    "transient scope could not be started with system or user manager; "
+                    + start_error
                 )
                 return emit(report)
 
@@ -122,6 +143,7 @@ def main() -> int:
             show = command(
                 [
                     systemctl,
+                    *manager_args,
                     "show",
                     unit,
                     "--property=ControlGroup",
@@ -152,8 +174,16 @@ def main() -> int:
             report["worker_placed"] = cgroup_path(worker_pid) == group
             report["child_placed"] = cgroup_path(child_pid) == group
 
-            stopped = command([systemctl, "stop", unit], timeout=10)
+            stopped = command([systemctl, *manager_args, "stop", unit], timeout=10)
             report["scope_stopped"] = stopped.returncode == 0
+            # Reap the systemd-run client before checking whether the worker PID
+            # has disappeared; otherwise a just-killed worker can remain a zombie
+            # until its parent is reaped and produce a false NOT_AVAILABLE result.
+            if process is not None:
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
                 if process_gone(worker_pid) and process_gone(child_pid):
@@ -182,7 +212,7 @@ def main() -> int:
             report["reason"] = f"{type(error).__name__}: {error}"
         finally:
             # Best-effort cleanup is always attempted, including partial setup.
-            command([systemctl, "stop", unit], timeout=10)
+            command([systemctl, *manager_args, "stop", unit], timeout=10)
             if process is not None and process.poll() is None:
                 process.terminate()
                 try:
