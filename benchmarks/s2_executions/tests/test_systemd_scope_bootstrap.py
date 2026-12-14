@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from benchmarks.s2_executions import systemd_scope_bootstrap as bootstrap
+
+import pytest
 
 
 class FakeCompletedProcess:
@@ -82,7 +82,7 @@ def test_verify_scope_rejects_memory_max_mismatch(
     proc_cgroup, cgroup_root = _fixture(tmp_path, memory_max="max")
     monkeypatch.setattr(bootstrap.subprocess, "run", lambda *args, **kwargs: FakeCompletedProcess())
 
-    with pytest.raises(bootstrap.ScopeVerificationError, match="memory.max incorrect"):
+    with pytest.raises(bootstrap.ScopeVerificationError, match=r"memory.max incorrect"):
         bootstrap.verify_scope(
             "sensoriq.scope",
             67108864,
