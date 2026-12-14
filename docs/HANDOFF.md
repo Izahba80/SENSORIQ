@@ -2,11 +2,12 @@
 
 ## État
 - Branche : spike/t-008-s2-v2-review.
-- Dernier commit : e357e4fbfc82fb387b471905514b7173431cb146.
-- CI du commit précédent 28aad9a : run 49393512115; diagnostic Linux et PostgreSQL réussis; Windows et Ubuntu échouent à Ruff check.
-- Échec exact : test_readiness.py déclenche I001 (imports), S106 (jeton de test détecté comme secret) et S101 (assert interdit). Le formatage Ruff, lint frontend et build frontend passent sur les deux plateformes.
-- Correctif publié dans e357e4f : imports rapprochés, chaîne de jeton de test remplacée par une valeur non sensible, assertion explicite remplacée par pytest.fail.
-- CI de e357e4f à vérifier avant validation du lot.
+- HEAD avant correction : addf3d29f01a744251b7ba82ed4087b3041fa542.
+- CI du HEAD : run 49394041781. PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent à Ruff check sur S106 uniquement.
+- Erreur exacte : `expected_token="test-token-value"` dans `benchmarks/s2_executions/tests/test_readiness.py`, détectée comme secret potentiel.
+- I001 et S101 des runs précédents ont été corrigées. Format Ruff, audit/lint/build frontend passent.
+- Correctif publié dans le commit suivant : `expected_token=_message().token`, afin de réutiliser la valeur du message de test sans littéral directement affecté à l'argument sensible. La règle S106 reste active.
+- CI du correctif à vérifier.
 - Aucun raccordement à Supervisor.spawn(); aucune socket créée.
 - Ne pas fusionner vers main avant clôture des gates.
 
@@ -22,4 +23,4 @@ Le codec vérifie schéma exact, version, limites de taille, champs, PID, scope,
 5. Conserver intégralement le chemin Windows Job Object.
 
 ## Prochaine étape
-Vérifier la CI du commit e357e4f. Si elle est verte, ajouter le transport socket Unix dans un lot isolé, avec permissions, credentials du pair, timeout et tests à usage unique. Ne pas intégrer encore au superviseur.
+Attendre et vérifier la CI du correctif S106. Si elle est verte, ajouter le transport socket Unix dans un lot isolé, avec permissions, credentials du pair, timeout et tests à usage unique. Ne pas intégrer encore au superviseur.

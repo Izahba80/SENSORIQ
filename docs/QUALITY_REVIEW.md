@@ -2,10 +2,12 @@
 
 ## Référence
 - Branche : spike/t-008-s2-v2-review.
-- Dernier commit : e357e4fbfc82fb387b471905514b7173431cb146.
-- CI du commit 28aad9a : run 49393512115 — PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent à l'étape Ruff check (pas Ruff format).
-- Cause exacte dans les deux plateformes : test_readiness.py déclenchait I001 (ordre des imports), S106 (valeur de jeton de test interprétée comme secret) et S101 (assert interdit par la configuration).
-- Correctif appliqué dans e357e4f : imports réorganisés, jeton de test neutralisé, assertion remplacée par pytest.fail. CI de ce commit à confirmer.
+- HEAD avant correction : addf3d29f01a744251b7ba82ed4087b3041fa542.
+- CI du HEAD avant correction : run 49394041781 — PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échouent à Ruff check.
+- Cause exacte restante : S106 dans `benchmarks/s2_executions/tests/test_readiness.py`, ligne de l'argument `expected_token="test-token-value"`. Ruff interprète la chaîne littérale comme un secret potentiel.
+- Les erreurs précédentes I001 et S101 sont corrigées; Ruff format, audit/lint/build frontend passent.
+- Correctif en cours : réutiliser le jeton du message de test via `_message().token` au lieu de passer une chaîne littérale à l'argument `expected_token`. Aucune règle Ruff désactivée.
+- Validation CI de ce correctif à confirmer.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
@@ -19,7 +21,7 @@
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
-| LINT-07 | P2 | test_readiness.py échouait à Ruff check (I001, S106, S101). | Corriger imports, faux secret et assert. | Corrigé dans e357e4f; CI à confirmer |
+| LINT-07 | P2 | test_readiness.py échouait à Ruff check (I001, S106, S101), puis S106 persistait seul. | Réutiliser le jeton du message de test plutôt qu'une chaîne littérale dans expected_token. | Correctif publié; CI à confirmer |
 
 ## READINESS-05 — codec isolé
 - Module : benchmarks/s2_executions/readiness.py.

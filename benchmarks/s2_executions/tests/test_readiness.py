@@ -21,7 +21,7 @@ def _decode(payload: bytes) -> readiness.ReadinessMessage:
     return readiness.decode_message(
         payload,
         expected_instance_id="attempt-123",
-        expected_token="test-token-value",
+        expected_token=_message().token,
         expected_scope_unit="sensoriq-123.scope",
     )
 
