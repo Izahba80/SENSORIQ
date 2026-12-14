@@ -21,6 +21,7 @@
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
 | LINT-07 | P2 | test_readiness.py avait échoué à Ruff check (I001, S106, S101). | Imports, assertion et réutilisation du jeton corrigés. | Corrigé |
 | TEST-08 | P2 | Test de dépassement encode échouait avant le garde-fou global. | Garde-fou isolé par monkeypatch. | Corrigé |
+| LINT-09 | P2 | Le test readiness transport affectait une chaîne littérale à une variable nommée token; Ruff S105 échouait sur Windows et Ubuntu. | Renommer la variable locale en sample_credential, sans modifier le champ token du message. | Corrigé, CI à relancer |
 
 ## READINESS-05 — codec
 - Module : benchmarks/s2_executions/readiness.py.
@@ -33,7 +34,8 @@
 - Contrat : socket AF_UNIX/SOCK_STREAM, répertoire temporaire privé, permissions POSIX 0700/0600, préfixe réseau de 4 octets, corps limité à MAX_MESSAGE_BYTES avant lecture, lecture exacte, délai monotone, acceptation unique et nettoyage idempotent.
 - Le transport transmet un payload brut : il ne décode pas le message, n'authentifie pas les credentials du pair et ne vérifie ni PID ni cgroup.
 - Tests ajoutés : aller-retour client/serveur, permissions, seconde réception, longueur nulle/surdimensionnée, trame tronquée, timeout et payload/timeout invalides.
-- Validation Windows/Ubuntu et CI du nouveau commit à exécuter. Ne pas déclarer 06A validé avant ces résultats.
+- CI du commit ba2d78a : PostgreSQL et diagnostic Linux réussis; Windows et Ubuntu échoués sur le même lint Ruff S105 (variable token affectée à une chaîne de test).
+- Correction poussée après ce run : variable renommée sample_credential dans le test. Nouvelle CI requise; ne pas déclarer 06A validé avant CI verte et résultats locaux Windows/Ubuntu.
 
 ## Risques et gates
 - AUD-01 à AUD-06 restent ouverts.
@@ -41,4 +43,4 @@
 - Windows Job Object inchangé. Aucun raccordement à Supervisor.spawn(). Pas de fusion vers main.
 
 ## Prochaine étape
-Valider 06A sur Windows et Ubuntu, puis 06B : credentials du pair (SO_PEERCRED Linux), PID réel, identité de tentative et scope. Ensuite contrôleur simulé, tests systemd réels et gates C9/C10.
+Vérifier la CI du commit de correction, valider 06A sur Windows et Ubuntu, puis 06B : credentials du pair (SO_PEERCRED Linux), PID réel, identité de tentative et scope. Ensuite contrôleur simulé, tests systemd réels et gates C9/C10.
