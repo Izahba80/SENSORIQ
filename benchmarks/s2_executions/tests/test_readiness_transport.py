@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 from benchmarks.s2_executions import readiness, readiness_transport
 
+_SAMPLE_CREDENTIAL = "test-token-value"
+
 
 pytestmark = pytest.mark.skipif(
     not hasattr(socket, "AF_UNIX") or not hasattr(socket, "SO_PEERCRED"),
@@ -20,11 +22,10 @@ pytestmark = pytest.mark.skipif(
 
 
 def _payload(worker_pid: int | None = None) -> bytes:
-    sample_credential = "test-token-value"
     return readiness.encode_message(
         readiness.ReadinessMessage(
             instance_id="attempt-123",
-            token=sample_credential,
+            token=_SAMPLE_CREDENTIAL,
             worker_pid=worker_pid if worker_pid is not None else os.getpid(),
             scope_unit="sensoriq-123.scope",
         )
@@ -36,7 +37,7 @@ def _decode_from_frame(frame: readiness_transport.ReadinessFrame) -> readiness.R
         frame.payload,
         peer_pid=frame.peer.pid,
         expected_instance_id="attempt-123",
-        expected_token="test-token-value",
+        expected_token=_SAMPLE_CREDENTIAL,
         expected_scope_unit="sensoriq-123.scope",
     )
 
