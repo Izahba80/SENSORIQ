@@ -1,8 +1,9 @@
 """Tests isolés du bootstrap systemd : aucun scope réel n'est créé."""
 
+# ruff: noqa: S101
+
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
