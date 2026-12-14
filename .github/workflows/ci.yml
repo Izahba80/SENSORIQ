@@ -58,7 +58,8 @@ jobs:
       - name: Tests
         run: uv run pytest
       - name: Tests du prototype T-008 S2
-        run: uv run pytest benchmarks/s2_executions/tests
+        timeout-minutes: 10
+        run: uv run pytest -vv -s benchmarks/s2_executions/tests
 
   postgres-integration:
     name: PostgreSQL integration
