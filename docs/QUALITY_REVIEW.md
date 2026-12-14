@@ -2,8 +2,10 @@
 
 ## Référence
 - Branche : spike/t-008-s2-v2-review.
-- CI documentaire précédente : run 49391083325, 4/4 jobs réussis.
-- Lot READINESS-05 : codec strict isolé; aucune socket ni intégration Supervisor.spawn().
+- Dernier commit examiné : 4bfdc1fce480db081753e008e1aca1ac05986e3d.
+- CI READINESS-05 : run 49393042777 — PostgreSQL et diagnostic Linux réussis; jobs Windows et Ubuntu bloqués à l'étape Ruff format.
+- Cause précise : une condition de validation du PID dans readiness.py n'était pas formatée selon Ruff 0.17.6.
+- Correctif FORMAT-06 : appliquer la mise en forme Ruff à cette condition avant de relancer la CI.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
@@ -16,9 +18,9 @@
 | AUD-06 | P1 | confine.launch_confined() valide popen.pid. | Contrôleur dédié. | Ouvert |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
+| FORMAT-06 | P2 | readiness.py échoue à Ruff format sur Windows et Ubuntu. | Reformater la condition PID et relancer CI. | Corrigé dans le commit de suivi; CI à confirmer |
 
 ## READINESS-05 — codec isolé
-- Revue statique après push : correction de l'expression régulière du nom de scope avant validation CI.
 - Nouveau module : benchmarks/s2_executions/readiness.py.
 - Nouveau jeu de tests : benchmarks/s2_executions/tests/test_readiness.py.
 - Contrat : JSON UTF-8 borné à 4096 octets, schéma exact, version explicite, champs bornés, PID strictement entier, nom de scope validé, comparaison constante du jeton et des identifiants.

@@ -41,7 +41,11 @@ def encode_message(message: ReadinessMessage) -> bytes:
     scope_unit = _validate_text(message.scope_unit, "scope_unit")
     if not _SCOPE_UNIT_RE.fullmatch(scope_unit):
         raise ReadinessProtocolError("nom de scope invalide")
-    if isinstance(message.worker_pid, bool) or not isinstance(message.worker_pid, int) or message.worker_pid <= 1:
+    if (
+        isinstance(message.worker_pid, bool)
+        or not isinstance(message.worker_pid, int)
+        or message.worker_pid <= 1
+    ):
         raise ReadinessProtocolError("PID worker invalide")
     payload = json.dumps(
         {
