@@ -81,6 +81,10 @@ def main() -> int:
         report["reason"] = "the systemd user manager is unavailable: " + user_status.stderr.strip()
         return emit(report)
 
+    # Dès que le gestionnaire utilisateur est accessible, toute erreur du probe
+    # est un échec de validation et non une simple indisponibilité.
+    report["status"] = "FAILED"
+
     with tempfile.TemporaryDirectory(prefix="sensoriq-scope-lifecycle-") as directory:
         root = Path(directory)
         pids_file = root / "worker-pids.json"
@@ -271,7 +275,8 @@ def main() -> int:
 def emit(report: dict[str, object]) -> int:
     print("SYSTEMD_SCOPE_LIFECYCLE_PROBE")
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 0
+    exit_codes = {"AVAILABLE": 0, "FAILED": 1, "NOT_AVAILABLE": 2}
+    return exit_codes.get(str(report.get("status")), 1)
 
 
 if __name__ == "__main__":
