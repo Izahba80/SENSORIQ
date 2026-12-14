@@ -133,13 +133,14 @@ def _all_gone(pids: dict[str, Any]) -> Callable[[], bool]:
 
 
 def _gone(pid: int | None) -> bool:
-    """Vrai si le processus n'existe plus (un zombie non récolté compte comme disparu)."""
+    """Vrai uniquement si le PID n'existe plus ; un zombie compte encore comme présent."""
     if pid is None:
         return True
     try:
-        return bool(psutil.Process(pid).status() == psutil.STATUS_ZOMBIE)
+        psutil.Process(pid)
     except psutil.NoSuchProcess:
         return True
+    return False
 
 
 def _result(conn: Any, workdir: Path, job: str) -> dict[str, Any] | None:
