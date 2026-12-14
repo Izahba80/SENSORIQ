@@ -128,7 +128,5 @@ def decode_message_from_peer(
         expected_scope_unit=expected_scope_unit,
     )
     if message.worker_pid != peer_pid:
-        raise ReadinessProtocolError(
-            "PID worker déclaré différent du PID réel du pair"
-        )
+        raise ReadinessProtocolError("PID worker déclaré différent du PID réel du pair")
     return message
