@@ -90,9 +90,7 @@ def _get_peer_credentials(connection: socket.socket) -> PeerCredentials:
             _PEER_CREDENTIALS.size,
         )
     except OSError as error:
-        raise ReadinessTransportError(
-            f"lecture SO_PEERCRED impossible: {error}"
-        ) from error
+        raise ReadinessTransportError(f"lecture SO_PEERCRED impossible: {error}") from error
     if len(raw) != _PEER_CREDENTIALS.size:
         raise ReadinessTransportError("credentials SO_PEERCRED incomplets")
     pid, uid, gid = _PEER_CREDENTIALS.unpack(raw)
