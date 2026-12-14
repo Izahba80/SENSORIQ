@@ -96,10 +96,12 @@ class UnixReadinessServer:
 
     def receive(self) -> bytes:
         """Accepte un seul client et retourne une trame brute bornée."""
-        if self._closed or self._listener is None:
+        if self._closed:
             raise ReadinessTransportError("serveur readiness fermé")
         if self._consumed:
             raise ReadinessTransportError("canal readiness déjà consommé")
+        if self._listener is None:
+            raise ReadinessTransportError("serveur readiness fermé")
         self._consumed = True
         deadline = time.monotonic() + self._timeout
         connection: socket.socket | None = None

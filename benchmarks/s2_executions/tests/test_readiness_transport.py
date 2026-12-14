@@ -50,7 +50,8 @@ def test_server_receives_one_framed_payload_and_cleans_up() -> None:
         assert not thread.is_alive()
         assert not failures
         assert received == [_payload()]
-        assert not path.exists()
+        assert path.exists()
+    assert not path.exists()
     assert not path.parent.exists()
 
 
