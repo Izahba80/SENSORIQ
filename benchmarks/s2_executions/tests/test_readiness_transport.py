@@ -175,7 +175,7 @@ def test_server_rejects_peer_with_different_uid(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(
         readiness_transport,
         "_get_peer_credentials",
-        lambda connection: readiness_transport.PeerCredentials(
+        lambda _connection: readiness_transport.PeerCredentials(
             pid=os.getpid(),
             uid=os.geteuid() + 1,
             gid=os.getegid(),
