@@ -1,4 +1,4 @@
-"""Tests déterministes du transport socket Unix readiness."""
+"""Tests déterministes du transport socket Unix et de l'authentification du pair."""
 
 # ruff: noqa: I001, S101
 
@@ -14,27 +14,37 @@ from benchmarks.s2_executions import readiness, readiness_transport
 
 
 pytestmark = pytest.mark.skipif(
-    not hasattr(socket, "AF_UNIX"),
-    reason="les sockets Unix ne sont pas disponibles sur cette plateforme",
+    not hasattr(socket, "AF_UNIX") or not hasattr(socket, "SO_PEERCRED"),
+    reason="AF_UNIX avec SO_PEERCRED Linux est requis",
 )
 
 
-def _payload() -> bytes:
+def _payload(worker_pid: int | None = None) -> bytes:
     sample_credential = "test-token-value"
     return readiness.encode_message(
         readiness.ReadinessMessage(
             instance_id="attempt-123",
             token=sample_credential,
-            worker_pid=4242,
+            worker_pid=worker_pid if worker_pid is not None else os.getpid(),
             scope_unit="sensoriq-123.scope",
         )
     )
 
 
-def test_server_receives_one_framed_payload_and_cleans_up() -> None:
+def _decode_from_frame(frame: readiness_transport.ReadinessFrame) -> readiness.ReadinessMessage:
+    return readiness.decode_message_from_peer(
+        frame.payload,
+        peer_pid=frame.peer.pid,
+        expected_instance_id="attempt-123",
+        expected_token="test-token-value",
+        expected_scope_unit="sensoriq-123.scope",
+    )
+
+
+def test_server_receives_framed_payload_and_authenticated_peer() -> None:
     with readiness_transport.UnixReadinessServer(timeout=2) as server:
         path = server.socket_path
-        received: list[bytes] = []
+        received: list[readiness_transport.ReadinessFrame] = []
         failures: list[BaseException] = []
 
         def receive() -> None:
@@ -50,15 +60,19 @@ def test_server_receives_one_framed_payload_and_cleans_up() -> None:
 
         assert not thread.is_alive()
         assert not failures
-        assert received == [_payload()]
+        assert len(received) == 1
+        frame = received[0]
+        assert frame.payload == _payload()
+        assert frame.peer.pid == os.getpid()
+        assert frame.peer.uid == os.geteuid()
+        assert frame.peer.gid == os.getegid()
+        assert _decode_from_frame(frame).worker_pid == frame.peer.pid
         assert path.exists()
     assert not path.exists()
     assert not path.parent.exists()
 
 
 def test_server_directory_and_socket_permissions_are_private() -> None:
-    if os.name != "posix":
-        pytest.skip("permissions Unix non disponibles")
     with readiness_transport.UnixReadinessServer() as server:
         assert server.socket_path.parent.stat().st_mode & 0o777 == 0o700
         assert server.socket_path.stat().st_mode & 0o777 == 0o600
@@ -157,13 +171,74 @@ def test_server_connection_timeout_is_bounded() -> None:
         assert time.monotonic() - started < 1
 
 
+def test_server_rejects_peer_with_different_uid(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        readiness_transport,
+        "_get_peer_credentials",
+        lambda connection: readiness_transport.PeerCredentials(
+            pid=os.getpid(),
+            uid=os.geteuid() + 1,
+            gid=os.getegid(),
+        ),
+    )
+    with readiness_transport.UnixReadinessServer(timeout=2) as server:
+        failures: list[BaseException] = []
+
+        def receive() -> None:
+            try:
+                server.receive()
+            except BaseException as error:
+                failures.append(error)
+
+        thread = threading.Thread(target=receive)
+        thread.start()
+        readiness_transport.send_readiness(server.socket_path, _payload(), timeout=2)
+        thread.join(timeout=3)
+        assert not thread.is_alive()
+        assert len(failures) == 1
+        assert isinstance(failures[0], readiness_transport.ReadinessTransportError)
+        assert "UID" in str(failures[0])
+
+
+def test_server_fails_closed_without_so_peercred(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(socket, "SO_PEERCRED")
+    with pytest.raises(readiness_transport.ReadinessTransportError, match="SO_PEERCRED"):
+        readiness_transport.UnixReadinessServer()
+
+
+def test_protocol_rejects_claimed_pid_different_from_kernel_peer() -> None:
+    payload = _payload(worker_pid=os.getpid() + 10000)
+    with pytest.raises(readiness.ReadinessProtocolError, match="PID worker déclaré"):
+        readiness.decode_message_from_peer(
+            payload,
+            peer_pid=os.getpid(),
+            expected_instance_id="attempt-123",
+            expected_token="test-token-value",
+            expected_scope_unit="sensoriq-123.scope",
+        )
+
+
+def test_protocol_rejects_invalid_peer_pid() -> None:
+    with pytest.raises(readiness.ReadinessProtocolError, match="PID du pair"):
+        readiness.decode_message_from_peer(
+            _payload(),
+            peer_pid=True,
+            expected_instance_id="attempt-123",
+            expected_token="test-token-value",
+            expected_scope_unit="sensoriq-123.scope",
+        )
+
+
 @pytest.mark.parametrize("timeout", [0, -1, True, float("inf"), float("nan"), "1"])
 def test_invalid_timeout_is_rejected(timeout: object) -> None:
     with pytest.raises(ValueError, match="timeout"):
         readiness_transport.UnixReadinessServer(timeout=timeout)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("payload", [b"", b"x" * (readiness.MAX_MESSAGE_BYTES + 1), "text"])
+@pytest.mark.parametrize(
+    "payload",
+    [b"", b"x" * (readiness.MAX_MESSAGE_BYTES + 1), "text"],
+)
 def test_client_rejects_invalid_payload(payload: object, tmp_path: Path) -> None:
     with pytest.raises(readiness_transport.ReadinessTransportError, match="payload"):
         readiness_transport.send_readiness(
