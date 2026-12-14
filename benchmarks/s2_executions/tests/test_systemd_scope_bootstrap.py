@@ -34,7 +34,13 @@ def test_current_cgroup_path_reads_unified_hierarchy(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "content",
-    ["2:cpu:/user.slice/job.scope\n", "0::relative/path\n", "0::/safe/../escape\n"],
+    [
+        "2:cpu:/user.slice/job.scope\n",
+        "0::relative/path\n",
+        "0::/safe/../escape\n",
+        "0::/safe//scope\n",
+        "0::/safe/./scope\n",
+    ],
 )
 def test_current_cgroup_path_rejects_missing_or_unsafe_path(tmp_path: Path, content: str) -> None:
     proc_cgroup = tmp_path / "cgroup"
@@ -113,15 +119,26 @@ def test_verify_scope_rejects_systemd_property_mismatch(
         )
 
 
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "bad unit",
+        "../sensoriq.scope",
+        "/tmp/sensoriq.scope",
+        "--help.scope",
+        "sensoriq.scope/other",
+        ".scope",
+    ],
+)
 def test_verify_scope_rejects_invalid_unit_before_systemctl(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, unit: str
 ) -> None:
     def unexpected_call(*args: object, **kwargs: object) -> FakeCompletedProcess:
         raise AssertionError("systemctl ne doit pas être appelé")
 
     monkeypatch.setattr(bootstrap.subprocess, "run", unexpected_call)
     with pytest.raises(bootstrap.ScopeVerificationError, match="nom de scope"):
-        bootstrap.verify_scope("bad unit", 67108864, systemctl="/usr/bin/systemctl")
+        bootstrap.verify_scope(unit, 67108864, systemctl="/usr/bin/systemctl")
 
 
 def test_exec_worker_verifies_before_replacing_process(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -151,3 +168,20 @@ def test_exec_worker_does_not_exec_when_verification_fails(monkeypatch: pytest.M
         bootstrap.exec_worker("sensoriq.scope", 67108864, ["python", "-m", "worker"])
 
     assert executed == []
+
+
+
+@pytest.mark.parametrize("control_group", ["/", "/user.slice/../escape", "/user.slice//bad", "/user.slice/./bad"])
+def test_scope_properties_rejects_noncanonical_control_group(
+    monkeypatch: pytest.MonkeyPatch, control_group: str
+) -> None:
+    class InvalidControlGroup:
+        returncode = 0
+        stdout = f"{control_group}\\n67108864\\n"
+        stderr = ""
+
+    monkeypatch.setattr(
+        bootstrap.subprocess, "run", lambda *args, **kwargs: InvalidControlGroup()
+    )
+    with pytest.raises(bootstrap.ScopeVerificationError, match="ControlGroup"):
+        bootstrap._scope_properties("sensoriq.scope", "/usr/bin/systemctl")
