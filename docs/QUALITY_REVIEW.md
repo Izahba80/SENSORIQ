@@ -42,6 +42,8 @@
 - Commit ff178f8 : tests transport couvrant credentials réels, UID différent, absence de SO_PEERCRED, PID annoncé falsifié et PID du pair invalide.
 - Commit cb47dc6 : correction de l'expression régulière du nom de scope après revue du contenu poussé.
 - Commit f939b00 : correction Ruff du paramètre inutilisé dans le test UID discordant.
+- CI run 49406173364 : Ubuntu a échoué uniquement à Ruff format sur readiness.py et readiness_transport.py; les jobs Windows et PostgreSQL ont été annulés avant validation. Le diagnostic parent-death 49406173279 est réussi.
+- Commits 26d11a2 et b1c4686 : correction des deux lignes Ruff format signalées.
 - À ce stade, ces commits constituent une implémentation en cours, PAS une validation. Les tests ciblés, contrôles statiques, tests Windows/Ubuntu et CI restent à exécuter.
 - Le GID est conservé comme donnée de preuve mais n'est pas comparé : aucune politique de groupe distincte n'a été définie.
 - Aucun raccordement à worker.py, systemd_scope_bootstrap.py ou Supervisor.spawn(). Le cgroup et le scope restent à vérifier indépendamment.
