@@ -54,6 +54,7 @@ def main() -> int:
         "status": "NOT_AVAILABLE",
         "reason": "",
         "systemd_run": False,
+        "manager": None,
         "scope_created": False,
         "memory_max_verified": None,
         "worker_placed": None,
@@ -139,6 +140,7 @@ def main() -> int:
             worker_pid = int(pids["worker"])
             child_pid = int(pids["child"])
             report["scope_created"] = True
+            report["manager"] = "user" if manager_args else "system"
 
             show = command(
                 [
