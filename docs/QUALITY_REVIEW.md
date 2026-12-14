@@ -2,13 +2,10 @@
 
 ## Référence
 - Branche : spike/t-008-s2-v2-review.
-- HEAD de référence : 44328f983ce10ee1b6b4f3f10d9941ff9ddaef20.
-- CI du commit : run 49395613205 (4/4 jobs principaux réussis : Windows, Ubuntu, PostgreSQL, diagnostic Linux systemd); diagnostic strict séparé 49395613231 réussi.
-- Validation locale Windows : commit 44328f9; tests READINESS 20/20; `just check` réussi, suite pytest 42 passés et 3 ignorés.
-- Validation locale Ubuntu : commit 44328f9; tests READINESS 20/20; Ruff format (120 fichiers), Ruff check, mypy (39 fichiers), import-linter (4 contrats) réussis; pytest 42 passés et 3 ignorés.
-- Ubuntu ne dispose pas de la commande `just`. Les cinq commandes composant exactement la recette `check` du fichier `justfile` ont été exécutées manuellement et ont toutes réussi.
-- Les 3 tests ignorés localement : bundle web non construit (1) et configuration `SENSORIQ_TEST_POSTGRES_URL` absente (2). Les tests PostgreSQL sont couverts par le job CI dédié, qui est vert.
-- Correctif TEST-08 : le test encode d'abord un message valide, réduit temporairement `MAX_MESSAGE_BYTES` à `len(payload) - 1` avec monkeypatch, puis vérifie le rejet. Le protocole de production reste inchangé.
+- HEAD avant READINESS-06A : a957e3873bc6e0f65d7480b267e3234517260f3a.
+- CI du commit a957e38 : run 49397744792, 4/4 jobs réussis (Windows, Ubuntu, PostgreSQL, diagnostic Linux systemd).
+- READINESS-05 : codec validé localement sur Windows et Ubuntu; 20/20 tests ciblés sur chaque plateforme; suites pytest 42 passés et 3 ignorés.
+- Les 3 tests ignorés localement : bundle web non construit (1), variable SENSORIQ_TEST_POSTGRES_URL absente (2). Le job PostgreSQL CI dédié est vert.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
@@ -23,23 +20,25 @@
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
 | LINT-07 | P2 | test_readiness.py avait échoué à Ruff check (I001, S106, S101). | Imports, assertion et réutilisation du jeton corrigés. | Corrigé |
-| TEST-08 | P2 | Test de dépassement encode échouait avant le garde-fou global car instance_id dépassait sa limite propre. | Isoler le garde-fou avec monkeypatch sans modifier le protocole. | Corrigé; CI et validations locales Windows/Ubuntu réussies |
+| TEST-08 | P2 | Test de dépassement encode échouait avant le garde-fou global. | Garde-fou isolé par monkeypatch. | Corrigé |
 
-## READINESS-05 — codec isolé
+## READINESS-05 — codec
 - Module : benchmarks/s2_executions/readiness.py.
 - Tests : benchmarks/s2_executions/tests/test_readiness.py.
-- Contrat : JSON UTF-8 borné à 4096 octets, schéma exact, version explicite, champs bornés, PID strictement entier, nom de scope validé, comparaison constante du jeton et des identifiants.
-- Tests : round-trip, mauvais jeton/instance/scope, PID invalide, schéma/version incorrects, clés dupliquées, JSON malformé et dépassement de taille.
-- Résultats : 20/20 tests ciblés sur Windows et Ubuntu; contrôles statiques et tests complets réussis sur les deux plateformes.
-- Limite : aucune socket, aucun contrôle des credentials Unix du pair, aucune vérification PID/cgroup et aucune readiness réelle.
+- Contrat : JSON UTF-8 borné à 4096 octets, schéma exact, version, champs bornés, PID strict, scope validé et comparaison du jeton/identifiants.
+- Résultats : 20/20 tests ciblés sur Windows et Ubuntu; contrôles statiques et tests complets réussis.
 
-## Prochaine étape — READINESS-06
-Étudier et implémenter le transport socket Unix isolé, sans raccordement à Supervisor.spawn() :
-- répertoire privé 0700, socket 0600;
-- jeton aléatoire par tentative et usage unique;
-- JSON borné à 4 Kio et timeout monotone;
-- authentification du pair (SO_PEERCRED si disponible), PID worker et identité du scope;
-- tests de rejet, permissions, doublons, timeout et nettoyage;
-- tests unitaires déterministes puis contrôleur simulé.
+## READINESS-06A — transport socket Unix isolé
+- Modules : benchmarks/s2_executions/readiness_transport.py et tests/test_readiness_transport.py.
+- Contrat : socket AF_UNIX/SOCK_STREAM, répertoire temporaire privé, permissions POSIX 0700/0600, préfixe réseau de 4 octets, corps limité à MAX_MESSAGE_BYTES avant lecture, lecture exacte, délai monotone, acceptation unique et nettoyage idempotent.
+- Le transport transmet un payload brut : il ne décode pas le message, n'authentifie pas les credentials du pair et ne vérifie ni PID ni cgroup.
+- Tests ajoutés : aller-retour client/serveur, permissions, seconde réception, longueur nulle/surdimensionnée, trame tronquée, timeout et payload/timeout invalides.
+- Validation Windows/Ubuntu et CI du nouveau commit à exécuter. Ne pas déclarer 06A validé avant ces résultats.
 
-Les gates C9/C10 restent bloquants : démontrer que la mort du superviseur et du launcher retire le scope et tous ses descendants. Un PDEATHSIG seul ne suffit pas. Les tests systemd réels ne doivent pas être remplacés par des mocks. Windows Job Object inchangé. Pas de fusion vers main.
+## Risques et gates
+- AUD-01 à AUD-06 restent ouverts.
+- C9/C10 restent bloquants : prouver que la mort du superviseur et du launcher retire le scope et tous ses descendants. PDEATHSIG seul ne suffit pas.
+- Windows Job Object inchangé. Aucun raccordement à Supervisor.spawn(). Pas de fusion vers main.
+
+## Prochaine étape
+Valider 06A sur Windows et Ubuntu, puis 06B : credentials du pair (SO_PEERCRED Linux), PID réel, identité de tentative et scope. Ensuite contrôleur simulé, tests systemd réels et gates C9/C10.

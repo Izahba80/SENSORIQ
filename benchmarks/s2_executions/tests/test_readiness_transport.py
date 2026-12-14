@@ -1,0 +1,169 @@
+"""Tests déterministes du transport socket Unix readiness."""
+
+# ruff: noqa: S101
+
+import os
+import socket
+import struct
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from benchmarks.s2_executions import readiness, readiness_transport
+
+
+pytestmark = pytest.mark.skipif(
+    not hasattr(socket, "AF_UNIX"),
+    reason="les sockets Unix ne sont pas disponibles sur cette plateforme",
+)
+
+
+def _payload() -> bytes:
+    return readiness.encode_message(
+        readiness.ReadinessMessage(
+            instance_id="attempt-123",
+            token="test-token-value",
+            worker_pid=4242,
+            scope_unit="sensoriq-123.scope",
+        )
+    )
+
+
+def test_server_receives_one_framed_payload_and_cleans_up() -> None:
+    with readiness_transport.UnixReadinessServer(timeout=2) as server:
+        path = server.socket_path
+        received: list[bytes] = []
+        failures: list[BaseException] = []
+
+        def receive() -> None:
+            try:
+                received.append(server.receive())
+            except BaseException as error:
+                failures.append(error)
+
+        thread = threading.Thread(target=receive)
+        thread.start()
+        readiness_transport.send_readiness(path, _payload(), timeout=2)
+        thread.join(timeout=3)
+
+        assert not thread.is_alive()
+        assert not failures
+        assert received == [_payload()]
+        assert not path.exists()
+    assert not path.parent.exists()
+
+
+def test_server_directory_and_socket_permissions_are_private() -> None:
+    if os.name != "posix":
+        pytest.skip("permissions Unix non disponibles")
+    with readiness_transport.UnixReadinessServer() as server:
+        assert server.socket_path.parent.stat().st_mode & 0o777 == 0o700
+        assert server.socket_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_server_rejects_second_receive() -> None:
+    with readiness_transport.UnixReadinessServer(timeout=1) as server:
+        failures: list[BaseException] = []
+
+        def receive() -> None:
+            try:
+                server.receive()
+            except BaseException as error:
+                failures.append(error)
+
+        receiver = threading.Thread(target=receive)
+        receiver.start()
+        readiness_transport.send_readiness(server.socket_path, _payload(), timeout=1)
+        receiver.join(timeout=2)
+        assert not receiver.is_alive()
+        with pytest.raises(readiness_transport.ReadinessTransportError, match="consommé"):
+            server.receive()
+
+
+def test_server_rejects_zero_length_frame() -> None:
+    with readiness_transport.UnixReadinessServer(timeout=2) as server:
+        failures: list[BaseException] = []
+
+        def receive() -> None:
+            try:
+                server.receive()
+            except BaseException as error:
+                failures.append(error)
+
+        thread = threading.Thread(target=receive)
+        thread.start()
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        client.connect(str(server.socket_path))
+        client.sendall(struct.pack("!I", 0))
+        client.close()
+        thread.join(timeout=2)
+        assert len(failures) == 1
+        assert isinstance(failures[0], readiness_transport.ReadinessTransportError)
+        assert "longueur" in str(failures[0])
+
+
+def test_server_rejects_oversized_frame_before_reading_body() -> None:
+    with readiness_transport.UnixReadinessServer(timeout=2) as server:
+        failures: list[BaseException] = []
+
+        def receive() -> None:
+            try:
+                server.receive()
+            except BaseException as error:
+                failures.append(error)
+
+        thread = threading.Thread(target=receive)
+        thread.start()
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        client.connect(str(server.socket_path))
+        client.sendall(struct.pack("!I", readiness.MAX_MESSAGE_BYTES + 1))
+        client.close()
+        thread.join(timeout=2)
+        assert len(failures) == 1
+        assert isinstance(failures[0], readiness_transport.ReadinessTransportError)
+        assert "longueur" in str(failures[0])
+
+
+def test_server_rejects_truncated_frame() -> None:
+    with readiness_transport.UnixReadinessServer(timeout=2) as server:
+        failures: list[BaseException] = []
+
+        def receive() -> None:
+            try:
+                server.receive()
+            except BaseException as error:
+                failures.append(error)
+
+        thread = threading.Thread(target=receive)
+        thread.start()
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        client.connect(str(server.socket_path))
+        client.sendall(struct.pack("!I", 5) + b"ab")
+        client.close()
+        thread.join(timeout=2)
+        assert len(failures) == 1
+        assert isinstance(failures[0], readiness_transport.ReadinessTransportError)
+        assert "interrompue" in str(failures[0])
+
+
+def test_server_connection_timeout_is_bounded() -> None:
+    with readiness_transport.UnixReadinessServer(timeout=0.05) as server:
+        started = time.monotonic()
+        with pytest.raises(readiness_transport.ReadinessTransportError, match="expiration"):
+            server.receive()
+        assert time.monotonic() - started < 1
+
+
+@pytest.mark.parametrize("timeout", [0, -1, True, float("inf"), float("nan"), "1"])
+def test_invalid_timeout_is_rejected(timeout: object) -> None:
+    with pytest.raises(ValueError, match="timeout"):
+        readiness_transport.UnixReadinessServer(timeout=timeout)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("payload", [b"", b"x" * (readiness.MAX_MESSAGE_BYTES + 1), "text"])
+def test_client_rejects_invalid_payload(payload: object, tmp_path: Path) -> None:
+    with pytest.raises(readiness_transport.ReadinessTransportError, match="payload"):
+        readiness_transport.send_readiness(
+            tmp_path / "missing.sock", payload, timeout=1  # type: ignore[arg-type]
+        )

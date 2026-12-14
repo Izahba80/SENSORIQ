@@ -1,30 +1,38 @@
 # Note de passation — T-008 S2
 
-## État confirmé
+## État de référence
 - Branche : spike/t-008-s2-v2-review.
-- HEAD de référence : 44328f983ce10ee1b6b4f3f10d9941ff9ddaef20.
-- CI run 49395613205 : 4/4 jobs principaux réussis (Windows, Ubuntu, PostgreSQL, diagnostic Linux systemd).
-- Diagnostic strict séparé run 49395613231 : réussi.
-- Validation locale Windows sur 44328f9 : 20/20 tests READINESS; `just check` réussi; suite pytest 42 passés, 3 ignorés.
-- Validation locale Ubuntu sur 44328f9 : 20/20 tests READINESS; Ruff format (120 fichiers), Ruff check, mypy (39 fichiers), import-linter (4 contrats) réussis; pytest 42 passés, 3 ignorés.
-- Sur Ubuntu, `just` n'est pas installé. Les cinq commandes correspondant exactement aux dépendances de la recette `check` du `justfile` ont été lancées manuellement et ont réussi.
-- Les trois tests ignorés localement concernent le bundle web absent (1) et la variable `SENSORIQ_TEST_POSTGRES_URL` absente (2). Le job PostgreSQL CI dédié est vert.
-- READINESS-05 est validé localement sur les deux systèmes.
-- Aucun raccordement à Supervisor.spawn(); aucune socket créée.
-- Ne pas fusionner vers main avant clôture des gates et accord explicite.
+- HEAD avant READINESS-06A : a957e3873bc6e0f65d7480b267e3234517260f3a.
+- CI a957e38 : run 49397744792, Windows, Ubuntu, PostgreSQL et diagnostic Linux parent-death tous réussis.
+- READINESS-05 validé localement Windows et Ubuntu : 20/20 tests ciblés sur chaque OS; suites complètes 42 passés, 3 ignorés.
 
-## READINESS-05
-Module `benchmarks/s2_executions/readiness.py` et tests `benchmarks/s2_executions/tests/test_readiness.py`.
-Le codec vérifie schéma exact, version, limites de taille, champs, PID, scope, instance et jeton. Il ne prouve pas l'identité du pair, l'existence du PID, l'appartenance cgroup ou la readiness réelle.
+## READINESS-06A — transport isolé ajouté
+Nouveaux fichiers :
+- benchmarks/s2_executions/readiness_transport.py
+- benchmarks/s2_executions/tests/test_readiness_transport.py
 
-## Risques toujours ouverts
-1. Séparer PID launcher, PID worker et unité scope.
-2. Prouver la chaîne complète superviseur → launcher → scope → bootstrap → worker.
-3. Prouver le nettoyage à la mort du superviseur et du launcher (gates bloquants C9/C10).
-4. Vérifier cgroup et MemoryMax; watchdog basé sur memory.current.
-5. Conserver intégralement le chemin Windows Job Object.
+Fonctionnement :
+- serveur AF_UNIX/SOCK_STREAM à usage unique;
+- répertoire temporaire privé et socket POSIX 0700/0600;
+- framing : entier réseau non signé 4 octets, puis payload;
+- taille contrôlée avant lecture du corps (1..4096 octets);
+- réception exacte malgré les fragments;
+- timeout fondé sur time.monotonic();
+- nettoyage du socket uniquement si son inode correspond à celui créé par le serveur;
+- client send_readiness() avec payload borné.
 
-## Prochaine étape : READINESS-06
-Étudier le contrat socket Unix, puis créer un transport isolé : répertoire 0700, socket 0600, jeton aléatoire par tentative et usage unique, credentials du pair, validation PID/scope, limite 4 Kio, timeout monotone et nettoyage garanti.
-Ordre : tests unitaires déterministes, tests du transport, contrôleur simulé, puis tests réels Linux/systemd. Ne pas raccorder à Supervisor.spawn() tant que les contrôles d'identité, d'ownership et de nettoyage ne sont pas prouvés.
-Les tests réels C9/C10 doivent démontrer la disparition du scope et de tous les descendants après mort du superviseur et du launcher. Un PDEATHSIG seul ne constitue pas une preuve. Windows Job Object reste inchangé.
+Limites délibérées de 06A :
+- aucune validation JSON/jeton dans le transport;
+- aucun contrôle SO_PEERCRED, PID ou cgroup;
+- aucune intégration worker, bootstrap ou Supervisor.spawn();
+- aucun changement Windows Job Object.
+
+## Validation en attente
+Le code vient d'être ajouté à GitHub. Il n'est pas encore déclaré validé :
+1. attendre la CI du commit;
+2. sur Windows, tirer la branche puis lancer les tests ciblés et just check;
+3. sur Ubuntu, tirer la branche puis lancer les mêmes contrôles (ou commandes équivalentes si just absent);
+4. corriger les échecs avant 06B.
+
+## Risques bloquants
+AUD-01 à AUD-06 ouverts. Les tests réels C9/C10 doivent démontrer la disparition du scope et des descendants après mort du superviseur/launcher. PDEATHSIG seul n'est pas une preuve. Aucun merge vers main sans validation et accord explicite.
