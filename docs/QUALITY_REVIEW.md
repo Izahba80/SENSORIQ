@@ -92,3 +92,26 @@ Cette section remplace les indications de validation provisoires plus anciennes 
 2. Définir explicitement les identités launcher/worker et le propriétaire du scope avant de concevoir le raccordement READINESS-06B.
 3. Construire les tests systemd réels et les preuves C9/C10 avant toute intégration qui modifierait le cycle de vie.
 4. Traiter AUD-01 à AUD-06 un par un, avec tests de régression Windows et Linux, puis CI complète.
+
+
+## Cartographie du cycle de lancement — revue en lecture seule, 14 décembre 2026
+
+Fichiers examinés sur le HEAD documentaire `5d5b45586f4e7589ff563f1e99f3449af8f613df` :
+
+- `supervisor.py` : `Supervisor.spawn()` construit directement la commande `python -m benchmarks.s2_executions.worker`, appelle `platform_ops.spawn()` via `confine.launch_confined()`, puis place le `Popen` dans `WorkerHandle`. `alive()`, `wait_all()`, `kill()` et le watchdog utilisent ce handle / son `popen.pid`.
+- `_posix.py` : le worker est lancé avec `start_new_session=True`; le PGID est donc associé au PID initial. `die_with_parent()` installe PR_SET_PDEATHSIG dans le worker et son gestionnaire tue le groupe POSIX. La documentation du code reconnaît que les descendants créant une session/groupe distinct échappent à cette garantie.
+- `worker.py` : la protection parent-death est installée avant le crochet de création d'enfant et avant le travail. Le processus lancé par le superviseur est donc le worker dans le chemin actuel.
+- `systemd_scope_bootstrap.py` : vérifie le ControlGroup, l'appartenance du processus courant et, si configuré, MemoryMax/`memory.max`; `execvpe()` remplace ensuite le bootstrap par le worker en conservant le PID. Ce module n'est pas appelé par `Supervisor.spawn()`.
+- `confine.py` : attache et valide précisément `popen.pid`, puis appelle `resume()`; en cas d'échec, tue le conteneur et le processus. Ce contrat suppose que le PID retourné par le spawn est le processus à confiner.
+- `systemd_scope_lifecycle_probe.py` : le probe construit sa propre chaîne supervisor → launcher → client `systemd-run --scope` → worker et enfant détaché. À la mort du supervisor de test, le launcher reçoit le signal parent-death et demande l'arrêt du scope. Ce chemin est distinct du `Supervisor.spawn()` de production.
+- `tests/test_systemd_scope_bootstrap.py` précise dans son en-tête qu'aucun scope réel n'est créé; les propriétés systemd et le système de fichiers cgroup sont simulés.
+
+### Conséquences pour les constats
+- AUD-01 : confirmé comme risque architectural. Le handle actuel représente le worker directement lancé; si un launcher dédié est ajouté, il faudra séparer explicitement PID du launcher, PID du worker après bootstrap/exec et identifiant du scope.
+- AUD-02 : confirmé. Aucun raccordement du bootstrap systemd au chemin de production `Supervisor.spawn()`.
+- AUD-03 : confirmé. Le watchdog utilise `tree_rss_mb(popen.pid)`; le bootstrap vérifie `memory.max`, mais aucun suivi `memory.current` n'est effectué dans le chemin observé.
+- AUD-04 : confirmé. Le probe de cycle de vie est une expérience séparée; les tests du bootstrap sont simulés. Ils ne prouvent pas le chemin de production.
+- AUD-05 : confirmé comme non démontré. La propriété/fermeture du scope dépend du launcher du probe, sans preuve équivalente via le superviseur de production.
+- AUD-06 : confirmé. `confine.launch_confined()` attache et contrôle le PID retourné par `Popen`; le contrat devra être réévalué si le processus initial devient un launcher distinct.
+
+Aucun statut AUD n'est fermé par cette cartographie. Aucun code n'a été modifié. Prochaine tâche : définir le contrat d'identité et de responsabilité des processus (superviseur, launcher, worker, scope) avant de concevoir l'intégration. Préserver le chemin Windows Job Object.
