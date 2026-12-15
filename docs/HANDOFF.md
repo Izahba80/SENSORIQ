@@ -265,3 +265,20 @@ uv run python benchmarks/s2_executions/systemd_supervisor_dependency_probe.py
 Transmettre la sortie complète, en particulier le JSON `SYSTEMD_SUPERVISOR_DEPENDENCY_PROBE`. En cas d'échec, conserver le répertoire de diagnostic affiché; ne pas nettoyer manuellement les marqueurs avant analyse. Ne pas modifier `Supervisor.spawn()` avant cette preuve runtime.
 
 État : probe commité, CI verte; exécution WSL2 encore requise. Aucun merge vers `main`.
+
+
+## Résultat runtime WSL2 — probe de dépendance systemd — 15 décembre 2026
+
+Après synchronisation de `spike/t-008-s2-v2-review` au commit `9b17a61`, l'utilisateur a exécuté `uv run python benchmarks/s2_executions/systemd_supervisor_dependency_probe.py`. Rapport : `status=AVAILABLE`, manager `user`.
+
+Résultats :
+- Arrêt normal du superviseur : superviseur et worker inactifs; worker et enfant détaché supprimés.
+- SIGKILL du MainPID superviseur : unité superviseur inactive; unité worker stoppée par `BindsTo=+After=`; worker et enfant détaché supprimés.
+- SIGKILL du worker : unité worker inactive; worker et enfant détaché supprimés; superviseur toujours actif.
+- Dans les trois cas : MainPID superviseur vérifié; PID bootstrap conservé par `execvpe()` et égal au MainPID worker; dépendances `BindsTo`/ `After` correctes; `KillMode=control-group`; cgroups distincts et placement worker/enfant vérifiés; limite `MemoryMax=67108864` et fichier `memory.max` concordants.
+
+Conclusion : le prototype prouve désormais sous WSL2 que la dépendance worker → instance superviseur nettoie le cgroup worker après arrêt normal ou SIGKILL du superviseur, et que l'arrêt du worker nettoie ses descendants sans arrêter le superviseur.
+
+Limites : un seul worker par superviseur; arrêt du gestionnaire utilisateur, redémarrage/générations concurrentes et politique Restart de production non testés. Ce n'est pas encore le chemin de production : `Supervisor.spawn()`, `WorkerHandle`, `confine.py` et le watchdog ne sont pas intégrés à systemd. AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Ne pas merger vers `main`.
+
+Prochaine étape : revue en lecture seule du probe et formalisation du contrat d'intégration production avant toute modification de `Supervisor.spawn()`. Préserver le chemin Windows Job Object.
