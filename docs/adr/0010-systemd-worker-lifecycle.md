@@ -1,94 +1,66 @@
 # ADR-0010 — Intégration systemd du cycle de vie des workers T-008 S2
 
-- **Statut** : proposition de conception à valider par les tests d'intégration
-- **Date** : 2026-12-14
-- **Portée** : Linux / cgroup v2 uniquement; le chemin Windows Job Object reste inchangé
-- **Contexte** : T-008 S2
+- **Statut :** décision d'architecture retenue pour le prototype; intégration de production et critères runtime encore à démontrer.
+- **Date de révision :** 15 décembre 2026.
+- **Portée :** Linux avec systemd utilisateur et cgroup v2.
+- **Référence normative :** `docs/T008_SYSTEMD_BACKEND_CONTRACT.md`.
+- **Compatibilité :** Windows Job Object préservé; POSIX process-group reste un profil distinct et de niveau de confinement inférieur.
 
-## Contexte et problème
+## Décision
 
-Le superviseur actuel lance directement `benchmarks.s2_executions.worker` et traite le PID de son `Popen` comme PID du worker. Le confinement POSIX actuel repose sur un groupe de processus. Ce mécanisme ne contient pas un descendant qui crée une nouvelle session.
+Le modèle de production retenu est constitué d'un superviseur hébergé dans une unité systemd utilisateur persistante et d'une unité **`.service` transitoire par worker**. Le modèle précédent fondé sur `systemd-run --scope` et un launcher client est abandonné pour cette intégration : il introduisait une distinction launcher/worker et une propriété du scope plus difficile à prouver, alors que le contrat service fournit un `MainPID`, un `ControlGroup` et un cycle de vie géré par systemd.
 
-Le bootstrap `systemd_scope_bootstrap` sait vérifier l'appartenance du processus courant au scope attendu et contrôler `MemoryMax` / `memory.max`, mais il n'est pas appelé par `Supervisor.spawn()`. Le probe de cycle de vie prouve le comportement du scope et le nettoyage d'un descendant détaché, mais ne prouve pas encore la chaîne complète du superviseur.
+Chaque worker doit être créé avec :
+- un nom d'unité unique, construit à partir de la génération du superviseur et de l'UUID du worker;
+- `Type=exec`, `Restart=no` et `KillMode=control-group`;
+- `BindsTo=<unité exacte du superviseur>` et `After=<unité exacte du superviseur>`;
+- `MemoryMax=<limite attendue>` lorsque la limite est configurée.
 
-## Proposition de cycle de vie
+Le processus worker est le `MainPID` de son unité. Le PID du client `systemd-run` n'est jamais exposé comme PID worker et ne sert pas à déterminer son état.
 
-Le chemin Linux systemd devra distinguer trois identités :
+## Propriété et identité
 
-- **launcher PID** : processus enfant direct du superviseur, dont le `Popen` est attendu/récolté par le superviseur;
-- **worker PID** : processus qui exécute effectivement `benchmarks.s2_executions.worker`, publié après son initialisation et conservé après `exec`;
-- **scope unit** : nom unique, validé et non dérivé d'une entrée utilisateur, associé à une seule tentative.
+- Une génération du superviseur possède une unité systemd distincte et stable.
+- Chaque worker possède un UUID technique, un nom d'unité distinct, un `MainPID`, un `ControlGroup` et un état systemd.
+- Les noms d'unité ne sont jamais dérivés du libellé libre fourni par l'utilisateur.
+- Un worker n'est déclaré prêt qu'après validation des propriétés systemd, de son PID réel et de son appartenance au cgroup exact.
 
-Le flux proposé :
+## Séquence de démarrage fail-closed
 
-1. Le superviseur crée un identifiant d'instance et un nom d'unité systemd uniques; il prépare un canal de readiness privé, associé à cette instance.
-2. Le launcher, enfant direct du superviseur, installe sa protection parent-death avant toute opération asynchrone et vérifie la course de remplacement du parent.
-3. Le launcher demande à systemd de créer le scope avec `MemoryMax` lorsque la limite agrégée est configurée.
-4. Le scope démarre `systemd_scope_bootstrap`, avec le nom d'unité et la limite attendue.
-5. Le bootstrap vérifie son appartenance exacte au cgroup annoncé par systemd et vérifie `MemoryMax` ainsi que `memory.max`; en cas de divergence, il échoue fermé.
-6. Le bootstrap remplace son processus par le worker via `exec`, ce qui conserve le PID.
-7. Le worker publie un message de readiness authentifiable par l'instance (PID, worker instance ID, scope unit). Le superviseur valide le message, vérifie que le PID existe encore et confirme son appartenance au cgroup du scope avant de retourner un handle prêt.
-8. Le launcher reste le processus attendu par le superviseur pendant toute la vie du worker; sa fin fournit le code de sortie du client de scope.
-9. En cas d'annulation, de dépassement mémoire ou de fermeture, le superviseur arrête le scope entier, attend/récolte le launcher et vérifie la disparition du worker et de ses descendants.
-10. À la mort du superviseur, le signal parent-death du launcher déclenche l'arrêt du scope. Le worker ne doit pas être considéré comme protégé par le seul lien parent direct si ce parent est le client `systemd-run`; la propriété du scope reste la garantie de nettoyage du groupe.
+1. Vérifier le gestionnaire systemd utilisateur et les prérequis cgroup v2.
+2. Générer l'identité worker et le nom d'unité uniques.
+3. Créer l'unité `.service` avec une liste d'arguments contrôlée, sans shell.
+4. Attendre que systemd rapporte une unité démarrée; lire les propriétés par nom.
+5. Vérifier `MainPID`, `ActiveState`, `SubState`, `ControlGroup`, `KillMode`, `MemoryMax`, `BindsTo` et `After`.
+6. Vérifier dans `/proc/<MainPID>/cgroup` que le vrai worker appartient au cgroup annoncé; vérifier aussi `memory.max` et la séparation du cgroup superviseur.
+7. Accepter le canal readiness authentifié et à usage unique; confirmer que son PID et son UUID correspondent à l'unité et au worker attendus.
+8. Seulement après ces contrôles, publier le handle au superviseur.
 
-## Contrat du handle
+Tout échec après création possible de l'unité déclenche un arrêt explicite, une attente bornée de l'état terminal et une vérification de nettoyage. Aucun handle partiellement confiné ne doit être retourné.
 
-Le handle Linux doit exposer explicitement :
+## Contrat de cycle de vie
 
-- le `Popen` du launcher, utilisé pour `poll()`, `wait()` et le code de sortie;
-- le PID du worker, après readiness;
-- l'identité du scope et les chemins cgroup validés;
-- une opération de lecture mémoire cgroup (`memory.current`) et une opération d'arrêt du scope.
+Le superviseur utilise une abstraction sémantique commune : identité, PID worker, état vivant, attente avec timeout, terminaison, lecture mémoire et fermeture. Le backend systemd agit sur l'unité; le backend Windows conserve Popen + Job Object. `close()` ne doit jamais oublier une unité encore active.
 
-Le handle Windows conserve son `Popen` worker et son Job Object. Aucun changement du démarrage suspendu, de la confirmation d'appartenance ou de `KILL_ON_JOB_CLOSE` n'est autorisé par cette proposition.
+Sous Linux systemd, `alive()` et `wait()` se fondent sur l'état de l'unité, pas sur le PID du client. `terminate()` arrête l'unité entière et attend l'état terminal. `memory.current` et `memory.max` du cgroup validé sont la source des mesures de confinement; RSS psutil peut rester une métrique diagnostique distincte.
 
-Les consommateurs directs de `handle.popen` dans les scénarios/tests doivent être inventoriés. L'API de compatibilité ne doit pas laisser croire que le PID du launcher est le PID du worker.
+Le mécanisme `PR_SET_PDEATHSIG` ne remplace pas la dépendance systemd. Son éventuelle conservation comme défense en profondeur doit être explicitement décidée et testée; ne pas activer implicitement `--die-with-parent` pour le nouveau profil.
 
-## Readiness et échecs
+## Tests bloquants avant raccordement à Supervisor.spawn()
 
-Le canal de readiness doit être privé à l'instance, atomique et borné par un timeout. Un simple fichier partagé sans jeton d'instance, ou l'existence du processus launcher, ne constitue pas une readiness valide.
+- Tests unitaires déterministes du parseur, du handle et des transitions.
+- Tests simulés des échecs de création, readiness, timeout, arrêt et nettoyage.
+- Tests runtime réels : arrêt normal et SIGKILL du superviseur; arrêt worker; descendant détaché; plusieurs workers; création concurrente; générations successives; arrêt du gestionnaire utilisateur; application effective de MemoryMax.
+- Vérification que la mort d'un superviseur arrête tous les workers liés, sans affecter une autre génération.
+- Régression Windows démontrant le maintien du rattachement Job Object avant reprise et du kill-on-close.
+- CI Linux, Windows et PostgreSQL verte sur le dernier commit.
 
-Échecs à traiter explicitement :
+Les probes WSL2 existants valident le prototype de dépendance systemd et certains scénarios à worker unique. Ils ne prouvent pas encore l'intégration de production, les scénarios multi-workers ni le watchdog cgroup.
 
-- systemd-run indisponible ou échec de création du scope;
-- timeout de readiness;
-- message de readiness absent, invalide ou d'une autre instance;
-- PID worker déjà terminé ou hors du cgroup;
-- mismatch de `MemoryMax` / `memory.max`;
-- erreur pendant le bootstrap ou l'`exec`;
-- annulation pendant le démarrage;
-- sortie normale, crash worker, mort du launcher et mort du superviseur.
+## Décision de migration
 
-Tout échec après création potentielle du scope doit déclencher une tentative d'arrêt du scope et la récolte du launcher, sans masquer l'erreur initiale.
+Le prototype `systemd_scope_bootstrap.py` et les expériences `.scope` restent des artefacts de diagnostic; ils ne sont pas le backend retenu et ne doivent pas être raccordés à `Supervisor.spawn()` tels quels. Le contrat de référence est le backend `.service` décrit dans `T008_SYSTEMD_BACKEND_CONTRACT.md`.
 
-## Surveillance mémoire
+Aucun changement du chemin Windows n'est autorisé dans cette migration. Le profil POSIX par PGID, s'il est conservé, doit être clairement identifié comme solution de compatibilité et ne pas revendiquer l'équivalence cgroup.
 
-Pour le chemin systemd, la mesure agrégée doit provenir de `memory.current` du cgroup validé, avec `memory.max` relu/contrôlé. `tree_rss_mb(launcher_pid)` ne doit pas être utilisé comme substitut. Les événements et rapports doivent distinguer RSS échantillonnée, mémoire cgroup et limite noyau.
-
-## Tests d'acceptation requis
-
-1. Démarrage réel : launcher → scope → bootstrap → worker, readiness reçue et PID worker confirmé dans le scope.
-2. Bootstrap refuse un scope incorrect et ne démarre aucun worker.
-3. Timeout/absence de readiness : scope arrêté, launcher récolté, aucun processus résiduel.
-4. Annulation pendant le démarrage et après readiness : scope entier arrêté.
-5. Sortie normale et crash : code de sortie cohérent, scope nettoyé.
-6. Descendant détaché : arrêté par l'arrêt du scope.
-7. Dépassement mémoire : lecture cgroup, événement de dépassement et arrêt du scope.
-8. Mort du superviseur : launcher détecte parent-death et arrête le scope.
-9. Régression Windows : Job Object, reprise seulement après rattachement confirmé, kill-on-close.
-10. CI Linux/Windows/PostgreSQL complète.
-
-## Points non négociables avant activation
-
-- Ne pas réutiliser `confine.launch_confined()` en supposant que le PID launcher est le worker confiné.
-- Ne pas activer le chemin systemd avant un test d'intégration réel sur un hôte Linux avec systemd utilisateur fonctionnel.
-- Ne pas prétendre que le test unitaire mocké du bootstrap prouve le cycle de vie complet.
-- Ne pas fusionner vers `main` avant la validation du test d'intégration et de tous les jobs CI.
-
-## Questions à résoudre dans l'implémentation
-
-- Choisir le transport readiness (socket Unix privé ou autre mécanisme local authentifié) et définir son protocole/timeout.
-- Définir précisément la réaction au décès anormal du launcher avant et après création du scope.
-- Confirmer le comportement du client `systemd-run --scope` si le launcher est interrompu; ajouter un test de preuve plutôt que le supposer.
-- Définir le fallback lorsque systemd/cgroup v2 n'est pas disponible : refuser le mode systemd explicite ou utiliser le chemin POSIX historique avec déclaration claire de ses limites.
+**État :** abstraction `WorkerLifecycle` et parseur de propriétés ajoutés; backend systemd de production non implémenté. AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
