@@ -390,3 +390,34 @@ Référence : HEAD `1aee5028fcbb93150af8aff5d04b5cf7c312e1d9`.
 
 ### Étape suivante
 Concevoir un contrôleur systemd injectable (runner de commandes et lecteur cgroup abstraits), puis ajouter des tests unitaires déterministes pour création d'unité transitoire, validation des propriétés nommées, MainPID/ControlGroup, readiness, arrêt, attente, mesure mémoire et nettoyage fail-closed en cas d'échec partiel. Ne pas connecter ce backend à `Supervisor.spawn()` avant ces tests et les preuves runtime multi-workers/concurrence/générations/arrêt du gestionnaire/mémoire. Préserver le chemin Windows Job Object.
+
+
+## Backend lifecycle systemd isolé — validation CI #49635796975 — 15 décembre 2026
+
+### Référence vérifiée
+- HEAD code : `bdf967fe50074acfaa1d45e1d39a827489adafa8`.
+- CI run `49635796975` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. https://github.com/Izahba80/SENSORIQ/actions/runs/49635796975.
+- Les contrôles Format, Ruff, Types, contrats d'architecture, tests généraux et tests T-008 S2 ont réussi sur Windows et Ubuntu.
+
+### Évolutions livrées sur la branche
+- `WorkerLifecycle` expose maintenant aussi les diagnostics backend-neutral `contains()`, `active_processes()` et `memory_usage_mb()`; `PopenWorkerLifecycle` conserve l'implémentation Popen + confinement existante.
+- `WorkerHandle` délègue les opérations de cycle de vie à `lifecycle`; les consommateurs et tests concernés ont été migrés.
+- Nouveau `benchmarks/s2_executions/systemd_lifecycle.py` : runner systemctl injectable et adaptateur `SystemdServiceWorkerLifecycle` pour une unité worker `.service`. Il lit les propriétés nommées, expose MainPID/état/code retour, attend un état terminal, demande l'arrêt via systemctl, vérifie l'appartenance PID/cgroup et lit `cgroup.procs` / `memory.current`.
+- L'adaptateur exige maintenant le nom exact de l'unité superviseur et la limite mémoire attendue; pour une unité active, il appelle `validate_worker_properties()` et refuse un ControlGroup différent, un KillMode incorrect, une MemoryMax non conforme ou l'absence de `BindsTo` / `After` vers le superviseur attendu.
+- Les tests `test_systemd_lifecycle.py` couvrent notamment l'arrêt via systemctl sans shell, la lecture cgroup/mémoire, les propriétés actives non sûres et le cas d'une unité terminale dont ControlGroup est libéré.
+
+### Portée et limites
+- Le backend systemd reste **isolé et non raccordé** à `Supervisor.spawn()`; aucun service worker systemd n'est encore créé par le chemin de production.
+- La création/configuration de l'unité transitoire, la readiness complète, le nettoyage après échec de création et le cycle de vie de l'unité superviseur ne sont pas encore intégrés.
+- Le watchdog actif utilise encore le backend Popen et son RSS psutil; la lecture `memory.current` du nouvel adaptateur n'est pas encore utilisée en production.
+- Le chemin Windows Job Object reste préservé et passe les tests CI, mais aucun changement de confinement Windows n'est revendiqué.
+- AUD-01 à AUD-06 restent ouverts; C9/C10 production restent bloquants. La CI verte valide le code et les workflows configurés, pas le raccordement production ni les scénarios runtime encore non exécutés.
+
+### Prochaine étape
+1. Compléter les tests du contrat commun lifecycle et les erreurs système (commande systemctl en échec, timeout, cgroup inaccessible, unité disparue).
+2. Implémenter séparément le contrôleur de création/configuration de l'unité worker, avec arguments contrôlés, dépendances systemd et nettoyage fail-closed.
+3. Prouver sous WSL2 plusieurs workers, concurrence, générations successives, arrêt du gestionnaire utilisateur et enforcement mémoire.
+4. Seulement après ces preuves, concevoir le raccordement à `Supervisor.spawn()`, `WorkerHandle`, confinement et watchdog; préserver Windows Job Object.
+5. Mettre à jour AUD-01 à AUD-06 et C9/C10 uniquement sur preuves directes du chemin de production.
+
+Aucun merge vers `main` sans intégration production démontrée, CI verte sur le dernier commit, revue finale et accord explicite.
