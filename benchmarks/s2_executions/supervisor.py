@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import psutil
-from benchmarks.s2_executions import confine, platform_ops, store
+from benchmarks.s2_executions import confine, lifecycle, platform_ops, store
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,7 +24,7 @@ class WorkerHandle:
 
     worker_id: str
     worker_label: str
-    popen: subprocess.Popen[bytes]
+    lifecycle: lifecycle.WorkerLifecycle
     containment: platform_ops.Containment
     spawned_at: float
     stats_path: Path
@@ -35,7 +35,7 @@ class WorkerHandle:
     events: list[dict[str, Any]] = field(default_factory=list)
 
     def alive(self) -> bool:
-        return self.popen.poll() is None
+        return self.lifecycle.alive()
 
 
 def tree_rss_mb(pid: int) -> float:
@@ -170,7 +170,13 @@ class Supervisor:
                 platform_ops.resume,
             )
         handle = WorkerHandle(
-            worker_instance_id, worker_label, popen, containment, spawned_at, stats_path, log_path
+            worker_instance_id,
+            worker_label,
+            lifecycle.PopenWorkerLifecycle(popen),
+            containment,
+            spawned_at,
+            stats_path,
+            log_path,
         )
         self.handles.append(handle)
         return handle
@@ -181,9 +187,9 @@ class Supervisor:
         handle.events.append({"event": "kill", "reason": reason, "t": time.time()})
         handle.containment.kill_tree()
         try:
-            handle.popen.wait(timeout=5)
+            handle.lifecycle.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            handle.popen.kill()
+            handle.lifecycle.terminate()
 
     def wait_all(self, timeout: float) -> bool:
         """Attend la fin de tous les workers ; ``False`` si le délai est dépassé."""
@@ -191,7 +197,7 @@ class Supervisor:
         for handle in self.handles:
             remaining = deadline - time.monotonic()
             try:
-                handle.popen.wait(timeout=max(remaining, 0.01))
+                handle.lifecycle.wait(timeout=max(remaining, 0.01))
             except subprocess.TimeoutExpired:
                 return False
         return True
@@ -222,7 +228,7 @@ class Supervisor:
             while not self._stop.wait(self.sample_ms / 1000):
                 for handle in list(self.handles):
                     if handle.alive():
-                        rss = tree_rss_mb(handle.popen.pid)
+                        rss = tree_rss_mb(handle.lifecycle.pid)
                         handle.peak_rss_mb = max(handle.peak_rss_mb, rss)
                         if self.mem_limit_mb and rss > self.mem_limit_mb and not handle.killed:
                             self._enforce_memory(conn, handle, rss)
@@ -270,4 +276,5 @@ class Supervisor:
         for handle in self.handles:
             if handle.alive():
                 self.kill(handle, reason="cleanup")
+            handle.lifecycle.close()
             handle.containment.close()
