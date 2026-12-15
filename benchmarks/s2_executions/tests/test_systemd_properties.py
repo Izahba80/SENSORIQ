@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import pytest
-
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
     parse_show_output,
