@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 import pytest
 from benchmarks.s2_executions.systemd_lifecycle import (
