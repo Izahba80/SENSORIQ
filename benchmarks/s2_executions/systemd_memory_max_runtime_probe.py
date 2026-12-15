@@ -1,0 +1,298 @@
+"""Runtime probe for real systemd MemoryMax enforcement via cgroup v2.
+
+Run on Linux with a working systemd user manager and cgroup v2. The probe
+creates uniquely named temporary units and never changes system-wide settings.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import uuid
+
+from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+
+MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
+MEMORY_ALLOCATION_BYTES = 128 * 1024 * 1024
+
+
+def run(args: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
+    """Run a probe-owned command with a bounded timeout."""
+    return subprocess.run(  # noqa: S603
+        args,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def unit_properties(systemctl: str, unit: str) -> dict[str, str]:
+    result = run(
+        [
+            systemctl,
+            "--user",
+            "show",
+            unit,
+            "--no-pager",
+            "--property=ActiveState",
+            "--property=Result",
+            "--property=ExecMainStatus",
+            "--property=MemoryMax",
+            "--property=ControlGroup",
+        ]
+    )
+    if result.returncode != 0:
+        return {}
+    values: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        name, separator, value = line.partition("=")
+        if separator:
+            values[name] = value.strip()
+    return values
+
+
+def read_memory_events(path: pathlib.Path) -> dict[str, int]:
+    values: dict[str, int] = {}
+    try:
+        lines = path.read_text(encoding="ascii").splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        name, separator, value = line.partition(" ")
+        if separator:
+            try:
+                values[name] = int(value)
+            except ValueError:
+                continue
+    return values
+
+
+def emit(report: dict[str, object], exit_code: int) -> int:
+    print("SYSTEMD_MEMORY_MAX_RUNTIME_PROBE")
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return exit_code
+
+
+def main() -> int:
+    report: dict[str, object] = {
+        "status": "NOT_AVAILABLE",
+        "manager": "user",
+        "supervisor_started": False,
+        "worker_started": False,
+        "memory_max_verified": False,
+        "oom_event_observed": False,
+        "oom_kill_observed": False,
+        "worker_terminated_by_memory_limit": False,
+        "supervisor_stopped": False,
+    }
+    if not sys.platform.startswith("linux"):
+        report["reason"] = "Linux is required"
+        return emit(report, 2)
+
+    systemd_run = shutil.which("systemd-run")
+    systemctl = shutil.which("systemctl")
+    if not systemd_run or not systemctl:
+        report["reason"] = "systemd-run and systemctl are required"
+        return emit(report, 2)
+
+    manager = run([systemctl, "--user", "is-system-running"])
+    if manager.returncode not in (0, 1):
+        report["reason"] = "systemd user manager unavailable: " + manager.stderr.strip()
+        return emit(report, 2)
+
+    report["status"] = "FAILED"
+    suffix = f"{os.getpid()}-{uuid.uuid4().hex[:10]}"
+    supervisor_unit = f"sensoriq-memory-supervisor-{suffix}.service"
+    worker_unit = f"sensoriq-memory-worker-{suffix}.service"
+    root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-memory-probe-"))
+    supervisor_script = root / "supervisor.py"
+    supervisor_marker = root / "supervisor.pid"
+    worker_script = root / "worker.py"
+    worker_marker = root / "worker-state"
+    active_units: list[str] = []
+    preserve_diagnostics = True
+
+    supervisor_script.write_text(
+        textwrap.dedent(
+            """
+            import os
+            import sys
+            import time
+            from pathlib import Path
+
+            Path(sys.argv[1]).write_text(str(os.getpid()), encoding="utf-8")
+            while True:
+                time.sleep(1)
+            """
+        ),
+        encoding="utf-8",
+    )
+    worker_script.write_text(
+        textwrap.dedent(
+            f"""
+            import sys
+            import time
+            from pathlib import Path
+
+            marker = Path(sys.argv[1])
+            marker.write_text("allocation_started", encoding="utf-8")
+            allocation = bytearray({MEMORY_ALLOCATION_BYTES})
+            for offset in range(0, len(allocation), 4096):
+                allocation[offset] = 1
+            marker.write_text("allocation_completed", encoding="utf-8")
+            while True:
+                time.sleep(1)
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    try:
+        started = run(
+            [
+                systemd_run,
+                "--user",
+                "--quiet",
+                "--no-block",
+                f"--unit={supervisor_unit}",
+                "--property=Type=exec",
+                "--property=Restart=no",
+                "--property=KillMode=control-group",
+                "--",
+                sys.executable,
+                str(supervisor_script),
+                str(supervisor_marker),
+            ]
+        )
+        if started.returncode != 0:
+            raise RuntimeError("cannot start test supervisor: " + started.stderr.strip())
+        active_units.append(supervisor_unit)
+        deadline = time.monotonic() + 15
+        while not supervisor_marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if not supervisor_marker.exists():
+            raise RuntimeError("test supervisor did not publish its PID")
+        report["supervisor_started"] = True
+        report["supervisor_unit"] = supervisor_unit
+        report["supervisor_pid"] = int(supervisor_marker.read_text(encoding="utf-8"))
+
+        controller = SystemdWorkerController()
+        worker = controller.start_worker(
+            unit_name=worker_unit,
+            supervisor_unit=supervisor_unit,
+            command=(sys.executable, str(worker_script), str(worker_marker)),
+            memory_max_bytes=MEMORY_LIMIT_BYTES,
+        )
+        active_units.append(worker_unit)
+        report["worker_started"] = True
+        report["worker_unit"] = worker_unit
+        report["worker_pid"] = worker.pid
+        report["worker_control_group"] = worker.control_group
+
+        cgroup_dir = pathlib.Path("/sys/fs/cgroup") / worker.control_group.lstrip("/")
+        memory_max_path = cgroup_dir / "memory.max"
+        memory_events_path = cgroup_dir / "memory.events"
+        memory_max = memory_max_path.read_text(encoding="ascii").strip()
+        if memory_max != str(MEMORY_LIMIT_BYTES):
+            raise RuntimeError(f"unexpected memory.max: {memory_max}")
+        report["memory_max_bytes"] = int(memory_max)
+        report["memory_max_verified"] = True
+        baseline_events = read_memory_events(memory_events_path)
+        report["memory_events_baseline"] = baseline_events
+
+        deadline = time.monotonic() + 20
+        latest_events = baseline_events
+        while time.monotonic() < deadline:
+            latest_events = read_memory_events(memory_events_path) or latest_events
+            marker_value = (
+                worker_marker.read_text(encoding="utf-8").strip()
+                if worker_marker.exists()
+                else ""
+            )
+            if latest_events.get("oom_kill", 0) > baseline_events.get("oom_kill", 0):
+                report["oom_kill_observed"] = True
+                break
+            if latest_events.get("oom", 0) > baseline_events.get("oom", 0):
+                report["oom_event_observed"] = True
+            if marker_value == "allocation_completed":
+                report["allocation_completed_without_oom"] = True
+                break
+            if unit_properties(systemctl, worker_unit).get("ActiveState") in {
+                "inactive",
+                "failed",
+            }:
+                break
+            time.sleep(0.05)
+
+        latest_events = read_memory_events(memory_events_path) or latest_events
+        report["memory_events_final"] = latest_events
+        report["oom_event_observed"] = report["oom_event_observed"] or (
+            latest_events.get("oom", 0) > baseline_events.get("oom", 0)
+        )
+        report["oom_kill_observed"] = report["oom_kill_observed"] or (
+            latest_events.get("oom_kill", 0) > baseline_events.get("oom_kill", 0)
+        )
+
+        terminal = unit_properties(systemctl, worker_unit)
+        report["worker_terminal_properties"] = terminal
+        report["worker_terminated_by_memory_limit"] = (
+            terminal.get("ActiveState") in {"inactive", "failed"}
+            and terminal.get("Result") in {"oom-kill", "resources"}
+            and report["oom_kill_observed"] is True
+        )
+        if not report["worker_terminated_by_memory_limit"]:
+            raise RuntimeError(
+                "MemoryMax did not produce a verified OOM kill; "
+                f"events={latest_events}, unit={terminal}"
+            )
+
+        stopped = run([systemctl, "--user", "stop", supervisor_unit], timeout=20)
+        if stopped.returncode != 0:
+            raise RuntimeError("normal supervisor stop failed: " + stopped.stderr.strip())
+        supervisor_state = unit_properties(systemctl, supervisor_unit)
+        report["supervisor_stopped"] = supervisor_state.get("ActiveState") in {
+            "inactive",
+            "failed",
+        }
+        active_units.remove(worker_unit)
+        active_units.remove(supervisor_unit)
+
+        if report["supervisor_stopped"] is not True:
+            raise RuntimeError("test supervisor did not stop cleanly")
+
+        report["status"] = "AVAILABLE"
+        report["reason"] = (
+            "The worker exceeded its 64 MiB cgroup limit, memory.events recorded "
+            "an OOM kill, and systemd reported the worker unit as oom-kill"
+        )
+        preserve_diagnostics = False
+        return emit(report, 0)
+    except (
+        OSError,
+        RuntimeError,
+        subprocess.SubprocessError,
+        ValueError,
+        KeyError,
+    ) as error:
+        report["reason"] = f"{type(error).__name__}: {error}"
+        return emit(report, 1)
+    finally:
+        for unit in reversed(active_units):
+            run([systemctl, "--user", "stop", unit], timeout=15)
+        if preserve_diagnostics:
+            report["diagnostic_directory"] = str(root)
+            print(f"Diagnostic files retained at: {root}")
+        else:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
