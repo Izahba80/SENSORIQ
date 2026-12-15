@@ -675,3 +675,14 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts; pas de branchement production ni de 
 ## Reprise — probe MemoryMax
 
 Le probe WSL2 a confirmé l'allocation effective de 128 MiB, mais a révélé une sortie anticipée dès le marqueur `allocation_completed`. Correction poussée sur la branche d'audit : la surveillance continue désormais jusqu'à l'OOM kill, à l'arrêt du worker ou au délai maximal. Le rapport d'échec mesure aussi l'arrêt du superviseur après le nettoyage. Prochaine étape : CI sur le nouveau commit, puis relancer le probe sous WSL2. La limite cgroup de 64 MiB était bien configurée, mais son enforcement par OOM kill reste à démontrer.
+
+
+## Passation — diagnostic MemoryMax et correction du critère — 15 décembre 2026
+
+- Sur le HEAD `b74e42d`, le probe WSL2 a observé `memory.max=64 MiB`, `memory.events.oom=1`, `memory.events.oom_kill=0`, et l'unité worker en état `failed` avec `Result=oom-kill` / `ExecMainStatus=9`. Le superviseur est bien arrêté.
+- Le probe était trop strict : il n'acceptait que le compteur `oom_kill` et ignorait la confirmation explicite de systemd combinée à l'événement cgroup `oom`.
+- Correctif poussé : `6ef1e1f1197de3e80a6f3de59570fc939220714f`. Le critère combine désormais état terminal + `Result=oom-kill` + incrément de `oom` ou `oom_kill` dans le cgroup.
+- Tests ajoutés dans `benchmarks/s2_executions/tests/test_systemd_memory_max_runtime_probe.py`, commit `d67881a1e84ca8f986e367afdc790b9be08a55df`; ils vérifient le cas corroboré et deux refus nécessaires.
+- La CI du commit antérieur `b74e42d` était verte (run `49662225418`, success), mais ne valide pas encore ces nouveaux commits.
+- **Prochaine action** : attendre une CI complète verte sur le HEAD courant, puis relancer le probe WSL2 corrigé. Ne pas considérer le gate MemoryMax clos avant ces deux validations.
+- Le backend systemd reste expérimental et n'est pas branché à `Supervisor.spawn()`. AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
