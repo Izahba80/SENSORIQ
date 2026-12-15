@@ -172,7 +172,7 @@ class Supervisor:
         handle = WorkerHandle(
             worker_instance_id,
             worker_label,
-            lifecycle.PopenWorkerLifecycle(popen),
+            lifecycle.PopenWorkerLifecycle(popen, containment),
             containment,
             spawned_at,
             stats_path,
@@ -185,11 +185,14 @@ class Supervisor:
         """Arrêt brutal de tout l'arbre de processus du worker."""
         handle.killed = True
         handle.events.append({"event": "kill", "reason": reason, "t": time.time()})
-        handle.containment.kill_tree()
         try:
+            handle.lifecycle.terminate()
             handle.lifecycle.wait(timeout=5)
         except subprocess.TimeoutExpired:
+            # Un backend doit déjà avoir demandé l'arrêt du périmètre complet.
+            # Une seconde demande est idempotente et permet de retenter le nettoyage.
             handle.lifecycle.terminate()
+            handle.lifecycle.wait(timeout=5)
 
     def wait_all(self, timeout: float) -> bool:
         """Attend la fin de tous les workers ; ``False`` si le délai est dépassé."""
@@ -228,7 +231,7 @@ class Supervisor:
             while not self._stop.wait(self.sample_ms / 1000):
                 for handle in list(self.handles):
                     if handle.alive():
-                        rss = tree_rss_mb(handle.lifecycle.pid)
+                        rss = handle.lifecycle.memory_usage_mb()
                         handle.peak_rss_mb = max(handle.peak_rss_mb, rss)
                         if self.mem_limit_mb and rss > self.mem_limit_mb and not handle.killed:
                             self._enforce_memory(conn, handle, rss)
@@ -277,4 +280,3 @@ class Supervisor:
             if handle.alive():
                 self.kill(handle, reason="cleanup")
             handle.lifecycle.close()
-            handle.containment.close()
