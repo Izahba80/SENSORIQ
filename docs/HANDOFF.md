@@ -208,3 +208,29 @@ Référence : commit testé `b4c4d6efdc7f41e95ef8f6d34862afb2d87754b2`, branche 
 5. Préserver le chemin Windows Job Object et refaire les tests de régression multiplateformes après chaque modification.
 
 AUD-01 à AUD-06 restent ouverts; C9/C10 restent bloquants. Pas de merge vers `main` sans preuve end-to-end, CI verte sur le dernier commit, revue finale et accord explicite.
+
+
+## Décision d'architecture Linux systemd — 15 décembre 2026
+
+Décision retenue : exécuter le superviseur Linux comme unité persistante systemd utilisateur (`systemd --user`) et chaque worker dans une unité `.service` transitoire dédiée. Cette décision vise le profil Linux de service; Windows conserve son Job Object. Elle n'est pas encore implémentée ni validée.
+
+### Contrat proposé
+- Unité stable du superviseur : `sensoriq-supervisor.service`; systemd possède le cycle de vie du processus superviseur.
+- Chaque worker possède un nom d'unité unique par exécution/génération et déclare `BindsTo=sensoriq-supervisor.service` + `After=sensoriq-supervisor.service`.
+- Chaque worker utilise `KillMode=control-group`; les descendants, même s'ils créent une nouvelle session POSIX, restent dans le cgroup de l'unité sauf déplacement explicite par un mécanisme privilégié.
+- Le bootstrap vérifie l'unité et le cgroup, puis `execvpe()` le worker sans changer le PID. Contrat recherché : MainPID systemd == PID du bootstrap avant exec == PID du worker après exec.
+- `worker_id` UUID, PID, nom d'unité et label utilisateur sont des identités distinctes.
+- Le handle de production devra référencer l'unité systemd et son état, pas seulement un objet `Popen`. Le watchdog devra lire `memory.current` et `memory.max` du cgroup.
+- Si systemd user n'est pas disponible, le profil service doit refuser explicitement le mode garanti ou annoncer un mode dégradé; pas de fallback silencieux présenté comme équivalent.
+
+### Pourquoi BindsTo + After
+La documentation systemd précise que cette combinaison lie l'état actif de l'unité worker à celui du superviseur, y compris si le superviseur s'arrête de manière inattendue. `PartOf=` seul ne propage que stop/restart. Référence : https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html. Le comportement exact doit être démontré sur WSL2/systemd user, notamment après SIGKILL du MainPID du superviseur et avec une éventuelle politique Restart explicite.
+
+### Prochaine séquence — prototype uniquement
+1. Ajouter un probe indépendant qui crée son propre service superviseur et des unités workers transitoires liées; ne pas toucher à `Supervisor.spawn()` dans cette phase.
+2. Vérifier propriétés systemd nommées, MainPID stable bootstrap/worker, ControlGroup, `BindsTo`, `After`, `KillMode=control-group`, limites mémoire et appartenance de tous les descendants.
+3. Tester arrêt normal, SIGKILL superviseur, SIGKILL worker, arrêt du gestionnaire utilisateur et redémarrage éventuel du superviseur avec génération d'unités distincte.
+4. Exiger disparition de chaque unité worker et de tous ses processus/cgroup avant de déclarer C9/C10 validés.
+5. Après preuves seulement, concevoir l'intégration de `Supervisor.spawn()`, du handle, de `confine.py` et du watchdog; préserver Windows Job Object et relancer CI/tests multiplateformes.
+
+État actuel : décision prise; prototype à construire. AUD-01 à AUD-06 ouverts, C9/C10 bloquants. Ne pas fusionner vers `main` sans preuve end-to-end, CI verte sur le dernier commit, revue finale et accord explicite.
