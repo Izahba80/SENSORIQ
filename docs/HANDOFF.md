@@ -109,3 +109,14 @@ Revue en lecture seule du code et des tests sur le HEAD précédent `5d5b45586f4
 Ne pas raccorder READINESS-06B avant d'avoir défini les identités et responsabilités distinctes : processus superviseur, processus launcher, PID du worker après bootstrap/exec, unité/scope systemd et conteneur de confinement. Il faut aussi définir qui demande l'arrêt du scope quand le superviseur ou le launcher disparaît et comment le superviseur retrouve le vrai worker pour liveness, statistiques, mémoire, arrêt et récupération des résultats.
 
 Cette cartographie confirme les risques AUD-01 à AUD-06, mais ne les ferme pas. Elle ne démontre ni C9 ni C10. Aucune modification de code n'a été faite; préserver le chemin Windows Job Object pendant la conception.
+
+
+## Passation — correction exacte de Ruff I001, 15 décembre 2026
+
+Le diagnostic CI #550 a montré que Ruff 0.17.6 ne demandait pas de réordonner les imports : il demandait seulement de supprimer une deuxième ligne vide entre les imports et `MEMORY_LIMIT_BYTES`. Cette correction ciblée est poussée dans `4e9792a2b78fef99bdb05f0821d8d892b28fb25a`.
+
+Validation en attente au moment de cette note :
+- CI principale #551, run ID `49548332251`.
+- Diagnostic Linux parent-death #111, run ID `49548332056`.
+
+Ne pas considérer le correctif comme validé avant lecture des résultats Windows, Ubuntu et PostgreSQL. Après succès Ruff, vérifier que mypy, lint-imports et les deux suites pytest s'exécutent réellement et passent. Les constats AUD-01 à AUD-06 et les gates C9/C10 restent ouverts; aucun merge vers `main`.
