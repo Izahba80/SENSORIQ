@@ -29,6 +29,4 @@ class TestMemoryLimitTermination(TestCase):
         final = {"oom": 0, "oom_kill": 0}
         terminal = {"ActiveState": "failed", "Result": "oom-kill"}
 
-        self.assertFalse(
-            memory_limit_termination_confirmed(baseline, final, terminal)
-        )
+        self.assertFalse(memory_limit_termination_confirmed(baseline, final, terminal))
