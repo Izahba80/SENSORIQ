@@ -195,19 +195,33 @@ def main() -> int:
                 "--property=ControlGroup",
                 "--property=KillMode",
                 "--property=MemoryMax",
-                "--value",
             ]
         )
         if properties.returncode != 0:
             report["reason"] = "cannot inspect service: " + properties.stderr.strip()
+            report["systemctl_properties_stderr"] = properties.stderr.strip()
             return emit(report, 1)
 
-        values = properties.stdout.splitlines()
-        if len(values) != 4:
-            report["reason"] = "systemctl returned incomplete service properties"
+        # Parse by property name: systemctl --value does not guarantee the
+        # requested property order across systemd versions.
+        property_values = {}
+        for line in properties.stdout.splitlines():
+            name, separator, value = line.partition("=")
+            if separator:
+                property_values[name] = value.strip()
+        report["systemctl_properties"] = property_values
+        required_properties = {"MainPID", "ControlGroup", "KillMode", "MemoryMax"}
+        missing_properties = sorted(required_properties - property_values.keys())
+        if missing_properties:
+            report["reason"] = (
+                "systemctl omitted required properties: " + ", ".join(missing_properties)
+            )
             return emit(report, 1)
 
-        main_pid, control_group, kill_mode, memory_max = (value.strip() for value in values)
+        main_pid = property_values["MainPID"]
+        control_group = property_values["ControlGroup"]
+        kill_mode = property_values["KillMode"]
+        memory_max = property_values["MemoryMax"]
         report["main_pid_matches_launcher"] = main_pid == str(launcher_pid)
         report["kill_mode_verified"] = kill_mode == "control-group"
 
