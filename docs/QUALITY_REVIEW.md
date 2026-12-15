@@ -437,3 +437,31 @@ Aucun merge vers `main` sans intégration production démontrée, CI verte sur l
 2. Valider les propriétés système après création, puis l'appartenance du MainPID et de ses descendants au cgroup.
 3. En cas d'échec à toute étape, arrêter l'unité, attendre son état terminal et ne jamais publier de handle prêt.
 4. Ajouter les tests de création, erreurs, timeout, arrêt et nettoyage avant intégration au superviseur.
+
+
+## Contrôleur de création worker systemd — première tranche — 15 décembre 2026
+
+### Référence et CI
+- Commit de référence code : `0176e49c71f78b6eea3155b14fe59bc95f807032`.
+- CI run `49638238292` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL et diagnostic Linux parent-death. Les étapes Format, Ruff, Types, contrats et tests T-008 S2 passent sur Windows et Ubuntu. https://github.com/Izahba80/SENSORIQ/actions/runs/49638238292.
+
+### Livraison
+- Nouveau `benchmarks/s2_executions/systemd_controller.py` : `SystemdWorkerController.start_worker()` démarre une unité transitoire `.service` avec `Type=exec`, `Restart=no`, `KillMode=control-group`, `MemoryMax`, `BindsTo` et `After`, sans shell.
+- Le contrôleur exige un superviseur déjà actif; vérifie les propriétés worker systemd par nom, MainPID, ControlGroup distinct, présence du PID dans `cgroup.procs`, appartenance réelle via `/proc/<pid>/cgroup` et valeur noyau `memory.max`.
+- Le handle `SystemdServiceWorkerLifecycle` n'est retourné qu'après validation de toutes les gates de readiness.
+- En cas d'échec après création, le contrôleur demande l'arrêt de l'unité et attend un état terminal. Si le nettoyage échoue, l'erreur de démarrage et l'erreur de nettoyage sont toutes deux conservées.
+- Nouveau `tests/test_systemd_controller.py` : démarrage validé, options systemd, refus de superviseur inactif, refus de propriétés non sûres, PID hors cgroup, échec de systemd-run et noms d'unité invalides.
+- Les corrections Ruff format ont été faites à partir des diffs exacts de CI; la CI finale sur le commit indiqué est verte.
+
+### Limites
+- Le contrôleur est isolé et n'est pas raccordé à `Supervisor.spawn()`.
+- Il ne crée pas l'unité superviseur; il suppose qu'elle est déjà active et que son ControlGroup est disponible.
+- Aucun essai runtime WSL2 de ce nouveau contrôleur n'est encore attesté. Les tests CI utilisent un runner simulé et des fichiers cgroup temporaires.
+- Les scénarios multi-workers, concurrence, générations successives, arrêt du gestionnaire utilisateur et enforcement mémoire runtime restent à tester.
+- AUD-01 à AUD-06 et C9/C10 production restent ouverts; aucun merge vers `main`.
+
+### Étape suivante
+1. Construire un probe runtime WSL2 qui crée une unité superviseur de test, puis utilise le contrôleur réel pour lancer deux workers transitoires.
+2. Vérifier propriétés systemd, cgroups distincts, PID réel, limites mémoire, arrêt isolé d'un worker et nettoyage des descendants.
+3. Tester l'arrêt normal et SIGKILL du superviseur; les unités worker doivent devenir inactives et tous leurs descendants disparaître.
+4. Tester les échecs de démarrage et le nettoyage résiduel avant toute intégration à `Supervisor.spawn()`.
