@@ -348,3 +348,29 @@ Aucun changement de production. Prochaine étape : revue du contrat, puis concev
 3. Ajouter un backend systemd simulé avec tests du contrat commun; vérifier échec partiel et nettoyage fail-closed.
 4. Préserver le chemin Windows Job Object et exécuter les tests multiplateformes après chaque évolution.
 5. Ne raccorder systemd à `Supervisor.spawn()` qu'après validation du contrat et des tests runtime réels C9/C10.
+
+
+## Passation — réconciliation du modèle systemd — 15 décembre 2026
+
+### Validation du code de référence
+- Branche : `spike/t-008-s2-v2-review`.
+- Commit code validé : `0da73f4b5e0943667ff023c07f7432d8524ffe84`.
+- CI run `49618356155` : **success, 4/4 jobs** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic); diagnostic dédié `49618356375` : success.
+
+### Corrections documentaires
+- ADR-0010 et le plan `docs/design/T-008-S2-systemd-test-plan.md` décrivaient encore le prototype `.scope`/launcher. Ils sont maintenant alignés sur la décision retenue : superviseur dans une unité systemd persistante et unité `.service` transitoire par worker, avec `BindsTo`, `After`, `KillMode=control-group`, `Restart=no` et contrôle du cgroup.
+- Le prototype `.scope` reste une preuve exploratoire, pas le backend à intégrer.
+- La notation erronée de `KillMode` dans le contrat de backend a été corrigée.
+
+### État technique inchangé
+- `WorkerLifecycle` et `PopenWorkerLifecycle` sont présents; le superviseur utilise encore le backend Popen.
+- `Supervisor.spawn()` utilise encore `confine.launch_confined()`; aucun service worker systemd n'est créé en production.
+- Le watchdog mesure encore l'arbre RSS psutil, pas `memory.current`.
+- Backend Windows Job Object à préserver.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+### Prochaine étape
+1. Définir le contrat commun complet du handle (PID worker, état, wait, arrêt, mémoire et fermeture) et ses transitions.
+2. Ajouter un contrôleur systemd injectable et les tests simulés de démarrage, readiness, échec partiel et nettoyage fail-closed.
+3. Démontrer runtime multi-workers, concurrence, générations successives, arrêt superviseur/gestionnaire utilisateur et limites mémoire.
+4. Intégrer seulement après ces preuves; garder le chemin Windows Job Object inchangé et valider CI sur le dernier commit.
