@@ -78,7 +78,10 @@ class SystemdServiceWorkerLifecycle:
             raise ValueError("unit_name doit être un nom d'unité .service simple")
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise ValueError("control_group doit être un chemin cgroup absolu sûr")
-        if not expected_supervisor_unit.endswith(".service") or "/" in expected_supervisor_unit:
+        if (
+            not expected_supervisor_unit.endswith(".service")
+            or "/" in expected_supervisor_unit
+        ):
             raise ValueError("expected_supervisor_unit doit être un nom .service simple")
         if expected_memory_max_bytes <= 0:
             raise ValueError("expected_memory_max_bytes doit être strictement positif")
@@ -115,9 +118,19 @@ class SystemdServiceWorkerLifecycle:
         try:
             properties = parse_unit_properties(self._run(args).stdout)
             if properties.control_group != self.control_group:
-                raise SystemdPropertyError("ControlGroup retourné par systemd différent du cgroup configuré")
-            if properties.active_state == "active" and properties.sub_state in {"running", "start"}:
-                validate_worker_properties(properties, expected_supervisor_unit=self.expected_supervisor_unit, expected_memory_max_bytes=self.expected_memory_max_bytes, expected_control_group=self.control_group)
+                raise SystemdPropertyError(
+                    "ControlGroup retourné par systemd différent du cgroup configuré"
+                )
+            if properties.active_state == "active" and properties.sub_state in {
+                "running",
+                "start",
+            }:
+                validate_worker_properties(
+                    properties,
+                    expected_supervisor_unit=self.expected_supervisor_unit,
+                    expected_memory_max_bytes=self.expected_memory_max_bytes,
+                    expected_control_group=self.control_group,
+                )
             return properties
         except SystemdPropertyError as error:
             raise SystemdCommandError(
