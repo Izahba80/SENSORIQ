@@ -695,3 +695,12 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 - CI du HEAD précédent `b74e42d` : run `49662225418`, **success**. Cette CI ne couvre pas les deux commits correctifs ultérieurs.
 - Statut actuel : l'enforcement MemoryMax est fortement corroboré par l'exécution WSL2, mais le probe corrigé et ses tests doivent encore passer CI puis être réexécutés sous WSL2.
 - Aucun raccordement à `Supervisor.spawn()`; AUD-01 à AUD-06 et C9/C10 production restent ouverts. Aucun merge vers `main`.
+
+
+## CI #702 — correction Ruff S101 — 15 décembre 2026
+
+- HEAD CI testé : `1fb719f183ccad023d8ef9b3b1ec19aa3386ec67`, run `49665152807`, conclusion `failure`.
+- Windows et Ubuntu ont échoué à `ruff check`, règle `S101`, sur trois `assert` dans `benchmarks/s2_executions/tests/test_systemd_memory_max_runtime_probe.py` (lignes 11, 19 et 27). Les étapes formatage, audit/lint/build web ont réussi sur les deux plateformes.
+- PostgreSQL integration et T-008 Linux parent-death diagnostic : succès. Types, contrats et tests Python ont été ignorés après l'échec de l'analyse statique.
+- Correctif direct : commit `ac91391a697178907c6242d3b03c8c4f334d60bb`; les trois assertions ont été remplacées par les méthodes `unittest.TestCase.assertTrue/assertFalse`, sans modifier le critère fonctionnel.
+- Validation en attente : nouvelle CI complète sur ce commit, puis tests ciblés et réexécution du probe WSL2. Aucun raccordement production ni merge vers `main`.
