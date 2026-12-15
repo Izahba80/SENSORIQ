@@ -686,3 +686,12 @@ Le probe WSL2 a confirmé l'allocation effective de 128 MiB, mais a révélé un
 - La CI du commit antérieur `b74e42d` était verte (run `49662225418`, success), mais ne valide pas encore ces nouveaux commits.
 - **Prochaine action** : attendre une CI complète verte sur le HEAD courant, puis relancer le probe WSL2 corrigé. Ne pas considérer le gate MemoryMax clos avant ces deux validations.
 - Le backend systemd reste expérimental et n'est pas branché à `Supervisor.spawn()`. AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
+
+
+## Passation — CI #702 et correction Ruff S101 — 15 décembre 2026
+
+- CI #702, run `49665152807`, sur `1fb719f183ccad023d8ef9b3b1ec19aa3386ec67` : Windows et Ubuntu en échec à `ruff check` pour trois violations S101 dans le nouveau test MemoryMax. Ce n'est pas une divergence de comportement entre systèmes.
+- Les deux builds web et formatages sont passés; PostgreSQL et le diagnostic Linux parent-death sont verts. Les vérifications Python en aval ont été ignorées.
+- Correction poussée sur la branche : `ac91391a697178907c6242d3b03c8c4f334d60bb`. Les tests utilisent désormais `unittest.TestCase` et ses assertions, en conservant les trois scénarios (positif corroboré et deux négatifs).
+- Étape suivante : vérifier CI complète sur le nouveau HEAD. Si elle est verte, exécuter les tests ciblés puis le probe MemoryMax sous WSL2.
+- Aucun branchement du backend systemd à `Supervisor.spawn()`; aucun merge vers `main`.
