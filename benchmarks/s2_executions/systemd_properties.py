@@ -83,7 +83,11 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
     """Convert a complete systemctl property response into a typed snapshot."""
     values = parse_show_output(output)
     memory_value = values["MemoryMax"]
-    memory_max = None if memory_value == "infinity" else _positive_or_zero_int("MemoryMax", memory_value)
+    memory_max = (
+        None
+        if memory_value == "infinity"
+        else _positive_or_zero_int("MemoryMax", memory_value)
+    )
     control_group = values["ControlGroup"]
     if control_group and (not control_group.startswith("/") or ".." in control_group.split("/")):
         raise SystemdPropertyError(f"ControlGroup invalide: {control_group!r}")
