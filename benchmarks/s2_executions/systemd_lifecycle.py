@@ -105,7 +105,9 @@ class SystemdServiceWorkerLifecycle:
         try:
             return parse_unit_properties(self._run(args).stdout)
         except SystemdPropertyError as error:
-            raise SystemdCommandError(f"propriétés invalides pour {self.unit_name}: {error}") from error
+            raise SystemdCommandError(
+                f"propriétés invalides pour {self.unit_name}: {error}"
+            ) from error
 
     @property
     def pid(self) -> int:
@@ -123,7 +125,9 @@ class SystemdServiceWorkerLifecycle:
         return properties.active_state == "active" and properties.sub_state in {"running", "start"}
 
     def wait(self, timeout: float | None = None) -> int:
-        deadline = self._monotonic() + (self.command_timeout if timeout is None else max(timeout, 0.0))
+        deadline = self._monotonic() + (
+            self.command_timeout if timeout is None else max(timeout, 0.0)
+        )
         while True:
             properties = self._properties()
             if properties.active_state in {"inactive", "failed"}:
