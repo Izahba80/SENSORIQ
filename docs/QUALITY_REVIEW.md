@@ -604,3 +604,11 @@ Transmettre la sortie complète `SYSTEMD_READINESS_RUNTIME_PROBE`. Ne pas suppri
 - La propriété et l'installation du superviseur de production restent à concevoir.
 - Le backend Windows Job Object et le chemin Popen actif doivent rester inchangés jusqu'à la décision d'intégration.
 - AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+
+### Correction CI — formatage du probe readiness — 15 décembre 2026
+
+- Run `49652527296` : Windows et Ubuntu échouaient uniquement à l'étape `ruff format --check`, sur la ligne 289 de `systemd_readiness_runtime_probe.py`. Les deux environnements signalaient exactement le même reformatage.
+- Les contrôles frontend (lint/build), PostgreSQL et diagnostic Linux étaient réussis.
+- Correction appliquée directement sur la branche dans le commit `d07c6894319e70a9a13e569510ae9a2ad7a8c607` : expression lambda remise au format Ruff. Aucun changement fonctionnel.
+- À confirmer : nouvelle CI sur le dernier HEAD. Ne pas lancer le probe runtime tant que Windows et Ubuntu ne sont pas verts.
