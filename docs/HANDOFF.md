@@ -561,3 +561,11 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
 - Correctif appliqué directement sur la branche dans `cb5a8dcd1329808294b077d0030707a94766a73b` : suppression de cette ligne vide uniquement.
 - À faire : vérifier la nouvelle CI complète sur ce commit; ne pas déclarer la correction validée avant 4/4 jobs verts.
 - Le probe WSL2 socket/readiness reste en attente de CI verte. Aucun branchement à `Supervisor.spawn()`; AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+
+## Passation — correction test PID readiness — 15 décembre 2026
+
+- CI run `49650008256` : Windows et Ubuntu échouent chacun sur un seul test readiness; Ruff, PostgreSQL et le diagnostic Linux parent-death réussissent.
+- Le test de divergence PID utilisait une fixture qui changeait simultanément le PID déclaré et le PID kernel simulé. Il ne testait donc pas la divergence qu'annonçait son nom.
+- Correctif sur la branche : commit `3a6aebc94a13655c5e91850debd464ddc86a1019`. Le payload annonce maintenant 4243 et les credentials kernel 4242; le contrôle testé est bien celui du codec PID.
+- Attendre une CI complète 4/4 avant de reprendre le probe runtime WSL2. Aucun changement production ni raccordement à `Supervisor.spawn()`; pas de merge vers `main`.
