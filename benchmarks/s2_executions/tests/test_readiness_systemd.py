@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from benchmarks.s2_executions.readiness import (
     ReadinessMessage,
     ReadinessProtocolError,
