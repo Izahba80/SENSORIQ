@@ -677,3 +677,8 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun raccordement production ni mer
 - PostgreSQL integration et T-008 Linux parent-death diagnostic ont réussi; l'interface a passé audit, lint et build.
 - Correctif ciblé appliqué sur la branche : commit `40be0de1777d17016985270e6559fd2d5a2c9ae3`, formatage de l'expression conditionnelle selon Ruff 0.17.6.
 - La CI complète doit être relancée et confirmée verte avant l'exécution du probe MemoryMax. Aucun test Python après Format n'a été exécuté dans la CI échouée.
+
+
+## MemoryMax probe — correction de la fenêtre d'observation
+
+Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touchait bien 128 MiB, mais le probe quittait sa boucle dès que le marqueur `allocation_completed` apparaissait. Cette sortie anticipée ne laissait pas à systemd/cgroup v2 le temps d'enregistrer un éventuel OOM kill. Le probe a été corrigé pour continuer la surveillance jusqu'à l'observation d'`oom_kill`, à l'arrêt du worker ou à l'expiration du délai. Le chemin d'échec arrête maintenant explicitement les unités et relève l'état réel du superviseur avant d'émettre le rapport. Cette correction est en attente de CI puis d'une nouvelle exécution WSL2 ; aucune preuve d'application effective de MemoryMax par OOM kill n'est encore acquise.
