@@ -125,7 +125,7 @@ def _forced_ready(conn: Any, job: str, pid_file: Path) -> Callable[[], bool]:
 
 
 def _exited(handle: Any) -> Callable[[], bool]:
-    return lambda: bool(handle.popen.poll() is not None)
+    return lambda: bool(not handle.lifecycle.alive())
 
 
 def _all_gone(pids: dict[str, Any]) -> Callable[[], bool]:
@@ -195,7 +195,7 @@ def claim_contention(run: Run) -> dict[str, Any]:
                     time.sleep(0.002)
                 finished = sup.wait_all(timeout=180)
                 stats = [sup.stats(h) for h in sup.handles]
-                exit_codes = [h.popen.returncode for h in sup.handles]
+                exit_codes = [h.lifecycle.returncode for h in sup.handles]
             finally:
                 sup.close()
             rows = conn.execute(
@@ -251,7 +251,7 @@ def zombie_fencing(run: Run) -> dict[str, Any]:
                 time.sleep(sz.sweep_s)
             sup.spawn("w-z2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
             wait_for(_is_state(conn, job, *store.TERMINAL_STATES), 15)
-            zombie_still_asleep = zombie.popen.poll() is None
+            zombie_still_asleep = zombie.lifecycle.alive()
             second_result = _result(conn, wd, job)  # résultat de la tentative 2, avant le réveil
             wait_for(_exited(zombie), silent_s + 15)  # le zombie se réveille et tente de publier
             zombie_stats = sup.stats(zombie)
@@ -524,7 +524,7 @@ def memory_os_limit(run: Run) -> dict[str, Any]:
                         "mb": mb,
                         "outcome": result["outcome"] if result else "process_died",
                         "detail": (result or {}).get("detail"),
-                        "worker_exit_code": handle.popen.returncode,
+                        "worker_exit_code": handle.lifecycle.returncode,
                         "job_state": row["state"],
                         "job_error": row["error"],
                     }
@@ -808,7 +808,7 @@ def spawn_latency(run: Run) -> dict[str, Any]:
             sup = Supervisor(db, wd)
             try:
                 handle = sup.spawn(f"w{i}", max_jobs=1, idle_exit=5, preimport=combo)
-                handle.popen.wait(timeout=60)
+                handle.lifecycle.wait(timeout=60)
                 stats = sup.stats(handle)
             finally:
                 sup.close()
