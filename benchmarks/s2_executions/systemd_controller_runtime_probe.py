@@ -305,9 +305,7 @@ def main() -> int:
             15,
         )
         report["worker_b_survived_worker_a_stop"] = (
-            worker_b.alive()
-            and process_alive(worker_b_pid)
-            and process_alive(child_b_pid)
+            worker_b.alive() and process_alive(worker_b_pid) and process_alive(child_b_pid)
         )
         active_units.remove(worker_a_unit)
 
