@@ -157,3 +157,27 @@ Le probe `systemd_service_owner_probe.py` constitue une expérience réelle dist
 - Correctif poussé : commit `97225eaa1351be944e13ca83f61e840b064133dc`. Le probe lit désormais les propriétés nommées, les analyse par clé et conserve les valeurs dans le rapport en cas d'échec.
 - Ce correctif n'est pas encore validé par exécution réelle ni par CI. Relancer le probe sur le nouveau HEAD et attendre une CI verte avant de tirer une conclusion.
 - AUD-05 et C9/C10 restent ouverts; aucune preuve de mort du superviseur de production. Aucun merge vers `main`.
+
+
+## Validation du correctif service-owner et CI #560 — 15 décembre 2026
+
+Cette section remplace les statuts provisoires du diagnostic service-owner ci-dessus pour le HEAD indiqué.
+
+- HEAD vérifié : `5f9d7f495b6d207e6b3761c62f1047e7a2d96b0c` (`style(T-008): format systemd service owner probe`).
+- Le probe WSL2 `benchmarks/s2_executions/systemd_service_owner_probe.py` a été exécuté par l'utilisateur sur ce HEAD et retourne `status=AVAILABLE`.
+- Rapport observé : `service_created=true`, `main_pid_matches_launcher=true`, `kill_mode_verified=true`, `memory_max_verified=true`, `launcher_killed=true`, `service_stopped=true`, `worker_placed=true`, `detached_child_placed=true`, `worker_gone=true`, `detached_child_gone=true`.
+- Propriétés systemd observées : `KillMode=control-group`, `MemoryMax=67108864`; ControlGroup identifié dans le rapport.
+- Conclusion limitée : dans cet essai WSL2, un service transient systemd configuré avec `KillMode=control-group` a bien arrêté le service et supprimé le worker et l'enfant détaché après SIGKILL de son MainPID/launcher.
+- CI principale #560, run ID `49553702789`, sur le même SHA : **success, 4/4 jobs** (Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death). Ubuntu et Windows ont terminé Format, analyse statique, types, contrats d'architecture, tests et tests du prototype T-008 S2 avec succès. https://github.com/Izahba80/SENSORIQ/actions/runs/49553702789.
+- Diagnostic Linux #113, run ID `49553702782` : succès. Il exécute les sondes cgroup/systemd et le scénario `parent_death`, mais **n'exécute pas** `systemd_service_owner_probe.py`; ce dernier résultat provient de l'exécution WSL2 de l'utilisateur. https://github.com/Izahba80/SENSORIQ/actions/runs/49553702782.
+
+### Portée et risques résiduels
+
+- Le test service-owner valide la capacité de systemd à nettoyer le cgroup d'un service lorsque son MainPID est tué. Il ne démontre pas que le chemin de production `Supervisor.spawn()` crée ou possède ce service.
+- La mort indépendante du superviseur de production, le lien de propriété entre superviseur et unité systemd, et le nettoyage end-to-end via le chemin réel restent non démontrés.
+- AUD-01 à AUD-06 restent ouverts. C9/C10 restent bloquants jusqu'à des tests qui couvrent la chaîne de production et les deux scénarios de défaillance exigés.
+- Aucun merge vers `main`. La CI verte valide le commit et les jobs configurés, pas les éléments hors périmètre décrits ci-dessus.
+
+### Prochaine étape
+
+Définir et tester le contrat de propriété du service systemd depuis le superviseur de production : identifiants superviseur/launcher/worker/unité, création et arrêt du service, mort forcée du superviseur et du launcher, disparition vérifiée de tous les descendants. Préserver le chemin Windows Job Object et actualiser les constats un par un avec des preuves.
