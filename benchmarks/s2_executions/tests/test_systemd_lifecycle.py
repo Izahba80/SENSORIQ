@@ -202,7 +202,7 @@ def test_systemd_lifecycle_rejects_invalid_cgroup_process_list(tmp_path: Path) -
     (cgroup_dir / "cgroup.procs").write_text("not-a-pid\n", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="cgroup.procs invalide"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup.procs invalide"):
         lifecycle.active_processes()
 
 
@@ -212,5 +212,5 @@ def test_systemd_lifecycle_rejects_invalid_memory_counter(tmp_path: Path) -> Non
     (cgroup_dir / "memory.current").write_text("not-an-integer", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="memory.current impossible"):
+    with pytest.raises(SystemdCommandError, match=r"memory.current impossible"):
         lifecycle.memory_usage_mb()
