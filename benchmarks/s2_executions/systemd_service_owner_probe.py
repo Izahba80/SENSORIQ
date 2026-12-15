@@ -6,8 +6,6 @@ and a detached child from the same cgroup. It never changes project data or
 system-wide systemd configuration.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import pathlib
