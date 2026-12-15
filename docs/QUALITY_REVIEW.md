@@ -365,3 +365,28 @@ Référence : HEAD `1aee5028fcbb93150af8aff5d04b5cf7c312e1d9`.
 - Aucun code de production n'a été modifié dans cette étape. `WorkerLifecycle` reste un adaptateur Popen; aucun backend systemd n'est raccordé à `Supervisor.spawn()`.
 - Prochaine étape : concevoir et tester le contrat de handle/états et un contrôleur systemd injectable (mocks déterministes), puis exécuter les preuves runtime multi-workers, générations, arrêt superviseur et mémoire cgroup avant intégration.
 - AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
+
+
+## Validation de la correction lifecycle et CI #— 15 décembre 2026
+
+### Référence vérifiée
+- Branche : `spike/t-008-s2-v2-review`.
+- Commit code : `71e0e5752ff087d6919a817b395cc1cc5805d111`.
+- Correction : migration de la dernière assertion obsolète `handle.containment.active_processes()` vers `handle.lifecycle.active_processes()` dans `benchmarks/s2_executions/tests/test_confinement.py`.
+- CI principale, run ID `49632512189` : **success, 4/4 jobs** — `check (ubuntu-latest)`, `check (windows-latest)`, `PostgreSQL integration`, `T-008 Linux parent-death diagnostic`. Les étapes Format, analyse statique, Types, contrats d'architecture et tests T-008 S2 ont réussi sur Ubuntu et Windows. https://github.com/Izahba80/SENSORIQ/actions/runs/49632512189.
+- Diagnostic strict parent-death, run ID `49632512196` : success. https://github.com/Izahba80/SENSORIQ/actions/runs/49632512196.
+
+### État de l'abstraction lifecycle
+- `WorkerLifecycle` porte PID, code retour, liveness, attente, terminaison, diagnostics d'appartenance/compte de processus, mesure mémoire et fermeture.
+- `PopenWorkerLifecycle` reste l'adaptateur actif et encapsule `Popen` ainsi que l'objet de confinement existant.
+- `WorkerHandle` expose désormais `lifecycle`; l'accès séparé `containment` a été retiré. Le dernier test de confinement a été migré vers cette API.
+- Le superviseur délègue les opérations de cycle de vie au backend. Scénarios et doubles de test ont été adaptés; tests de contrat couvrent délégation de kill, fermeture et diagnostics.
+
+### Limites non levées
+- Aucun backend systemd de production n'est implémenté; le chemin actif reste Popen + confinement existant.
+- Le watchdog utilise l'API mémoire de l'adaptateur Popen (RSS psutil); aucune lecture cgroup `memory.current` n'est intégrée.
+- Les probes systemd restent séparés du chemin de production `Supervisor.spawn()`.
+- AUD-01 à AUD-06 restent ouverts; C9/C10 de production restent bloquants. La CI verte ne ferme pas ces constats. Aucun merge vers `main`.
+
+### Étape suivante
+Concevoir un contrôleur systemd injectable (runner de commandes et lecteur cgroup abstraits), puis ajouter des tests unitaires déterministes pour création d'unité transitoire, validation des propriétés nommées, MainPID/ControlGroup, readiness, arrêt, attente, mesure mémoire et nettoyage fail-closed en cas d'échec partiel. Ne pas connecter ce backend à `Supervisor.spawn()` avant ces tests et les preuves runtime multi-workers/concurrence/générations/arrêt du gestionnaire/mémoire. Préserver le chemin Windows Job Object.
