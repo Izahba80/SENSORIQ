@@ -248,3 +248,28 @@ Le prototype doit toutefois démontrer ce comportement sur le gestionnaire syste
 
 ### Statut
 Décision d'architecture retenue pour le profil Linux service; prototype et preuves encore à réaliser. AUD-01 à AUD-06 restent ouverts. C9/C10 restent bloquants. Aucune intégration de production et aucun merge vers `main` à ce stade.
+
+
+## Prototype de dépendance superviseur/worker — CI #569 — 15 décembre 2026
+
+- Prototype ajouté : `benchmarks/s2_executions/systemd_supervisor_dependency_probe.py`. Il crée uniquement des unités transitoires et des processus de test portant des noms uniques; il ne modifie pas `Supervisor.spawn()` ni le code de production.
+- Scénarios implémentés dans cette première version : arrêt normal du superviseur; SIGKILL du MainPID superviseur; SIGKILL du MainPID worker.
+- Préconditions et observations : propriétés systemd lues par nom, `BindsTo`, `After`, MainPID superviseur, égalité bootstrap PID / worker PID après `execvpe()`, `KillMode=control-group`, `MemoryMax` / `memory.max`, ControlGroup et placement du worker et d'un enfant ayant créé une nouvelle session.
+- CI #567 / run ID `49558141686` : échec Ubuntu au format Ruff; Windows annulé par la concurrence; PostgreSQL et diagnostic Linux réussis. Correctif de formatage appliqué.
+- CI #568 / run ID `49558302700` : formatage réussi, mais Ruff check a signalé trois variables de chemins de marqueurs inutilisées; Ubuntu a échoué avant mypy/tests, Windows annulé par la concurrence, PostgreSQL et diagnostic Linux réussis. Variables inutilisées supprimées.
+- Commit final de cette séquence : `b3e8fed132a1eab51b5abe34d9d62048be388a98`.
+- CI #569 / run ID `49558436569` sur ce commit : **success, 4/4 jobs**. Ubuntu et Windows ont terminé Format, Ruff check, mypy, lint-imports, tests généraux et tests T-008 S2; PostgreSQL integration et diagnostic Linux ont réussi. https://github.com/Izahba80/SENSORIQ/actions/runs/49558436569.
+- Diagnostic Linux #116 / run ID `49558436557` : succès, mais le workflow ne lance pas encore le nouveau `systemd_supervisor_dependency_probe.py`.
+
+### Portée exacte et limites
+- La CI valide le code du probe statiquement et sa compatibilité avec les suites; elle ne l'exécute pas sur Windows ni sur un gestionnaire systemd user réel.
+- Le probe n'a pas encore été exécuté par l'utilisateur sur WSL2. Aucun résultat runtime de `BindsTo` / `After` n'est revendiqué.
+- Cette première version teste un worker par instance superviseur; la propagation à plusieurs workers, l'arrêt/reconnexion du gestionnaire utilisateur et le comportement d'une politique de redémarrage du superviseur restent à tester.
+- Les noms d'unités doivent être uniques par génération. La convention de conception est donc affinée : unité superviseur instanciée, par exemple `sensoriq-supervisor@<generation>.service`, et chaque worker dépend de l'instance exacte via `BindsTo=` + `After=`. Le nom fixe `sensoriq-supervisor.service` cité dans la première proposition est remplacé par cette convention afin d'éviter qu'un worker ancien se rattache à une nouvelle génération.
+- `BindsTo=` + `After=` reste une hypothèse d'architecture documentée à prouver par l'exécution réelle du probe. C9/C10 ne sont pas clos.
+
+### Prochaine étape
+1. Synchroniser le commit `b3e8fed` dans WSL2.
+2. Exécuter le nouveau probe avec le Python du projet; conserver le JSON complet et le dossier de diagnostic en cas d'échec.
+3. Corriger tout défaut de comportement réel avant d'étendre le probe aux workers multiples et aux cas de redémarrage/arrêt du gestionnaire.
+4. Seulement après ces preuves, concevoir l'intégration production et le watchdog cgroup.
