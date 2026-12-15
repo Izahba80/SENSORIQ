@@ -695,3 +695,10 @@ Le probe WSL2 a confirmé l'allocation effective de 128 MiB, mais a révélé un
 - Correction poussée sur la branche : `ac91391a697178907c6242d3b03c8c4f334d60bb`. Les tests utilisent désormais `unittest.TestCase` et ses assertions, en conservant les trois scénarios (positif corroboré et deux négatifs).
 - Étape suivante : vérifier CI complète sur le nouveau HEAD. Si elle est verte, exécuter les tests ciblés puis le probe MemoryMax sous WSL2.
 - Aucun branchement du backend systemd à `Supervisor.spawn()`; aucun merge vers `main`.
+
+
+## Passation — CI #703, format Ruff — 15 décembre 2026
+
+- Run `49666188194` sur `ac91391a697178907c6242d3b03c8c4f334d60bb` : Windows et Ubuntu échouent au contrôle `ruff format --check`. La cause est uniquement la mise en forme de trois appels `assertTrue/assertFalse` dans le test MemoryMax; le remplacement de `assert` a bien supprimé les violations S101.
+- PostgreSQL et diagnostic Linux parent-death sont verts. Audit npm, lint et build frontend sont verts sur les deux OS.
+- Format corrigé sur la branche, commit `7aef867fb67dfee5c9c95239ebf54ff8779a8b0c`. Attendre une CI complète verte avant de poursuivre la validation Python et WSL2.
