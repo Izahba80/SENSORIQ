@@ -325,7 +325,7 @@ Aucun changement de production. Prochaine étape : revue du contrat, puis concev
 ### Référence et validation
 - Branche : `spike/t-008-s2-v2-review`.
 - HEAD : `1aee5028fcbb93150af8aff5d04b5cf7c312e1d9`.
-- CI #... / run ID `49562160403` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Les contrôles statiques, types, contrats d'architecture et tests T-008 S2 sont passés sur Windows et Ubuntu. https://github.com/Izahba80/SENSORIQ/actions/runs/49562160403.
+- CI #586 / run ID `49562160403` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Les contrôles statiques, types, contrats d'architecture et tests T-008 S2 sont passés sur Windows et Ubuntu. https://github.com/Izahba80/SENSORIQ/actions/runs/49562160403.
 
 ### Changements livrés
 - Nouveau `benchmarks/s2_executions/lifecycle.py` : `WorkerLifecycle` et adaptateur `PopenWorkerLifecycle`.
