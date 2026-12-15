@@ -83,15 +83,9 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
     """Convert a complete systemctl property response into a typed snapshot."""
     values = parse_show_output(output)
     memory_value = values["MemoryMax"]
-    memory_max = (
-        None
-        if memory_value == "infinity"
-        else _positive_or_zero_int("MemoryMax", memory_value)
-    )
+    memory_max = None if memory_value == "infinity" else _positive_or_zero_int("MemoryMax", memory_value)
     control_group = values["ControlGroup"]
-    if control_group and (
-        not control_group.startswith("/") or ".." in control_group.split("/")
-    ):
+    if control_group and (not control_group.startswith("/") or ".." in control_group.split("/")):
         raise SystemdPropertyError(f"ControlGroup invalide: {control_group!r}")
 
     return SystemdUnitProperties(
@@ -104,9 +98,7 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
         binds_to=frozenset(values["BindsTo"].split()),
         after=frozenset(values["After"].split()),
         result=values["Result"],
-        exec_main_status=_positive_or_zero_int(
-            "ExecMainStatus", values["ExecMainStatus"]
-        ),
+        exec_main_status=_positive_or_zero_int("ExecMainStatus", values["ExecMainStatus"]),
     )
 
 
@@ -131,9 +123,7 @@ def validate_worker_properties(
         )
     if not properties.control_group:
         failures.append("ControlGroup est vide")
-    if expected_control_group is not None and (
-        properties.control_group != expected_control_group
-    ):
+    if expected_control_group is not None and (properties.control_group != expected_control_group):
         failures.append("ControlGroup ne correspond pas au cgroup attendu")
     if properties.kill_mode != "control-group":
         failures.append("KillMode n'est pas control-group")
@@ -144,6 +134,4 @@ def validate_worker_properties(
     if expected_supervisor_unit not in properties.after:
         failures.append("After ne référence pas le superviseur attendu")
     if failures:
-        raise SystemdPropertyError(
-            "validation du worker systemd refusée: " + "; ".join(failures)
-        )
+        raise SystemdPropertyError("validation du worker systemd refusée: " + "; ".join(failures))
