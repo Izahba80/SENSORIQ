@@ -499,3 +499,32 @@ Transmettre la sortie complète, notamment le JSON `SYSTEMD_WORKER_CONTROLLER_PR
 - Le contrôleur et le probe sont isolés; aucun raccordement à `Supervisor.spawn()`.
 - Le probe runtime est seulement ajouté/validé par CI; son exécution réelle WSL2 reste à faire.
 - AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Aucun merge vers `main`.
+
+
+## Résultat WSL2 — contrôleur systemd à deux workers — 15 décembre 2026
+
+Exécution utilisateur confirmée sur le commit `79dd2e163de4fbcce96bdafac200f81f9ae5b6cf` :
+`uv run python benchmarks/s2_executions/systemd_controller_runtime_probe.py`
+
+**Résultat : `status=AVAILABLE`, code 0.**
+
+- Superviseur user systemd démarré et identifié par MainPID.
+- Deux workers créés dans des ControlGroup distincts.
+- Pour chaque worker : MainPID égal au PID du handle, deux processus actifs, enfant détaché confirmé dans le cgroup.
+- Arrêt indépendant de A : A et son enfant disparaissent; B et son enfant restent actifs.
+- SIGKILL du superviseur : unité superviseur inactive; B et son enfant disparaissent.
+- Mesures memory.current observées : A 8.746 Mio; B 8.574 Mio.
+
+La preuve est consignée dans `docs/QUALITY_REVIEW.md`. Le commit de documentation est `7af9fb24c32d8322e77703afe68a114d8b74fff9`.
+
+### Étape technique suivante
+Étendre le probe runtime sans modifier `Supervisor.spawn()` :
+1. arrêt normal d'un superviseur avec deux workers;
+2. SIGKILL du worker A et de son enfant, tout en confirmant que B survit;
+3. générations successives avec noms d'unités différents;
+4. enforcement réel de `MemoryMax` avec une unité de stress isolée et une limite prudente, puis lecture de `memory.events`/état terminal;
+5. vérification du nettoyage de toutes les unités, y compris en cas d'échec.
+
+Ne pas raccorder le backend tant que ces preuves ne sont pas disponibles et que le démarrage/propriété de l'unité superviseur n'est pas intégré. Le probe actuel n'est pas encore une preuve de readiness applicative authentifiée. Le backend Windows Job Object et le chemin Popen restent inchangés.
+
+AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
