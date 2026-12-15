@@ -27,7 +27,7 @@ def _payload(worker_pid: int | None = None) -> bytes:
             instance_id="attempt-123",
             token=_SAMPLE_CREDENTIAL,
             worker_pid=worker_pid if worker_pid is not None else os.getpid(),
-            scope_unit="sensoriq-123.scope",
+            worker_unit="sensoriq-123.service",
         )
     )
 
@@ -38,7 +38,7 @@ def _decode_from_frame(frame: readiness_transport.ReadinessFrame) -> readiness.R
         peer_pid=frame.peer.pid,
         expected_instance_id="attempt-123",
         expected_token=_SAMPLE_CREDENTIAL,
-        expected_scope_unit="sensoriq-123.scope",
+        expected_worker_unit="sensoriq-123.service",
     )
 
 
@@ -215,7 +215,7 @@ def test_protocol_rejects_claimed_pid_different_from_kernel_peer() -> None:
             peer_pid=os.getpid(),
             expected_instance_id="attempt-123",
             expected_token=_SAMPLE_CREDENTIAL,
-            expected_scope_unit="sensoriq-123.scope",
+            expected_worker_unit="sensoriq-123.service",
         )
 
 
@@ -226,7 +226,7 @@ def test_protocol_rejects_invalid_peer_pid() -> None:
             peer_pid=True,
             expected_instance_id="attempt-123",
             expected_token=_SAMPLE_CREDENTIAL,
-            expected_scope_unit="sensoriq-123.scope",
+            expected_worker_unit="sensoriq-123.service",
         )
 
 
