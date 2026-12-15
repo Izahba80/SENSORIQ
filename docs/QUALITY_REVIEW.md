@@ -421,3 +421,19 @@ Concevoir un contrôleur systemd injectable (runner de commandes et lecteur cgro
 5. Mettre à jour AUD-01 à AUD-06 et C9/C10 uniquement sur preuves directes du chemin de production.
 
 Aucun merge vers `main` sans intégration production démontrée, CI verte sur le dernier commit, revue finale et accord explicite.
+
+
+## Tests d'erreurs du backend lifecycle systemd — 15 décembre 2026
+
+- Commit de tests : `61538b790f89c77c793c6021d566c6900e24242f`.
+- Ajouts dans `test_systemd_lifecycle.py` : échec de `systemctl show`, expiration de `wait()`, liste `cgroup.procs` mal formée et compteur `memory.current` invalide.
+- Le premier passage CI a signalé deux motifs pytest contenant des points non échappés (RUF043); les motifs ont été explicitement marqués comme expressions régulières brutes.
+- CI run `49636772941` sur le commit corrigé : **success, 4/4 jobs** — Windows, Ubuntu, PostgreSQL et diagnostic Linux parent-death. Format, Ruff, Types, contrats et suites de tests réussis sur Windows et Ubuntu. https://github.com/Izahba80/SENSORIQ/actions/runs/49636772941.
+- Cette étape augmente la couverture des erreurs locales de l'adaptateur; elle ne valide toujours pas la création d'unité worker, le nettoyage d'un démarrage partiel ni le raccordement à `Supervisor.spawn()`.
+- AUD-01 à AUD-06 et C9/C10 production restent ouverts. Aucun merge vers `main`.
+
+### Suite technique
+1. Définir/implémenter le contrôleur de création de service worker transitoire, injecté et testable.
+2. Valider les propriétés système après création, puis l'appartenance du MainPID et de ses descendants au cgroup.
+3. En cas d'échec à toute étape, arrêter l'unité, attendre son état terminal et ne jamais publier de handle prêt.
+4. Ajouter les tests de création, erreurs, timeout, arrêt et nettoyage avant intégration au superviseur.
