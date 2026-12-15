@@ -704,3 +704,10 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 - PostgreSQL integration et T-008 Linux parent-death diagnostic : succès. Types, contrats et tests Python ont été ignorés après l'échec de l'analyse statique.
 - Correctif direct : commit `ac91391a697178907c6242d3b03c8c4f334d60bb`; les trois assertions ont été remplacées par les méthodes `unittest.TestCase.assertTrue/assertFalse`, sans modifier le critère fonctionnel.
 - Validation en attente : nouvelle CI complète sur ce commit, puis tests ciblés et réexécution du probe WSL2. Aucun raccordement production ni merge vers `main`.
+
+
+## CI #703 — correction format Ruff — 15 décembre 2026
+
+- Run `49666188194`, commit `ac91391a697178907c6242d3b03c8c4f334d60bb` : Windows et Ubuntu échouent à `ruff format --check`, uniquement sur trois appels `assertTrue/assertFalse` du test MemoryMax (lignes 18, 25 et 32). La règle S101 est donc corrigée; c'est désormais uniquement un écart de formatage.
+- PostgreSQL integration et T-008 Linux parent-death diagnostic : succès. Audit npm, lint frontend et build frontend : succès sur Windows et Ubuntu.
+- Correctif de format appliqué directement : commit `7aef867fb67dfee5c9c95239ebf54ff8779a8b0c`. Nouvelle CI complète requise; analyse statique et tests Python n'ont pas encore été exécutés sur ce HEAD.
