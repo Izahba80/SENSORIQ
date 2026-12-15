@@ -318,3 +318,33 @@ Points impératifs :
 - Échec de démarrage : arrêt explicite et vérification état terminal, aucun handle partiel déclaré prêt.
 
 Aucun changement de production. Prochaine étape : revue du contrat, puis concevoir/implémenter l'interface de handle et les tests de régression avant raccordement systemd. Couvrir plusieurs workers, concurrence, générations successives, arrêt du gestionnaire utilisateur et redémarrage avant de fermer les critères production. AUD-01 à AUD-06 et C9/C10 restent ouverts; pas de merge vers `main`.
+
+
+## Passation — abstraction du cycle de vie worker — 15 décembre 2026
+
+### Référence et validation
+- Branche : `spike/t-008-s2-v2-review`.
+- HEAD : `1aee5028fcbb93150af8aff5d04b5cf7c312e1d9`.
+- CI #... / run ID `49562160403` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Les contrôles statiques, types, contrats d'architecture et tests T-008 S2 sont passés sur Windows et Ubuntu. https://github.com/Izahba80/SENSORIQ/actions/runs/49562160403.
+
+### Changements livrés
+- Nouveau `benchmarks/s2_executions/lifecycle.py` : `WorkerLifecycle` et adaptateur `PopenWorkerLifecycle`.
+- `WorkerHandle` expose maintenant `lifecycle`, pas `popen`.
+- `Supervisor` délègue liveness, wait, terminate, PID et close à l'adaptateur.
+- Scénarios, faux superviseur et test de confinement migrés.
+- Tests ajoutés pour l'attente, le code de sortie, la liveness et la terminaison.
+- Le diagnostic parent-death Linux a réussi après migration du faux superviseur.
+
+### Ce qui n'est pas encore fait
+- Le backend Popen est toujours le seul backend actif.
+- `confine.launch_confined()` utilise encore le modèle spawn → attach → contains → resume; aucun backend systemd n'y est branché.
+- Le watchdog utilise toujours RSS psutil; il n'utilise pas encore `memory.current`.
+- Les probes systemd restent des expériences distinctes du chemin de production.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+### Prochaine étape
+1. Rechercher et éliminer les usages Popen résiduels hors de l'adaptateur et du confinement, ou les justifier explicitement.
+2. Définir les états et erreurs du cycle de vie systemd : création, validation, prêt, vivant, attente, arrêt et nettoyage.
+3. Ajouter un backend systemd simulé avec tests du contrat commun; vérifier échec partiel et nettoyage fail-closed.
+4. Préserver le chemin Windows Job Object et exécuter les tests multiplateformes après chaque évolution.
+5. Ne raccorder systemd à `Supervisor.spawn()` qu'après validation du contrat et des tests runtime réels C9/C10.
