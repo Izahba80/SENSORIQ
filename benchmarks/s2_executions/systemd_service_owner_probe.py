@@ -213,8 +213,8 @@ def main() -> int:
         required_properties = {"MainPID", "ControlGroup", "KillMode", "MemoryMax"}
         missing_properties = sorted(required_properties - property_values.keys())
         if missing_properties:
-            report["reason"] = (
-                "systemctl omitted required properties: " + ", ".join(missing_properties)
+            report["reason"] = "systemctl omitted required properties: " + ", ".join(
+                missing_properties
             )
             return emit(report, 1)
 
