@@ -7,9 +7,9 @@ import json
 import re
 from dataclasses import dataclass
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 MAX_MESSAGE_BYTES = 4096
-_SCOPE_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\.scope\Z")
+_WORKER_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\.scope\Z")
 
 
 class ReadinessProtocolError(ValueError):
@@ -18,12 +18,12 @@ class ReadinessProtocolError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class ReadinessMessage:
-    """Identité publiée par le worker après son démarrage dans le scope."""
+    """Identité publiée par le worker après son démarrage dans l'unité systemd."""
 
     instance_id: str
     token: str
     worker_pid: int
-    scope_unit: str
+    worker_unit: str
 
 
 def _validate_text(value: object, field: str, *, maximum: int = 256) -> str:
@@ -38,9 +38,9 @@ def encode_message(message: ReadinessMessage) -> bytes:
     """Encode un message canonique et borné."""
     instance_id = _validate_text(message.instance_id, "instance_id")
     token = _validate_text(message.token, "token", maximum=512)
-    scope_unit = _validate_text(message.scope_unit, "scope_unit")
-    if not _SCOPE_UNIT_RE.fullmatch(scope_unit):
-        raise ReadinessProtocolError("nom de scope invalide")
+    worker_unit = _validate_text(message.worker_unit, "worker_unit")
+    if not _WORKER_UNIT_RE.fullmatch(worker_unit):
+        raise ReadinessProtocolError("nom d'unité worker invalide")
     if (
         isinstance(message.worker_pid, bool)
         or not isinstance(message.worker_pid, int)
@@ -53,7 +53,7 @@ def encode_message(message: ReadinessMessage) -> bytes:
             "instance_id": instance_id,
             "token": token,
             "worker_pid": message.worker_pid,
-            "scope_unit": scope_unit,
+            "worker_unit": worker_unit,
         },
         separators=(",", ":"),
         sort_keys=True,
@@ -77,7 +77,7 @@ def decode_message(
     *,
     expected_instance_id: str,
     expected_token: str,
-    expected_scope_unit: str,
+    expected_worker_unit: str,
 ) -> ReadinessMessage:
     """Décode et authentifie le message contre les attentes de la tentative."""
     if not isinstance(payload, bytes) or not payload or len(payload) > MAX_MESSAGE_BYTES:
@@ -88,26 +88,26 @@ def decode_message(
         raise ReadinessProtocolError("JSON readiness invalide") from error
     if not isinstance(raw, dict):
         raise ReadinessProtocolError("objet readiness attendu")
-    required = {"version", "instance_id", "token", "worker_pid", "scope_unit"}
+    required = {"version", "instance_id", "token", "worker_pid", "worker_unit"}
     if set(raw) != required:
         raise ReadinessProtocolError("schéma readiness inattendu")
     if type(raw["version"]) is not int or raw["version"] != PROTOCOL_VERSION:
         raise ReadinessProtocolError("version readiness non prise en charge")
     instance_id = _validate_text(raw["instance_id"], "instance_id")
     token = _validate_text(raw["token"], "token", maximum=512)
-    scope_unit = _validate_text(raw["scope_unit"], "scope_unit")
+    worker_unit = _validate_text(raw["worker_unit"], "worker_unit")
     pid = raw["worker_pid"]
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
         raise ReadinessProtocolError("PID worker invalide")
-    if not _SCOPE_UNIT_RE.fullmatch(scope_unit):
-        raise ReadinessProtocolError("nom de scope invalide")
+    if not _WORKER_UNIT_RE.fullmatch(worker_unit):
+        raise ReadinessProtocolError("nom d'unité worker invalide")
     if not hmac.compare_digest(instance_id, expected_instance_id):
         raise ReadinessProtocolError("instance readiness inattendue")
     if not hmac.compare_digest(token, expected_token):
         raise ReadinessProtocolError("jeton readiness invalide")
-    if not hmac.compare_digest(scope_unit, expected_scope_unit):
-        raise ReadinessProtocolError("scope readiness inattendu")
-    return ReadinessMessage(instance_id, token, pid, scope_unit)
+    if not hmac.compare_digest(worker_unit, expected_worker_unit):
+        raise ReadinessProtocolError("unité worker readiness inattendu")
+    return ReadinessMessage(instance_id, token, pid, worker_unit)
 
 
 def decode_message_from_peer(
@@ -116,7 +116,7 @@ def decode_message_from_peer(
     peer_pid: int,
     expected_instance_id: str,
     expected_token: str,
-    expected_scope_unit: str,
+    expected_worker_unit: str,
 ) -> ReadinessMessage:
     """Authentifie le protocole et lie le PID déclaré au PID noyau du pair."""
     if isinstance(peer_pid, bool) or not isinstance(peer_pid, int) or peer_pid <= 1:
@@ -125,7 +125,7 @@ def decode_message_from_peer(
         payload,
         expected_instance_id=expected_instance_id,
         expected_token=expected_token,
-        expected_scope_unit=expected_scope_unit,
+        expected_worker_unit=expected_worker_unit,
     )
     if message.worker_pid != peer_pid:
         raise ReadinessProtocolError("PID worker déclaré différent du PID réel du pair")
