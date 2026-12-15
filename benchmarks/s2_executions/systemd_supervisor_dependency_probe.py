@@ -262,14 +262,14 @@ def main() -> int:
             "worker_main_pid_matches_exec_pid": (
                 worker_props.get("MainPID") == str(bootstrap_pid) == str(worker_pid)
             ),
-            "worker_binds_to_supervisor": supervisor_unit in worker_props.get("BindsTo", "").split(),
+            "worker_binds_to_supervisor": supervisor_unit
+            in worker_props.get("BindsTo", "").split(),
             "worker_after_supervisor": supervisor_unit in worker_props.get("After", "").split(),
             "worker_kill_mode_verified": worker_props.get("KillMode") == "control-group",
             "worker_memory_max_verified": (
                 worker_props.get("MemoryMax") == str(MEMORY_LIMIT_BYTES)
                 and memory_max_file.is_file()
-                and memory_max_file.read_text(encoding="utf-8").strip()
-                == str(MEMORY_LIMIT_BYTES)
+                and memory_max_file.read_text(encoding="utf-8").strip() == str(MEMORY_LIMIT_BYTES)
             ),
             "worker_in_worker_cgroup": cgroup_path(worker_pid) == worker_cgroup,
             "child_in_worker_cgroup": cgroup_path(child_pid) == worker_cgroup,
