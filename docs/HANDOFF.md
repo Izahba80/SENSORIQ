@@ -643,3 +643,23 @@ Le backend systemd reste expérimental et non branché à la production. Le chem
 - Le diagnostic Linux parent-death et l'intégration PostgreSQL ont réussi.
 - Formatage corrigé dans le commit `8cbe84a5f7427079ed2ee48d7b0e94639e06b000`.
 - Attendre une CI complète verte sur ce commit avant de lancer le probe dans WSL2.
+
+
+## Résultat runtime — isolation SIGKILL et arrêt superviseur — 15 décembre 2026
+
+- HEAD testé sous WSL2 : `2be0cfd`, branche `spike/t-008-s2-v2-review`.
+- Probe : `systemd_worker_sigkill_runtime_probe.py`; résultat `status=AVAILABLE`, code 0.
+- Worker A tué par SIGKILL : son unité devient inactive et le worker ainsi que son enfant détaché disparaissent.
+- Worker B et son enfant restent actifs après le SIGKILL de A.
+- Une deuxième génération utilise un cgroup distinct et s'arrête proprement.
+- L'arrêt normal du superviseur arrête worker B et supprime son enfant.
+- Cette preuve runtime ne constitue pas encore une intégration au `Supervisor.spawn()` de production.
+
+### Étape suivante — test réel de MemoryMax
+
+- Probe ajouté : `benchmarks/s2_executions/systemd_memory_max_runtime_probe.py`, commit `6c62437f97cbf5b4539a3dc3da5d4c358b8fc9a2`.
+- Le probe demande une limite de 64 MiB et fait toucher 128 MiB au worker isolé; il exige un incrément de `oom` et `oom_kill` dans `memory.events`, ainsi que `Result=oom-kill` dans systemd.
+- **Validation en attente** : CI complète sur le nouveau HEAD, puis exécution WSL2. Ne pas lancer le probe avant le succès de la CI.
+- Si le test échoue, garder le répertoire de diagnostic et transmettre le rapport complet.
+
+AUD-01 à AUD-06 et C9/C10 restent ouverts; pas de branchement production ni de merge vers `main`.
