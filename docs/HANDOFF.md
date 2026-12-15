@@ -179,3 +179,32 @@ Elle ne prouve pas encore que le superviseur de production de SensorIQ crée et 
 
 ### Décision
 AUD-01 à AUD-06 restent ouverts; C9/C10 restent bloquants. CI #560 est verte, mais ne couvre pas les tests de propriété systemd de production. **Ne pas fusionner vers `main`** avant preuve end-to-end, revue finale et accord explicite.
+
+
+## Validation Windows locale et CI #562 — 15 décembre 2026
+
+Référence : commit testé `b4c4d6efdc7f41e95ef8f6d34862afb2d87754b2`, branche `spike/t-008-s2-v2-review`.
+
+- Synchronisation Windows réussie jusqu'à `b4c4d6e`; dépôt propre (`git status --short` vide).
+- Tests ciblés `uv run pytest benchmarks/s2_executions/tests -v` : **121 passed, 25 skipped**. Les skips sont attendus pour les tests Linux-only (`SO_PEERCRED`, `PR_SET_PDEATHSIG`) et une contrainte de thread Linux.
+- `just check` : format Ruff 123 fichiers, Ruff check, mypy 39 fichiers, lint-imports 4 contrats / 0 cassé, puis suite générale **42 passed, 3 skipped**. Les skips généraux sont liés au bundle web non construit (1) et à l'absence de `SENSORIQ_TEST_POSTGRES_URL` (2); PostgreSQL est couvert par le job CI dédié.
+- CI #562 / run ID `49554394279` sur `b4c4d6e` : **success, 4/4 jobs** — Windows, Ubuntu, PostgreSQL integration et diagnostic Linux parent-death. Les étapes T-008 S2 sont réussies sur les deux OS. https://github.com/Izahba80/SENSORIQ/actions/runs/49554394279.
+- Le job de diagnostic Linux ne lance pas `systemd_service_owner_probe.py`; le résultat WSL2 `status=AVAILABLE` de ce probe reste une preuve manuelle distincte.
+
+## Reprise de la cartographie d'architecture — lecture seule
+
+- `Supervisor.spawn()` lance directement `python -m benchmarks.s2_executions.worker`; le `Popen.pid` dans `WorkerHandle` est actuellement le PID du worker, pas celui d'un launcher séparé.
+- Le handle porte un UUID technique `worker_id` et un `worker_label` distinct; les tests d'identité confirment l'absence de collision de ces identifiants et artefacts entre superviseurs.
+- `systemd_scope_bootstrap.py` sait vérifier son cgroup et `memory.max`, puis `execvpe()` le worker en conservant le PID; le chemin de production `Supervisor.spawn()` ne l'appelle pas.
+- `confine.launch_confined()` attache et valide le PID du `Popen` initial. Si un launcher distinct est introduit, le contrat d'identité et le PID à confiner devront être explicités.
+- Le watchdog utilise encore la somme RSS psutil échantillonnée; aucun suivi `memory.current` n'est fait dans le chemin de production examiné.
+
+### Ordre de travail restant
+
+1. Définir le contrat d'identité/propriété : superviseur, processus initial/launcher, worker après éventuel `exec`, unité systemd et conteneur.
+2. Définir qui crée, possède, retrouve et arrête l'unité systemd si le superviseur ou le launcher meurt.
+3. Concevoir des tests réels du chemin de production pour C9/C10 : mort indépendante du superviseur, mort du launcher, puis disparition vérifiée du service, du worker et de tous descendants.
+4. Intégrer le bootstrap systemd seulement après ces décisions et tests; examiner ensuite l'utilisation de `memory.current` / `memory.max`.
+5. Préserver le chemin Windows Job Object et refaire les tests de régression multiplateformes après chaque modification.
+
+AUD-01 à AUD-06 restent ouverts; C9/C10 restent bloquants. Pas de merge vers `main` sans preuve end-to-end, CI verte sur le dernier commit, revue finale et accord explicite.
