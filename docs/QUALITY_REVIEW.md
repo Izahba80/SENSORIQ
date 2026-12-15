@@ -321,3 +321,12 @@ La revue des modules `supervisor.py`, `confine.py`, `platform_ops.py`, `_posix.p
 - Définir la politique de redémarrage du superviseur avant d'activer `Restart=`; les workers d'une ancienne génération ne doivent jamais être réattachés accidentellement à une nouvelle instance.
 
 Aucune modification du code de production n'a été effectuée dans cette revue. Prochaine étape : rédiger le contrat détaillé du handle/backend et le plan de tests unitaires + runtime, puis obtenir validation de cette conception avant implémentation. AUD-01 à AUD-06 et C9/C10 restent ouverts pour la production.
+
+
+## Contrat backend systemd — document de conception — 15 décembre 2026
+
+Document de référence ajouté : `docs/T008_SYSTEMD_BACKEND_CONTRACT.md` (commit `0239f17`). Il formalise la séparation du cycle de vie Windows Job Object et Linux systemd, l'identité génération/unité/UUID, le contrat sémantique du handle, la séquence de démarrage fail-closed, les opérations alive/wait/terminate/close, la lecture cgroup `memory.current`/`memory.max`, la politique PDEATHSIG et les tests requis.
+
+Décision : ne pas exposer le Popen du client `systemd-run` comme Popen worker. Le backend systemd doit représenter une unité service et son MainPID/ControlGroup. Le backend Windows conserve son Popen et son Job Object. Le chemin POSIX par PGID reste un profil distinct, sans revendiquer l'équivalence cgroup.
+
+Aucun code de production n'a été modifié. Le contrat doit être relu avant implémentation. Critères runtime supplémentaires non encore prouvés : plusieurs workers, concurrence, générations successives, arrêt du gestionnaire utilisateur et politique de redémarrage. AUD-01 à AUD-06 et C9/C10 production restent ouverts.
