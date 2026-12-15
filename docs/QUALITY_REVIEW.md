@@ -115,3 +115,12 @@ Fichiers examinés sur le HEAD documentaire `5d5b45586f4e7589ff563f1e99f3449af8f
 - AUD-06 : confirmé. `confine.launch_confined()` attache et contrôle le PID retourné par `Popen`; le contrat devra être réévalué si le processus initial devient un launcher distinct.
 
 Aucun statut AUD n'est fermé par cette cartographie. Aucun code n'a été modifié. Prochaine tâche : définir le contrat d'identité et de responsabilité des processus (superviseur, launcher, worker, scope) avant de concevoir l'intégration. Préserver le chemin Windows Job Object.
+
+
+## Suivi du correctif Ruff I001 — 15 décembre 2026
+
+- CI #548 (commit `d818c20`) puis CI #550 (commit `e251181`) ont confirmé le même échec I001 sur Windows et Ubuntu; les étapes Types, contrats d'architecture et tests Python ont été ignorées après l'échec Ruff.
+- Le diagnostic ajouté temporairement au workflow a enfin exposé le diff exact de Ruff 0.17.6 : suppression d'une seconde ligne vide entre le bloc d'import et `MEMORY_LIMIT_BYTES`. Le bloc d'import n'était pas mal trié.
+- Correctif appliqué sur la branche : commit `4e9792a2b78fef99bdb05f0821d8d892b28fb25a`, limité à la suppression de cette ligne vide.
+- CI #551 (run ID `49548332251`) et diagnostic Linux #111 (run ID `49548332056`) sont lancés/en attente au moment de cette mise à jour. Aucun résultat de validation n'est encore revendiqué.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts et bloquants. Aucun merge vers `main`.
