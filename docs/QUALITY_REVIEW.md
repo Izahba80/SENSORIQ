@@ -531,3 +531,21 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
 
 ### Décision
 Aucun branchement à `Supervisor.spawn()` à ce stade. La prochaine étape est de concevoir et tester l'orchestration du handshake applicatif : jeton à usage unique, identité de l'unité `.service`, PID authentifié par le noyau et vérification du PID pair dans le cgroup exact du worker. Windows conserve son backend Popen/Job Object.
+
+
+## READINESS-07 — liaison PID noyau / MainPID / cgroup systemd — 15 décembre 2026
+
+- HEAD code : `2032f47099968d44d463a5a7a1e2c5c041a3ecff`.
+- CI précédente sur `152a97a0eedacd2c6215f131a6f7880a0d3232c6` : succès 4/4 (Ubuntu, Windows, PostgreSQL, diagnostic Linux parent-death); diagnostic strict complémentaire réussi.
+- Le protocole readiness v2 transmet maintenant `worker_unit` avec suffixe `.service`, et lie déjà le PID déclaré au PID noyau fourni par `SO_PEERCRED`.
+- Nouveau module isolé `readiness_systemd.py` : `authenticate_systemd_readiness()` exige en plus l'unité attendue, un lifecycle actif, l'égalité entre le PID du pair et le MainPID systemd, et l'appartenance de ce PID au cgroup du worker.
+- Nouveaux tests déterministes : chemin valide, unité différente, worker inactif, MainPID différent, PID hors cgroup. Les fichiers ont été poussés sur la branche; **aucun résultat CI n'est encore revendiqué pour ce HEAD**.
+- Cette liaison est une brique d'authentification testée par doubles; elle n'est pas raccordée au serveur readiness de production ni à `Supervisor.spawn()`.
+- Les appels `alive()`, `pid` et `contains()` constituent des observations successives; le contrôle réduit la fenêtre de course mais ne remplace pas un protocole de démarrage atomique ni la propriété de l'unité.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts. Backend Windows Job Object inchangé. Aucun merge vers `main`.
+
+### Étape suivante
+1. Laisser passer la CI sur le HEAD `2032f470` et corriger tout échec.
+2. Ajouter un test d'intégration Linux réel qui relie `UnixReadinessServer.receive()`, le décodage et `authenticate_systemd_readiness()` à un worker appartenant réellement à une unité transitoire.
+3. Étendre le probe runtime aux cas encore manquants : arrêt normal du superviseur avec plusieurs workers, SIGKILL d'un worker sans affecter l'autre, générations successives et enforcement MemoryMax via `memory.events`.
+4. Maintenir le raccordement à `Supervisor.spawn()` bloqué jusqu'à la preuve de la chaîne complète et des gates C9/C10.
