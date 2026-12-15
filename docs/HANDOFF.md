@@ -635,3 +635,11 @@ Transmettre la sortie complète `SYSTEMD_READINESS_RUNTIME_PROBE`. Ne pas suppri
 5. nettoyage de toutes les unités en cas de succès comme d'échec.
 
 Le backend systemd reste expérimental et non branché à la production. Le chemin Windows Job Object/Popen reste inchangé. AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
+
+
+## Correctif CI — formatage du probe SIGKILL worker — 15 décembre 2026
+
+- La CI `49657620705` a échoué sur Windows et Ubuntu à `ruff format --check`, à cause de trois expressions lambda dans `systemd_worker_sigkill_runtime_probe.py`.
+- Le diagnostic Linux parent-death et l'intégration PostgreSQL ont réussi.
+- Formatage corrigé dans le commit `8cbe84a5f7427079ed2ee48d7b0e94639e06b000`.
+- Attendre une CI complète verte sur ce commit avant de lancer le probe dans WSL2.
