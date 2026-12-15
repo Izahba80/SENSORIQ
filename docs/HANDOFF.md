@@ -663,3 +663,10 @@ Le backend systemd reste expérimental et non branché à la production. Le chem
 - Si le test échoue, garder le répertoire de diagnostic et transmettre le rapport complet.
 
 AUD-01 à AUD-06 et C9/C10 restent ouverts; pas de branchement production ni de merge vers `main`.
+
+
+## Correctif Ruff du probe MemoryMax — 15 décembre 2026
+
+- CI #49660532387 : échec Windows et Ubuntu à `ruff format --check`, une seule ligne à reformater (ligne 216 du nouveau probe). PostgreSQL et le diagnostic Linux parent-death ont réussi.
+- Correctif direct sur la branche : `40be0de1777d17016985270e6559fd2d5a2c9ae3`.
+- Attendre la CI complète verte sur le nouveau HEAD. Ne pas exécuter `systemd_memory_max_runtime_probe.py` avant cette validation.
