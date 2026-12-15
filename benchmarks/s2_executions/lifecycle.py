@@ -26,6 +26,12 @@ class WorkerLifecycle(Protocol):
     def terminate(self) -> None:
         """Arrête le worker et tous ses descendants gérés par le backend."""
 
+    def contains(self, pid: int) -> bool:
+        """Indique si le PID appartient au périmètre géré."""
+
+    def active_processes(self) -> int:
+        """Nombre de processus actifs dans le périmètre géré."""
+
     def memory_usage_mb(self) -> float:
         """Retourne la mémoire résidente du périmètre géré, en Mio."""
 
@@ -35,6 +41,10 @@ class WorkerLifecycle(Protocol):
 
 class WorkerContainment(Protocol):
     """Opérations de confinement nécessaires à l'adaptateur Popen."""
+
+    def contains(self, pid: int) -> bool: ...
+
+    def active_processes(self) -> int: ...
 
     def kill_tree(self) -> None: ...
 
@@ -70,6 +80,12 @@ class PopenWorkerLifecycle:
         finally:
             if self.process.poll() is None:
                 self.process.kill()
+
+    def contains(self, pid: int) -> bool:
+        return self.containment.contains(pid)
+
+    def active_processes(self) -> int:
+        return self.containment.active_processes()
 
     def memory_usage_mb(self) -> float:
         """Mesure RSS de l'arbre pour le backend Popen actuel."""
