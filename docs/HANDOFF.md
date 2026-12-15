@@ -536,3 +536,12 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
 - Le codec readiness est identifié comme dernier consommateur explicite du vocabulaire `.scope`. Migration ciblée prévue/réalisée vers protocole v2 : `worker_unit`, suffixe `.service`.
 - Le codec seul n'authentifie pas l'appartenance cgroup du pair. Au futur point d'intégration, après réception de la trame, le PID noyau `SO_PEERCRED` devra être vérifié via `SystemdServiceWorkerLifecycle.contains(peer.pid)`; ne pas se limiter à l'égalité entre PID déclaré et PID du pair.
 - Aucun raccordement à `Supervisor.spawn()` ni merge vers `main`.
+
+ 
+## Passation — READINESS-07 liaison systemd — 15 décembre 2026
+
+- HEAD : `2032f47099968d44d463a5a7a1e2c5c041a3ecff`.
+- CI du HEAD précédent `152a97a0` : **success, 4/4**; le nouveau HEAD attend sa propre CI.
+- Ajout de `readiness_systemd.py` et de ses tests. La validation croise maintenant le jeton/instance, le PID kernel `SO_PEERCRED`, le nom de l'unité .service, le MainPID systemd, l'état actif et l'appartenance au cgroup.
+- Cette fonction reste isolée : aucun branchement production à `Supervisor.spawn()` ou au worker.
+- Suite : valider CI, puis test runtime réel avec socket Unix + worker systemd; compléter les scénarios multi-workers et enforcement mémoire. C9/C10 et AUD-01 à AUD-06 restent ouverts. Pas de merge vers `main`.
