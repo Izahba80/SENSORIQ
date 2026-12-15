@@ -147,3 +147,13 @@ Le probe `systemd_service_owner_probe.py` constitue une expérience réelle dist
 2. Ajouter un test distinct de mort du superviseur qui ne dépende pas d'un gestionnaire coopératif du launcher, puis vérifier la disparition du launcher, du worker et de l'enfant détaché.
 3. Définir le contrat d'identité superviseur / launcher / worker / unité systemd avant toute intégration de production.
 4. Garder AUD-01 à AUD-06 ouverts jusqu'à résolution documentée et tests de régression. Aucun merge vers `main`.
+
+## Diagnostic du probe systemd service-owner — 15 décembre 2026
+
+- Exécution WSL2 sur HEAD `9a5c969` : les marqueurs du dossier de diagnostic confirment le démarrage du launcher, du worker et d'un enfant détaché (`start_new_session=True`). Le test de mort n'a pas été atteint.
+- Le journal du service anciennement inspecté (`sensoriq-service-owner-3732.service`) révèle une erreur `IndexError: list index out of range` dans un autre launcher de diagnostic; ce service n'était pas celui de l'exécution courante (PID différents). Il ne permet pas de conclure sur le test courant.
+- Test indépendant d'un service temporaire WSL2 : `KillMode=control-group`, `MemoryMax=67108864` et `ControlGroup` sont correctement appliqués.
+- Cause du défaut dans le probe : l'utilisation de `systemctl show --value` supposait l'ordre des propriétés demandé. L'environnement retourne `MemoryMax` avant `KillMode`, inversant leur interprétation.
+- Correctif poussé : commit `97225eaa1351be944e13ca83f61e840b064133dc`. Le probe lit désormais les propriétés nommées, les analyse par clé et conserve les valeurs dans le rapport en cas d'échec.
+- Ce correctif n'est pas encore validé par exécution réelle ni par CI. Relancer le probe sur le nouveau HEAD et attendre une CI verte avant de tirer une conclusion.
+- AUD-05 et C9/C10 restent ouverts; aucune preuve de mort du superviseur de production. Aucun merge vers `main`.
