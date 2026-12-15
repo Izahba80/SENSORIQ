@@ -576,3 +576,31 @@ Aucun branchement à `Supervisor.spawn()` à ce stade. La prochaine étape est d
 - Correction : le payload déclare désormais PID 4243 tandis que `PeerCredentials` rapporte PID 4242. Le test couvre réellement `decode_message_from_peer()` et attend le refus `PID worker déclaré différent du PID réel du pair`.
 - Commit correctif : `3a6aebc94a13655c5e91850debd464ddc86a1019`. La CI complète de cette révision reste à exécuter/valider.
 - Aucun code de production modifié. AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
+
+
+## Passation — probe runtime readiness systemd end-to-end — 15 décembre 2026
+
+- CI précédente confirmée sur le HEAD documentaire `0d01be529c410ec77e1802222234606b13cbb7f6` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL et diagnostic Linux parent-death (run `49651077890`).
+- Nouveau probe ajouté : `benchmarks/s2_executions/systemd_readiness_runtime_probe.py`.
+- Le probe démarre une unité superviseur user systemd temporaire, crée un serveur readiness Unix privé, puis lance un worker via `SystemdWorkerController`.
+- Le worker envoie une trame contenant instance, jeton, PID et nom d'unité. Le superviseur vérifie le PID kernel `SO_PEERCRED`, le MainPID systemd, l'état actif, l'unité attendue et l'appartenance au cgroup avec `authenticate_systemd_readiness()`.
+- Le probe arrête ensuite le worker et le superviseur et vérifie leur terminaison. Les unités et fichiers sont temporaires; en cas d'échec, le dossier de diagnostic est conservé.
+- **Statut de preuve : probe ajouté, exécution WSL2 non encore effectuée.** La CI du nouveau commit doit être verte avant l'exécution réelle.
+
+### Commande WSL2 après CI verte
+
+```bash
+cd ~/SENSORIQ_T008_LINUX
+git pull --ff-only origin spike/t-008-s2-v2-review
+uv run python benchmarks/s2_executions/systemd_readiness_runtime_probe.py
+```
+
+Transmettre la sortie complète `SYSTEMD_READINESS_RUNTIME_PROBE`. Ne pas supprimer un dossier de diagnostic si le statut est `FAILED`.
+
+### Limites restantes
+
+- Ce probe valide le transport et l'authentification readiness en runtime, mais ne branche toujours pas systemd dans `Supervisor.spawn()`.
+- Les tests runtime manquants restent : arrêt normal du superviseur avec plusieurs workers, SIGKILL d'un worker avec survie de l'autre, générations successives et enforcement réel de `MemoryMax` via `memory.events`.
+- La propriété et l'installation du superviseur de production restent à concevoir.
+- Le backend Windows Job Object et le chemin Popen actif doivent rester inchangés jusqu'à la décision d'intégration.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
