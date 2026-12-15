@@ -1,0 +1,129 @@
+"""Tests for the isolated systemd service lifecycle adapter."""
+
+# ruff: noqa: S101
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Sequence
+
+import pytest
+from benchmarks.s2_executions.systemd_lifecycle import (
+    SystemdCommandError,
+    SystemdServiceWorkerLifecycle,
+)
+
+SUPERVISOR = "sensoriq-supervisor-g1.service"
+WORKER = "sensoriq-worker-g1-a1.service"
+CGROUP = "/user.slice/user-1000.slice/sensoriq-worker-g1.service"
+
+
+def properties(
+    *,
+    main_pid: str = "4123",
+    active_state: str = "active",
+    sub_state: str = "running",
+    exec_status: str = "0",
+) -> str:
+    return "\n".join(
+        (
+            f"MainPID={main_pid}",
+            f"ActiveState={active_state}",
+            f"SubState={sub_state}",
+            f"ControlGroup={CGROUP}",
+            "KillMode=control-group",
+            "MemoryMax=67108864",
+            f"BindsTo={SUPERVISOR}",
+            f"After=basic.target {SUPERVISOR}",
+            "Result=success",
+            f"ExecMainStatus={exec_status}",
+        )
+    )
+
+
+class FakeRunner:
+    def __init__(self, outputs: list[str] | None = None) -> None:
+        self.outputs = list(outputs or [properties()])
+        self.calls: list[list[str]] = []
+
+    def run(
+        self, args: Sequence[str], *, timeout: float
+    ) -> subprocess.CompletedProcess[str]:
+        self.calls.append(list(args))
+        if args[2] == "stop":
+            return subprocess.CompletedProcess(args, 0, "", "")
+        output = self.outputs.pop(0) if len(self.outputs) > 1 else self.outputs[0]
+        return subprocess.CompletedProcess(args, 0, output, "")
+
+
+def make_lifecycle(tmp_path: Path, runner: FakeRunner) -> SystemdServiceWorkerLifecycle:
+    return SystemdServiceWorkerLifecycle(
+        WORKER,
+        CGROUP,
+        runner=runner,
+        cgroup_root=tmp_path / "cgroup",
+        proc_root=tmp_path / "proc",
+        sleep=lambda _: None,
+    )
+
+
+def test_systemd_lifecycle_reads_worker_identity_and_state(tmp_path: Path) -> None:
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    assert lifecycle.pid == 4123
+    assert lifecycle.alive()
+    assert lifecycle.returncode is None
+
+
+def test_systemd_lifecycle_waits_for_terminal_unit_state(tmp_path: Path) -> None:
+    runner = FakeRunner(
+        [
+            properties(active_state="active"),
+            properties(active_state="inactive", sub_state="dead", exec_status="7"),
+        ]
+    )
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    assert lifecycle.wait(timeout=1) == 7
+    assert len(runner.calls) == 2
+
+
+def test_systemd_lifecycle_uses_systemctl_stop_without_shell(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    lifecycle.terminate()
+
+    assert runner.calls == [["systemctl", "--user", "stop", WORKER]]
+
+
+def test_systemd_lifecycle_reads_cgroup_processes_and_memory(tmp_path: Path) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("4123\n4124\n", encoding="ascii")
+    (cgroup_dir / "memory.current").write_text(str(3 * 1024 * 1024), encoding="ascii")
+    proc_dir = tmp_path / "proc" / "4123"
+    proc_dir.mkdir(parents=True)
+    (proc_dir / "cgroup").write_text(f"0::{CGROUP}\n", encoding="utf-8")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    assert lifecycle.contains(4123)
+    assert not lifecycle.contains(9999)
+    assert lifecycle.active_processes() == 2
+    assert lifecycle.memory_usage_mb() == 3.0
+
+
+def test_systemd_lifecycle_rejects_malformed_properties(tmp_path: Path) -> None:
+    runner = FakeRunner(["MainPID=1"])
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="propriétés invalides"):
+        lifecycle.alive()
+
+
+def test_systemd_lifecycle_rejects_unsafe_unit_and_cgroup_names(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unit_name"):
+        SystemdServiceWorkerLifecycle("../worker.service", CGROUP)
+    with pytest.raises(ValueError, match="control_group"):
+        SystemdServiceWorkerLifecycle(WORKER, "/safe/../escape")
