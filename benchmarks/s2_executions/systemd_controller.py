@@ -178,7 +178,9 @@ class SystemdWorkerController:
             raise SystemdCommandError("MainPID absent de cgroup.procs")
 
         try:
-            proc_lines = (self.proc_root / str(main_pid) / "cgroup").read_text(encoding="utf-8").splitlines()
+            proc_lines = (
+                (self.proc_root / str(main_pid) / "cgroup").read_text(encoding="utf-8").splitlines()
+            )
         except OSError as error:
             raise SystemdCommandError(f"lecture /proc/{main_pid}/cgroup impossible") from error
         actual_cgroup = next(
