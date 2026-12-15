@@ -450,3 +450,28 @@ La CI #49635796975 valide le HEAD code `bdf967fe`; les commits documentaires qui
 
 ### Prochaine étape
 Concevoir le contrôleur de création d'unité worker transient : nom unique par génération, paramètres systemd contrôlés, validation post-création, MainPID/ControlGroup et readiness. Toute erreur doit déclencher un arrêt explicite et attendre l'état terminal; aucun handle partiel ne doit être publié. Tester ces scénarios avec un runner injecté avant de relier le backend au superviseur.
+
+
+## Passation — contrôleur de création worker systemd — 15 décembre 2026
+
+### Référence validée
+- Commit code : `0176e49c71f78b6eea3155b14fe59bc95f807032`.
+- CI run `49638238292` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL et diagnostic Linux parent-death. https://github.com/Izahba80/SENSORIQ/actions/runs/49638238292.
+
+### Code ajouté
+- `benchmarks/s2_executions/systemd_controller.py` : `SystemdWorkerController.start_worker()`.
+- Démarre un service worker transitoire sans shell, avec `Type=exec`, `Restart=no`, `KillMode=control-group`, `MemoryMax`, `BindsTo` et `After`.
+- Vérifie que l'unité superviseur est active avant de lancer le worker.
+- Attend l'état actif puis valide MainPID, ControlGroup distinct, propriétés systemd, présence MainPID dans `cgroup.procs`, appartenance `/proc/<pid>/cgroup` et `memory.max`.
+- Retourne un `SystemdServiceWorkerLifecycle` uniquement après validation complète.
+- En cas d'échec après lancement, effectue stop + attente d'état terminal; aucun handle partiel n'est retourné.
+- Tests déterministes dans `tests/test_systemd_controller.py` couvrent le chemin valide et les refus/échecs.
+
+### Limites
+- Pas de création d'unité superviseur par ce contrôleur; l'unité superviseur doit être déjà active.
+- Pas de branchement à `Supervisor.spawn()`; le backend Popen reste le seul backend de production.
+- Les tests actuels sont simulés; l'exécution réelle WSL2 de ce nouveau contrôleur reste à faire.
+- AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Aucun merge vers `main`.
+
+### Prochaine étape
+Créer un probe WSL2 isolé : démarrer une unité superviseur de test, lancer deux workers via le contrôleur, vérifier les cgroups/limites/PID, arrêter un seul worker, puis tester arrêt normal et SIGKILL du superviseur. Exiger disparition des unités, workers et descendants. Tester aussi l'échec de démarrage et le nettoyage. Ne pas toucher à `Supervisor.spawn()` avant ces preuves.
