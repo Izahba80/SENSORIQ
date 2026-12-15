@@ -620,3 +620,24 @@ Transmettre la sortie complète `SYSTEMD_READINESS_RUNTIME_PROBE`. Ne pas suppri
 - Les trois erreurs sont des imports inutilisés (`signal`, `ReadinessMessage`, `encode_message`) dans `systemd_readiness_runtime_probe.py`. Les deux plateformes signalent les mêmes constats; le formatage passe (138 fichiers).
 - Correctif appliqué sur la branche dans le commit `827720a99a182317c0b88a92bb892ca191ad44e8` : suppression des trois imports non utilisés. Aucune logique fonctionnelle modifiée.
 - Nouvelle CI requise sur ce commit. Ne pas exécuter le probe WSL2 avant validation des quatre jobs.
+
+
+## Résultat runtime — readiness systemd end-to-end — 15 décembre 2026
+
+- Exécution utilisateur confirmée sous WSL2 sur HEAD `193e353` : `uv run python benchmarks/s2_executions/systemd_readiness_runtime_probe.py`.
+- Résultat : `status=AVAILABLE`, code de sortie 0, `readiness_authenticated=true`.
+- Le PID kernel reçu par `SO_PEERCRED` (5253) correspond au MainPID systemd et au PID du worker.
+- Le jeton, l'identifiant de tentative et le nom de l'unité `.service` ont été authentifiés; l'appartenance au ControlGroup a été confirmée.
+- Le worker et le superviseur temporaire ont tous deux été arrêtés et leur terminaison constatée.
+- Mesure observée via `memory.current` : 3.4921875 MiB.
+- Cette preuve valide le transport et l'authentification readiness runtime sur WSL2, mais ne constitue pas le branchement au `Supervisor.spawn()` de production.
+
+### Prochaines preuves runtime avant intégration
+
+1. Arrêt normal du superviseur avec plusieurs workers actifs et descendants.
+2. SIGKILL d'un worker A et de son enfant, en vérifiant que worker B et son enfant survivent.
+3. Générations successives : unités distinctes, absence de collision et nettoyage complet.
+4. Enforcement réel de `MemoryMax` sur une unité de stress isolée, avec lecture de `memory.events` et état terminal.
+5. Vérifier le nettoyage fail-closed après échec partiel; ne pas raccorder au superviseur de production avant revue de ces preuves.
+
+AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
