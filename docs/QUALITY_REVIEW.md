@@ -465,3 +465,24 @@ Aucun merge vers `main` sans intégration production démontrée, CI verte sur l
 2. Vérifier propriétés systemd, cgroups distincts, PID réel, limites mémoire, arrêt isolé d'un worker et nettoyage des descendants.
 3. Tester l'arrêt normal et SIGKILL du superviseur; les unités worker doivent devenir inactives et tous leurs descendants disparaître.
 4. Tester les échecs de démarrage et le nettoyage résiduel avant toute intégration à `Supervisor.spawn()`.
+
+
+## Probe runtime du contrôleur systemd — 15 décembre 2026
+
+- Nouveau script : `benchmarks/s2_executions/systemd_controller_runtime_probe.py`.
+- Le probe démarre une unité superviseur temporaire, puis deux workers via le nouveau `SystemdWorkerController`; chaque worker démarre un enfant détaché dans une nouvelle session.
+- Vérifications intégrées : PID réel/MainPID, ControlGroup, compte de processus, appartenance de l'enfant, mémoire cgroup, arrêt isolé du worker A sans affecter B, puis SIGKILL du superviseur et disparition de l'unité worker B, du worker et de l'enfant.
+- Le probe utilise uniquement des noms d'unités uniques et des fichiers temporaires; il ne modifie pas la configuration systemd globale.
+- Commit code : `83da9c40ec3e3347ac37c5a744ba42f87bbf4b1b`.
+- CI run `49639196406` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL et diagnostic Linux parent-death. Format, Ruff, Types, contrats et tests T-008 S2 réussis sur les deux plateformes. https://github.com/Izahba80/SENSORIQ/actions/runs/49639196406.
+
+### Limite de validation
+Le probe est ajouté et compilé/analysé par la CI, mais **il n'a pas encore été exécuté sur WSL2**. Aucune preuve runtime du contrôleur ne doit être revendiquée avant réception du JSON `SYSTEMD_WORKER_CONTROLLER_PROBE`.
+
+### Étape immédiate
+1. Synchroniser la branche dans WSL2.
+2. Exécuter le probe runtime sans lancer d'autres expériences systemd en parallèle.
+3. Transmettre le rapport JSON complet et, si le statut est `FAILED`, conserver le dossier de diagnostic indiqué.
+4. Analyser chaque contrôle avant toute correction ou intégration au superviseur.
+
+AUD-01 à AUD-06 et C9/C10 production restent ouverts; aucun merge vers `main`.
