@@ -330,3 +330,27 @@ Document de référence ajouté : `docs/T008_SYSTEMD_BACKEND_CONTRACT.md` (commi
 Décision : ne pas exposer le Popen du client `systemd-run` comme Popen worker. Le backend systemd doit représenter une unité service et son MainPID/ControlGroup. Le backend Windows conserve son Popen et son Job Object. Le chemin POSIX par PGID reste un profil distinct, sans revendiquer l'équivalence cgroup.
 
 Aucun code de production n'a été modifié. Le contrat doit être relu avant implémentation. Critères runtime supplémentaires non encore prouvés : plusieurs workers, concurrence, générations successives, arrêt du gestionnaire utilisateur et politique de redémarrage. AUD-01 à AUD-06 et C9/C10 production restent ouverts.
+
+
+## Interface de cycle de vie des workers — 15 décembre 2026
+
+Référence : HEAD `1aee5028fcbb93150af8aff5d04b5cf7c312e1d9`.
+
+- Ajout de `benchmarks/s2_executions/lifecycle.py` : protocole `WorkerLifecycle` (PID, code de sortie, liveness, attente, terminaison, fermeture) et adaptateur `PopenWorkerLifecycle`.
+- `WorkerHandle` porte maintenant le contrat de cycle de vie plutôt qu'un accès direct à `subprocess.Popen`.
+- `Supervisor` utilise le contrat pour liveness, attente, arrêt, PID de surveillance et fermeture; `scenarios.py`, `stub_supervisor.py` et le test de confinement ont été migrés.
+- Ajout de `tests/test_lifecycle.py` couvrant l'identité, l'attente, le code de sortie et la terminaison.
+- La séquence actuelle de création reste inchangée : `confine.launch_confined()` lance toujours un Popen puis attache/vérifie le conteneur avant reprise. L'adaptateur Popen demeure donc le seul backend actif à ce stade.
+- Le chemin Windows Job Object et le chemin POSIX restent les mécanismes de confinement actuels; aucun service systemd n'est encore démarré par `Supervisor.spawn()`.
+
+### Corrections de validation
+- CI #... sur le commit intermédiaire `7accdd3` : échec Ruff car l'exception S603 était inutile et les assertions pytest déclenchaient S101. L'exception a été resserrée à S101 seulement.
+- Le diagnostic Linux parent-death sur le commit `282e2fd` a révélé une référence oubliée à `handle.popen.pid` dans `stub_supervisor.py`; elle a été migrée vers `handle.lifecycle.pid`.
+- Le test de confinement utilisait aussi directement `handle.popen.pid`; il a été migré.
+- CI GitHub Actions run **#...**, ID `49562160403`, sur le HEAD `1aee502` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Format, analyse statique, types, contrats, tests généraux et tests T-008 S2 ont réussi. https://github.com/Izahba80/SENSORIQ/actions/runs/49562160403.
+
+### Portée et constats
+- Cette étape supprime le couplage direct de `WorkerHandle` et du superviseur à l'API Popen pour les opérations de cycle de vie, mais ne fournit pas encore un backend systemd.
+- `confine.launch_confined()` conserve son contrat Popen/attach/contains/resume. Son remplacement ou son adaptation pour systemd reste une étape distincte.
+- AUD-01 à AUD-06 restent ouverts; C9/C10 de production restent bloquants. Aucun merge vers `main`.
+- Prochaine étape : revue de tous les usages restants de l'interface, formalisation des transitions et erreurs du backend systemd, puis tests unitaires de contrat avant toute intégration runtime. Préserver les garanties Windows Job Object.
