@@ -614,3 +614,24 @@ Transmettre la sortie complète `SYSTEMD_READINESS_RUNTIME_PROBE`. Ne pas suppri
 - Imports supprimés dans le commit `827720a99a182317c0b88a92bb892ca191ad44e8`; aucune logique du probe modifiée.
 - Fiche qualité mise à jour. Attendre une nouvelle CI complète 4/4 sur le HEAD documentaire courant avant de lancer le probe WSL2.
 - Aucun raccordement production à `Supervisor.spawn()`, aucun merge vers `main`; AUD-01 à AUD-06 et C9/C10 restent ouverts.
+
+
+## Résultat WSL2 — readiness systemd end-to-end — 15 décembre 2026
+
+- HEAD testé : `193e353` (`spike/t-008-s2-v2-review`); CI de cette révision confirmée verte par l'utilisateur avant le probe.
+- Commande exécutée : `uv run python benchmarks/s2_executions/systemd_readiness_runtime_probe.py`.
+- Résultat : `status=AVAILABLE`, code 0, `readiness_authenticated=true`.
+- `SO_PEERCRED` a retourné le PID 5253, égal au MainPID systemd et au PID worker annoncé.
+- Authentification réussie du jeton, de l'instance, de l'unité worker et de l'appartenance cgroup.
+- Arrêt vérifié du worker et du superviseur temporaire; mémoire cgroup observée : 3.4921875 MiB.
+
+### Étape suivante — compléter les preuves d'isolation
+
+Étendre le probe runtime du contrôleur pour couvrir, sans modifier `Supervisor.spawn()` :
+1. arrêt normal du superviseur avec deux workers et descendants;
+2. SIGKILL du worker A et de son enfant, B doit rester actif;
+3. générations successives avec noms d'unités uniques;
+4. test d'enforcement `MemoryMax` prudent et isolé, vérifié par `memory.events`;
+5. nettoyage de toutes les unités en cas de succès comme d'échec.
+
+Le backend systemd reste expérimental et non branché à la production. Le chemin Windows Job Object/Popen reste inchangé. AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
