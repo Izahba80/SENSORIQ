@@ -282,3 +282,23 @@ Conclusion : le prototype prouve désormais sous WSL2 que la dépendance worker 
 Limites : un seul worker par superviseur; arrêt du gestionnaire utilisateur, redémarrage/générations concurrentes et politique Restart de production non testés. Ce n'est pas encore le chemin de production : `Supervisor.spawn()`, `WorkerHandle`, `confine.py` et le watchdog ne sont pas intégrés à systemd. AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Ne pas merger vers `main`.
 
 Prochaine étape : revue en lecture seule du probe et formalisation du contrat d'intégration production avant toute modification de `Supervisor.spawn()`. Préserver le chemin Windows Job Object.
+
+
+## Revue d'intégration production — résultats et contraintes — 15 décembre 2026
+
+Revue en lecture seule des modules de lancement et de confinement après validation WSL2 du prototype :
+
+- `Supervisor.spawn()` construit la commande worker et appelle `confine.launch_confined()`; le retour est un `Popen`.
+- `WorkerHandle` dépend directement de `Popen` pour PID, liveness, attente, arrêt et surveillance.
+- `confine.launch_confined()` exige le protocole spawn/attach/contains/resume. Ce modèle correspond au Job Object Windows (processus suspendu avant exécution) et au groupe POSIX, mais pas au cycle de vie d'une unité systemd lancée par le gestionnaire.
+- `_posix.Containment` conserve un PGID et utilise `killpg`; les descendants qui quittent le groupe peuvent s'échapper.
+- `_win.Containment` utilise un Job Object avec `KILL_ON_JOB_CLOSE`; préserver ce chemin sans changement fonctionnel.
+- `systemd_scope_bootstrap.py` vérifie un scope et `memory.max`; le nouveau contrat runtime validé est basé sur une unité `.service` transitoire, donc ce bootstrap ne doit pas être raccordé sans adaptation.
+- Le watchdog utilise toujours `tree_rss_mb(popen.pid)` (psutil), pas `memory.current`.
+- `worker.py` possède encore le mécanisme optionnel `PR_SET_PDEATHSIG`; sa coexistence avec la propriété systemd doit être décidée explicitement.
+
+Conséquence : ne pas essayer de faire passer le processus worker systemd pour le `Popen` du client `systemd-run`. Concevoir un backend de cycle de vie Linux systemd et un handle abstrait qui représente une unité worker (nom unique, génération, MainPID, ControlGroup, UUID, état), tandis que le backend Windows conserve Popen + Job Object. Le démarrage Linux doit vérifier les propriétés systemd nommées et l'appartenance réelle du PID au cgroup avant de déclarer le worker prêt. Le watchdog Linux doit lire `memory.current` et `memory.max`.
+
+Ordre : formaliser ce contrat et les transitions start/ready/alive/wait/stop/cleanup; définir la politique de génération et de redémarrage; ajouter tests unitaires simulés puis tests runtime systemd réels (plusieurs workers, démarrage concurrent, arrêt superviseur, SIGKILL, arrêt worker, redémarrage/génération, gestionnaire utilisateur); ensuite seulement intégrer le chemin Linux. Garder le chemin Windows Job Object intact et exécuter ses tests de régression.
+
+Aucun code de production n'a été modifié. AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Pas de merge vers `main`.
