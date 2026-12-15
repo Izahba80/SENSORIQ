@@ -1,81 +1,85 @@
 # Plan de tests — intégration systemd T-008 S2
 
-- Statut : plan préalable à l'implémentation.
-- ADR : docs/adr/0010-systemd-worker-lifecycle.md.
-- Plateforme : Linux avec systemd fonctionnel et cgroup v2.
-- Principe : les mocks ne prouvent ni le comportement réel de systemd ni l'absence d'orphelins.
+- **Statut :** plan de validation préalable au backend de production.
+- **Architecture retenue :** unité systemd utilisateur persistante pour le superviseur; unité `.service` transitoire par worker.
+- **Contrat :** `docs/T008_SYSTEMD_BACKEND_CONTRACT.md`.
+- **ADR :** `docs/adr/0010-systemd-worker-lifecycle.md`.
+- **Plateforme runtime :** Linux, systemd utilisateur fonctionnel et cgroup v2.
+- Les tests mockés valident les décisions du code; ils ne prouvent jamais le comportement réel de systemd.
 
-## 1. Contrat readiness proposé
+## 1. Contrat readiness
 
-Transport proposé : socket Unix locale créée par le superviseur dans un répertoire temporaire privé (0700), socket 0600. Le superviseur génère un jeton aléatoire propre à la tentative. Le worker envoie un unique message JSON borné à 4 Kio : version, instance ID, jeton, PID worker et nom exact du scope.
+Le superviseur crée un socket Unix local dans un répertoire temporaire privé (0700), socket 0600, avec un jeton aléatoire propre à la tentative. Le worker envoie un seul message JSON borné à 4 Kio : version, génération, UUID worker, jeton, PID et nom exact de l'unité.
 
-Le superviseur accepte le message uniquement si le jeton et l'instance correspondent, si le PID annoncé correspond au pair connecté (credentials du pair lorsque disponibles) et existe encore, si le scope correspond au nom généré, si le PID appartient au cgroup v2 exact et si memory.max correspond à la limite attendue. Le canal est à usage unique; timeout monotone configurable; toute erreur ferme le démarrage et déclenche le nettoyage.
+Le superviseur valide le jeton et les identités, les credentials du pair lorsqu'ils sont disponibles, le PID annoncé, le nom d'unité, l'état systemd et l'appartenance de ce PID au `ControlGroup` exact. Le canal est à usage unique et son timeout repose sur une horloge monotone. Toute divergence ferme le démarrage et déclenche le nettoyage de l'unité.
 
-Cette proposition est à tester; ce n'est pas encore une API implémentée.
+## 2. Tests unitaires déterministes
 
-## 2. Tests unitaires déterministes (sans systemd)
+1. Parsing des propriétés systemd indépendamment de l'ordre; rejet des champs absents, dupliqués ou malformés.
+2. Validation fail-closed de `MainPID`, `ActiveState`, `ControlGroup`, `KillMode`, `MemoryMax`, `BindsTo` et `After`.
+3. Sérialisation et validation du message readiness; rejet mauvais jeton, mauvaise génération, UUID, PID ou unité.
+4. Rejet des messages surdimensionnés, doublons et readiness tardive.
+5. Validation des chemins cgroup et lecture de `memory.current` / `memory.max`.
+6. Transitions de handle : création, démarrage, prêt, actif, arrêt, état terminal et échec.
+7. Attente bornée avec horloge monotone injectée; pas de sommeil réel.
+8. Identifiants et noms d'unité uniques; arguments sans shell.
 
-1. Sérialisation et lecture d'un message valide.
-2. Rejet du mauvais jeton, autre instance, PID invalide, scope inattendu, message surdimensionné.
-3. Rejet d'un doublon et d'une readiness après timeout.
-4. Permissions et nettoyage du répertoire/socket.
-5. Validation du chemin cgroup et des valeurs memory.current / memory.max.
-6. Fichiers absents, erreurs de lecture, valeurs malformées et mémoire illimitée.
-7. Horloge monotone injectée; aucun sleep réel.
+## 3. Tests simulés du contrôleur
 
-## 3. Tests contrôleur/launcher simulés
-
-1. systemd-run absent ou code retour non nul.
-2. Échec avant création du scope et échec après création potentielle.
-3. Timeout, socket fermée, payload invalide.
+1. systemd-run/systemctl absent, indisponible ou code retour non nul.
+2. Échec avant création et échec après création potentielle de l'unité.
+3. Timeout de démarrage ou readiness, socket fermée, payload invalide.
 4. Worker terminé avant readiness ou juste après readiness.
-5. PID hors scope ou déjà terminé.
-6. Échec d'arrêt du scope et échec de récolte du launcher; conserver l'erreur initiale et joindre les erreurs de nettoyage.
-7. Annulation avant lancement, pendant readiness et après readiness.
-8. Vérifier l'ordre d'arrêt : arrêter scope, attendre avec borne, forcer si nécessaire, récolter launcher, vérifier l'absence de résidus.
+5. PID absent, PID différent de MainPID, PID hors du cgroup, unité inattendue.
+6. Mauvaise génération ou dépendance vers une autre unité superviseur.
+7. Échec de l'arrêt, timeout et erreur de récolte; préserver l'erreur initiale et joindre les erreurs de nettoyage.
+8. Annulation avant lancement, pendant readiness et après readiness.
+9. Arrêt idempotent d'une unité déjà inactive; `close()` ne détache jamais une unité active.
+10. Arrêt d'un worker sans affecter les autres workers ni une autre génération.
 
-Les mocks vérifient les décisions du contrôleur, pas systemd.
+## 4. Tests runtime réels Linux/systemd — obligatoires
 
-## 4. Tests réels Linux/systemd (gated)
+Ces tests sont conditionnés à la présence de systemd utilisateur, de cgroup v2 et des contrôleurs requis. Si l'environnement n'est pas admissible, le résultat doit être indiqué « non démontré »; il ne doit pas être compté comme réussite.
 
-Ces tests ne s'exécutent que si systemd, cgroup v2 et permissions sont présents. Sinon le résultat doit être explicitement « non démontré », jamais transformé en réussite.
+1. Démarrage réel d'une unité worker et validation du MainPID, ControlGroup et readiness.
+2. Validation des propriétés `BindsTo`, `After`, `KillMode=control-group`, `Restart=no` et `MemoryMax`.
+3. Confirmation via `/proc/<MainPID>/cgroup` de l'appartenance exacte.
+4. Arrêt normal du superviseur : tous ses workers s'arrêtent.
+5. SIGKILL du MainPID superviseur : tous les workers liés et descendants disparaissent.
+6. Arrêt d'un worker parmi plusieurs : les autres workers restent actifs.
+7. Descendant qui crée une nouvelle session : il disparaît avec l'unité worker.
+8. Créations simultanées : unités et identités distinctes, aucun croisement de readiness.
+9. Générations successives : aucun worker ancien rattaché à la nouvelle génération.
+10. Arrêt du gestionnaire systemd utilisateur / de la session : état et nettoyage explicitement observés.
+11. Limite mémoire : `memory.current` observé, `memory.max` appliqué et dépassement contrôlé sans tuer les autres unités.
+12. Échec après création d'unité : aucun worker ni unité résiduel.
 
-1. Chaîne complète superviseur → launcher → scope → bootstrap → worker.
-2. Readiness valide, PID worker dans le scope exact et memory.max vérifié.
-3. Mauvais scope ou limite : bootstrap refuse avant la charge.
-4. Timeout readiness : scope arrêté, aucun processus/unité résiduel.
-5. Sortie normale et crash : code retour cohérent, scope nettoyé.
-6. Annulation au démarrage et pendant l'exécution.
-7. Descendant qui crée une nouvelle session : disparition à l'arrêt du scope.
-8. Dépassement mémoire contrôlé : événement/arrêt cgroup observé sans tuer les autres processus du test.
-9. Mort brutale du superviseur : scope et descendants disparaissent dans le délai fixé.
-10. Mort brutale du launcher pendant que le worker tourne : mesurer si le scope persiste et prouver le nettoyage.
+## 5. Non-régression Windows
 
-## 5. Gate bloquant : propriété du scope
+Aucune modification fonctionnelle du backend Windows. Vérifier sur Windows CI et, si nécessaire, localement :
+- création du worker suspendu;
+- rattachement au Job Object avant reprise;
+- confirmation de l'appartenance;
+- terminaison de l'arbre via Job Object / kill-on-close;
+- comportement inchangé de wait, returncode et close.
 
-Ne pas supposer que tuer le client systemd-run --scope arrête le scope. Le test 10 est bloquant. Si le scope persiste, le superviseur doit disposer d'un mécanisme indépendant et fiable de nettoyage après décès du launcher, puis ce mécanisme doit être testé avant l'intégration. Un PDEATHSIG installé uniquement dans le launcher ne prouve pas l'arrêt du scope.
+## 6. Critères de sortie
 
-Le test 9 doit tuer le superviseur depuis un parent de test indépendant et constater la disparition réelle de l'unité et de tous les descendants.
+- Tests unitaires et simulés entièrement verts.
+- Tests runtime exécutés sur un hôte admissible; aucun test critique silencieusement ignoré.
+- Disparition prouvée des workers et descendants après arrêt normal et SIGKILL du superviseur.
+- Isolation multi-workers, multi-générations et création concurrente démontrée.
+- Readiness authentifiée et cgroup confirmé.
+- Mémoire mesurée depuis le cgroup réel.
+- CI Linux, Windows et PostgreSQL verte sur le HEAD final.
+- `docs/QUALITY_REVIEW.md` et `docs/HANDOFF.md` mis à jour avec commits et preuves exacts.
 
-## 6. Non-régression Windows
+## 7. Ordre d'implémentation
 
-Aucun changement du chemin Windows dans ce lot de conception. À l'implémentation, vérifier que le worker est créé suspendu, rattaché au Job Object avant reprise et tué à la fermeture du Job Object.
-
-## 7. Critères de sortie
-
-- Tous les tests unitaires et simulés passent.
-- Les tests réels sont exécutés sur un hôte Linux admissible; aucun test critique n'est silencieusement ignoré.
-- Les tests de mort superviseur et launcher prouvent la disparition du scope et des descendants.
-- Readiness non falsifiable par une autre tentative.
-- Mesure mémoire provenant du cgroup confirmé.
-- CI Linux, Windows et PostgreSQL verte.
-- Registre et passation mis à jour avec les commits et preuves exacts.
-
-## 8. Ordre d'implémentation
-
-1. Protocole readiness isolé et tests unitaires.
-2. Contrôleur launcher derrière une interface dédiée et tests simulés.
-3. Probe réel pour la mort du superviseur/launcher et résolution de la propriété du scope.
-4. Connexion à Supervisor.spawn() uniquement après réussite des gates.
-5. Migration du handle et du watchdog; chemin Windows inchangé.
-6. Suite complète et revue du diff avant fusion.
+1. Stabiliser le contrat commun du handle et ses transitions.
+2. Ajouter le contrôleur systemd derrière une interface injectable et ses tests simulés.
+3. Compléter les probes runtime réels et résoudre les scénarios multi-workers / arrêt superviseur.
+4. Implémenter le backend systemd et la readiness authentifiée.
+5. Adapter le superviseur et le watchdog cgroup, sans modifier le chemin Windows.
+6. Exécuter les tests complets, relire le diff et actualiser les fiches.
+7. Ne pas fusionner vers `main` avant la preuve C9/C10, CI verte, revue finale et accord explicite.
