@@ -153,3 +153,29 @@ Le probe `systemd_service_owner_probe.py` doit être exécuté sur un hôte Linu
 - Correctif poussé : commit `97225eaa1351be944e13ca83f61e840b064133dc`. Le probe lit désormais les propriétés nommées, les analyse par clé et conserve les valeurs dans le rapport en cas d'échec.
 - Ce correctif n'est pas encore validé par exécution réelle ni par CI. Relancer le probe sur le nouveau HEAD et attendre une CI verte avant de tirer une conclusion.
 - AUD-05 et C9/C10 restent ouverts; aucune preuve de mort du superviseur de production. Aucun merge vers `main`.
+
+
+## Passation actualisée — service-owner validé et CI #560 verte — 15 décembre 2026
+
+### Référence exacte
+- Branche : `spike/t-008-s2-v2-review`.
+- HEAD : `5f9d7f495b6d207e6b3761c62f1047e7a2d96b0c`.
+- Probe WSL2 `benchmarks/s2_executions/systemd_service_owner_probe.py` : résultat utilisateur `status=AVAILABLE`.
+- Le rapport confirme : service transient créé; MainPID égal au launcher; `KillMode=control-group` et `MemoryMax=67108864` vérifiés; SIGKILL du launcher; service arrêté; worker et enfant détaché placés dans le cgroup puis disparus.
+- CI #560 / run ID `49553702789` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic. Format, analyse statique, types, contrats d'architecture, tests et tests T-008 S2 réussis sur Ubuntu et Windows. https://github.com/Izahba80/SENSORIQ/actions/runs/49553702789.
+- Diagnostic Linux #113 / run ID `49553702782` : succès. Attention : ce workflow ne lance pas le probe service-owner; il valide ses propres sondes systemd/cgroup et le scénario `parent_death`. https://github.com/Izahba80/SENSORIQ/actions/runs/49553702782.
+
+### Interprétation technique
+La preuve WSL2 établit qu'un service systemd utilisateur configuré avec `KillMode=control-group` élimine son worker et son enfant détaché quand son MainPID est tué par SIGKILL. C'est une preuve système réelle, distincte des tests simulés et du job de diagnostic CI.
+
+Elle ne prouve pas encore que le superviseur de production de SensorIQ crée et possède ce service, ni que la mort indépendante du superviseur de production entraîne automatiquement le nettoyage du service. Le raccordement à `Supervisor.spawn()` reste absent.
+
+### Travail restant — ordre conservé
+1. Définir les identités et responsabilités du superviseur, launcher, worker et unité systemd.
+2. Démontrer via le chemin de production la mort du superviseur et celle du launcher, avec disparition du service, worker et descendants.
+3. Intégrer le bootstrap et la propriété systemd au cycle de vie de production seulement après définition du contrat et tests.
+4. Revoir le watchdog RSS psutil au regard de `memory.current` et `memory.max`.
+5. Traiter AUD-01 à AUD-06 individuellement, préserver Windows Job Object et exécuter les tests de régression multiplateformes.
+
+### Décision
+AUD-01 à AUD-06 restent ouverts; C9/C10 restent bloquants. CI #560 est verte, mais ne couvre pas les tests de propriété systemd de production. **Ne pas fusionner vers `main`** avant preuve end-to-end, revue finale et accord explicite.
