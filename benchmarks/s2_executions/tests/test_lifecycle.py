@@ -1,5 +1,7 @@
 """Contrat de cycle de vie et adaptateur subprocess du spike S2."""
 
+# ruff: noqa: S603  (commandes de test locales, sans entrée externe)
+
 from __future__ import annotations
 
 import subprocess
