@@ -682,3 +682,16 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun raccordement production ni mer
 ## MemoryMax probe — correction de la fenêtre d'observation
 
 Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touchait bien 128 MiB, mais le probe quittait sa boucle dès que le marqueur `allocation_completed` apparaissait. Cette sortie anticipée ne laissait pas à systemd/cgroup v2 le temps d'enregistrer un éventuel OOM kill. Le probe a été corrigé pour continuer la surveillance jusqu'à l'observation d'`oom_kill`, à l'arrêt du worker ou à l'expiration du délai. Le chemin d'échec arrête maintenant explicitement les unités et relève l'état réel du superviseur avant d'émettre le rapport. Cette correction est en attente de CI puis d'une nouvelle exécution WSL2 ; aucune preuve d'application effective de MemoryMax par OOM kill n'est encore acquise.
+
+
+## Diagnostic WSL2 — enforcement MemoryMax et correction du critère — 15 décembre 2026
+
+- HEAD testé par l'utilisateur : `b74e42d229711782ffbf43c5bd056a34341b40f5`.
+- Résultat brut : `memory.max=67108864` (64 MiB); `memory.events.max=1149`; `memory.events.oom=1`; `memory.events.oom_kill=0`.
+- L'unité worker a terminé avec `ActiveState=failed`, `Result=oom-kill`, `ExecMainStatus=9`. Le superviseur a été arrêté (`supervisor_stopped=true`).
+- Le probe déclarait à tort cet essai en échec parce qu'il exigeait exclusivement un incrément du compteur `memory.events.oom_kill`, sans accepter la corroboration `memory.events.oom > baseline` + `systemd Result=oom-kill`.
+- Correction code : commit `6ef1e1f1197de3e80a6f3de59570fc939220714f`. Le critère exige maintenant un état terminal et `Result=oom-kill` de systemd, plus un incrément cgroup de `oom` ou `oom_kill`. Un événement OOM sans confirmation systemd est refusé; un résultat systemd sans preuve cgroup est également refusé.
+- Tests unitaires ajoutés : `tests/test_systemd_memory_max_runtime_probe.py` (commit `d67881a1e84ca8f986e367afdc790b9be08a55df`) : cas positif corroboré et deux cas négatifs.
+- CI du HEAD précédent `b74e42d` : run `49662225418`, **success**. Cette CI ne couvre pas les deux commits correctifs ultérieurs.
+- Statut actuel : l'enforcement MemoryMax est fortement corroboré par l'exécution WSL2, mais le probe corrigé et ses tests doivent encore passer CI puis être réexécutés sous WSL2.
+- Aucun raccordement à `Supervisor.spawn()`; AUD-01 à AUD-06 et C9/C10 production restent ouverts. Aucun merge vers `main`.
