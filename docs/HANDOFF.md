@@ -374,3 +374,30 @@ Aucun changement de production. Prochaine étape : revue du contrat, puis concev
 2. Ajouter un contrôleur systemd injectable et les tests simulés de démarrage, readiness, échec partiel et nettoyage fail-closed.
 3. Démontrer runtime multi-workers, concurrence, générations successives, arrêt superviseur/gestionnaire utilisateur et limites mémoire.
 4. Intégrer seulement après ces preuves; garder le chemin Windows Job Object inchangé et valider CI sur le dernier commit.
+
+
+## Passation — lifecycle abstrait et CI #— 15 décembre 2026
+
+### Référence validée
+- Branche : `spike/t-008-s2-v2-review`.
+- Commit code validé : `71e0e5752ff087d6919a817b395cc1cc5805d111`.
+- La dernière référence obsolète `handle.containment` dans `test_confinement.py` a été remplacée par `handle.lifecycle.active_processes()`.
+- CI principale run `49632512189` : **success, 4/4** (Ubuntu, Windows, PostgreSQL, diagnostic Linux parent-death). https://github.com/Izahba80/SENSORIQ/actions/runs/49632512189.
+- Diagnostic strict parent-death run `49632512196` : success. https://github.com/Izahba80/SENSORIQ/actions/runs/49632512196.
+
+### État du code
+- `WorkerLifecycle` définit l'API backend-neutral du worker : PID/code retour, alive/wait, terminate, contains/active_processes, memory_usage_mb et close.
+- `PopenWorkerLifecycle` encapsule encore le backend actuel Popen + confinement.
+- `WorkerHandle` expose `lifecycle` uniquement; ne pas réintroduire un accès direct à `containment` ou `popen` dans les consommateurs.
+- Les scénarios et doubles de test ont été migrés; les tests lifecycle vérifient délégation de terminaison, fermeture et diagnostics.
+
+### Ce qui reste explicitement non réalisé
+- Aucun backend systemd de production; aucun raccordement à `Supervisor.spawn()`.
+- Pas de mesure mémoire cgroup `memory.current` dans le chemin actif; le backend Popen utilise encore RSS psutil.
+- Les preuves runtime systemd existantes restent des probes indépendants; elles ne valident pas l'intégration de production.
+- AUD-01 à AUD-06 restent ouverts et C9/C10 bloquants. Pas de merge vers `main`.
+
+### Prochaine tâche technique
+Construire d'abord le contrôleur systemd isolé et injectable, sans modifier `Supervisor.spawn()` : runner systemctl/systemd-run simulable, lecteur cgroup abstrait, validation stricte des propriétés systemd, vérification MainPID/ControlGroup, readiness, arrêt/attente, mémoire et nettoyage fail-closed après échec de création ou validation. Ajouter des tests unitaires déterministes qui couvrent les erreurs et les appels exacts. Ensuite seulement, exécuter les probes runtime sur WSL2 pour plusieurs workers, concurrence, générations, arrêt du gestionnaire utilisateur et enforcement mémoire. Préserver Windows Job Object.
+
+La CI #49632512189 valide le commit code ci-dessus; les deux commits documentaires qui suivent devront eux aussi passer la CI avant d'être considérés comme référence complète. Aucun merge vers `main` sans preuves C9/C10, revue finale et accord explicite.
