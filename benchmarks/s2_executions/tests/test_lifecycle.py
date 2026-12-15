@@ -1,6 +1,6 @@
 """Contrat de cycle de vie et adaptateur subprocess du spike S2."""
 
-# ruff: noqa: S603  (commandes de test locales, sans entrée externe)
+# ruff: noqa: S101  (assert est l'idiome des tests pytest)
 
 from __future__ import annotations
 
