@@ -649,3 +649,23 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
 - PostgreSQL et le diagnostic Linux parent-death ont réussi.
 - Correctif de formatage appliqué sur la branche dans le commit `8cbe84a5f7427079ed2ee48d7b0e94639e06b000`; aucune logique fonctionnelle modifiée.
 - Nouvelle CI requise sur le commit correctif avant toute exécution WSL2 du nouveau probe.
+
+
+## Résultat runtime — isolation SIGKILL et arrêt superviseur — 15 décembre 2026
+
+- Exécution utilisateur confirmée sous WSL2 sur le commit `2be0cfd` : `uv run python benchmarks/s2_executions/systemd_worker_sigkill_runtime_probe.py`.
+- Résultat : `status=AVAILABLE`, code de sortie 0.
+- SIGKILL du worker A : unité inactive, processus A disparu et enfant détaché disparu.
+- Isolation confirmée : worker B et son enfant sont restés actifs après la mort du worker A.
+- Une deuxième génération a démarré dans un cgroup distinct et s'est arrêtée avec son enfant.
+- Arrêt normal du superviseur : unité superviseur inactive, worker B arrêté et enfant disparu.
+- Cette preuve valide le comportement du contrôleur systemd isolé sous WSL2. Elle ne démontre pas encore le branchement de ce contrôleur dans `Supervisor.spawn()`.
+
+### Étape suivante — enforcement MemoryMax
+
+- Ajout du probe `benchmarks/s2_executions/systemd_memory_max_runtime_probe.py` dans le commit `6c62437f97cbf5b4539a3dc3da5d4c358b8fc9a2`.
+- Il lance un worker dans un service temporaire limité à 64 MiB, tente de toucher 128 MiB, puis vérifie `memory.events` (`oom`, `oom_kill`) et le résultat systemd `Result=oom-kill`.
+- Le probe n'est pas encore validé par CI ni exécuté sous WSL2. Attendre la CI complète verte avant son exécution.
+- En cas d'échec, conserver le dossier de diagnostic indiqué; ne pas conclure que MemoryMax est effectif sans événement OOM et état terminal concordants.
+
+AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun raccordement production ni merge vers `main`.
