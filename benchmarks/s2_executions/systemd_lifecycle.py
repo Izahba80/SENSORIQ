@@ -32,7 +32,8 @@ class SubprocessSystemdRunner:
     """Production command runner; arguments are passed without a shell."""
 
     def run(self, args: Sequence[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        # The command is assembled from fixed systemctl verbs and a validated unit name.
+        return subprocess.run(  # noqa: S603
             list(args),
             capture_output=True,
             text=True,
