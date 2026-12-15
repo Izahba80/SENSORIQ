@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 PROTOCOL_VERSION = 2
 MAX_MESSAGE_BYTES = 4096
-_WORKER_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\.scope\Z")
+_WORKER_UNIT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.-]*\.service\Z")
 
 
 class ReadinessProtocolError(ValueError):
