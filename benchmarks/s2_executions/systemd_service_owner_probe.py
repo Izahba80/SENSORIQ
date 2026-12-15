@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import shutil
 import signal
 import subprocess
@@ -18,14 +19,14 @@ import tempfile
 import textwrap
 import time
 import uuid
-from pathlib import Path
 
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 
 def run(args: list[str], timeout: float = 8.0) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, check=False, capture_output=True, text=True, timeout=timeout)
+    # Callers construct these arguments from fixed executables and probe-owned paths.
+    return subprocess.run(args, check=False, capture_output=True, text=True, timeout=timeout)  # noqa: S603
 
 
 def wait_until(predicate, timeout: float) -> bool:
@@ -40,7 +41,7 @@ def wait_until(predicate, timeout: float) -> bool:
 def process_alive(pid: int) -> bool:
     """Return True only for a process that can still execute."""
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        stat = pathlib.Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except (FileNotFoundError, ProcessLookupError, PermissionError):
         return False
     state = stat.rsplit(")", 1)[1].strip().split()[0]
@@ -49,7 +50,7 @@ def process_alive(pid: int) -> bool:
 
 def cgroup_path(pid: int) -> str | None:
     try:
-        lines = Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8").splitlines()
+        lines = pathlib.Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8").splitlines()
     except (FileNotFoundError, ProcessLookupError, PermissionError):
         return None
     for line in lines:
@@ -97,7 +98,7 @@ def main() -> int:
 
     report["status"] = "FAILED"
     unit = f"sensoriq-service-owner-{os.getpid()}-{uuid.uuid4().hex[:8]}.service"
-    root = Path(tempfile.mkdtemp(prefix="sensoriq-service-owner-"))
+    root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-service-owner-"))
     launcher_file = root / "launcher.py"
     worker_file = root / "worker.py"
     launcher_marker = root / "launcher.json"
@@ -213,7 +214,7 @@ def main() -> int:
         report["main_pid_matches_launcher"] = main_pid == str(launcher_pid)
         report["kill_mode_verified"] = kill_mode == "control-group"
 
-        cgroup_dir = Path("/sys/fs/cgroup") / control_group.lstrip("/")
+        cgroup_dir = pathlib.Path("/sys/fs/cgroup") / control_group.lstrip("/")
         memory_file = cgroup_dir / "memory.max"
         report["memory_max_verified"] = (
             memory_max == str(MEMORY_LIMIT_BYTES)
