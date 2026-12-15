@@ -545,3 +545,10 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
 - Ajout de `readiness_systemd.py` et de ses tests. La validation croise maintenant le jeton/instance, le PID kernel `SO_PEERCRED`, le nom de l'unité .service, le MainPID systemd, l'état actif et l'appartenance au cgroup.
 - Cette fonction reste isolée : aucun branchement production à `Supervisor.spawn()` ou au worker.
 - Suite : valider CI, puis test runtime réel avec socket Unix + worker systemd; compléter les scénarios multi-workers et enforcement mémoire. C9/C10 et AUD-01 à AUD-06 restent ouverts. Pas de merge vers `main`.
+
+
+## Correctif CI READINESS-07 — 15 décembre 2026
+
+- Run `49648306255` échoué sur Ubuntu et Windows pendant Ruff check : I001, deux S106, deux S101 dans `test_readiness_systemd.py`.
+- PostgreSQL et le diagnostic Linux parent-death ont réussi.
+- Correctif appliqué dans `40b8e6cc`; nouvelle CI à surveiller. Ne pas lancer le probe WSL2 avant validation de cette révision.
