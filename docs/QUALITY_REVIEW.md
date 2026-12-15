@@ -567,3 +567,12 @@ Aucun branchement à `Supervisor.spawn()` à ce stade. La prochaine étape est d
 - Correctif appliqué directement sur la branche dans le commit `cb5a8dcd1329808294b077d0030707a94766a73b` : suppression de la ligne vide séparant ces imports. Aucune logique de test ou de production modifiée.
 - La nouvelle CI doit confirmer que Ruff passe sur Ubuntu et Windows, puis que les quatre jobs sont verts sur le HEAD courant. Le correctif n'est pas encore déclaré validé.
 - AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun raccordement production ni merge vers `main`.
+
+
+## Correction du test readiness PID — 15 décembre 2026
+
+- CI run `49650008256` sur le HEAD `a8c20072` : échec Windows et Ubuntu dans le même test, après réussite de Ruff et des autres contrôles; 1 test échoué par plateforme. PostgreSQL et le diagnostic Linux parent-death réussissent.
+- Cause : le test `test_rejects_kernel_peer_pid_that_differs_from_declared_pid` utilisait `frame(pid=4243)`, ce qui modifiait à la fois le PID déclaré et le PID noyau simulé. Le test exerçait donc le refus MainPID/cgroup, pas le refus d'incohérence entre PID déclaré et PID du pair.
+- Correction : le payload déclare désormais PID 4243 tandis que `PeerCredentials` rapporte PID 4242. Le test couvre réellement `decode_message_from_peer()` et attend le refus `PID worker déclaré différent du PID réel du pair`.
+- Commit correctif : `3a6aebc94a13655c5e91850debd464ddc86a1019`. La CI complète de cette révision reste à exécuter/valider.
+- Aucun code de production modifié. AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
