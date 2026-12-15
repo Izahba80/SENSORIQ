@@ -275,13 +275,20 @@ def main() -> int:
             "child_in_cgroup": worker_b.contains(child_b_pid),
         }
 
-        for worker_report in (report["worker_a"], report["worker_b"]):
-            if not (
-                worker_report["pid"] == worker_report["handle_pid"]
-                and worker_report["active_processes"] >= 2
-                and worker_report["child_in_cgroup"] is True
-            ):
-                raise RuntimeError("worker identity or cgroup membership check failed")
+        worker_a_ready = (
+            worker_a_pid == worker_a.pid
+            and worker_a.active_processes() >= 2
+            and worker_a.contains(child_a_pid)
+        )
+        worker_b_ready = (
+            worker_b_pid == worker_b.pid
+            and worker_b.active_processes() >= 2
+            and worker_b.contains(child_b_pid)
+        )
+        workers_have_distinct_cgroups = worker_a.control_group != worker_b.control_group
+        report["workers_have_distinct_cgroups"] = workers_have_distinct_cgroups
+        if not (worker_a_ready and worker_b_ready and workers_have_distinct_cgroups):
+            raise RuntimeError("worker identity or cgroup membership check failed")
 
         worker_a.terminate()
         worker_a.wait(timeout=15)
