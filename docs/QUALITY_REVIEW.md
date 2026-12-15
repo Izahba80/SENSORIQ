@@ -124,3 +124,26 @@ Aucun statut AUD n'est fermé par cette cartographie. Aucun code n'a été modif
 - Correctif appliqué sur la branche : commit `4e9792a2b78fef99bdb05f0821d8d892b28fb25a`, limité à la suppression de cette ligne vide.
 - CI #551 (run ID `49548332251`) et diagnostic Linux #111 (run ID `49548332056`) sont lancés/en attente au moment de cette mise à jour. Aucun résultat de validation n'est encore revendiqué.
 - AUD-01 à AUD-06 et C9/C10 restent ouverts et bloquants. Aucun merge vers `main`.
+
+
+## Validation CI #554 — 15 décembre 2026
+
+- HEAD de branche vérifié : `83a5d7969152875cfb41a98e3e48b4186fdecca2`.
+- GitHub Actions CI #554, run ID `49548447237` : **success, 4/4 jobs**.
+- Jobs confirmés : `check (ubuntu-latest)`, `check (windows-latest)`, `T-008 Linux parent-death diagnostic`, `PostgreSQL integration`.
+- Sur Ubuntu et Windows, les étapes Format, Analyse statique, Types, Contrats d'architecture, Tests et Tests du prototype T-008 S2 sont toutes terminées avec succès.
+- Intégration PostgreSQL : succès.
+- Run : https://github.com/Izahba80/SENSORIQ/actions/runs/49548447237.
+
+### Limite de portée de cette validation
+
+Le job « T-008 Linux parent-death diagnostic » de la CI #554 exécute `systemd_cgroup_probe.py` et le scénario `parent_death`. Il **n'exécute pas** `systemd_service_owner_probe.py` ni `systemd_scope_lifecycle_probe.py`. Le succès de #554 valide donc les contrôles CI configurés, mais ne ferme pas les gates C9/C10.
+
+Le probe `systemd_service_owner_probe.py` constitue une expérience réelle distincte : il vérifie qu'un service transient systemd configuré avec `KillMode=control-group` arrête le worker et son enfant détaché après SIGKILL du MainPID/launcher. Il ne démontre pas encore la mort indépendante du superviseur dans la chaîne de production `Supervisor.spawn()`.
+
+### Prochaine étape technique
+
+1. Exécuter et archiver le résultat réel de `systemd_service_owner_probe.py` sur un hôte Linux avec gestionnaire systemd utilisateur fonctionnel.
+2. Ajouter un test distinct de mort du superviseur qui ne dépende pas d'un gestionnaire coopératif du launcher, puis vérifier la disparition du launcher, du worker et de l'enfant détaché.
+3. Définir le contrat d'identité superviseur / launcher / worker / unité systemd avant toute intégration de production.
+4. Garder AUD-01 à AUD-06 ouverts jusqu'à résolution documentée et tests de régression. Aucun merge vers `main`.
