@@ -528,3 +528,11 @@ La preuve est consignée dans `docs/QUALITY_REVIEW.md`. Le commit de documentati
 Ne pas raccorder le backend tant que ces preuves ne sont pas disponibles et que le démarrage/propriété de l'unité superviseur n'est pas intégré. Le probe actuel n'est pas encore une preuve de readiness applicative authentifiée. Le backend Windows Job Object et le chemin Popen restent inchangés.
 
 AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+
+## Passation — contrat readiness .service — 15 décembre 2026
+
+- CI du commit précédent `d49fe1e` confirmée **4/4** (run `49641711091`).
+- Le codec readiness est identifié comme dernier consommateur explicite du vocabulaire `.scope`. Migration ciblée prévue/réalisée vers protocole v2 : `worker_unit`, suffixe `.service`.
+- Le codec seul n'authentifie pas l'appartenance cgroup du pair. Au futur point d'intégration, après réception de la trame, le PID noyau `SO_PEERCRED` devra être vérifié via `SystemdServiceWorkerLifecycle.contains(peer.pid)`; ne pas se limiter à l'égalité entre PID déclaré et PID du pair.
+- Aucun raccordement à `Supervisor.spawn()` ni merge vers `main`.
