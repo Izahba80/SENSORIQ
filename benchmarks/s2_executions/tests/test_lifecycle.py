@@ -15,6 +15,12 @@ class FakeContainment:
         self.killed = 0
         self.closed = 0
 
+    def contains(self, pid: int) -> bool:
+        return pid == 4242
+
+    def active_processes(self) -> int:
+        return 0 if self.killed else 1
+
     def kill_tree(self) -> None:
         self.killed += 1
 
