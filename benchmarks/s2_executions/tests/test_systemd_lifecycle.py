@@ -47,9 +47,7 @@ class FakeRunner:
         self.outputs = list(outputs or [properties()])
         self.calls: list[list[str]] = []
 
-    def run(
-        self, args: Sequence[str], *, timeout: float
-    ) -> subprocess.CompletedProcess[str]:
+    def run(self, args: Sequence[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
         self.calls.append(list(args))
         if args[2] == "stop":
             return subprocess.CompletedProcess(args, 0, "", "")
