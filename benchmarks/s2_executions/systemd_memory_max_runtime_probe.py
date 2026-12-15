@@ -75,6 +75,21 @@ def read_memory_events(path: pathlib.Path) -> dict[str, int]:
     return values
 
 
+def memory_limit_termination_confirmed(
+    baseline: dict[str, int],
+    final: dict[str, int],
+    terminal: dict[str, str],
+) -> bool:
+    """Require cgroup OOM evidence and systemd's terminal OOM-kill result."""
+    oom_event = final.get("oom", 0) > baseline.get("oom", 0)
+    oom_kill_event = final.get("oom_kill", 0) > baseline.get("oom_kill", 0)
+    systemd_oom_kill = (
+        terminal.get("ActiveState") in {"inactive", "failed"}
+        and terminal.get("Result") == "oom-kill"
+    )
+    return systemd_oom_kill and (oom_event or oom_kill_event)
+
+
 def emit(report: dict[str, object], exit_code: int) -> int:
     print("SYSTEMD_MEMORY_MAX_RUNTIME_PROBE")
     print(json.dumps(report, indent=2, sort_keys=True))
@@ -90,6 +105,7 @@ def main() -> int:
         "memory_max_verified": False,
         "oom_event_observed": False,
         "oom_kill_observed": False,
+        "systemd_oom_kill_confirmed": False,
         "worker_terminated_by_memory_limit": False,
         "supervisor_stopped": False,
     }
@@ -240,10 +256,14 @@ def main() -> int:
 
         terminal = unit_properties(systemctl, worker_unit)
         report["worker_terminal_properties"] = terminal
-        report["worker_terminated_by_memory_limit"] = (
+        report["systemd_oom_kill_confirmed"] = (
             terminal.get("ActiveState") in {"inactive", "failed"}
-            and terminal.get("Result") in {"oom-kill", "resources"}
-            and report["oom_kill_observed"] is True
+            and terminal.get("Result") == "oom-kill"
+        )
+        report["worker_terminated_by_memory_limit"] = memory_limit_termination_confirmed(
+            baseline_events,
+            latest_events,
+            terminal,
         )
         if not report["worker_terminated_by_memory_limit"]:
             raise RuntimeError(
