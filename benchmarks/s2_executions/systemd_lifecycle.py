@@ -17,6 +17,7 @@ from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
     SystemdUnitProperties,
     parse_unit_properties,
+    validate_worker_properties,
 )
 
 
@@ -63,6 +64,8 @@ class SystemdServiceWorkerLifecycle:
         unit_name: str,
         control_group: str,
         *,
+        expected_supervisor_unit: str,
+        expected_memory_max_bytes: int,
         runner: SystemdCommandRunner | None = None,
         cgroup_root: Path = Path("/sys/fs/cgroup"),
         proc_root: Path = Path("/proc"),
@@ -75,10 +78,16 @@ class SystemdServiceWorkerLifecycle:
             raise ValueError("unit_name doit être un nom d'unité .service simple")
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise ValueError("control_group doit être un chemin cgroup absolu sûr")
+        if not expected_supervisor_unit.endswith(".service") or "/" in expected_supervisor_unit:
+            raise ValueError("expected_supervisor_unit doit être un nom .service simple")
+        if expected_memory_max_bytes <= 0:
+            raise ValueError("expected_memory_max_bytes doit être strictement positif")
         if command_timeout <= 0 or poll_interval <= 0:
             raise ValueError("les délais doivent être strictement positifs")
         self.unit_name = unit_name
         self.control_group = control_group
+        self.expected_supervisor_unit = expected_supervisor_unit
+        self.expected_memory_max_bytes = expected_memory_max_bytes
         self.runner = runner or SubprocessSystemdRunner()
         self.cgroup_root = cgroup_root
         self.proc_root = proc_root
@@ -104,7 +113,12 @@ class SystemdServiceWorkerLifecycle:
             *(f"--property={name}" for name in self._SHOW_PROPERTIES),
         ]
         try:
-            return parse_unit_properties(self._run(args).stdout)
+            properties = parse_unit_properties(self._run(args).stdout)
+            if properties.control_group != self.control_group:
+                raise SystemdPropertyError("ControlGroup retourné par systemd différent du cgroup configuré")
+            if properties.active_state == "active" and properties.sub_state in {"running", "start"}:
+                validate_worker_properties(properties, expected_supervisor_unit=self.expected_supervisor_unit, expected_memory_max_bytes=self.expected_memory_max_bytes, expected_control_group=self.control_group)
+            return properties
         except SystemdPropertyError as error:
             raise SystemdCommandError(
                 f"propriétés invalides pour {self.unit_name}: {error}"
