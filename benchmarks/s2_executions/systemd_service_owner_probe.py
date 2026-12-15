@@ -25,9 +25,7 @@ MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 
 def run(args: list[str], timeout: float = 8.0) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        args, check=False, capture_output=True, text=True, timeout=timeout
-    )
+    return subprocess.run(args, check=False, capture_output=True, text=True, timeout=timeout)
 
 
 def wait_until(predicate, timeout: float) -> bool:
@@ -179,9 +177,7 @@ def main() -> int:
             return emit(report, 1)
         report["service_created"] = True
 
-        if not wait_until(
-            lambda: launcher_marker.exists() and worker_marker.exists(), 20
-        ):
+        if not wait_until(lambda: launcher_marker.exists() and worker_marker.exists(), 20):
             report["reason"] = "launcher or worker did not publish its PID marker"
             return emit(report, 1)
 
@@ -222,8 +218,7 @@ def main() -> int:
         report["memory_max_verified"] = (
             memory_max == str(MEMORY_LIMIT_BYTES)
             and memory_file.is_file()
-            and memory_file.read_text(encoding="utf-8").strip()
-            == str(MEMORY_LIMIT_BYTES)
+            and memory_file.read_text(encoding="utf-8").strip() == str(MEMORY_LIMIT_BYTES)
         )
         report["worker_placed"] = cgroup_path(worker_pid) == control_group
         report["detached_child_placed"] = cgroup_path(child_pid) == control_group
@@ -242,9 +237,7 @@ def main() -> int:
         report["launcher_killed"] = True
 
         def service_inactive() -> bool:
-            state = run(
-                [systemctl, "--user", "show", unit, "--property=ActiveState", "--value"]
-            )
+            state = run([systemctl, "--user", "show", unit, "--property=ActiveState", "--value"])
             return state.returncode == 0 and state.stdout.strip() in {"inactive", "failed"}
 
         report["service_stopped"] = wait_until(service_inactive, 15)
