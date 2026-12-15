@@ -670,3 +670,8 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts; pas de branchement production ni de 
 - CI #49660532387 : échec Windows et Ubuntu à `ruff format --check`, une seule ligne à reformater (ligne 216 du nouveau probe). PostgreSQL et le diagnostic Linux parent-death ont réussi.
 - Correctif direct sur la branche : `40be0de1777d17016985270e6559fd2d5a2c9ae3`.
 - Attendre la CI complète verte sur le nouveau HEAD. Ne pas exécuter `systemd_memory_max_runtime_probe.py` avant cette validation.
+
+
+## Reprise — probe MemoryMax
+
+Le probe WSL2 a confirmé l'allocation effective de 128 MiB, mais a révélé une sortie anticipée dès le marqueur `allocation_completed`. Correction poussée sur la branche d'audit : la surveillance continue désormais jusqu'à l'OOM kill, à l'arrêt du worker ou au délai maximal. Le rapport d'échec mesure aussi l'arrêt du superviseur après le nettoyage. Prochaine étape : CI sur le nouveau commit, puis relancer le probe sous WSL2. La limite cgroup de 64 MiB était bien configurée, mais son enforcement par OOM kill reste à démontrer.
