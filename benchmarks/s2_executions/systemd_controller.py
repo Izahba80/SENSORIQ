@@ -146,9 +146,7 @@ class SystemdWorkerController:
                 "\n".join(f"{name}={value}" for name, value in output.items())
             )
         except SystemdPropertyError as error:
-            raise SystemdCommandError(
-                f"propriétés invalides pour {unit_name}: {error}"
-            ) from error
+            raise SystemdCommandError(f"propriétés invalides pour {unit_name}: {error}") from error
 
     def _verify_cgroup(
         self,
@@ -181,8 +179,10 @@ class SystemdWorkerController:
 
         try:
             proc_lines = (
-                self.proc_root / str(main_pid) / "cgroup"
-            ).read_text(encoding="utf-8").splitlines()
+                (self.proc_root / str(main_pid) / "cgroup")
+                .read_text(encoding="utf-8")
+                .splitlines()
+            )
         except OSError as error:
             raise SystemdCommandError(f"lecture /proc/{main_pid}/cgroup impossible") from error
         actual_cgroup = next(
@@ -200,9 +200,7 @@ class SystemdWorkerController:
                 return
             remaining = deadline - self._monotonic()
             if remaining <= 0:
-                raise SystemdCommandError(
-                    f"expiration en attendant l'arrêt de {unit_name}"
-                )
+                raise SystemdCommandError(f"expiration en attendant l'arrêt de {unit_name}")
             self._sleep(min(self.poll_interval, remaining))
 
     def _cleanup_failed_start(self, unit_name: str) -> None:
@@ -290,9 +288,7 @@ class SystemdWorkerController:
                     )
                 remaining = deadline - self._monotonic()
                 if remaining <= 0:
-                    raise SystemdCommandError(
-                        f"expiration au démarrage du worker {unit_name}"
-                    )
+                    raise SystemdCommandError(f"expiration au démarrage du worker {unit_name}")
                 self._sleep(min(self.poll_interval, remaining))
         except Exception as error:
             try:
@@ -304,6 +300,4 @@ class SystemdWorkerController:
                 ) from error
             if isinstance(error, SystemdCommandError):
                 raise
-            raise SystemdCommandError(
-                f"échec du démarrage de {unit_name}: {error}"
-            ) from error
+            raise SystemdCommandError(f"échec du démarrage de {unit_name}: {error}") from error
