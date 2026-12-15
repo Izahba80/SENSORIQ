@@ -669,3 +669,11 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
 - En cas d'échec, conserver le dossier de diagnostic indiqué; ne pas conclure que MemoryMax est effectif sans événement OOM et état terminal concordants.
 
 AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun raccordement production ni merge vers `main`.
+
+
+## Correctif Ruff — probe MemoryMax — 15 décembre 2026
+
+- CI #49660532387 : Windows et Ubuntu ont échoué uniquement à l'étape `ruff format --check`, sur la ligne 216 de `benchmarks/s2_executions/systemd_memory_max_runtime_probe.py`.
+- PostgreSQL integration et T-008 Linux parent-death diagnostic ont réussi; l'interface a passé audit, lint et build.
+- Correctif ciblé appliqué sur la branche : commit `40be0de1777d17016985270e6559fd2d5a2c9ae3`, formatage de l'expression conditionnelle selon Ruff 0.17.6.
+- La CI complète doit être relancée et confirmée verte avant l'exécution du probe MemoryMax. Aucun test Python après Format n'a été exécuté dans la CI échouée.
