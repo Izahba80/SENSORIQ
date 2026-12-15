@@ -49,6 +49,9 @@ jobs:
         working-directory: web
       - name: Format
         run: uv run ruff format --check
+      - name: Diagnostic du réordonnancement Ruff
+        continue-on-error: true
+        run: uv run ruff check --diff benchmarks/s2_executions/systemd_service_owner_probe.py
       - name: Analyse statique
         run: uv run ruff check
       - name: Types
