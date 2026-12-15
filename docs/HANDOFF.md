@@ -302,3 +302,19 @@ Conséquence : ne pas essayer de faire passer le processus worker systemd pour l
 Ordre : formaliser ce contrat et les transitions start/ready/alive/wait/stop/cleanup; définir la politique de génération et de redémarrage; ajouter tests unitaires simulés puis tests runtime systemd réels (plusieurs workers, démarrage concurrent, arrêt superviseur, SIGKILL, arrêt worker, redémarrage/génération, gestionnaire utilisateur); ensuite seulement intégrer le chemin Linux. Garder le chemin Windows Job Object intact et exécuter ses tests de régression.
 
 Aucun code de production n'a été modifié. AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Pas de merge vers `main`.
+
+
+## Contrat backend systemd formalisé — 15 décembre 2026
+
+Nouveau document : `docs/T008_SYSTEMD_BACKEND_CONTRACT.md` (commit initial `0239f17`). Il décrit le modèle handle abstrait, l'identité génération/unité/worker UUID, le démarrage systemd fail-closed, la vérification du MainPID et du ControlGroup, les opérations de cycle de vie, le watchdog cgroup et les tests d'acceptation.
+
+Points impératifs :
+- Ne jamais traiter le Popen de `systemd-run` comme le processus worker.
+- Linux systemd : handle basé sur unité, génération, MainPID, ControlGroup et UUID.
+- Windows : préserver Popen suspendu + Job Object + vérification + reprise.
+- POSIX PGID : profil distinct si conservé, pas d'équivalence avec cgroup.
+- Lire `memory.current`/`memory.max` sous Linux systemd; RSS psutil peut rester diagnostic.
+- Politique PDEATHSIG à clarifier; le lien systemd est le propriétaire de cycle de vie.
+- Échec de démarrage : arrêt explicite et vérification état terminal, aucun handle partiel déclaré prêt.
+
+Aucun changement de production. Prochaine étape : revue du contrat, puis concevoir/implémenter l'interface de handle et les tests de régression avant raccordement systemd. Couvrir plusieurs workers, concurrence, générations successives, arrêt du gestionnaire utilisateur et redémarrage avant de fermer les critères production. AUD-01 à AUD-06 et C9/C10 restent ouverts; pas de merge vers `main`.
