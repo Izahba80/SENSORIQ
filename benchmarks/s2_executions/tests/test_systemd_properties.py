@@ -4,8 +4,14 @@
 
 from __future__ import annotations
 
-import pytest
 from benchmarks.s2_executions.systemd_properties import (
+    SystemdPropertyError,
+    parse_show_output,
+    parse_unit_properties,
+    validate_worker_properties,
+)
+
+import pytest
     SystemdPropertyError,
     parse_show_output,
     parse_unit_properties,
