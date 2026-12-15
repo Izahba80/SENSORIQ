@@ -210,3 +210,41 @@ Lecture seule du code au commit `b4c4d6e` :
 
 ## Prochaine étape
 Définir explicitement le contrat d'identité et de propriété des processus (superviseur, processus initial/launcher, worker après éventuel `exec`, unité systemd, conteneur), puis concevoir des tests réels de mort du superviseur et du launcher via le chemin de production. Aucune modification de code d'architecture avant validation de ce contrat.
+
+
+## Contrat d'architecture Linux systemd — décision du 15 décembre 2026
+
+### Décision de conception retenue
+Le profil Linux de service exécutera le superviseur SensorIQ comme une unité persistante du gestionnaire systemd utilisateur (`systemd --user`). Les workers seront lancés comme unités `.service` transitoires distinctes, et non comme de simples scopes. Cette décision est une cible d'architecture à prototyper; elle ne constitue pas encore une intégration ni une validation C9/C10.
+
+### Identités et responsabilités proposées
+- **Gestionnaire systemd utilisateur** : autorité externe qui crée, suit, arrête et nettoie les unités et leurs cgroups.
+- **Unité superviseur** : unité stable `sensoriq-supervisor.service`; elle possède le cycle de vie du processus superviseur. Pour que le lien soit vérifiable, son mode de redémarrage et son état après panne devront être définis explicitement.
+- **Superviseur** : processus applicatif qui demande la création des unités workers, conserve leur nom d'unité et leur identité logique, et demande leur arrêt normal. Il ne sera pas l'autorité finale de confinement.
+- **Unité worker** : unité transitoire unique par exécution, nommée avec un identifiant non réutilisé; elle déclare au minimum `BindsTo=sensoriq-supervisor.service` et `After=sensoriq-supervisor.service`, puis `KillMode=control-group`.
+- **Bootstrap/worker** : le processus principal de l'unité démarre par le bootstrap vérifiant son cgroup et ses limites, puis utilise `execvpe()` pour devenir le worker sans changer de PID. Le contrat visé évite donc un launcher durable distinct; PID du MainPID et PID du worker doivent rester identiques et être vérifiés.
+- **Identité métier** : `worker_id` UUID reste distinct du PID, du nom d'unité systemd et du libellé utilisateur.
+
+### Conséquences sur l'implémentation existante
+- `Supervisor.spawn()` ne pourra plus supposer que `Popen.pid` est le PID d'un worker directement lancé; le handle devra représenter au minimum `worker_id`, le nom exact de l'unité, le MainPID observé et l'état systemd.
+- `confine.launch_confined()` et les primitives POSIX de groupe de processus ne seront pas considérées comme le confinement Linux principal du profil systemd. Le Job Object Windows reste inchangé.
+- Le bootstrap systemd devra être raccordé au vrai chemin de lancement, et vérifier l'unité/cgroup courant, `memory.max` et l'identité attendue avant le travail.
+- Le watchdog devra mesurer la mémoire au niveau du cgroup (`memory.current` comparé à `memory.max`), avec une politique explicite pour les lectures indisponibles; RSS psutil ne sera pas présenté comme équivalent.
+- Si le gestionnaire systemd utilisateur ou les propriétés nécessaires sont indisponibles, le profil de service doit échouer explicitement ou signaler un mode dégradé clairement défini. Aucun fallback silencieux vers un simple groupe POSIX ne doit prétendre fournir la même garantie.
+
+### Dépendances systemd : hypothèse à tester
+La documentation systemd indique que `BindsTo=` combiné à `After=` arrête l'unité dépendante lorsque l'unité liée devient inactive, y compris à la suite d'une terminaison inattendue. `PartOf=` ne couvre que la propagation des opérations stop/restart et n'est donc pas retenu seul comme contrat de panne. Sources : https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html.
+
+Le prototype doit toutefois démontrer ce comportement sur le gestionnaire systemd utilisateur réel, y compris après SIGKILL du MainPID du superviseur. Il devra également vérifier le comportement si le superviseur est configuré pour redémarrer : aucune unité worker de l'ancienne génération ne doit survivre ou être réassociée par erreur à la nouvelle génération. Les noms d'unités doivent être uniques par génération et les règles de redémarrage doivent être explicites.
+
+### Gates de preuve avant intégration
+1. Démarrer une unité superviseur transitoire ou de test, puis au moins deux unités workers dépendantes; vérifier les relations `BoundBy/BindsTo`, `After/Before`, MainPID, ControlGroup et `KillMode=control-group` par propriétés nommées.
+2. Vérifier que bootstrap puis worker partagent le MainPID et appartiennent au ControlGroup attendu; inclure un descendant détaché qui crée sa propre session.
+3. Arrêter normalement le superviseur : toutes les unités workers, leurs cgroups et tous leurs descendants doivent disparaître.
+4. Envoyer SIGKILL au MainPID du superviseur : systemd doit constater l'unité superviseur inactive/failed et arrêter toutes les unités workers liées; aucun descendant ne doit survivre.
+5. Tuer un worker indépendamment : son unité et ses descendants doivent disparaître sans affecter les autres workers.
+6. Tester l'arrêt/reconnexion du gestionnaire utilisateur et les collisions/réutilisations de noms d'unités.
+7. Archiver les rapports structurés, les propriétés systemd et les PID/cgroups observés. Un test simulé ou le probe service-owner actuel ne suffit pas.
+
+### Statut
+Décision d'architecture retenue pour le profil Linux service; prototype et preuves encore à réaliser. AUD-01 à AUD-06 restent ouverts. C9/C10 restent bloquants. Aucune intégration de production et aucun merge vers `main` à ce stade.
