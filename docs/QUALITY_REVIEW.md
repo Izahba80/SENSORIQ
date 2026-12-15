@@ -558,3 +558,12 @@ Aucun branchement à `Supervisor.spawn()` à ce stade. La prochaine étape est d
 - Le diagnostic Linux parent-death et l'intégration PostgreSQL ont réussi; l'échec ne vient donc pas de ces deux jobs.
 - Correctif poussé : commit `40b8e6cc1eb391af67e70570db1530229e9677a6`. Il utilise une constante de fixture pour le jeton et remplace les assertions par un échec pytest explicite. L'ordre des imports est aligné sur Ruff.
 - **Validation du correctif en attente** : aucune réussite CI n'est revendiquée pour ce commit.
+
+
+## Correctif CI READINESS-07 — I001 résiduel — 15 décembre 2026
+
+- CI run `49648871792` (code `40b8e6cc`) puis run `49648913471` (HEAD documentaire `60c31b51`) : Ubuntu et Windows échouent tous deux sur la même règle Ruff `I001` dans `tests/test_readiness_systemd.py`; PostgreSQL et le diagnostic Linux parent-death réussissent.
+- Le journal Ruff 0.17.6 montre que le bloc `import pytest` et les imports `benchmarks...` doivent appartenir au même groupe, sans ligne vide intermédiaire. Les autres contrôles de lint frontend et le build web réussissent.
+- Correctif appliqué directement sur la branche dans le commit `cb5a8dcd1329808294b077d0030707a94766a73b` : suppression de la ligne vide séparant ces imports. Aucune logique de test ou de production modifiée.
+- La nouvelle CI doit confirmer que Ruff passe sur Ubuntu et Windows, puis que les quatre jobs sont verts sur le HEAD courant. Le correctif n'est pas encore déclaré validé.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun raccordement production ni merge vers `main`.
