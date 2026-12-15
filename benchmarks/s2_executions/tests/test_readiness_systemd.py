@@ -13,6 +13,7 @@ from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_read
 from benchmarks.s2_executions.readiness_transport import PeerCredentials, ReadinessFrame
 
 UNIT = "sensoriq-worker-a1.service"
+_SAMPLE_CREDENTIAL = "readiness-test-credential"
 
 
 class FakeLifecycle:
@@ -44,7 +45,7 @@ def frame(*, pid: int = 4242, unit: str = UNIT) -> ReadinessFrame:
     payload = encode_message(
         ReadinessMessage(
             instance_id="attempt-1",
-            token="secret-token",
+            token=_SAMPLE_CREDENTIAL,
             worker_pid=pid,
             worker_unit=unit,
         )
@@ -59,7 +60,7 @@ def authenticate(
     return authenticate_systemd_readiness(
         readiness_frame,
         expected_instance_id="attempt-1",
-        expected_token="secret-token",
+        expected_token=_SAMPLE_CREDENTIAL,
         expected_worker_unit=UNIT,
         lifecycle=lifecycle,
     )
@@ -67,8 +68,8 @@ def authenticate(
 
 def test_accepts_only_matching_live_main_pid_in_worker_cgroup() -> None:
     result = authenticate(frame(), FakeLifecycle())
-    assert result.worker_pid == 4242
-    assert result.worker_unit == UNIT
+    if result.worker_pid != 4242 or result.worker_unit != UNIT:
+        pytest.fail("le message authentifié ne correspond pas au worker attendu")
 
 
 @pytest.mark.parametrize(
