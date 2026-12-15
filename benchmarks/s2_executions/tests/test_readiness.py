@@ -40,8 +40,9 @@ def test_readiness_message_round_trip() -> None:
         ("token", "", "token"),
         ("worker_pid", 1, "PID"),
         ("worker_pid", True, "PID"),
-        ("worker_unit", "../bad.service", "scope"),
-        ("worker_unit", "bad unit.scope", "scope"),
+        ("worker_unit", "../bad.service", "unité"),
+        ("worker_unit", "bad unit.service", "unité"),
+        ("worker_unit", "legacy.scope", "unité"),
     ],
 )
 def test_encode_rejects_invalid_fields(field: str, value: object, error: str) -> None:
@@ -54,7 +55,7 @@ def test_encode_rejects_invalid_fields(field: str, value: object, error: str) ->
     [
         ("instance_id", "other-attempt", "instance"),
         ("token", "wrong-token", "jeton"),
-        ("worker_unit", "other.service", "scope"),
+        ("worker_unit", "other.service", "unité"),
         ("worker_pid", 0, "PID"),
         ("version", 99, "version"),
     ],
