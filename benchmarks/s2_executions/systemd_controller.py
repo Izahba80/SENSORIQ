@@ -81,15 +81,13 @@ class SystemdWorkerController:
 
     def _run(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         if self.runner is None:
-            import subprocess as subprocess_module
-
-            result = subprocess_module.run(
+            result = subprocess.run(  # noqa: S603
                 list(args),
                 capture_output=True,
                 text=True,
                 check=False,
                 timeout=self.command_timeout,
-            )  # noqa: S603
+            )
         else:
             result = self.runner.run(args, timeout=self.command_timeout)
         if result.returncode != 0:
