@@ -519,3 +519,15 @@ Ce test ne démontre pas encore :
 Ne pas raccorder encore le backend à `Supervisor.spawn()`. Étape suivante : étendre les tests runtime pour couvrir les transitions et l'enforcement mémoire manquants, puis établir un contrat d'intégration qui démarre aussi l'unité superviseur de production. Le backend Popen/Windows Job Object reste inchangé.
 
 AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+
+## Readiness — migration du contrat vers les unités .service — 15 décembre 2026
+
+- CI du commit documentaire précédent `d49fe1eb8b767bc34602ae1f6a5b38e30a35a494` : **success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death), run `49641711091`.
+- L'inspection a confirmé que le codec readiness attendait encore un champ `scope_unit` et un nom `.scope`, incompatibles avec le backend désormais fondé sur des unités worker `.service`.
+- Le protocole est porté à la version 2 et le champ devient `worker_unit`; validation stricte des noms `.service` et authentification instance/jeton/PID conservées.
+- Cette étape ne raccorde toujours pas le codec au contrôleur : la vérification de l'appartenance du PID pair au ControlGroup worker doit être faite au point d'intégration, en plus de SO_PEERCRED.
+- Les tests de codec et transport doivent confirmer le nouveau contrat. La preuve runtime WSL2 antérieure reste limitée aux comportements explicitement consignés plus haut.
+
+### Décision
+Aucun branchement à `Supervisor.spawn()` à ce stade. La prochaine étape est de concevoir et tester l'orchestration du handshake applicatif : jeton à usage unique, identité de l'unité `.service`, PID authentifié par le noyau et vérification du PID pair dans le cgroup exact du worker. Windows conserve son backend Popen/Job Object.
