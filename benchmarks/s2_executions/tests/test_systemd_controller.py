@@ -127,14 +127,12 @@ def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
 def make_controller(
     tmp_path: Path,
     runner: FakeRunner,
-    **overrides: object,
 ) -> SystemdWorkerController:
     return SystemdWorkerController(
         runner=runner,
         cgroup_root=tmp_path / "cgroup",
         proc_root=tmp_path / "proc",
         sleep=lambda _: None,
-        **overrides,
     )
 
 
