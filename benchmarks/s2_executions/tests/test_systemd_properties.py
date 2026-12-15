@@ -4,20 +4,13 @@
 
 from __future__ import annotations
 
+import pytest
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
     parse_show_output,
     parse_unit_properties,
     validate_worker_properties,
 )
-
-import pytest
-    SystemdPropertyError,
-    parse_show_output,
-    parse_unit_properties,
-    validate_worker_properties,
-)
-
 
 SUPERVISOR = "sensoriq-supervisor-g1.service"
 WORKER_CGROUP = "/user.slice/user-1000.slice/sensoriq-worker-g1.service"
