@@ -605,3 +605,12 @@ Transmettre la sortie complète `SYSTEMD_READINESS_RUNTIME_PROBE`. Ne pas suppri
 - Les contrôles frontend (lint/build), PostgreSQL et diagnostic Linux étaient réussis.
 - Correction appliquée directement sur la branche dans le commit `d07c6894319e70a9a13e569510ae9a2ad7a8c607` : expression lambda remise au format Ruff. Aucun changement fonctionnel.
 - À confirmer : nouvelle CI sur le dernier HEAD. Ne pas lancer le probe runtime tant que Windows et Ubuntu ne sont pas verts.
+
+
+## Passation — correction Ruff imports probe readiness — 15 décembre 2026
+
+- CI run `49653775593` sur le HEAD documentaire `305b061a` : Ubuntu et Windows échouent sur trois erreurs Ruff `F401` dans `benchmarks/s2_executions/systemd_readiness_runtime_probe.py` : imports inutilisés `signal`, `ReadinessMessage`, `encode_message`.
+- PostgreSQL et le diagnostic Linux parent-death réussissent; le formatage Ruff passe. Les deux échecs sont donc limités à l'analyse statique.
+- Imports supprimés dans le commit `827720a99a182317c0b88a92bb892ca191ad44e8`; aucune logique du probe modifiée.
+- Fiche qualité mise à jour. Attendre une nouvelle CI complète 4/4 sur le HEAD documentaire courant avant de lancer le probe WSL2.
+- Aucun raccordement production à `Supervisor.spawn()`, aucun merge vers `main`; AUD-01 à AUD-06 et C9/C10 restent ouverts.
