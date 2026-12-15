@@ -120,3 +120,26 @@ Validation en attente au moment de cette note :
 - Diagnostic Linux parent-death #111, run ID `49548332056`.
 
 Ne pas considérer le correctif comme validé avant lecture des résultats Windows, Ubuntu et PostgreSQL. Après succès Ruff, vérifier que mypy, lint-imports et les deux suites pytest s'exécutent réellement et passent. Les constats AUD-01 à AUD-06 et les gates C9/C10 restent ouverts; aucun merge vers `main`.
+
+
+## État de référence CI #554 — 15 décembre 2026
+
+- Branche : `spike/t-008-s2-v2-review`.
+- HEAD : `83a5d7969152875cfb41a98e3e48b4186fdecca2`.
+- CI #554 / run ID `49548447237` : **success, 4/4 jobs** — Ubuntu, Windows, diagnostic Linux parent-death et intégration PostgreSQL.
+- Ubuntu et Windows ont terminé avec succès Format, Ruff check, mypy, lint-imports, suite pytest et tests T-008 S2.
+- PostgreSQL integration : succès.
+- Détail : https://github.com/Izahba80/SENSORIQ/actions/runs/49548447237.
+
+### Ce que cette CI ne prouve pas
+
+Le diagnostic Linux de #554 lance `systemd_cgroup_probe.py` et le scénario `parent_death`; il ne lance ni `systemd_service_owner_probe.py` ni `systemd_scope_lifecycle_probe.py`. C9/C10 restent donc ouverts.
+
+Le probe `systemd_service_owner_probe.py` doit être exécuté sur un hôte Linux disposant d'un gestionnaire systemd utilisateur fonctionnel. Il teste la mort forcée du MainPID/launcher et la suppression par systemd du worker et de son enfant détaché. Il ne valide pas encore la mort du superviseur de production ni l'intégration à `Supervisor.spawn()`.
+
+### Étape suivante
+
+1. Exécuter le probe de propriété du service systemd et conserver son rapport.
+2. Construire un test indépendant de mort du superviseur, avec vérification de la disparition du launcher, du worker et de l'enfant détaché.
+3. Définir les responsabilités et identifiants de chaque processus avant d'intégrer le bootstrap systemd au superviseur.
+4. Ne pas fermer AUD-01 à AUD-06 ni fusionner vers `main` avant preuves end-to-end, tests Windows/Linux, CI verte sur le dernier commit et accord explicite.
