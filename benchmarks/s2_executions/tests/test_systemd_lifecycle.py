@@ -159,11 +159,7 @@ def test_active_worker_rejects_unsafe_systemd_properties(
 ) -> None:
     lines = properties().splitlines()
     output = "\n".join(
-        (
-            f"{property_name}={property_value}"
-            if line.startswith(f"{property_name}=")
-            else line
-        )
+        (f"{property_name}={property_value}" if line.startswith(f"{property_name}=") else line)
         for line in lines
     )
     lifecycle = make_lifecycle(tmp_path, FakeRunner([output]))
