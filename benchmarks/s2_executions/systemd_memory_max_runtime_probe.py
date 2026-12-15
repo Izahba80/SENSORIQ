@@ -222,7 +222,6 @@ def main() -> int:
                 report["oom_event_observed"] = True
             if marker_value == "allocation_completed":
                 report["allocation_completed_without_oom"] = True
-                break
             if unit_properties(systemctl, worker_unit).get("ActiveState") in {
                 "inactive",
                 "failed",
@@ -281,6 +280,14 @@ def main() -> int:
         KeyError,
     ) as error:
         report["reason"] = f"{type(error).__name__}: {error}"
+        for unit in reversed(active_units):
+            run([systemctl, "--user", "stop", unit], timeout=15)
+        active_units.clear()
+        supervisor_state = unit_properties(systemctl, supervisor_unit)
+        report["supervisor_stopped"] = supervisor_state.get("ActiveState") in {
+            "inactive",
+            "failed",
+        }
         return emit(report, 1)
     finally:
         for unit in reversed(active_units):
