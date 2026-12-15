@@ -124,9 +124,6 @@ def main() -> int:
     supervisor_file = root / "supervisor.py"
     bootstrap_file = root / "bootstrap.py"
     worker_file = root / "worker.py"
-    supervisor_marker = root / "supervisor.json"
-    bootstrap_marker = root / "bootstrap.json"
-    worker_marker = root / "worker.json"
 
     supervisor_file.write_text(
         textwrap.dedent(
