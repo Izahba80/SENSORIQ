@@ -56,7 +56,7 @@ Le handle Windows peut continuer à contenir `Popen` et l'objet Job Object derri
 3. Définir `Type=exec`, `KillMode=control-group`, `Restart=no`, `MemoryMax=<octets>`, `BindsTo=<unité superviseur exacte>` et `After=<unité superviseur exacte>`.
 4. Le bootstrap worker exécute le vrai module worker avec `execvpe`, conservant le PID principal. Le bootstrap ne doit pas publier l'état prêt avant le remplacement réussi.
 5. Interroger les propriétés systemd par leur nom, jamais par position dans la sortie : `MainPID`, `ActiveState`, `SubState`, `ControlGroup`, `KillMode`, `MemoryMax`, `BindsTo`, `After`, `Result`.
-6. Vérifier que `MainPID` est non nul et correspond au PID du worker après exec; que l'unité dépend de l'instance superviseur attendue; que `KillMode=control-group); que `MemoryMax` correspond à la limite demandée; et que `/proc/<MainPID>/cgroup` correspond au `ControlGroup` de l'unité.
+6. Vérifier que `MainPID` est non nul et correspond au PID du worker après exec; que l'unité dépend de l'instance superviseur attendue; que `KillMode=control-group`; que `MemoryMax` correspond à la limite demandée; et que `/proc/<MainPID>/cgroup` correspond au `ControlGroup` de l'unité.
 7. Lire `memory.max` dans le cgroup et confirmer sa valeur. Vérifier aussi que le cgroup est distinct du cgroup superviseur.
 8. Seulement après toutes ces vérifications, marquer le handle prêt et rendre le worker visible à la surveillance.
 
