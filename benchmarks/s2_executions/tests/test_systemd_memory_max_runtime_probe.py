@@ -15,18 +15,14 @@ class TestMemoryLimitTermination(TestCase):
             "ExecMainStatus": "9",
         }
 
-        self.assertTrue(
-            memory_limit_termination_confirmed(baseline, final, terminal)
-        )
+        self.assertTrue(memory_limit_termination_confirmed(baseline, final, terminal))
 
     def test_rejects_oom_event_without_systemd_confirmation(self) -> None:
         baseline = {"oom": 0, "oom_kill": 0}
         final = {"oom": 1, "oom_kill": 0}
         terminal = {"ActiveState": "active", "Result": "success"}
 
-        self.assertFalse(
-            memory_limit_termination_confirmed(baseline, final, terminal)
-        )
+        self.assertFalse(memory_limit_termination_confirmed(baseline, final, terminal))
 
     def test_rejects_systemd_oom_without_cgroup_evidence(self) -> None:
         baseline = {"oom": 0, "oom_kill": 0}
