@@ -433,3 +433,20 @@ La CI #49632512189 valide le commit code ci-dessus; les deux commits documentair
 5. Ne fermer AUD/C9/C10 qu'avec preuves du chemin de production.
 
 La CI #49635796975 valide le HEAD code `bdf967fe`; les commits documentaires qui suivent doivent aussi être validés par une CI complète avant d'être considérés comme la nouvelle référence de passation.
+
+
+## Passation — tests d'erreurs systemd lifecycle — 15 décembre 2026
+
+- Commit de tests validé : `61538b790f89c77c793c6021d566c6900e24242f`.
+- Tests ajoutés : échec de commande systemctl, timeout de wait, fichier `cgroup.procs` invalide et compteur `memory.current` non numérique.
+- CI run `49636772941` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL et diagnostic Linux parent-death. https://github.com/Izahba80/SENSORIQ/actions/runs/49636772941.
+- Une première exécution a révélé RUF043 dans deux motifs de test; les chaînes de motifs ont été corrigées et la CI finale est verte.
+
+### État
+- Adaptateur systemd lifecycle isolé, propriétés actives validées contre l'unité superviseur, ControlGroup, KillMode et MemoryMax.
+- Tests d'erreur système et de timeout ajoutés.
+- Pas encore de contrôleur de création/configuration d'unité worker; pas de raccordement à `Supervisor.spawn()`; le watchdog actif reste Popen/RSS.
+- AUD-01 à AUD-06 et C9/C10 production restent ouverts. Aucun merge vers `main`.
+
+### Prochaine étape
+Concevoir le contrôleur de création d'unité worker transient : nom unique par génération, paramètres systemd contrôlés, validation post-création, MainPID/ControlGroup et readiness. Toute erreur doit déclencher un arrêt explicite et attendre l'état terminal; aucun handle partiel ne doit être publié. Tester ces scénarios avec un runner injecté avant de relier le backend au superviseur.
