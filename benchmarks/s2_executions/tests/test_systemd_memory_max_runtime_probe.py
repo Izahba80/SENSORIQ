@@ -1,3 +1,5 @@
+# ruff: noqa: S101
+
 from benchmarks.s2_executions.systemd_memory_max_runtime_probe import (
     memory_limit_termination_confirmed,
 )
