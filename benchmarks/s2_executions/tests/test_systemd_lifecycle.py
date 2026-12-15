@@ -59,6 +59,8 @@ def make_lifecycle(tmp_path: Path, runner: FakeRunner) -> SystemdServiceWorkerLi
     return SystemdServiceWorkerLifecycle(
         WORKER,
         CGROUP,
+        expected_supervisor_unit=SUPERVISOR,
+        expected_memory_max_bytes=67108864,
         runner=runner,
         cgroup_root=tmp_path / "cgroup",
         proc_root=tmp_path / "proc",
@@ -122,6 +124,33 @@ def test_systemd_lifecycle_rejects_malformed_properties(tmp_path: Path) -> None:
 
 def test_systemd_lifecycle_rejects_unsafe_unit_and_cgroup_names(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unit_name"):
-        SystemdServiceWorkerLifecycle("../worker.service", CGROUP)
+        SystemdServiceWorkerLifecycle("../worker.service", CGROUP, expected_supervisor_unit=SUPERVISOR, expected_memory_max_bytes=67108864)
     with pytest.raises(ValueError, match="control_group"):
-        SystemdServiceWorkerLifecycle(WORKER, "/safe/../escape")
+        SystemdServiceWorkerLifecycle(WORKER, "/safe/../escape", expected_supervisor_unit=SUPERVISOR, expected_memory_max_bytes=67108864)
+
+
+@pytest.mark.parametrize(
+    ("property_name", "property_value", "expected_fragment"),
+    [
+        ("ControlGroup", "/different/cgroup", "ControlGroup"),
+        ("KillMode", "process", "KillMode"),
+        ("MemoryMax", "infinity", "MemoryMax"),
+        ("BindsTo", "other.service", "BindsTo"),
+        ("After", "basic.target", "After"),
+    ],
+)
+def test_active_worker_rejects_unsafe_systemd_properties(
+    tmp_path: Path,
+    property_name: str,
+    property_value: str,
+    expected_fragment: str,
+) -> None:
+    lines = properties().splitlines()
+    output = "\n".join(
+        f"{property_name}={property_value}" if line.startswith(f"{property_name}=") else line
+        for line in lines
+    )
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([output]))
+
+    with pytest.raises(SystemdCommandError, match=expected_fragment):
+        lifecycle.alive()
