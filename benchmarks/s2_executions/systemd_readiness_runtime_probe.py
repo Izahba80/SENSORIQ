@@ -11,7 +11,6 @@ import json
 import os
 import pathlib
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -19,10 +18,6 @@ import textwrap
 import time
 import uuid
 
-from benchmarks.s2_executions.readiness import (
-    ReadinessMessage,
-    encode_message,
-)
 from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_readiness
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
