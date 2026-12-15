@@ -641,3 +641,11 @@ Transmettre la sortie complète `SYSTEMD_READINESS_RUNTIME_PROBE`. Ne pas suppri
 5. Vérifier le nettoyage fail-closed après échec partiel; ne pas raccorder au superviseur de production avant revue de ces preuves.
 
 AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+
+## Correction CI — probe SIGKILL worker — 15 décembre 2026
+
+- Run CI `49657620705` : Ubuntu et Windows ont échoué uniquement à l'étape `ruff format --check`, sur trois expressions lambda de `systemd_worker_sigkill_runtime_probe.py`.
+- PostgreSQL et le diagnostic Linux parent-death ont réussi.
+- Correctif de formatage appliqué sur la branche dans le commit `8cbe84a5f7427079ed2ee48d7b0e94639e06b000`; aucune logique fonctionnelle modifiée.
+- Nouvelle CI requise sur le commit correctif avant toute exécution WSL2 du nouveau probe.
