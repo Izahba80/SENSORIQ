@@ -552,3 +552,12 @@ AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
 - Run `49648306255` échoué sur Ubuntu et Windows pendant Ruff check : I001, deux S106, deux S101 dans `test_readiness_systemd.py`.
 - PostgreSQL et le diagnostic Linux parent-death ont réussi.
 - Correctif appliqué dans `40b8e6cc`; nouvelle CI à surveiller. Ne pas lancer le probe WSL2 avant validation de cette révision.
+
+
+## Passation — correction Ruff I001 READINESS-07 — 15 décembre 2026
+
+- CI run `49648913471` sur le HEAD documentaire précédent : **2/4 jobs réussis**. Échecs Ubuntu et Windows limités à Ruff `I001` dans `benchmarks/s2_executions/tests/test_readiness_systemd.py`; PostgreSQL et le diagnostic Linux parent-death réussissent.
+- Analyse des logs : Ruff 0.17.6 exige que `import pytest` soit contigu aux imports du package `benchmarks`; une ligne vide séparatrice persistait malgré le correctif précédent.
+- Correctif appliqué directement sur la branche dans `cb5a8dcd1329808294b077d0030707a94766a73b` : suppression de cette ligne vide uniquement.
+- À faire : vérifier la nouvelle CI complète sur ce commit; ne pas déclarer la correction validée avant 4/4 jobs verts.
+- Le probe WSL2 socket/readiness reste en attente de CI verte. Aucun branchement à `Supervisor.spawn()`; AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
