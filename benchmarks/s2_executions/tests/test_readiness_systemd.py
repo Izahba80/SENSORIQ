@@ -89,5 +89,17 @@ def test_rejects_worker_not_owned_by_expected_systemd_unit(
 
 
 def test_rejects_kernel_peer_pid_that_differs_from_declared_pid() -> None:
+    payload = encode_message(
+        ReadinessMessage(
+            instance_id="attempt-1",
+            token=_SAMPLE_CREDENTIAL,
+            worker_pid=4243,
+            worker_unit=UNIT,
+        )
+    )
+    readiness_frame = ReadinessFrame(
+        payload,
+        PeerCredentials(pid=4242, uid=1000, gid=1000),
+    )
     with pytest.raises(ReadinessProtocolError, match="PID worker déclaré"):
-        authenticate(frame(pid=4243), FakeLifecycle())
+        authenticate(readiness_frame, FakeLifecycle())
