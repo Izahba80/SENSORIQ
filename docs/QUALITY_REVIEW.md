@@ -344,7 +344,7 @@ Référence : HEAD `1aee5028fcbb93150af8aff5d04b5cf7c312e1d9`.
 - Le chemin Windows Job Object et le chemin POSIX restent les mécanismes de confinement actuels; aucun service systemd n'est encore démarré par `Supervisor.spawn()`.
 
 ### Corrections de validation
-- CI #... sur le commit intermédiaire `7accdd3` : échec Ruff car l'exception S603 était inutile et les assertions pytest déclenchaient S101. L'exception a été resserrée à S101 seulement.
+- CI #586 sur le commit intermédiaire `7accdd3` : échec Ruff car l'exception S603 était inutile et les assertions pytest déclenchaient S101. L'exception a été resserrée à S101 seulement.
 - Le diagnostic Linux parent-death sur le commit `282e2fd` a révélé une référence oubliée à `handle.popen.pid` dans `stub_supervisor.py`; elle a été migrée vers `handle.lifecycle.pid`.
 - Le test de confinement utilisait aussi directement `handle.popen.pid`; il a été migré.
 - CI GitHub Actions run **#...**, ID `49562160403`, sur le HEAD `1aee502` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Format, analyse statique, types, contrats, tests généraux et tests T-008 S2 ont réussi. https://github.com/Izahba80/SENSORIQ/actions/runs/49562160403.
