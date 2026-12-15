@@ -117,7 +117,7 @@ class SystemdServiceWorkerLifecycle:
         ]
         try:
             properties = parse_unit_properties(self._run(args).stdout)
-            if properties.control_group != self.control_group:
+            if properties.control_group and properties.control_group != self.control_group:
                 raise SystemdPropertyError(
                     "ControlGroup retourné par systemd différent du cgroup configuré"
                 )
