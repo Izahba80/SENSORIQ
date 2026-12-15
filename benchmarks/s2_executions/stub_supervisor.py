@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     Path(args.pids_out).write_text(
         json.dumps(
             {
-                "workers": [h.popen.pid for h in handles],
+                "workers": [h.lifecycle.pid for h in handles],
                 "child_pid_files": [str(path) for path in child_pid_files],
             }
         ),
