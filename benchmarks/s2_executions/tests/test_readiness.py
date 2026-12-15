@@ -11,7 +11,7 @@ def _message(**overrides: object) -> readiness.ReadinessMessage:
         "instance_id": "attempt-123",
         "token": "test-token-value",
         "worker_pid": 4242,
-        "scope_unit": "sensoriq-123.scope",
+        "worker_unit": "sensoriq-123.service",
     }
     values.update(overrides)
     return readiness.ReadinessMessage(**values)  # type: ignore[arg-type]
@@ -22,7 +22,7 @@ def _decode(payload: bytes) -> readiness.ReadinessMessage:
         payload,
         expected_instance_id="attempt-123",
         expected_token=_message().token,
-        expected_scope_unit="sensoriq-123.scope",
+        expected_worker_unit="sensoriq-123.service",
     )
 
 
@@ -40,8 +40,8 @@ def test_readiness_message_round_trip() -> None:
         ("token", "", "token"),
         ("worker_pid", 1, "PID"),
         ("worker_pid", True, "PID"),
-        ("scope_unit", "../bad.scope", "scope"),
-        ("scope_unit", "bad unit.scope", "scope"),
+        ("worker_unit", "../bad.service", "scope"),
+        ("worker_unit", "bad unit.scope", "scope"),
     ],
 )
 def test_encode_rejects_invalid_fields(field: str, value: object, error: str) -> None:
@@ -54,7 +54,7 @@ def test_encode_rejects_invalid_fields(field: str, value: object, error: str) ->
     [
         ("instance_id", "other-attempt", "instance"),
         ("token", "wrong-token", "jeton"),
-        ("scope_unit", "other.scope", "scope"),
+        ("worker_unit", "other.service", "scope"),
         ("worker_pid", 0, "PID"),
         ("version", 99, "version"),
     ],
