@@ -286,8 +286,7 @@ def main() -> int:
         if stop.returncode != 0:
             raise RuntimeError("cannot stop test supervisor: " + stop.stderr.strip())
         report["supervisor_stopped"] = wait_until(
-            lambda: unit_inactive(systemctl, supervisor_unit)
-            and not process_alive(supervisor_pid),
+            lambda: unit_inactive(systemctl, supervisor_unit) and not process_alive(supervisor_pid),
             15,
         )
         active_units.remove(supervisor_unit)
