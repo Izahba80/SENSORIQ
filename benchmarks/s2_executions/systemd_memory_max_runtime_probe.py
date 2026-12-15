@@ -213,9 +213,7 @@ def main() -> int:
         while time.monotonic() < deadline:
             latest_events = read_memory_events(memory_events_path) or latest_events
             marker_value = (
-                worker_marker.read_text(encoding="utf-8").strip()
-                if worker_marker.exists()
-                else ""
+                worker_marker.read_text(encoding="utf-8").strip() if worker_marker.exists() else ""
             )
             if latest_events.get("oom_kill", 0) > baseline_events.get("oom_kill", 0):
                 report["oom_kill_observed"] = True
