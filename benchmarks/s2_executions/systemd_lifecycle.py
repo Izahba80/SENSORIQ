@@ -78,10 +78,7 @@ class SystemdServiceWorkerLifecycle:
             raise ValueError("unit_name doit être un nom d'unité .service simple")
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise ValueError("control_group doit être un chemin cgroup absolu sûr")
-        if (
-            not expected_supervisor_unit.endswith(".service")
-            or "/" in expected_supervisor_unit
-        ):
+        if not expected_supervisor_unit.endswith(".service") or "/" in expected_supervisor_unit:
             raise ValueError("expected_supervisor_unit doit être un nom .service simple")
         if expected_memory_max_bytes <= 0:
             raise ValueError("expected_memory_max_bytes doit être strictement positif")
