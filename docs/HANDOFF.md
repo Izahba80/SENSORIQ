@@ -401,3 +401,35 @@ Aucun changement de production. Prochaine étape : revue du contrat, puis concev
 Construire d'abord le contrôleur systemd isolé et injectable, sans modifier `Supervisor.spawn()` : runner systemctl/systemd-run simulable, lecteur cgroup abstrait, validation stricte des propriétés systemd, vérification MainPID/ControlGroup, readiness, arrêt/attente, mémoire et nettoyage fail-closed après échec de création ou validation. Ajouter des tests unitaires déterministes qui couvrent les erreurs et les appels exacts. Ensuite seulement, exécuter les probes runtime sur WSL2 pour plusieurs workers, concurrence, générations, arrêt du gestionnaire utilisateur et enforcement mémoire. Préserver Windows Job Object.
 
 La CI #49632512189 valide le commit code ci-dessus; les deux commits documentaires qui suivent devront eux aussi passer la CI avant d'être considérés comme référence complète. Aucun merge vers `main` sans preuves C9/C10, revue finale et accord explicite.
+
+
+## Passation — backend lifecycle systemd isolé — 15 décembre 2026
+
+### Référence code validée
+- HEAD code : `bdf967fe50074acfaa1d45e1d39a827489adafa8`.
+- CI run `49635796975` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. https://github.com/Izahba80/SENSORIQ/actions/runs/49635796975.
+- Format, analyse statique, types, contrats d'architecture et tests T-008 S2 réussis sur les deux plateformes.
+
+### Ce qui vient d'être ajouté
+- `benchmarks/s2_executions/systemd_lifecycle.py` fournit un adaptateur isolé `SystemdServiceWorkerLifecycle` pour une unité worker systemd `.service`.
+- Le runner systemctl est injectable; les commandes sont transmises sans shell.
+- L'adaptateur lit les propriétés par nom et contrôle, pour un worker actif, le ControlGroup exact, `KillMode=control-group`, la valeur `MemoryMax` attendue, et les dépendances `BindsTo` + `After` vers l'unité superviseur attendue.
+- Il expose PID/MainPID, liveness, code de sortie, wait, stop, appartenance PID/cgroup, nombre de processus et mémoire cgroup via `memory.current`.
+- Les tests couvrent aussi le cas où systemd libère ControlGroup après la terminaison de l'unité.
+- Le contrat `WorkerLifecycle` reste commun; le backend Popen continue d'encapsuler le confinement actuel.
+
+### Limites à ne pas oublier
+- Le nouvel adaptateur **n'est pas branché** à `Supervisor.spawn()`; il ne crée pas lui-même l'unité worker.
+- Pas encore de contrôleur `systemd-run`/création de service, de readiness end-to-end ni de nettoyage fail-closed après échec partiel de démarrage.
+- Le watchdog de production utilise toujours le backend Popen/RSS psutil; `memory.current` n'est pas encore la métrique active.
+- Les probes WSL2 valident des prototypes indépendants, pas le chemin production.
+- AUD-01 à AUD-06 et C9/C10 production restent ouverts. Ne pas merger dans `main`.
+
+### Étape suivante recommandée
+1. Ajouter les tests manquants de l'adaptateur (erreurs systemctl, timeout, lecture cgroup refusée/disparue, unité inactive/failed).
+2. Implémenter le contrôleur de création d'unité worker systemd avec nom unique par génération, `Type=exec`, `Restart=no`, `KillMode=control-group`, `MemoryMax`, `BindsTo` et `After`; échec de validation = stop + attente terminale, sans handle prêt.
+3. Tester runtime plusieurs workers, concurrence, générations successives, arrêt du gestionnaire utilisateur et enforcement mémoire sous WSL2.
+4. Concevoir ensuite le raccordement production à `Supervisor.spawn()`, `WorkerHandle`, confinement et watchdog. Préserver le chemin Windows Job Object et refaire la CI multiplateforme.
+5. Ne fermer AUD/C9/C10 qu'avec preuves du chemin de production.
+
+La CI #49635796975 valide le HEAD code `bdf967fe`; les commits documentaires qui suivent doivent aussi être validés par une CI complète avant d'être considérés comme la nouvelle référence de passation.
