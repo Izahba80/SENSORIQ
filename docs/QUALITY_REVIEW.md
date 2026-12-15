@@ -549,3 +549,12 @@ Aucun branchement à `Supervisor.spawn()` à ce stade. La prochaine étape est d
 2. Ajouter un test d'intégration Linux réel qui relie `UnixReadinessServer.receive()`, le décodage et `authenticate_systemd_readiness()` à un worker appartenant réellement à une unité transitoire.
 3. Étendre le probe runtime aux cas encore manquants : arrêt normal du superviseur avec plusieurs workers, SIGKILL d'un worker sans affecter l'autre, générations successives et enforcement MemoryMax via `memory.events`.
 4. Maintenir le raccordement à `Supervisor.spawn()` bloqué jusqu'à la preuve de la chaîne complète et des gates C9/C10.
+
+
+## Correctif CI READINESS-07 — 15 décembre 2026
+
+- CI run `49648306255` sur HEAD `0654e6b6` : **failure** dans l'étape `Analyse statique` sur Ubuntu et Windows.
+- Les deux plateformes signalent cinq constats Ruff dans `tests/test_readiness_systemd.py` : imports I001, deux S106 sur la chaîne de jeton de test et deux S101 sur des assertions Python.
+- Le diagnostic Linux parent-death et l'intégration PostgreSQL ont réussi; l'échec ne vient donc pas de ces deux jobs.
+- Correctif poussé : commit `40b8e6cc1eb391af67e70570db1530229e9677a6`. Il utilise une constante de fixture pour le jeton et remplace les assertions par un échec pytest explicite. L'ordre des imports est aligné sur Ruff.
+- **Validation du correctif en attente** : aucune réussite CI n'est revendiquée pour ce commit.
