@@ -178,7 +178,7 @@ def test_killing_the_worker_kills_its_grandchild(tmp_path: Path) -> None:
         assert not _gone(pids["child"])
         sup.kill(handle, "test")
         assert _wait(lambda: _gone(pids["worker"]) and _gone(pids["child"]))
-        assert _wait(lambda: handle.containment.active_processes() == 0)
+        assert _wait(lambda: handle.lifecycle.active_processes() == 0)
     finally:
         sup.close()
 
@@ -193,7 +193,7 @@ def test_grandchild_created_on_the_first_instruction_is_confined_too(tmp_path: P
         handle = sup.spawn("w", idle_exit=0, spawn_child_first=pid_file)
         assert _wait(pid_file.exists), "le worker n'a pas démarré (voir son journal)"
         pids = _read_pids(pid_file)
-        assert handle.containment.contains(handle.lifecycle.pid)
+        assert handle.lifecycle.contains(handle.lifecycle.pid)
         sup.kill(handle, "test")
         assert _wait(lambda: _gone(pids["worker"]) and _gone(pids["child"]))
         assert _wait(lambda: handle.containment.active_processes() == 0)
