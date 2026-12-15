@@ -10,25 +10,55 @@ import sys
 from benchmarks.s2_executions.lifecycle import PopenWorkerLifecycle
 
 
+class FakeContainment:
+    def __init__(self) -> None:
+        self.killed = 0
+        self.closed = 0
+
+    def kill_tree(self) -> None:
+        self.killed += 1
+
+    def close(self) -> None:
+        self.closed += 1
+
+
 def test_popen_lifecycle_reports_identity_and_exit_status() -> None:
     process = subprocess.Popen([sys.executable, "-c", "pass"])
-    lifecycle = PopenWorkerLifecycle(process)
+    containment = FakeContainment()
+    lifecycle = PopenWorkerLifecycle(process, containment)
 
     assert lifecycle.pid == process.pid
     assert lifecycle.wait(timeout=10) == 0
     assert lifecycle.returncode == 0
     assert not lifecycle.alive()
     lifecycle.close()
+    assert containment.closed == 1
 
 
-def test_popen_lifecycle_terminates_a_running_process() -> None:
+def test_popen_lifecycle_terminates_the_contained_process_tree() -> None:
     process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
-    lifecycle = PopenWorkerLifecycle(process)
+    containment = FakeContainment()
+    lifecycle = PopenWorkerLifecycle(process, containment)
 
     assert lifecycle.alive()
     lifecycle.terminate()
 
+    assert containment.killed == 1
     assert lifecycle.wait(timeout=10) != 0
     assert lifecycle.returncode is not None
     assert not lifecycle.alive()
     lifecycle.close()
+    assert containment.closed == 1
+
+
+def test_popen_lifecycle_uses_injected_memory_reader() -> None:
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    containment = FakeContainment()
+    lifecycle = PopenWorkerLifecycle(process, containment, memory_reader=lambda pid: 12.5)
+
+    try:
+        assert lifecycle.memory_usage_mb() == 12.5
+    finally:
+        lifecycle.terminate()
+        lifecycle.wait(timeout=10)
+        lifecycle.close()
