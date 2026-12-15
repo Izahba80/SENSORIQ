@@ -296,3 +296,28 @@ Le probe ne teste qu'un worker par instance superviseur. Il ne teste pas l'arrê
 Le contrat de dépendance systemd du prototype est validé sous WSL2 pour les trois scénarios exécutés. Fermer uniquement le constat expérimental correspondant; ne pas fermer AUD-01 à AUD-06 ni les gates C9/C10 de production. Prochaine étape : revue en lecture seule du probe et cartographie du contrat d'intégration (identité superviseur, nom d'unité par génération, worker, PID après exec, cgroup, handle, arrêt et récupération), puis conception des tests d'intégration. Aucune modification de `Supervisor.spawn()` avant cette revue. Windows Job Object doit rester inchangé.
 
 Aucun merge vers `main` : preuve prototype obtenue, intégration de production et validations restantes.
+
+
+## Revue du contrat d'intégration après preuve WSL2 — lecture seule — 15 décembre 2026
+
+La revue des modules `supervisor.py`, `confine.py`, `platform_ops.py`, `_posix.py`, `_win.py`, `worker.py`, `systemd_scope_bootstrap.py` et `limits.py` identifie les incompatibilités suivantes avec une intégration systemd :
+
+1. `WorkerHandle` est actuellement fondé sur `subprocess.Popen`. `alive()`, `wait_all()`, `kill()`, la détection de décès et le watchdog dépendent de `Popen.poll()`, `Popen.wait()`, `Popen.pid` et de l'arbre psutil.
+2. `confine.launch_confined()` impose un cycle création Popen → attachement par PID → vérification → reprise. C'est le contrat Windows Job Object (création suspendue) et POSIX process-group actuel; il ne représente pas une unité service lancée et possédée par systemd.
+3. Le chemin Linux actuel `platform_ops.spawn()` utilise `start_new_session=True`; `Containment` conserve un PGID et tue avec `killpg`. Il ne peut pas être réutilisé comme preuve de confinement systemd.
+4. `systemd_scope_bootstrap.py` valide un `.scope` et `memory.max`, mais le prototype validé utilise des unités `.service` transitoires avec `BindsTo`, `After` et `KillMode=control-group`. Le bootstrap actuel doit donc être réévalué et probablement remplacé/adapté pour le contrat service; ne pas le raccorder tel quel.
+5. Le watchdog de production mesure encore une somme RSS psutil échantillonnée. Le futur backend systemd doit lire `memory.current` et `memory.max` du cgroup de l'unité worker.
+6. `worker.py` installe actuellement `PR_SET_PDEATHSIG` si `--die-with-parent` est passé. Avec systemd comme propriétaire, il faut définir explicitement si cette protection est désactivée pour le profil service ou conservée comme défense en profondeur; ne pas laisser le parent implicite changer sans test.
+
+### Contrat d'intégration à concevoir avant le code
+
+- Introduire une abstraction de cycle de vie propre à la plateforme plutôt que forcer une unité systemd dans le contrat `Popen` de `confine.py`.
+- Conserver le chemin Windows actuel : Popen suspendu → Job Object → vérification `IsProcessInJob` → reprise. Aucun changement Windows ne doit être requis pour l'intégration Linux.
+- Sous Linux profil service : superviseur dans une unité systemd persistante propre à une génération; chaque worker dans une unité `.service` transitoire distincte, dépendant de l'instance exacte du superviseur.
+- Le handle Linux doit référencer au minimum `unit_name`, génération, `MainPID`, cgroup, identité UUID du worker, chemins stats/log et état systemd. Il ne doit pas prétendre que le PID du client `systemd-run` est le PID du worker.
+- La phase de démarrage doit échouer fermée : créer l'unité; attendre son état démarré; lire les propriétés nommées; confirmer `MainPID`, `ControlGroup`, `BindsTo`, `After`, `KillMode`, `MemoryMax`; confirmer via `/proc/<pid>/cgroup` que le vrai worker appartient au cgroup; ensuite seulement déclarer le worker prêt. Le protocole readiness existant peut contribuer à l'identification du pair, mais SO_PEERCRED seul ne prouve pas l'appartenance cgroup.
+- `alive`, `wait`, `kill`, `close`, détection de mort et nettoyage doivent être définis par backend : interrogation/arrêt d'unité systemd sous Linux; API Job Object sous Windows.
+- L'usage de `systemd-run` doit éviter les arguments shell et utiliser une liste d'arguments contrôlée; les noms d'unités doivent être uniques par génération et par worker.
+- Définir la politique de redémarrage du superviseur avant d'activer `Restart=`; les workers d'une ancienne génération ne doivent jamais être réattachés accidentellement à une nouvelle instance.
+
+Aucune modification du code de production n'a été effectuée dans cette revue. Prochaine étape : rédiger le contrat détaillé du handle/backend et le plan de tests unitaires + runtime, puis obtenir validation de cette conception avant implémentation. AUD-01 à AUD-06 et C9/C10 restent ouverts pour la production.
