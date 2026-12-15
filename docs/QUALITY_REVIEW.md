@@ -273,3 +273,26 @@ Décision d'architecture retenue pour le profil Linux service; prototype et preu
 2. Exécuter le nouveau probe avec le Python du projet; conserver le JSON complet et le dossier de diagnostic en cas d'échec.
 3. Corriger tout défaut de comportement réel avant d'étendre le probe aux workers multiples et aux cas de redémarrage/arrêt du gestionnaire.
 4. Seulement après ces preuves, concevoir l'intégration production et le watchdog cgroup.
+
+
+## Validation runtime WSL2 — dépendance superviseur/worker systemd — 15 décembre 2026
+
+Exécution utilisateur du probe `benchmarks/s2_executions/systemd_supervisor_dependency_probe.py` après synchronisation jusqu'au commit `9b17a61` :
+
+- Résultat global : `status=AVAILABLE`, gestionnaire `user`.
+- Arrêt normal : l'unité superviseur devient inactive; l'unité worker devient inactive; worker et enfant détaché (`start_new_session=True`) disparaissent.
+- SIGKILL du MainPID superviseur : l'unité superviseur devient inactive; `BindsTo=+After=` entraîne l'inactivation de l'unité worker; worker et enfant détaché disparaissent.
+- SIGKILL du worker : l'unité worker devient inactive; worker et enfant détaché disparaissent; le superviseur reste actif.
+- Les trois scénarios confirment les propriétés attendues : MainPID superviseur conforme; MainPID worker = PID bootstrap = PID après `execvpe()`; `BindsTo` et `After` référencent l'instance exacte du superviseur; `KillMode=control-group`; cgroups worker/superviseur distincts; worker et enfant placés dans le cgroup worker; `MemoryMax=67108864` et `memory.max=67108864`.
+
+### Portée et limites de la preuve
+
+Cette exécution WSL2 est une preuve runtime réelle du contrat systemd dans le prototype, y compris la mort brutale du MainPID superviseur et la suppression d'un descendant détaché. Elle ne valide pas encore le chemin de production : `Supervisor.spawn()` n'utilise pas ces unités, le handle et le watchdog n'ont pas été adaptés, et les responsabilités PID/unité ne sont pas intégrées.
+
+Le probe ne teste qu'un worker par instance superviseur. Il ne teste pas l'arrêt du gestionnaire `systemd --user`, les redémarrages/générations concurrentes, plusieurs workers simultanés, ni une politique `Restart=` de production. Ces cas restent à couvrir dans la suite de validation.
+
+### Décision et suite
+
+Le contrat de dépendance systemd du prototype est validé sous WSL2 pour les trois scénarios exécutés. Fermer uniquement le constat expérimental correspondant; ne pas fermer AUD-01 à AUD-06 ni les gates C9/C10 de production. Prochaine étape : revue en lecture seule du probe et cartographie du contrat d'intégration (identité superviseur, nom d'unité par génération, worker, PID après exec, cgroup, handle, arrêt et récupération), puis conception des tests d'intégration. Aucune modification de `Supervisor.spawn()` avant cette revue. Windows Job Object doit rester inchangé.
+
+Aucun merge vers `main` : preuve prototype obtenue, intégration de production et validations restantes.
