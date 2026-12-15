@@ -234,3 +234,34 @@ La documentation systemd précise que cette combinaison lie l'état actif de l'u
 5. Après preuves seulement, concevoir l'intégration de `Supervisor.spawn()`, du handle, de `confine.py` et du watchdog; préserver Windows Job Object et relancer CI/tests multiplateformes.
 
 État actuel : décision prise; prototype à construire. AUD-01 à AUD-06 ouverts, C9/C10 bloquants. Ne pas fusionner vers `main` sans preuve end-to-end, CI verte sur le dernier commit, revue finale et accord explicite.
+
+
+## Prototype de dépendance systemd et état CI — 15 décembre 2026
+
+Prototype disponible sur la branche : `benchmarks/s2_executions/systemd_supervisor_dependency_probe.py`.
+
+Il crée des services de test temporaires uniquement. Il vérifie trois cas : arrêt normal du superviseur, SIGKILL du MainPID superviseur et SIGKILL du MainPID worker. Il inspecte les propriétés nommées `BindsTo`, `After`, `MainPID`, `ControlGroup`, `KillMode`, `MemoryMax`; contrôle que bootstrap et worker conservent le même PID via `execvpe()`; vérifie `memory.max` et le placement d'un enfant détaché ayant créé une nouvelle session.
+
+### Corrections et CI
+- CI #567 (`49558141686`) : échec Format Ruff sur le probe; formatage corrigé.
+- CI #568 (`49558302700`) : Ruff F841 sur trois variables inutilisées; déclarations supprimées.
+- HEAD code : `b3e8fed132a1eab51b5abe34d9d62048be388a98`.
+- CI #569 (`49558436569`) : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL et diagnostic Linux. Toutes les étapes Format, Ruff, mypy, lint-imports, tests généraux et T-008 S2 ont réussi sur les deux OS. https://github.com/Izahba80/SENSORIQ/actions/runs/49558436569.
+- Diagnostic Linux #116 (`49558436557`) : succès; ce workflow n'exécute pas le nouveau probe de dépendance.
+
+### Précisions de conception
+La convention est affinée : chaque génération du superviseur doit posséder un nom d'unité distinct, par exemple `sensoriq-supervisor@<generation>.service`; les unités workers dépendent de cette instance exacte par `BindsTo=` et `After=`. Ne pas utiliser un nom fixe partagé entre générations si cela peut lier par erreur des workers anciens à un superviseur redémarré.
+
+Le probe actuel n'a pas encore été exécuté sur WSL2 et ne teste qu'un worker par superviseur. L'arrêt/reconnexion du gestionnaire, plusieurs workers et les politiques de redémarrage restent à valider. La CI #569 ne prouve donc pas le comportement runtime systemd. C9/C10 restent ouverts.
+
+### Étape immédiate à réaliser sous WSL2
+Dans le clone Linux `~/SENSORIQ_T008_LINUX`, synchroniser la branche puis lancer :
+
+```bash
+git pull --ff-only origin spike/t-008-s2-v2-review
+uv run python benchmarks/s2_executions/systemd_supervisor_dependency_probe.py
+```
+
+Transmettre la sortie complète, en particulier le JSON `SYSTEMD_SUPERVISOR_DEPENDENCY_PROBE`. En cas d'échec, conserver le répertoire de diagnostic affiché; ne pas nettoyer manuellement les marqueurs avant analyse. Ne pas modifier `Supervisor.spawn()` avant cette preuve runtime.
+
+État : probe commité, CI verte; exécution WSL2 encore requise. Aucun merge vers `main`.
