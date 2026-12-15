@@ -475,3 +475,27 @@ Concevoir le contrôleur de création d'unité worker transient : nom unique par
 
 ### Prochaine étape
 Créer un probe WSL2 isolé : démarrer une unité superviseur de test, lancer deux workers via le contrôleur, vérifier les cgroups/limites/PID, arrêter un seul worker, puis tester arrêt normal et SIGKILL du superviseur. Exiger disparition des unités, workers et descendants. Tester aussi l'échec de démarrage et le nettoyage. Ne pas toucher à `Supervisor.spawn()` avant ces preuves.
+
+
+## Passation — probe runtime du contrôleur systemd — 15 décembre 2026
+
+- Nouveau script : `benchmarks/s2_executions/systemd_controller_runtime_probe.py`.
+- Il crée un superviseur systemd temporaire et deux workers via `SystemdWorkerController`; chaque worker lance un enfant détaché.
+- Il vérifie l'identité MainPID, ControlGroup, appartenance cgroup, compte de processus et mémoire; arrête le worker A et vérifie que B reste actif; envoie ensuite SIGKILL au superviseur et vérifie la disparition de B et de son enfant.
+- Les unités et fichiers sont uniques/temporaires; aucune configuration systemd globale n'est modifiée.
+- Commit code `83da9c40ec3e3347ac37c5a744ba42f87bbf4b1b`; CI `49639196406` : **success, 4/4 jobs**. https://github.com/Izahba80/SENSORIQ/actions/runs/49639196406.
+
+### Action WSL2 requise
+Dans `~/SENSORIQ_T008_LINUX`, exécuter :
+
+```bash
+git pull --ff-only origin spike/t-008-s2-v2-review
+uv run python benchmarks/s2_executions/systemd_controller_runtime_probe.py
+```
+
+Transmettre la sortie complète, notamment le JSON `SYSTEMD_WORKER_CONTROLLER_PROBE`. Si le statut est `FAILED`, conserver le dossier de diagnostic indiqué et ne pas le supprimer. Ne pas lancer d'autres probes en parallèle.
+
+### État
+- Le contrôleur et le probe sont isolés; aucun raccordement à `Supervisor.spawn()`.
+- Le probe runtime est seulement ajouté/validé par CI; son exécution réelle WSL2 reste à faire.
+- AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Aucun merge vers `main`.
