@@ -354,3 +354,14 @@ Référence : HEAD `1aee5028fcbb93150af8aff5d04b5cf7c312e1d9`.
 - `confine.launch_confined()` conserve son contrat Popen/attach/contains/resume. Son remplacement ou son adaptation pour systemd reste une étape distincte.
 - AUD-01 à AUD-06 restent ouverts; C9/C10 de production restent bloquants. Aucun merge vers `main`.
 - Prochaine étape : revue de tous les usages restants de l'interface, formalisation des transitions et erreurs du backend systemd, puis tests unitaires de contrat avant toute intégration runtime. Préserver les garanties Windows Job Object.
+
+
+## Réconciliation de l'architecture systemd — 15 décembre 2026
+
+- HEAD de code validé avant cette mise à jour documentaire : `0da73f4b5e0943667ff023c07f7432d8524ffe84`.
+- CI run `49618356155` : succès, 4/4 jobs — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Diagnostic séparé run `49618356375` : succès.
+- Constat d'audit : ADR-0010 et l'ancien plan de tests décrivaient encore un chemin `.scope` avec launcher, alors que la décision d'architecture et le contrat backend retiennent des unités worker `.service` transitoires avec dépendances `BindsTo` / `After` vers une unité superviseur persistante.
+- Correction documentaire : ADR-0010 et `docs/design/T-008-S2-systemd-test-plan.md` ont été réalignés sur le modèle `.service`; le modèle `.scope` est explicitement relégué au rang de prototype/diagnostic. Une coquille de notation `KillMode` du contrat a également été corrigée.
+- Aucun code de production n'a été modifié dans cette étape. `WorkerLifecycle` reste un adaptateur Popen; aucun backend systemd n'est raccordé à `Supervisor.spawn()`.
+- Prochaine étape : concevoir et tester le contrat de handle/états et un contrôleur systemd injectable (mocks déterministes), puis exécuter les preuves runtime multi-workers, générations, arrêt superviseur et mémoire cgroup avant intégration.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts; aucun merge vers `main`.
