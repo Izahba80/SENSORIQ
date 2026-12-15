@@ -181,3 +181,32 @@ Cette section remplace les statuts provisoires du diagnostic service-owner ci-de
 ### Prochaine étape
 
 Définir et tester le contrat de propriété du service systemd depuis le superviseur de production : identifiants superviseur/launcher/worker/unité, création et arrêt du service, mort forcée du superviseur et du launcher, disparition vérifiée de tous les descendants. Préserver le chemin Windows Job Object et actualiser les constats un par un avec des preuves.
+
+
+## Validation Windows locale et CI #562 — 15 décembre 2026
+
+- HEAD testé localement par l'utilisateur : `b4c4d6efdc7f41e95ef8f6d34862afb2d87754b2`; branche `spike/t-008-s2-v2-review`; dépôt propre après synchronisation.
+- Tests ciblés T-008 S2 sous Windows / Python 3.12.16 : **121 passed, 25 skipped**, en 15,46 s. Les skips concernent principalement les primitives Linux (`AF_UNIX/SO_PEERCRED`, `PR_SET_PDEATHSIG`) et un cas dépendant du thread principal Linux; ils ne sont pas des échecs Windows.
+- `just check` sous Windows : Ruff format (123 fichiers), Ruff check, mypy (39 fichiers), lint-imports (4 contrats conservés, 0 rompu) réussis; suite générale **42 passed, 3 skipped**. Les trois skips concernent le bundle web non construit (1) et l'absence de `SENSORIQ_TEST_POSTGRES_URL` (2); PostgreSQL est validé séparément en CI.
+- CI GitHub Actions #562, run ID `49554394279`, sur le commit documentaire `b4c4d6e` : **success, 4/4 jobs** — Windows, Ubuntu, PostgreSQL integration et T-008 Linux parent-death diagnostic. Les étapes de tests du prototype T-008 S2 sont réussies sur Windows et Ubuntu. https://github.com/Izahba80/SENSORIQ/actions/runs/49554394279.
+- Le diagnostic Linux de #562 ne lance pas `systemd_service_owner_probe.py`; le résultat WSL2 `status=AVAILABLE` consigné précédemment demeure une preuve manuelle séparée.
+
+### Revue complémentaire des responsabilités de lancement
+
+Lecture seule du code au commit `b4c4d6e` :
+- `Supervisor.spawn()` construit et lance directement `python -m benchmarks.s2_executions.worker`. Le PID de `WorkerHandle.popen.pid` est le PID du worker actuel; aucun launcher de production distinct n'existe dans ce chemin.
+- L'identité technique interne est un UUID (`WorkerHandle.worker_id`), tandis que `worker_label` est le libellé utilisateur. Les tests `test_supervisor_identity.py` confirment l'unicité des identités et des fichiers d'artefacts entre superviseurs.
+- `systemd_scope_bootstrap.py` vérifie le ControlGroup et, si demandé, `MemoryMax`/`memory.max`, puis remplace le bootstrap par le worker avec `execvpe()`; il n'est pas appelé par `Supervisor.spawn()`.
+- `confine.launch_confined()` attache et valide le PID initial du `Popen`, puis reprend le processus. Son contrat doit être adapté si un launcher distinct est introduit.
+- Le watchdog utilise toujours `tree_rss_mb(popen.pid)` avec psutil; il ne lit pas `memory.current`. Le code de limites indique explicitement que cgroup v2 est sondé seulement et non exercé par ce banc.
+
+### Statut des constats et décision
+
+- AUD-01 : le risque de confusion PID launcher/worker est à reformuler précisément : le chemin actuel n'a pas de launcher distinct; la séparation devient nécessaire si l'architecture systemd en introduit un. Statut ouvert jusqu'à définition du contrat d'identité.
+- AUD-02 : confirmé — bootstrap non intégré à `Supervisor.spawn()`.
+- AUD-03 : confirmé — watchdog RSS échantillonné, pas cgroup `memory.current`.
+- AUD-04 à AUD-06 : restent ouverts; aucune preuve de chaîne de production complète ni de propriété/arrêt du scope par le superviseur réel.
+- C9/C10 restent bloquants. Aucun merge vers `main`.
+
+## Prochaine étape
+Définir explicitement le contrat d'identité et de propriété des processus (superviseur, processus initial/launcher, worker après éventuel `exec`, unité systemd, conteneur), puis concevoir des tests réels de mort du superviseur et du launcher via le chemin de production. Aucune modification de code d'architecture avant validation de ce contrat.
