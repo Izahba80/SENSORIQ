@@ -1,0 +1,130 @@
+# T-008 S2 — Contrat du backend de cycle de vie systemd
+
+**Statut :** proposition d'intégration, à implémenter après revue.  
+**Portée :** profil Linux avec gestionnaire systemd utilisateur disponible.  
+**Non-portée :** aucune modification du chemin Windows Job Object ni du chemin POSIX existant dans cette étape.
+
+## 1. Décision d'architecture
+
+Le processus client qui invoque `systemd-run` n'est pas le worker. Le worker est le `MainPID` de l'unité systemd transitoire après le `exec` du bootstrap. Le backend Linux ne doit donc pas exposer artificiellement le `Popen` du client systemd comme s'il représentait le worker.
+
+Introduire une abstraction de cycle de vie commune au superviseur, avec deux implémentations :
+
+- **Windows :** conserver le protocole actuel `Popen suspendu → Job Object → IsProcessInJob → reprise`.
+- **Linux systemd :** créer une unité worker `.service` transitoire dépendant de l'unité superviseur; contrôler et arrêter l'unité via systemd; lire les métriques cgroup v2.
+
+Le backend POSIX par groupe de processus reste disponible pour un profil Linux sans systemd si ce profil est explicitement pris en charge. Il ne doit pas être présenté comme équivalent au confinement cgroup.
+
+## 2. Identité et propriété
+
+Chaque instance de superviseur possède une identité de génération aléatoire et un nom d'unité stable pendant sa durée de vie, par exemple :
+
+- `sensoriq-supervisor-<generation>.service`
+- `sensoriq-worker-<generation>-<worker_uuid>.service`
+
+Chaque worker possède :
+- l'UUID technique déjà utilisé par la base et les artefacts;
+- le libellé humain existant, qui n'est jamais utilisé comme identité de sécurité;
+- le nom exact de son unité systemd;
+- le PID principal retourné par systemd (`MainPID`);
+- le chemin exact `ControlGroup`;
+- les chemins de statistiques et de journal;
+- l'état et les horodatages de cycle de vie.
+
+Un worker ne peut être considéré prêt qu'après vérification de son unité et de son appartenance cgroup. Les noms d'unité doivent être uniques par génération et par worker; ne jamais réutiliser une ancienne unité lors d'un redémarrage.
+
+## 3. Contrat du handle
+
+Le handle commun doit exposer des opérations sémantiques, sans imposer `subprocess.Popen` comme représentation du worker :
+
+- `identity` : UUID du worker;
+- `pid` : PID réel du worker, si connu;
+- `alive()` : état courant vérifié par le backend;
+- `wait(timeout)` : attendre l'état terminal avec une échéance monotone;
+- `terminate(reason)` : demander l'arrêt du worker et de son cgroup;
+- `memory_usage()` : mesure courante et source de la mesure;
+- `close()` : libérer les ressources locales du handle sans abandonner un worker actif.
+
+Le handle systemd conserve au minimum `unit_name`, `generation_id`, `worker_id`, `main_pid`, `control_group`, `stats_path`, `log_path` et le dernier état systemd observé. Il ne conserve pas le PID du client `systemd-run` comme PID du worker.
+
+Le handle Windows peut continuer à contenir `Popen` et l'objet Job Object derrière son implémentation. Les appels au superviseur doivent passer par le contrat sémantique.
+
+## 4. Séquence de démarrage Linux
+
+1. Vérifier que `systemctl --user` répond et que le gestionnaire est utilisable. En cas d'absence de systemd ou de cgroup v2 avec contrôleur mémoire, échouer explicitement ou sélectionner un profil POSIX séparé; ne pas dégrader silencieusement le niveau de confinement annoncé.
+2. Créer l'unité worker avec `systemd-run --user --no-block`, un nom unique et une liste d'arguments sans shell.
+3. Définir `Type=exec`, `KillMode=control-group`, `Restart=no`, `MemoryMax=<octets>`, `BindsTo=<unité superviseur exacte>` et `After=<unité superviseur exacte>`.
+4. Le bootstrap worker exécute le vrai module worker avec `execvpe`, conservant le PID principal. Le bootstrap ne doit pas publier l'état prêt avant le remplacement réussi.
+5. Interroger les propriétés systemd par leur nom, jamais par position dans la sortie : `MainPID`, `ActiveState`, `SubState`, `ControlGroup`, `KillMode`, `MemoryMax`, `BindsTo`, `After`, `Result`.
+6. Vérifier que `MainPID` est non nul et correspond au PID du worker après exec; que l'unité dépend de l'instance superviseur attendue; que `KillMode=control-group); que `MemoryMax` correspond à la limite demandée; et que `/proc/<MainPID>/cgroup` correspond au `ControlGroup` de l'unité.
+7. Lire `memory.max` dans le cgroup et confirmer sa valeur. Vérifier aussi que le cgroup est distinct du cgroup superviseur.
+8. Seulement après toutes ces vérifications, marquer le handle prêt et rendre le worker visible à la surveillance.
+
+Tout échec après création de l'unité doit déclencher son arrêt explicite et attendre son état terminal. Ne pas retourner un handle partiellement confiné.
+
+## 5. Cycle de vie et arrêt
+
+- `alive()` : interroger `ActiveState`/ `SubState`; ne pas déduire l'état du PID du client.
+- `wait(timeout)` : interroger systemd à intervalles bornés jusqu'à état terminal ou échéance monotone; préserver `Result` et le code de sortie lorsque disponibles.
+- `terminate(reason)` : demander `systemctl --user stop <unit>`, puis attendre l'état terminal. `KillMode=control-group` assure l'arrêt des descendants, y compris ceux ayant créé une nouvelle session.
+- Arrêt du superviseur : arrêter proprement ses workers, puis terminer l'unité superviseur. Le lien `BindsTo=After=` constitue la protection contre la disparition ou l'inactivation du superviseur.
+- `close()` ne doit pas détacher ou oublier une unité encore active. Le nettoyage doit être explicite et observable.
+
+Le backend ne doit pas lancer de commande shell construite par concaténation. Les arguments de commandes doivent être transmis sous forme de tableau; les noms d'unité et chemins sont validés.
+
+## 6. Surveillance mémoire
+
+Sous Linux systemd, le watchdog doit lire `memory.current` dans le cgroup worker et interpréter `memory.max` comme limite noyau. Il doit distinguer :
+- mesure instantanée cgroup;
+- limite cgroup appliquée par le noyau;
+- éventuelle politique applicative qui arrête un worker avant la limite.
+
+La somme RSS psutil peut rester une métrique diagnostique, mais ne doit pas être présentée comme la mesure de confinement cgroup. Sous Windows, conserver les métriques Job Object existantes. Les rapports doivent expliciter la source et la portée des mesures.
+
+## 7. Protection parent-death
+
+Dans le profil systemd, le gestionnaire systemd devient propriétaire du cycle de vie du worker. La protection `PR_SET_PDEATHSIG` ne doit pas remplacer le lien d'unité. Sa conservation éventuelle comme défense en profondeur doit être décidée et testée séparément, en tenant compte du thread parent et du fait que le parent immédiat peut être le bootstrap/client. Ne pas activer implicitement `--die-with-parent` dans le nouveau profil avant cette décision.
+
+## 8. Tests requis avant intégration
+
+### Tests unitaires backend / handle
+- parsing des propriétés systemd sans dépendance à l'ordre;
+- transitions démarrage, prêt, actif, arrêt, échec et délai dépassé;
+- démarrage échoué et nettoyage de l'unité partiellement créée;
+- arrêt idempotent et gestion des unités déjà inactives;
+- noms uniques, validation des arguments et absence de shell;
+- erreurs de systemctl et gestionnaire indisponible;
+- distinction PID client, PID bootstrap et MainPID worker;
+- lecture et conversion des valeurs `memory.current`/`memory.max`.
+
+### Tests runtime systemd
+- arrêt normal du superviseur;
+- SIGKILL du MainPID superviseur;
+- SIGKILL du worker avec descendants détachés;
+- plusieurs workers simultanés et arrêt d'un seul worker;
+- création concurrente de workers;
+- générations successives et redémarrage du superviseur;
+- arrêt du gestionnaire utilisateur / session;
+- limites mémoire appliquées et comportement en dépassement;
+- absence de worker résiduel après échec de démarrage ou nettoyage.
+
+Le probe WSL2 actuel prouve déjà arrêt normal, SIGKILL du superviseur et SIGKILL du worker pour un worker par génération. Ces résultats ne remplacent pas les tests supplémentaires ci-dessus.
+
+## 9. Migration et critères d'acceptation
+
+1. Implémenter l'interface de handle sans changer le comportement Windows.
+2. Adapter le superviseur pour dépendre de l'interface, avec tests de régression Windows.
+3. Implémenter le backend Linux systemd et son bootstrap de service.
+4. Adapter confinement, arrêt, attente, surveillance mémoire et détection de décès.
+5. Exécuter tests unitaires, runtime WSL2, tests Linux CI et tests Windows CI.
+6. Mettre à jour AUD-01 à AUD-06 et C9/C10 uniquement sur preuves directes du chemin de production.
+
+Aucun merge vers `main` avant intégration production démontrée, CI verte sur le dernier commit, revue finale et accord explicite.
+
+## 10. État
+
+- Prototype systemd-user : validé sous WSL2 le 15 décembre 2026 (`status=AVAILABLE`).
+- Contrat de production : défini dans ce document, pas encore implémenté.
+- `Supervisor.spawn()`, `WorkerHandle`, `confine.py` et watchdog : inchangés.
+- Backend Windows Job Object : à préserver.
+- AUD-01 à AUD-06 et C9/C10 production : ouverts.
