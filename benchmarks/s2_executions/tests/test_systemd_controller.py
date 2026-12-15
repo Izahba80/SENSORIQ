@@ -1,0 +1,262 @@
+"""Deterministic tests for transient systemd worker creation and readiness."""
+
+# ruff: noqa: S101
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.systemd_lifecycle import SystemdCommandError
+
+SUPERVISOR = "sensoriq-supervisor-g1.service"
+WORKER = "sensoriq-worker-g1-a1.service"
+SUPERVISOR_CGROUP = "/user.slice/sensoriq-supervisor-g1.service"
+WORKER_CGROUP = "/user.slice/sensoriq-worker-g1-a1.service"
+MAIN_PID = 4321
+MEMORY_LIMIT = 64 * 1024 * 1024
+
+
+def supervisor_properties(
+    *,
+    active_state: str = "active",
+    sub_state: str = "running",
+) -> str:
+    return "\n".join(
+        (
+            f"ActiveState={active_state}",
+            f"SubState={sub_state}",
+            f"ControlGroup={SUPERVISOR_CGROUP}",
+        )
+    )
+
+
+def worker_properties(
+    *,
+    active_state: str = "active",
+    sub_state: str = "running",
+    main_pid: int = MAIN_PID,
+    control_group: str = WORKER_CGROUP,
+    kill_mode: str = "control-group",
+    memory_max: int | str = MEMORY_LIMIT,
+    binds_to: str = SUPERVISOR,
+    after: str = f"basic.target {SUPERVISOR}",
+    result: str = "success",
+    exit_status: int = 0,
+) -> str:
+    return "\n".join(
+        (
+            f"MainPID={main_pid}",
+            f"ActiveState={active_state}",
+            f"SubState={sub_state}",
+            f"ControlGroup={control_group}",
+            f"KillMode={kill_mode}",
+            f"MemoryMax={memory_max}",
+            f"BindsTo={binds_to}",
+            f"After={after}",
+            f"Result={result}",
+            f"ExecMainStatus={exit_status}",
+        )
+    )
+
+
+class FakeRunner:
+    def __init__(
+        self,
+        *,
+        supervisor_output: str | None = None,
+        worker_outputs: list[str] | None = None,
+        systemd_run_returncode: int = 0,
+    ) -> None:
+        self.supervisor_output = supervisor_output or supervisor_properties()
+        self.worker_outputs = list(worker_outputs or [worker_properties()])
+        self.systemd_run_returncode = systemd_run_returncode
+        self.stopped = False
+        self.calls: list[list[str]] = []
+
+    def run(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float,
+    ) -> subprocess.CompletedProcess[str]:
+        command = list(args)
+        self.calls.append(command)
+        if command[0] == "systemd-run":
+            return subprocess.CompletedProcess(
+                command,
+                self.systemd_run_returncode,
+                "",
+                "systemd-run rejected unit" if self.systemd_run_returncode else "",
+            )
+        if command[2] == "stop":
+            self.stopped = True
+            return subprocess.CompletedProcess(command, 0, "", "")
+        unit_name = command[3]
+        if unit_name == SUPERVISOR:
+            return subprocess.CompletedProcess(command, 0, self.supervisor_output, "")
+        if unit_name == WORKER:
+            if self.stopped:
+                output = worker_properties(
+                    active_state="inactive",
+                    sub_state="dead",
+                    main_pid=0,
+                    control_group="",
+                )
+            elif len(self.worker_outputs) > 1:
+                output = self.worker_outputs.pop(0)
+            else:
+                output = self.worker_outputs[0]
+            return subprocess.CompletedProcess(command, 0, output, "")
+        raise AssertionError(f"unexpected unit: {unit_name}")
+
+
+def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
+    cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "memory.max").write_text(str(MEMORY_LIMIT), encoding="ascii")
+    (cgroup_dir / "cgroup.procs").write_text(f"{main_pid}\n", encoding="ascii")
+    proc_dir = tmp_path / "proc" / str(main_pid)
+    proc_dir.mkdir(parents=True)
+    (proc_dir / "cgroup").write_text(f"0::{WORKER_CGROUP}\n", encoding="utf-8")
+
+
+def make_controller(
+    tmp_path: Path,
+    runner: FakeRunner,
+    **overrides: object,
+) -> SystemdWorkerController:
+    return SystemdWorkerController(
+        runner=runner,
+        cgroup_root=tmp_path / "cgroup",
+        proc_root=tmp_path / "proc",
+        sleep=lambda _: None,
+        **overrides,
+    )
+
+
+def test_controller_starts_worker_and_returns_verified_lifecycle(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    lifecycle = controller.start_worker(
+        unit_name=WORKER,
+        supervisor_unit=SUPERVISOR,
+        command=("python", "-m", "benchmarks.s2_executions.worker"),
+        memory_max_bytes=MEMORY_LIMIT,
+    )
+
+    assert lifecycle.pid == MAIN_PID
+    start_call = next(call for call in runner.calls if call[0] == "systemd-run")
+    assert start_call[:2] == ["systemd-run", "--user"]
+    assert "--no-block" in start_call
+    assert "--property=Type=exec" in start_call
+    assert "--property=Restart=no" in start_call
+    assert "--property=KillMode=control-group" in start_call
+    assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
+    assert f"--property=BindsTo={SUPERVISOR}" in start_call
+    assert f"--property=After={SUPERVISOR}" in start_call
+    assert start_call[-4:] == [
+        "--",
+        "python",
+        "-m",
+        "benchmarks.s2_executions.worker",
+    ]
+
+
+def test_controller_stops_unit_when_worker_properties_are_unsafe(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(worker_outputs=[worker_properties(kill_mode="process")])
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="KillMode"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert [call[2] for call in runner.calls if call[0] == "systemctl"][-1] == "show"
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_rejects_main_pid_outside_worker_cgroup(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path, main_pid=9999)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="MainPID absent"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_rejects_inactive_supervisor_before_starting_worker(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner(
+        supervisor_output=supervisor_properties(active_state="inactive", sub_state="dead")
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="superviseur non active"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert not any(call[0] == "systemd-run" for call in runner.calls)
+
+
+def test_controller_does_not_cleanup_when_systemd_run_rejects_creation(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner(systemd_run_returncode=1)
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="systemd-run rejected"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert not any(call[2] == "stop" for call in runner.calls if call[0] == "systemctl")
+
+
+@pytest.mark.parametrize("unit_name", ["-unsafe.service", "../worker.service", "bad name.service"])
+def test_controller_rejects_unsafe_unit_names_before_system_calls(
+    tmp_path: Path,
+    unit_name: str,
+) -> None:
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(ValueError, match="nom d'unité"):
+        controller.start_worker(
+            unit_name=unit_name,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert runner.calls == []
