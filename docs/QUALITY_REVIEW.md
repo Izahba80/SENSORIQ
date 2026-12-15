@@ -486,3 +486,36 @@ Le probe est ajouté et compilé/analysé par la CI, mais **il n'a pas encore é
 4. Analyser chaque contrôle avant toute correction ou intégration au superviseur.
 
 AUD-01 à AUD-06 et C9/C10 production restent ouverts; aucun merge vers `main`.
+
+
+## Preuve runtime réelle du contrôleur systemd — WSL2 — 15 décembre 2026
+
+### Exécution observée par l'utilisateur
+- Commit exécuté : `79dd2e163de4fbcce96bdafac200f81f9ae5b6cf`.
+- Commande : `uv run python benchmarks/s2_executions/systemd_controller_runtime_probe.py`.
+- Résultat : `status=AVAILABLE`, code de sortie 0.
+- Gestionnaire : systemd utilisateur.
+- Unité superviseur : `sensoriq-controller-supervisor-4990-ffd0de9156.service`, MainPID 4993, état active/running pendant le test.
+- Worker A : MainPID/handle PID 4998; enfant 5003; deux processus dans le cgroup; enfant confirmé dans le cgroup; mesure memory.current 8.74609375 Mio.
+- Worker B : MainPID/handle PID 5002; enfant 5004; deux processus dans le cgroup; enfant confirmé dans le cgroup; mesure memory.current 8.57421875 Mio.
+- Les ControlGroup A et B sont distincts.
+- Arrêt du worker A : unité, processus et enfant disparus; worker B et son enfant sont restés actifs.
+- SIGKILL du MainPID superviseur : l'unité superviseur est devenue inactive; l'unité worker B, son MainPID et son enfant ont disparu.
+- La sortie indique explicitement `worker_b_stopped_after_supervisor_sigkill=true`, `worker_b_gone=true`, `worker_b_child_gone=true`.
+
+### Conclusion limitée
+Le contrôleur `SystemdWorkerController` a réussi un test runtime réel avec deux workers simultanés, isolation d'arrêt d'un worker, descendants détachés et nettoyage après SIGKILL du superviseur. C'est une preuve runtime WSL2 positive pour ce scénario.
+
+Ce test ne démontre pas encore :
+- arrêt normal du superviseur avec plusieurs workers dans le même essai;
+- SIGKILL d'un worker avec descendants tout en préservant l'autre;
+- création concurrente et générations successives;
+- enforcement effectif de MemoryMax sous dépassement;
+- intégration réelle du contrôleur dans `Supervisor.spawn()`;
+- disponibilité/arrêt du gestionnaire systemd utilisateur et comportement de session;
+- readiness authentifiée de bout en bout du worker applicatif.
+
+### Décision de revue
+Ne pas raccorder encore le backend à `Supervisor.spawn()`. Étape suivante : étendre les tests runtime pour couvrir les transitions et l'enforcement mémoire manquants, puis établir un contrat d'intégration qui démarre aussi l'unité superviseur de production. Le backend Popen/Windows Job Object reste inchangé.
+
+AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
