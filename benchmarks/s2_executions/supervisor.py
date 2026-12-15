@@ -20,12 +20,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass
 class WorkerHandle:
-    """Un worker lancé et son confinement."""
+    """Un worker lancé et son cycle de vie backend."""
 
     worker_id: str
     worker_label: str
     lifecycle: lifecycle.WorkerLifecycle
-    containment: platform_ops.Containment
     spawned_at: float
     stats_path: Path
     log_path: Path
@@ -173,7 +172,6 @@ class Supervisor:
             worker_instance_id,
             worker_label,
             lifecycle.PopenWorkerLifecycle(popen, containment),
-            containment,
             spawned_at,
             stats_path,
             log_path,
