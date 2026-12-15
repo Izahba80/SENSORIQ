@@ -166,3 +166,51 @@ def test_active_worker_rejects_unsafe_systemd_properties(
 
     with pytest.raises(SystemdCommandError, match=expected_fragment):
         lifecycle.alive()
+
+
+class FailingRunner:
+    def run(self, args: Sequence[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 1, "", "systemd user manager unavailable")
+
+
+def test_systemd_lifecycle_reports_systemctl_failure(tmp_path: Path) -> None:
+    lifecycle = make_lifecycle(tmp_path, FailingRunner())
+
+    with pytest.raises(SystemdCommandError, match="manager unavailable"):
+        lifecycle.alive()
+
+
+def test_systemd_lifecycle_wait_raises_timeout(tmp_path: Path) -> None:
+    clock_values = iter((0.0, 2.0))
+    lifecycle = SystemdServiceWorkerLifecycle(
+        WORKER,
+        CGROUP,
+        expected_supervisor_unit=SUPERVISOR,
+        expected_memory_max_bytes=67108864,
+        runner=FakeRunner(),
+        monotonic=lambda: next(clock_values),
+        sleep=lambda _: None,
+    )
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        lifecycle.wait(timeout=1.0)
+
+
+def test_systemd_lifecycle_rejects_invalid_cgroup_process_list(tmp_path: Path) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("not-a-pid\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs invalide"):
+        lifecycle.active_processes()
+
+
+def test_systemd_lifecycle_rejects_invalid_memory_counter(tmp_path: Path) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "memory.current").write_text("not-an-integer", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="memory.current impossible"):
+        lifecycle.memory_usage_mb()
