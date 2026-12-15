@@ -288,9 +288,11 @@ def main() -> int:
         generation_two.terminate()
         generation_two.wait(timeout=15)
         report["generation_two_stopped"] = wait_until(
-            lambda: unit_inactive(systemctl, worker_a2_unit)
-            and not process_alive(generation_two_pid)
-            and not process_alive(generation_two_child_pid),
+            lambda: (
+                unit_inactive(systemctl, worker_a2_unit)
+                and not process_alive(generation_two_pid)
+                and not process_alive(generation_two_child_pid)
+            ),
             15,
         )
         active_units.remove(worker_a2_unit)
@@ -301,13 +303,11 @@ def main() -> int:
         if stopped.returncode != 0:
             raise RuntimeError("normal supervisor stop failed: " + stopped.stderr.strip())
         report["supervisor_stopped_normally"] = wait_until(
-            lambda: unit_inactive(systemctl, supervisor_unit)
-            and not process_alive(supervisor_pid),
+            lambda: unit_inactive(systemctl, supervisor_unit) and not process_alive(supervisor_pid),
             15,
         )
         report["worker_b_stopped_with_supervisor"] = wait_until(
-            lambda: unit_inactive(systemctl, worker_b_unit)
-            and not process_alive(worker_b_pid),
+            lambda: unit_inactive(systemctl, worker_b_unit) and not process_alive(worker_b_pid),
             15,
         )
         report["worker_b_child_gone"] = wait_until(
