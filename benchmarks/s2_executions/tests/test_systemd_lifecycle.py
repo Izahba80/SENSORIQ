@@ -259,6 +259,51 @@ def test_systemd_lifecycle_reads_cgroup_processes_and_memory(tmp_path: Path) -> 
     assert lifecycle.memory_usage_mb() == 3.0
 
 
+def test_systemd_lifecycle_counts_processes_in_nested_cgroups(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    nested = root / "nested"
+    deeper = nested / "deeper"
+    deeper.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("4123\\n", encoding="ascii")
+    (nested / "cgroup.procs").write_text("4124\\n", encoding="ascii")
+    (deeper / "cgroup.procs").write_text("4125\\n4126\\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    assert lifecycle.active_processes() == 4
+
+
+def test_systemd_lifecycle_rejects_missing_root_cgroup_procs(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    root.mkdir(parents=True)
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+        lifecycle.active_processes()
+
+
+def test_systemd_lifecycle_rejects_missing_nested_cgroup_procs(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    nested = root / "nested"
+    nested.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("4123\\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+        lifecycle.active_processes()
+
+
+def test_systemd_lifecycle_rejects_invalid_pid_in_nested_cgroup(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    nested = root / "nested"
+    nested.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("4123\\n", encoding="ascii")
+    (nested / "cgroup.procs").write_text("not-a-pid\\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs invalide"):
+        lifecycle.active_processes()
+
+
 def test_systemd_lifecycle_rejects_malformed_properties(tmp_path: Path) -> None:
     runner = FakeRunner(["MainPID=1"])
     lifecycle = make_lifecycle(tmp_path, runner)
