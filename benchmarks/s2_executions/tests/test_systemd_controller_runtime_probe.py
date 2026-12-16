@@ -111,3 +111,32 @@ def test_cleanup_failure_sets_reason_when_probe_has_no_prior_reason() -> None:
 
     assert report["status"] == "FAILED"
     assert report["reason"] == "systemd probe cleanup failed: stop worker.service: timeout"
+
+
+def test_cleanup_failure_forces_nonzero_probe_exit_and_preserves_diagnostics() -> None:
+    report: dict[str, object] = {
+        "status": "AVAILABLE",
+        "reason": "worker lifecycle checks passed",
+    }
+
+    exit_code, preserve_diagnostics = probe.finalize_cleanup(
+        report,
+        0,
+        ["stop worker.service: timeout"],
+    )
+
+    assert exit_code == 1
+    assert preserve_diagnostics is True
+    assert report["status"] == "FAILED"
+    assert "systemd probe cleanup failed" in str(report["reason"])
+
+
+def test_successful_cleanup_preserves_probe_exit_code() -> None:
+    report: dict[str, object] = {"status": "AVAILABLE"}
+
+    exit_code, preserve_diagnostics = probe.finalize_cleanup(report, 0, [])
+
+    assert exit_code == 0
+    assert preserve_diagnostics is False
+    assert report["status"] == "AVAILABLE"
+
