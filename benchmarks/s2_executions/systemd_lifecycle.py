@@ -57,8 +57,11 @@ class SystemdServiceWorkerLifecycle:
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     )
+
+    _ACTIVE_STATES = {"active", "activating", "deactivating"}
 
     def __init__(
         self,
@@ -135,6 +138,26 @@ class SystemdServiceWorkerLifecycle:
                 f"propriétés invalides pour {self.unit_name}: {error}"
             ) from error
 
+    @staticmethod
+    def _terminal_returncode(properties: SystemdUnitProperties) -> int:
+        """Translate systemd's CLD_* result into subprocess/Popen return-code form."""
+        if properties.exec_main_code == 1:  # CLD_EXITED
+            return properties.exec_main_status
+        if properties.exec_main_code in {2, 3}:  # CLD_KILLED or CLD_DUMPED
+            if properties.exec_main_status <= 0:
+                raise SystemdCommandError(
+                    "ExecMainStatus doit être un numéro de signal positif"
+                )
+            return -properties.exec_main_status
+        if properties.exec_main_code == 0:
+            raise SystemdCommandError(
+                f"{properties.unit_name if hasattr(properties, 'unit_name') else 'unité systemd'}: "
+                "ExecMainCode=0 indique qu'aucun code de terminaison exploitable n'est disponible"
+            )
+        raise SystemdCommandError(
+            f"ExecMainCode systemd non pris en charge: {properties.exec_main_code}"
+        )
+
     @property
     def pid(self) -> int:
         return self._properties().main_pid
@@ -142,22 +165,25 @@ class SystemdServiceWorkerLifecycle:
     @property
     def returncode(self) -> int | None:
         properties = self._properties()
-        if properties.active_state in {"active", "activating", "deactivating"}:
+        if properties.active_state in self._ACTIVE_STATES:
             return None
-        return properties.exec_main_status
+        return self._terminal_returncode(properties)
 
     def alive(self) -> bool:
         properties = self._properties()
         return properties.active_state == "active" and properties.sub_state in {"running", "start"}
 
     def wait(self, timeout: float | None = None) -> int:
-        deadline = self._monotonic() + (
-            self.command_timeout if timeout is None else max(timeout, 0.0)
-        )
+        # Like subprocess.Popen.wait(), timeout=None has no overall deadline.
+        # Each individual systemctl invocation remains bounded by command_timeout.
+        deadline = None if timeout is None else self._monotonic() + max(timeout, 0.0)
         while True:
             properties = self._properties()
-            if properties.active_state in {"inactive", "failed"}:
-                return properties.exec_main_status
+            if properties.active_state not in self._ACTIVE_STATES:
+                return self._terminal_returncode(properties)
+            if deadline is None:
+                self._sleep(self.poll_interval)
+                continue
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(self.unit_name, timeout)
