@@ -81,6 +81,26 @@ def show_properties(systemctl: str, unit: str, *names: str) -> dict[str, str]:
     return values
 
 
+def verify_worker_timeout_properties(systemctl: str, unit: str) -> dict[str, str]:
+    """Verify the effective timeout properties loaded by the systemd manager."""
+    expected = {
+        "JobTimeoutUSec": "10s",
+        "JobRunningTimeoutUSec": "15s",
+        "TimeoutStartUSec": "15s",
+    }
+    actual = show_properties(systemctl, unit, *expected)
+    mismatches = {
+        name: {"expected": value, "actual": actual[name]}
+        for name, value in expected.items()
+        if actual[name] != value
+    }
+    if mismatches:
+        raise RuntimeError(
+            f"effective systemd timeout properties mismatch for {unit}: {mismatches}"
+        )
+    return actual
+
+
 def unit_inactive(systemctl: str, unit: str) -> bool:
     try:
         state = show_properties(systemctl, unit, "ActiveState")["ActiveState"]
@@ -277,6 +297,9 @@ def main() -> int:
         active_units.append(worker_a_unit)
         created_units.append(worker_a_unit)
         report["worker_a_started"] = True
+        report["worker_a_timeout_properties"] = verify_worker_timeout_properties(
+            systemctl, worker_a_unit
+        )
         worker_b = controller.start_worker(
             unit_name=worker_b_unit,
             supervisor_unit=supervisor_unit,
@@ -286,6 +309,9 @@ def main() -> int:
         active_units.append(worker_b_unit)
         created_units.append(worker_b_unit)
         report["worker_b_started"] = True
+        report["worker_b_timeout_properties"] = verify_worker_timeout_properties(
+            systemctl, worker_b_unit
+        )
 
         if not wait_until(
             lambda: worker_a_marker.exists() and worker_b_marker.exists(),
