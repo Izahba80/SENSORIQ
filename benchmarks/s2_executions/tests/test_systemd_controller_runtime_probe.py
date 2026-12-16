@@ -27,6 +27,7 @@ def test_cleanup_stops_active_units_then_resets_all_terminal_units(
         "unit_inactive",
         lambda _systemctl, unit: unit in terminal,
     )
+    monkeypatch.setattr(probe, "unit_loaded", lambda _systemctl, _unit: True)
 
     errors = probe.cleanup_units(
         "systemctl",
@@ -51,6 +52,7 @@ def test_cleanup_does_not_reset_a_unit_that_remains_active(monkeypatch) -> None:
 
     monkeypatch.setattr(probe, "run", fake_run)
     monkeypatch.setattr(probe, "unit_inactive", lambda _systemctl, _unit: False)
+    monkeypatch.setattr(probe, "unit_loaded", lambda _systemctl, _unit: True)
 
     errors = probe.cleanup_units(
         "systemctl",
@@ -60,3 +62,25 @@ def test_cleanup_does_not_reset_a_unit_that_remains_active(monkeypatch) -> None:
 
     assert errors == ["reset-failed skipped for non-terminal unit worker.service"]
     assert calls == [["systemctl", "--user", "stop", "worker.service"]]
+
+
+
+def test_cleanup_skips_reset_for_transient_units_already_unloaded(monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], timeout: float = 10.0):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(probe, "run", fake_run)
+    monkeypatch.setattr(probe, "unit_inactive", lambda _systemctl, _unit: True)
+    monkeypatch.setattr(probe, "unit_loaded", lambda _systemctl, _unit: False)
+
+    errors = probe.cleanup_units(
+        "systemctl",
+        [],
+        ["worker-a.service", "worker-b.service"],
+    )
+
+    assert errors == []
+    assert calls == []
