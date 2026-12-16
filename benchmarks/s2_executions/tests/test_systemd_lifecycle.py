@@ -264,9 +264,9 @@ def test_systemd_lifecycle_counts_processes_in_nested_cgroups(tmp_path: Path) ->
     nested = root / "nested"
     deeper = nested / "deeper"
     deeper.mkdir(parents=True)
-    (root / "cgroup.procs").write_text("4123\\n", encoding="ascii")
-    (nested / "cgroup.procs").write_text("4124\\n", encoding="ascii")
-    (deeper / "cgroup.procs").write_text("4125\\n4126\\n", encoding="ascii")
+    (root / "cgroup.procs").write_text("4123\n", encoding="ascii")
+    (nested / "cgroup.procs").write_text("4124\n", encoding="ascii")
+    (deeper / "cgroup.procs").write_text("4125\n4126\n", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
     assert lifecycle.active_processes() == 4
@@ -285,7 +285,7 @@ def test_systemd_lifecycle_rejects_missing_nested_cgroup_procs(tmp_path: Path) -
     root = tmp_path / "cgroup" / CGROUP.lstrip("/")
     nested = root / "nested"
     nested.mkdir(parents=True)
-    (root / "cgroup.procs").write_text("4123\\n", encoding="ascii")
+    (root / "cgroup.procs").write_text("4123\n", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
     with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
@@ -296,8 +296,8 @@ def test_systemd_lifecycle_rejects_invalid_pid_in_nested_cgroup(tmp_path: Path) 
     root = tmp_path / "cgroup" / CGROUP.lstrip("/")
     nested = root / "nested"
     nested.mkdir(parents=True)
-    (root / "cgroup.procs").write_text("4123\\n", encoding="ascii")
-    (nested / "cgroup.procs").write_text("not-a-pid\\n", encoding="ascii")
+    (root / "cgroup.procs").write_text("4123\n", encoding="ascii")
+    (nested / "cgroup.procs").write_text("not-a-pid\n", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
     with pytest.raises(SystemdCommandError, match="cgroup.procs invalide"):
