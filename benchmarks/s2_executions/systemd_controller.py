@@ -39,6 +39,7 @@ class SystemdWorkerController:
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     )
 
