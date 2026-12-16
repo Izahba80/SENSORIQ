@@ -183,6 +183,18 @@ def record_cleanup_failure(
         report["reason"] = cleanup_reason
 
 
+def finalize_cleanup(
+    report: dict[str, object],
+    exit_code: int,
+    cleanup_errors: list[str],
+) -> tuple[int, bool]:
+    """Apply cleanup failures to the probe result and preserve diagnostics."""
+    if not cleanup_errors:
+        return exit_code, False
+    record_cleanup_failure(report, cleanup_errors)
+    return 1, True
+
+
 def emit(report: dict[str, object], exit_code: int) -> int:
     print("SYSTEMD_WORKER_CONTROLLER_PROBE")
     print(json.dumps(report, indent=2, sort_keys=True))
@@ -488,9 +500,8 @@ def main() -> int:
         exit_code = 1
     finally:
         cleanup_errors = cleanup_units(systemctl, active_units, created_units)
-        if cleanup_errors:
-            record_cleanup_failure(report, cleanup_errors)
-            exit_code = 1
+        exit_code, cleanup_failed = finalize_cleanup(report, exit_code, cleanup_errors)
+        if cleanup_failed:
             preserve_diagnostics = True
         if preserve_diagnostics:
             report["diagnostic_directory"] = str(root)
