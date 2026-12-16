@@ -89,6 +89,38 @@ def unit_inactive(systemctl: str, unit: str) -> bool:
     return state in {"inactive", "failed"}
 
 
+def cleanup_units(
+    systemctl: str,
+    active_units: list[str],
+    created_units: list[str],
+) -> list[str]:
+    """Stop remaining probe units, then clear failed states for inactive units."""
+    errors: list[str] = []
+    for unit in reversed(active_units):
+        try:
+            result = run([systemctl, "--user", "stop", unit], timeout=15)
+        except (OSError, subprocess.SubprocessError) as error:
+            errors.append(f"stop {unit}: {error}")
+            continue
+        if result.returncode != 0 and not unit_inactive(systemctl, unit):
+            errors.append(f"stop {unit}: {result.stderr.strip() or result.returncode}")
+
+    for unit in reversed(created_units):
+        if not unit_inactive(systemctl, unit):
+            errors.append(f"reset-failed skipped for non-terminal unit {unit}")
+            continue
+        try:
+            result = run([systemctl, "--user", "reset-failed", unit], timeout=15)
+        except (OSError, subprocess.SubprocessError) as error:
+            errors.append(f"reset-failed {unit}: {error}")
+            continue
+        if result.returncode != 0:
+            errors.append(
+                f"reset-failed {unit}: {result.stderr.strip() or result.returncode}"
+            )
+    return errors
+
+
 def emit(report: dict[str, object], exit_code: int) -> int:
     print("SYSTEMD_WORKER_CONTROLLER_PROBE")
     print(json.dumps(report, indent=2, sort_keys=True))
@@ -140,6 +172,7 @@ def main() -> int:
     worker_b_marker = root / "worker-b.json"
     preserve_diagnostics = True
     active_units: list[str] = []
+    created_units: list[str] = []
 
     supervisor_file.write_text(
         textwrap.dedent(
@@ -201,6 +234,7 @@ def main() -> int:
         if started.returncode != 0:
             raise RuntimeError("cannot start test supervisor: " + started.stderr.strip())
         active_units.append(supervisor_unit)
+        created_units.append(supervisor_unit)
         if not wait_until(supervisor_marker.exists, 15):
             raise RuntimeError("test supervisor did not publish its PID")
         supervisor_pid = int(supervisor_marker.read_text(encoding="utf-8"))
@@ -231,6 +265,7 @@ def main() -> int:
             memory_max_bytes=MEMORY_LIMIT_BYTES,
         )
         active_units.append(worker_a_unit)
+        created_units.append(worker_a_unit)
         report["worker_a_started"] = True
         worker_b = controller.start_worker(
             unit_name=worker_b_unit,
@@ -239,6 +274,7 @@ def main() -> int:
             memory_max_bytes=MEMORY_LIMIT_BYTES,
         )
         active_units.append(worker_b_unit)
+        created_units.append(worker_b_unit)
         report["worker_b_started"] = True
 
         if not wait_until(
@@ -371,8 +407,11 @@ def main() -> int:
         report["reason"] = f"{type(error).__name__}: {error}"
         return emit(report, 1)
     finally:
-        for unit in reversed(active_units):
-            run([systemctl, "--user", "stop", unit], timeout=15)
+        cleanup_errors = cleanup_units(systemctl, active_units, created_units)
+        if cleanup_errors:
+            print("Probe cleanup warnings:")
+            for cleanup_error in cleanup_errors:
+                print(f"- {cleanup_error}")
         if preserve_diagnostics:
             report["diagnostic_directory"] = str(root)
             print(f"Diagnostic files retained at: {root}")
