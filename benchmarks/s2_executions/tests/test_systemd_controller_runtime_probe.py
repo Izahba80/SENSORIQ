@@ -83,3 +83,32 @@ def test_cleanup_skips_reset_for_transient_units_already_unloaded(monkeypatch) -
 
     assert errors == []
     assert calls == []
+
+
+
+def test_cleanup_failure_overrides_available_probe_result() -> None:
+    report: dict[str, object] = {
+        "status": "AVAILABLE",
+        "reason": "worker lifecycle checks passed",
+    }
+
+    probe.record_cleanup_failure(
+        report,
+        ["stop worker.service: access denied", "reset-failed supervisor.service: timeout"],
+    )
+
+    assert report["status"] == "FAILED"
+    assert report["reason"] == (
+        "worker lifecycle checks passed; systemd probe cleanup failed: "
+        "stop worker.service: access denied; "
+        "reset-failed supervisor.service: timeout"
+    )
+
+
+def test_cleanup_failure_sets_reason_when_probe_has_no_prior_reason() -> None:
+    report: dict[str, object] = {"status": "FAILED"}
+
+    probe.record_cleanup_failure(report, ["stop worker.service: timeout"])
+
+    assert report["status"] == "FAILED"
+    assert report["reason"] == "systemd probe cleanup failed: stop worker.service: timeout"
