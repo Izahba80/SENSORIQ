@@ -128,12 +128,21 @@ class FakeRunner:
         raise AssertionError(f"unexpected unit: {unit_name}")
 
 
-def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
+def prepare_cgroup(
+    tmp_path: Path,
+    *,
+    main_pid: int = MAIN_PID,
+    populated: int = 1,
+) -> None:
     cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
     cgroup_dir.mkdir(parents=True)
     (cgroup_dir / "memory.max").write_text(str(MEMORY_LIMIT), encoding="ascii")
     (cgroup_dir / "memory.swap.max").write_text("0", encoding="ascii")
     (cgroup_dir / "cgroup.procs").write_text(f"{main_pid}\n", encoding="ascii")
+    (cgroup_dir / "cgroup.events").write_text(
+        f"populated {populated}\nfrozen 0\n",
+        encoding="ascii",
+    )
     proc_dir = tmp_path / "proc" / str(main_pid)
     proc_dir.mkdir(parents=True)
     (proc_dir / "cgroup").write_text(f"0::{WORKER_CGROUP}\n", encoding="utf-8")
@@ -191,7 +200,7 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
 def test_controller_stops_unit_when_worker_properties_are_unsafe(
     tmp_path: Path,
 ) -> None:
-    prepare_cgroup(tmp_path)
+    prepare_cgroup(tmp_path, populated=0)
     runner = FakeRunner(worker_outputs=[worker_properties(kill_mode="process")])
     controller = make_controller(tmp_path, runner)
 
@@ -210,7 +219,7 @@ def test_controller_stops_unit_when_worker_properties_are_unsafe(
 def test_controller_rejects_worker_when_swap_limit_is_not_zero(
     tmp_path: Path,
 ) -> None:
-    prepare_cgroup(tmp_path)
+    prepare_cgroup(tmp_path, populated=0)
     runner = FakeRunner(worker_outputs=[worker_properties(memory_swap_max=MEMORY_LIMIT)])
     controller = make_controller(tmp_path, runner)
 
@@ -228,7 +237,7 @@ def test_controller_rejects_worker_when_swap_limit_is_not_zero(
 def test_controller_rejects_main_pid_outside_worker_cgroup(
     tmp_path: Path,
 ) -> None:
-    prepare_cgroup(tmp_path, main_pid=9999)
+    prepare_cgroup(tmp_path, main_pid=9999, populated=0)
     runner = FakeRunner()
     controller = make_controller(tmp_path, runner)
 
@@ -274,7 +283,7 @@ def test_controller_rejects_inconsistent_supervisor_substate(
 def test_controller_rejects_active_worker_with_non_running_substate(
     tmp_path: Path,
 ) -> None:
-    prepare_cgroup(tmp_path)
+    prepare_cgroup(tmp_path, populated=0)
     runner = FakeRunner(worker_outputs=[worker_properties(sub_state="start")])
     controller = make_controller(tmp_path, runner)
 
@@ -311,7 +320,7 @@ def test_controller_rejects_inactive_supervisor_before_starting_worker(
 def test_controller_cleans_up_when_systemd_run_times_out_ambiguously(
     tmp_path: Path,
 ) -> None:
-    prepare_cgroup(tmp_path)
+    prepare_cgroup(tmp_path, populated=0)
     runner = FakeRunner(systemd_run_timeout=True)
     controller = make_controller(tmp_path, runner)
 
@@ -337,7 +346,7 @@ def test_controller_cleans_up_when_systemd_run_times_out_ambiguously(
 def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
     tmp_path: Path,
 ) -> None:
-    prepare_cgroup(tmp_path)
+    prepare_cgroup(tmp_path, populated=0)
     runner = FakeRunner(
         systemd_run_timeout=True,
         systemctl_stop_returncode=1,
@@ -361,6 +370,22 @@ def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
         "--no-pager",
         "--property=ActiveState",
     ] in runner.calls
+
+
+def test_controller_fails_closed_when_terminal_unit_cgroup_is_still_populated(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path, populated=1)
+    runner = FakeRunner(worker_outputs=[worker_properties(kill_mode="process")])
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="cgroup worker encore peuplé"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
 
 
 def test_controller_does_not_cleanup_when_systemd_run_rejects_creation(
