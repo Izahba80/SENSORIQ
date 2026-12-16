@@ -57,6 +57,26 @@ def process_alive(pid: int) -> bool:
     return state != "Z"
 
 
+def cgroup_is_empty(control_group: str) -> bool:
+    """Verify the worker cgroup has no remaining processes."""
+    if not control_group.startswith("/") or ".." in control_group.split("/"):
+        return False
+    cgroup_dir = pathlib.Path("/sys/fs/cgroup") / control_group.lstrip("/")
+    events_path = cgroup_dir / "cgroup.events"
+    try:
+        output = events_path.read_text(encoding="ascii")
+    except FileNotFoundError:
+        return not cgroup_dir.exists()
+    except OSError:
+        return False
+    populated = [
+        line.partition(" ")[2]
+        for line in output.splitlines()
+        if line.startswith("populated ")
+    ]
+    return len(populated) == 1 and populated[0] == "0"
+
+
 def show_properties(systemctl: str, unit: str, *names: str) -> dict[str, str]:
     result = run(
         [
@@ -376,6 +396,10 @@ def main() -> int:
             lambda: not process_alive(child_a_pid),
             15,
         )
+        report["worker_a_cgroup_empty_after_stop"] = wait_until(
+            lambda: cgroup_is_empty(worker_a.control_group),
+            15,
+        )
         report["worker_b_survived_worker_a_stop"] = (
             worker_b.alive() and process_alive(worker_b_pid) and process_alive(child_b_pid)
         )
@@ -387,6 +411,7 @@ def main() -> int:
                 "worker_a_stopped_independently",
                 "worker_a_gone",
                 "worker_a_child_gone",
+                "worker_a_cgroup_empty_after_stop",
                 "worker_b_survived_worker_a_stop",
             )
         ):
@@ -411,6 +436,10 @@ def main() -> int:
             lambda: not process_alive(child_b_pid),
             15,
         )
+        report["worker_b_cgroup_empty_after_supervisor_sigkill"] = wait_until(
+            lambda: cgroup_is_empty(worker_b.control_group),
+            15,
+        )
         active_units.remove(worker_b_unit)
         active_units.remove(supervisor_unit)
 
@@ -427,6 +456,7 @@ def main() -> int:
             "worker_a_child_gone",
             "worker_b_gone",
             "worker_b_child_gone",
+            "worker_b_cgroup_empty_after_supervisor_sigkill",
         )
         if all(report.get(key) is True for key in required):
             report["status"] = "AVAILABLE"
