@@ -60,6 +60,7 @@ def worker_properties(
             f"BindsTo={binds_to}",
             f"After={after}",
             f"Result={result}",
+            "ExecMainCode=1",
             f"ExecMainStatus={exit_status}",
         )
     )
@@ -165,6 +166,10 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     )
 
     assert lifecycle.pid == MAIN_PID
+    worker_show_call = next(
+        call for call in runner.calls if call[:4] == ["systemctl", "--user", "show", WORKER]
+    )
+    assert "--property=ExecMainCode" in worker_show_call
     start_call = next(call for call in runner.calls if call[0] == "systemd-run")
     assert start_call[:2] == ["systemd-run", "--user"]
     assert "--no-block" in start_call
@@ -228,6 +233,52 @@ def test_controller_rejects_main_pid_outside_worker_cgroup(
     controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="MainPID absent"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+@pytest.mark.parametrize(
+    ("active_state", "sub_state"),
+    [("active", "start"), ("active", "exited"), ("active", "dead")],
+)
+def test_controller_rejects_inconsistent_supervisor_substate(
+    tmp_path: Path,
+    active_state: str,
+    sub_state: str,
+) -> None:
+    runner = FakeRunner(
+        supervisor_output=supervisor_properties(
+            active_state=active_state,
+            sub_state=sub_state,
+        )
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="superviseur non active"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert not any(call[0] == "systemd-run" for call in runner.calls)
+
+
+def test_controller_rejects_active_worker_with_non_running_substate(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(worker_outputs=[worker_properties(sub_state="start")])
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="unité non active"):
         controller.start_worker(
             unit_name=WORKER,
             supervisor_unit=SUPERVISOR,

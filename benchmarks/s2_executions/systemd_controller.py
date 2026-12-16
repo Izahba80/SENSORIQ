@@ -39,6 +39,7 @@ class SystemdWorkerController:
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     )
 
@@ -128,10 +129,7 @@ class SystemdWorkerController:
             supervisor_unit,
             ("ActiveState", "SubState", "ControlGroup"),
         )
-        if values["ActiveState"] != "active" or values["SubState"] not in {
-            "running",
-            "start",
-        }:
+        if values["ActiveState"] != "active" or values["SubState"] != "running":
             raise SystemdCommandError(
                 f"unité superviseur non active: {values['ActiveState']}/{values['SubState']}"
             )
@@ -273,10 +271,12 @@ class SystemdWorkerController:
             deadline = self._monotonic() + self.startup_timeout
             while True:
                 properties = self._worker_properties(unit_name)
-                if properties.active_state == "active" and properties.sub_state in {
-                    "running",
-                    "start",
-                }:
+                if properties.active_state == "active":
+                    if properties.sub_state != "running":
+                        raise SystemdCommandError(
+                            f"unité non active pour un worker Type=exec: "
+                            f"{properties.active_state}/{properties.sub_state}"
+                        )
                     validate_worker_properties(
                         properties,
                         expected_supervisor_unit=supervisor_unit,
@@ -291,6 +291,7 @@ class SystemdWorkerController:
                     return SystemdServiceWorkerLifecycle(
                         unit_name,
                         properties.control_group,
+                        main_pid=properties.main_pid,
                         expected_supervisor_unit=supervisor_unit,
                         expected_memory_max_bytes=memory_max_bytes,
                         runner=self.runner,

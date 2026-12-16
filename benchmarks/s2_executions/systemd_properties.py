@@ -28,6 +28,7 @@ class SystemdUnitProperties:
     binds_to: frozenset[str]
     after: frozenset[str]
     result: str
+    exec_main_code: int
     exec_main_status: int
 
 
@@ -43,6 +44,7 @@ _REQUIRED_PROPERTIES = frozenset(
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     }
 )
@@ -106,6 +108,7 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
         binds_to=frozenset(values["BindsTo"].split()),
         after=frozenset(values["After"].split()),
         result=values["Result"],
+        exec_main_code=_positive_or_zero_int("ExecMainCode", values["ExecMainCode"]),
         exec_main_status=_positive_or_zero_int("ExecMainStatus", values["ExecMainStatus"]),
     )
 
@@ -121,10 +124,7 @@ def validate_worker_properties(
     failures: list[str] = []
     if properties.main_pid <= 0:
         failures.append("MainPID est nul")
-    if properties.active_state != "active" or properties.sub_state not in {
-        "running",
-        "start",
-    }:
+    if properties.active_state != "active" or properties.sub_state != "running":
         failures.append(
             f"unité non active (ActiveState={properties.active_state!r}, "
             f"SubState={properties.sub_state!r})"

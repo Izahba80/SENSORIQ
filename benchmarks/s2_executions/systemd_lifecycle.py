@@ -11,7 +11,7 @@ import subprocess
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
@@ -57,14 +57,21 @@ class SystemdServiceWorkerLifecycle:
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     )
+
+    _ACTIVE_STATES: ClassVar[frozenset[str]] = frozenset(
+        {"active", "activating", "deactivating", "reloading"}
+    )
+    _TERMINAL_STATES: ClassVar[frozenset[str]] = frozenset({"inactive", "failed"})
 
     def __init__(
         self,
         unit_name: str,
         control_group: str,
         *,
+        main_pid: int,
         expected_supervisor_unit: str,
         expected_memory_max_bytes: int,
         runner: SystemdCommandRunner | None = None,
@@ -81,12 +88,15 @@ class SystemdServiceWorkerLifecycle:
             raise ValueError("control_group doit être un chemin cgroup absolu sûr")
         if not expected_supervisor_unit.endswith(".service") or "/" in expected_supervisor_unit:
             raise ValueError("expected_supervisor_unit doit être un nom .service simple")
+        if main_pid <= 0:
+            raise ValueError("main_pid doit être strictement positif")
         if expected_memory_max_bytes <= 0:
             raise ValueError("expected_memory_max_bytes doit être strictement positif")
         if command_timeout <= 0 or poll_interval <= 0:
             raise ValueError("les délais doivent être strictement positifs")
         self.unit_name = unit_name
         self.control_group = control_group
+        self._main_pid = main_pid
         self.expected_supervisor_unit = expected_supervisor_unit
         self.expected_memory_max_bytes = expected_memory_max_bytes
         self.runner = runner or SubprocessSystemdRunner()
@@ -119,10 +129,12 @@ class SystemdServiceWorkerLifecycle:
                 raise SystemdPropertyError(
                     "ControlGroup retourné par systemd différent du cgroup configuré"
                 )
-            if properties.active_state == "active" and properties.sub_state in {
-                "running",
-                "start",
-            }:
+            if properties.active_state == "active":
+                if properties.sub_state != "running":
+                    raise SystemdPropertyError(
+                        "ActiveState=active incohérent avec "
+                        f"SubState={properties.sub_state!r} pour un worker Type=exec"
+                    )
                 validate_worker_properties(
                     properties,
                     expected_supervisor_unit=self.expected_supervisor_unit,
@@ -135,29 +147,66 @@ class SystemdServiceWorkerLifecycle:
                 f"propriétés invalides pour {self.unit_name}: {error}"
             ) from error
 
+    @staticmethod
+    def _terminal_returncode(properties: SystemdUnitProperties) -> int:
+        """Translate systemd's CLD_* result into subprocess/Popen return-code form."""
+        if properties.exec_main_code == 1:  # CLD_EXITED
+            return properties.exec_main_status
+        if properties.exec_main_code in {2, 3}:  # CLD_KILLED or CLD_DUMPED
+            if properties.exec_main_status <= 0:
+                raise SystemdCommandError("ExecMainStatus doit être un numéro de signal positif")
+            return -properties.exec_main_status
+        if properties.exec_main_code == 0:
+            raise SystemdCommandError(
+                "ExecMainCode=0 indique qu'aucun code de terminaison exploitable "
+                "n'est disponible pour l'unité systemd"
+            )
+        raise SystemdCommandError(
+            f"ExecMainCode systemd non pris en charge: {properties.exec_main_code}"
+        )
+
     @property
     def pid(self) -> int:
-        return self._properties().main_pid
+        """PID racine stable, conservé même après le passage de MainPID à zéro."""
+        return self._main_pid
 
     @property
     def returncode(self) -> int | None:
         properties = self._properties()
-        if properties.active_state in {"active", "activating", "deactivating"}:
+        if properties.active_state in self._ACTIVE_STATES:
             return None
-        return properties.exec_main_status
+        if properties.active_state in self._TERMINAL_STATES:
+            return self._terminal_returncode(properties)
+        raise SystemdCommandError(
+            f"ActiveState systemd inattendu pour {self.unit_name}: {properties.active_state!r}"
+        )
 
     def alive(self) -> bool:
         properties = self._properties()
-        return properties.active_state == "active" and properties.sub_state in {"running", "start"}
+        if properties.active_state in self._ACTIVE_STATES:
+            return True
+        if properties.active_state in self._TERMINAL_STATES:
+            return False
+        raise SystemdCommandError(
+            f"ActiveState systemd inattendu pour {self.unit_name}: {properties.active_state!r}"
+        )
 
     def wait(self, timeout: float | None = None) -> int:
-        deadline = self._monotonic() + (
-            self.command_timeout if timeout is None else max(timeout, 0.0)
-        )
+        # Like subprocess.Popen.wait(), timeout=None has no overall deadline.
+        # Each individual systemctl invocation remains bounded by command_timeout.
+        deadline = None if timeout is None else self._monotonic() + max(timeout, 0.0)
         while True:
             properties = self._properties()
-            if properties.active_state in {"inactive", "failed"}:
-                return properties.exec_main_status
+            if properties.active_state in self._TERMINAL_STATES:
+                return self._terminal_returncode(properties)
+            if properties.active_state not in self._ACTIVE_STATES:
+                raise SystemdCommandError(
+                    f"ActiveState systemd inattendu pour {self.unit_name}: "
+                    f"{properties.active_state!r}"
+                )
+            if deadline is None:
+                self._sleep(self.poll_interval)
+                continue
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(self.unit_name, timeout)
