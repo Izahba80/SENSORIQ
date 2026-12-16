@@ -46,6 +46,7 @@ def unit_properties(systemctl: str, unit: str) -> dict[str, str]:
             "--property=Result",
             "--property=ExecMainStatus",
             "--property=MemoryMax",
+            "--property=MemorySwapMax",
             "--property=ControlGroup",
         ]
     )
@@ -103,6 +104,7 @@ def main() -> int:
         "supervisor_started": False,
         "worker_started": False,
         "memory_max_verified": False,
+        "memory_swap_max_verified": False,
         "oom_event_observed": False,
         "oom_kill_observed": False,
         "systemd_oom_kill_confirmed": False,
@@ -215,12 +217,18 @@ def main() -> int:
 
         cgroup_dir = pathlib.Path("/sys/fs/cgroup") / worker.control_group.lstrip("/")
         memory_max_path = cgroup_dir / "memory.max"
+        memory_swap_max_path = cgroup_dir / "memory.swap.max"
         memory_events_path = cgroup_dir / "memory.events"
         memory_max = memory_max_path.read_text(encoding="ascii").strip()
+        memory_swap_max = memory_swap_max_path.read_text(encoding="ascii").strip()
         if memory_max != str(MEMORY_LIMIT_BYTES):
             raise RuntimeError(f"unexpected memory.max: {memory_max}")
+        if memory_swap_max != "0":
+            raise RuntimeError(f"unexpected memory.swap.max: {memory_swap_max}")
         report["memory_max_bytes"] = int(memory_max)
         report["memory_max_verified"] = True
+        report["memory_swap_max_bytes"] = int(memory_swap_max)
+        report["memory_swap_max_verified"] = True
         baseline_events = read_memory_events(memory_events_path)
         report["memory_events_baseline"] = baseline_events
 
@@ -290,8 +298,8 @@ def main() -> int:
 
         report["status"] = "AVAILABLE"
         report["reason"] = (
-            "The worker exceeded its 64 MiB cgroup limit, memory.events recorded "
-            "an OOM kill, and systemd reported the worker unit as oom-kill"
+            "The worker exceeded its 64 MiB cgroup limit with swap disabled, "
+            "memory.events recorded an OOM kill, and systemd reported the worker unit as oom-kill"
         )
         preserve_diagnostics = False
         return emit(report, 0)
