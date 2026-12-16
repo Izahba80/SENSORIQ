@@ -6,6 +6,7 @@ The scope is explicitly stopped in finally so a failed probe cannot leave them b
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -23,7 +24,9 @@ MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 
 def command(args: list[str], timeout: float = 8.0) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, check=False, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(  # noqa: S603
+        args, check=False, capture_output=True, text=True, timeout=timeout
+    )
 
 
 def process_gone(pid: int) -> bool:
@@ -101,7 +104,7 @@ def main() -> int:
                 json.dump({{"launcher_pid": os.getpid(), "client_pid": client.pid}}, stream)
             client.wait()
         """)
-        launcher = subprocess.Popen(
+        launcher = subprocess.Popen(  # noqa: S603
             [sys.executable, "-c", launcher_code],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -112,7 +115,7 @@ def main() -> int:
         child_pid: int | None = None
         try:
             ready = wait_until(
-                lambda: worker_file.exists() and launcher_file.exists() or error_file.exists(),
+                lambda: (worker_file.exists() and launcher_file.exists()) or error_file.exists(),
                 25,
             )
             if not ready:
@@ -198,7 +201,8 @@ def main() -> int:
             if all(report.get(key) is True for key in required):
                 report["status"] = "AVAILABLE"
                 report["reason"] = (
-                    "scope and all processes disappeared after launcher SIGKILL without explicit stop"
+                    "scope and all processes disappeared after launcher SIGKILL "
+                    "without explicit stop"
                 )
             else:
                 report["reason"] = (
@@ -211,10 +215,8 @@ def main() -> int:
             command([systemctl, "--user", "stop", unit], timeout=10)
             for pid in (client_pid, worker_pid, child_pid, launcher.pid):
                 if pid is not None and not process_gone(pid):
-                    try:
+                    with contextlib.suppress(psutil.Error, ProcessLookupError):
                         psutil.Process(pid).kill()
-                    except (psutil.Error, ProcessLookupError):
-                        pass
     return emit(report)
 
 
