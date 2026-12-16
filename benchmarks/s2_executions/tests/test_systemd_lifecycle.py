@@ -82,6 +82,19 @@ def test_systemd_lifecycle_reads_worker_identity_and_state(tmp_path: Path) -> No
     assert lifecycle.returncode is None
 
 
+@pytest.mark.parametrize("sub_state", ["exited", "dead", "start"])
+def test_systemd_lifecycle_rejects_inconsistent_active_substate(
+    tmp_path: Path, sub_state: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state="active", sub_state=sub_state)]),
+    )
+
+    with pytest.raises(SystemdCommandError, match="ActiveState=active incohérent"):
+        lifecycle.alive()
+
+
 @pytest.mark.parametrize("active_state", ["activating", "deactivating", "reloading"])
 def test_systemd_lifecycle_reports_transitional_states_as_alive(
     tmp_path: Path, active_state: str
