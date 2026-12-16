@@ -342,7 +342,11 @@ def test_controller_uses_one_deadline_for_stop_and_terminal_verification(
     cleanup_calls = [
         (call, timeout)
         for call, timeout in zip(runner.calls, runner.timeouts, strict=True)
-        if call[0] == "systemctl" and (call[2] == "stop" or call[2] == "show")
+        if call[0] == "systemctl"
+        and (
+            call[2] == "stop"
+            or (call[2] == "show" and call[3] == WORKER)
+        )
     ]
     assert [call[2] for call, _ in cleanup_calls] == ["stop", "show"]
     assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
