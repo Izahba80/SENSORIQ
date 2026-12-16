@@ -64,7 +64,6 @@ def test_cleanup_does_not_reset_a_unit_that_remains_active(monkeypatch) -> None:
     assert calls == [["systemctl", "--user", "stop", "worker.service"]]
 
 
-
 def test_cleanup_skips_reset_for_transient_units_already_unloaded(monkeypatch) -> None:
     calls: list[list[str]] = []
 
