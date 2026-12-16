@@ -68,6 +68,7 @@ class SystemdServiceWorkerLifecycle:
         unit_name: str,
         control_group: str,
         *,
+        main_pid: int,
         expected_supervisor_unit: str,
         expected_memory_max_bytes: int,
         runner: SystemdCommandRunner | None = None,
@@ -84,12 +85,15 @@ class SystemdServiceWorkerLifecycle:
             raise ValueError("control_group doit être un chemin cgroup absolu sûr")
         if not expected_supervisor_unit.endswith(".service") or "/" in expected_supervisor_unit:
             raise ValueError("expected_supervisor_unit doit être un nom .service simple")
+        if main_pid <= 0:
+            raise ValueError("main_pid doit être strictement positif")
         if expected_memory_max_bytes <= 0:
             raise ValueError("expected_memory_max_bytes doit être strictement positif")
         if command_timeout <= 0 or poll_interval <= 0:
             raise ValueError("les délais doivent être strictement positifs")
         self.unit_name = unit_name
         self.control_group = control_group
+        self._main_pid = main_pid
         self.expected_supervisor_unit = expected_supervisor_unit
         self.expected_memory_max_bytes = expected_memory_max_bytes
         self.runner = runner or SubprocessSystemdRunner()
@@ -158,7 +162,8 @@ class SystemdServiceWorkerLifecycle:
 
     @property
     def pid(self) -> int:
-        return self._properties().main_pid
+        """PID racine stable, conservé même après le passage de MainPID à zéro."""
+        return self._main_pid
 
     @property
     def returncode(self) -> int | None:
