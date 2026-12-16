@@ -295,7 +295,7 @@ class SystemdWorkerController:
                 raise SystemdCommandError(f"expiration pendant l'arrêt de {unit_name}") from None
             values = self._show(
                 unit_name,
-                ("LoadState", "ActiveState"),
+                ("LoadState", "ActiveState", "ControlGroup"),
                 timeout=remaining,
             )
             if values["LoadState"] == "loaded" and values["ActiveState"] in {
