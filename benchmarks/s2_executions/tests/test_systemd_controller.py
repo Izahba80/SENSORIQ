@@ -133,7 +133,7 @@ class FakeRunner:
                     if len(self.worker_load_states) > 1
                     else self.worker_load_states[0]
                 )
-                output = f"LoadState={load_state}\\n{output}"
+                output = f"LoadState={load_state}\n{output}"
             return subprocess.CompletedProcess(command, 0, output, "")
         raise AssertionError(f"unexpected unit: {unit_name}")
 
