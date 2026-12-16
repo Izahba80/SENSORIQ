@@ -128,11 +128,14 @@ def unit_inactive(systemctl: str, unit: str) -> bool:
 
 
 def unit_loaded(systemctl: str, unit: str) -> bool:
-    """Return whether systemd still has the transient unit loaded."""
-    try:
-        state = show_properties(systemctl, unit, "LoadState")["LoadState"]
-    except (OSError, RuntimeError, subprocess.SubprocessError):
-        return False
+    """Return whether systemd still has the transient unit loaded.
+
+    Query failures deliberately propagate: an unknown load state must never
+    be treated as proof that systemd has unloaded the unit.
+    """
+    state = show_properties(systemctl, unit, "LoadState")["LoadState"]
+    if state not in {"loaded", "not-found"}:
+        raise RuntimeError(f"unexpected LoadState for {unit}: {state!r}")
     return state == "loaded"
 
 
@@ -156,7 +159,12 @@ def cleanup_units(
         if not unit_inactive(systemctl, unit):
             errors.append(f"reset-failed skipped for non-terminal unit {unit}")
             continue
-        if not unit_loaded(systemctl, unit):
+        try:
+            loaded = unit_loaded(systemctl, unit)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            errors.append(f"load-state {unit}: {error}")
+            continue
+        if not loaded:
             # systemd automatically unloaded the transient unit after it stopped.
             continue
         try:
