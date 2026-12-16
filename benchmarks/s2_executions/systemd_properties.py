@@ -94,9 +94,7 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
     memory_max = _optional_limit("MemoryMax", values["MemoryMax"])
     memory_swap_max = _optional_limit("MemorySwapMax", values["MemorySwapMax"])
     control_group = values["ControlGroup"]
-    if control_group and (
-        not control_group.startswith("/") or ".." in control_group.split("/")
-    ):
+    if control_group and (not control_group.startswith("/") or ".." in control_group.split("/")):
         raise SystemdPropertyError(f"ControlGroup invalide: {control_group!r}")
 
     return SystemdUnitProperties(
@@ -136,9 +134,7 @@ def validate_worker_properties(
         )
     if not properties.control_group:
         failures.append("ControlGroup est vide")
-    if expected_control_group is not None and (
-        properties.control_group != expected_control_group
-    ):
+    if expected_control_group is not None and (properties.control_group != expected_control_group):
         failures.append("ControlGroup ne correspond pas au cgroup attendu")
     if properties.kill_mode != "control-group":
         failures.append("KillMode n'est pas control-group")
@@ -151,6 +147,4 @@ def validate_worker_properties(
     if expected_supervisor_unit not in properties.after:
         failures.append("After ne référence pas le superviseur attendu")
     if failures:
-        raise SystemdPropertyError(
-            "validation du worker systemd refusée: " + "; ".join(failures)
-        )
+        raise SystemdPropertyError("validation du worker systemd refusée: " + "; ".join(failures))
