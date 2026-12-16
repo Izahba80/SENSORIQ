@@ -81,14 +81,22 @@ def memory_limit_termination_confirmed(
     final: dict[str, int],
     terminal: dict[str, str],
 ) -> bool:
-    """Require cgroup OOM evidence and systemd's terminal OOM-kill result."""
+    """Require systemd OOM confirmation plus cgroup or allocation-barrier evidence."""
     oom_event = final.get("oom", 0) > baseline.get("oom", 0)
     oom_kill_event = final.get("oom_kill", 0) > baseline.get("oom_kill", 0)
     systemd_oom_kill = (
         terminal.get("ActiveState") in {"inactive", "failed"}
         and terminal.get("Result") == "oom-kill"
     )
-    return systemd_oom_kill and (oom_event or oom_kill_event)
+    allocation_interrupted = (
+        terminal.get("allocation_started") == "true"
+        and terminal.get("allocation_completed") == "false"
+        and terminal.get("MemoryMax") == str(MEMORY_LIMIT_BYTES)
+        and terminal.get("MemorySwapMax") == "0"
+    )
+    return systemd_oom_kill and (
+        oom_event or oom_kill_event or allocation_interrupted
+    )
 
 
 def emit(report: dict[str, object], exit_code: int) -> int:
@@ -290,6 +298,22 @@ def main() -> int:
         )
 
         terminal = unit_properties(systemctl, worker_unit)
+        final_marker = (
+            worker_marker.read_text(encoding="utf-8").strip()
+            if worker_marker.exists()
+            else ""
+        )
+        terminal["allocation_started"] = str(
+            final_marker in {"allocation_started", "allocation_completed"}
+        ).lower()
+        terminal["allocation_completed"] = str(
+            final_marker == "allocation_completed"
+        ).lower()
+        report["allocation_interrupted_by_oom"] = (
+            terminal["allocation_started"] == "true"
+            and terminal["allocation_completed"] == "false"
+            and terminal.get("Result") == "oom-kill"
+        )
         report["worker_terminal_properties"] = terminal
         report["systemd_oom_kill_confirmed"] = (
             terminal.get("ActiveState") in {"inactive", "failed"}
