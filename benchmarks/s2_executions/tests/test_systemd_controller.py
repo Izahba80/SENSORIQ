@@ -60,6 +60,7 @@ def worker_properties(
             f"BindsTo={binds_to}",
             f"After={after}",
             f"Result={result}",
+            "ExecMainCode=1",
             f"ExecMainStatus={exit_status}",
         )
     )
