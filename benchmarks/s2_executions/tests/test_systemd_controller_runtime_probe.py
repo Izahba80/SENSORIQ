@@ -139,4 +139,3 @@ def test_successful_cleanup_preserves_probe_exit_code() -> None:
     assert exit_code == 0
     assert preserve_diagnostics is False
     assert report["status"] == "AVAILABLE"
-
