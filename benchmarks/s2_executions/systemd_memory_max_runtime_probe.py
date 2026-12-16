@@ -226,7 +226,10 @@ def main() -> int:
 
         ready_deadline = time.monotonic() + 15
         while time.monotonic() < ready_deadline:
-            if worker_marker.exists() and worker_marker.read_text(encoding="utf-8").strip() == "ready":
+            if (
+                worker_marker.exists()
+                and worker_marker.read_text(encoding="utf-8").strip() == "ready"
+            ):
                 break
             time.sleep(0.01)
         else:
