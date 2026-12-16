@@ -292,6 +292,7 @@ class SystemdWorkerController:
                     return SystemdServiceWorkerLifecycle(
                         unit_name,
                         properties.control_group,
+                        main_pid=properties.main_pid,
                         expected_supervisor_unit=supervisor_unit,
                         expected_memory_max_bytes=memory_max_bytes,
                         runner=self.runner,
