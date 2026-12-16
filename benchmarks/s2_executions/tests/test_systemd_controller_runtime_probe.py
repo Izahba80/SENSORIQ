@@ -165,4 +165,3 @@ def test_cleanup_reports_unknown_load_state_instead_of_assuming_unloaded(
 
     assert errors == ["load-state worker.service: systemctl show unavailable"]
     assert calls == []
-
