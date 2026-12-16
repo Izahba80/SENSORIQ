@@ -59,6 +59,13 @@ def test_parser_rejects_missing_required_property() -> None:
         parse_show_output(output)
 
 
+def test_parser_rejects_duplicate_property() -> None:
+    output = show_output() + "\nMainPID=9999"
+
+    with pytest.raises(SystemdPropertyError, match="dupliquée"):
+        parse_show_output(output)
+
+
 def test_parser_requires_exec_main_code() -> None:
     output = "\n".join(
         line for line in show_output().splitlines() if not line.startswith("ExecMainCode=")
