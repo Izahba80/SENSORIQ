@@ -124,10 +124,7 @@ def validate_worker_properties(
     failures: list[str] = []
     if properties.main_pid <= 0:
         failures.append("MainPID est nul")
-    if properties.active_state != "active" or properties.sub_state not in {
-        "running",
-        "start",
-    }:
+    if properties.active_state != "active" or properties.sub_state != "running":
         failures.append(
             f"unité non active (ActiveState={properties.active_state!r}, "
             f"SubState={properties.sub_state!r})"
