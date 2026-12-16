@@ -11,7 +11,7 @@ import subprocess
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
@@ -61,7 +61,7 @@ class SystemdServiceWorkerLifecycle:
         "ExecMainStatus",
     )
 
-    _ACTIVE_STATES = {"active", "activating", "deactivating"}
+    _ACTIVE_STATES: ClassVar[frozenset[str]] = frozenset(\n        {"active", "activating", "deactivating"}\n    )
 
     def __init__(
         self,
