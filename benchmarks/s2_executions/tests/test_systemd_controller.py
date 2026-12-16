@@ -343,9 +343,7 @@ def test_controller_fails_closed_if_timed_out_unit_never_appears(
             memory_max_bytes=MEMORY_LIMIT,
         )
 
-    assert not any(
-        call[0] == "systemctl" and call[2] == "stop" for call in runner.calls
-    )
+    assert not any(call[0] == "systemctl" and call[2] == "stop" for call in runner.calls)
 
 
 def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
