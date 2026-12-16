@@ -161,6 +161,10 @@ def main() -> int:
             from pathlib import Path
 
             marker = Path(sys.argv[1])
+            allocation_trigger = Path(sys.argv[2])
+            marker.write_text("ready", encoding="utf-8")
+            while not allocation_trigger.exists():
+                time.sleep(0.01)
             marker.write_text("allocation_started", encoding="utf-8")
             allocation = bytearray({MEMORY_ALLOCATION_BYTES})
             for offset in range(0, len(allocation), 4096):
@@ -206,7 +210,12 @@ def main() -> int:
         worker = controller.start_worker(
             unit_name=worker_unit,
             supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_script), str(worker_marker)),
+            command=(
+                sys.executable,
+                str(worker_script),
+                str(worker_marker),
+                str(root / "allocation.trigger"),
+            ),
             memory_max_bytes=MEMORY_LIMIT_BYTES,
         )
         active_units.append(worker_unit)
@@ -214,6 +223,14 @@ def main() -> int:
         report["worker_unit"] = worker_unit
         report["worker_pid"] = worker.pid
         report["worker_control_group"] = worker.control_group
+
+        ready_deadline = time.monotonic() + 15
+        while time.monotonic() < ready_deadline:
+            if worker_marker.exists() and worker_marker.read_text(encoding="utf-8").strip() == "ready":
+                break
+            time.sleep(0.01)
+        else:
+            raise RuntimeError("worker did not reach the allocation barrier")
 
         cgroup_dir = pathlib.Path("/sys/fs/cgroup") / worker.control_group.lstrip("/")
         memory_max_path = cgroup_dir / "memory.max"
@@ -231,6 +248,10 @@ def main() -> int:
         report["memory_swap_max_verified"] = True
         baseline_events = read_memory_events(memory_events_path)
         report["memory_events_baseline"] = baseline_events
+
+        # Release the worker only after both cgroup limits and baseline counters
+        # have been captured; otherwise a fast OOM can remove the cgroup first.
+        (root / "allocation.trigger").touch()
 
         deadline = time.monotonic() + 20
         latest_events = baseline_events
