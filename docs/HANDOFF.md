@@ -702,3 +702,27 @@ Le probe WSL2 a confirmé l'allocation effective de 128 MiB, mais a révélé un
 - Run `49666188194` sur `ac91391a697178907c6242d3b03c8c4f334d60bb` : Windows et Ubuntu échouent au contrôle `ruff format --check`. La cause est uniquement la mise en forme de trois appels `assertTrue/assertFalse` dans le test MemoryMax; le remplacement de `assert` a bien supprimé les violations S101.
 - PostgreSQL et diagnostic Linux parent-death sont verts. Audit npm, lint et build frontend sont verts sur les deux OS.
 - Format corrigé sur la branche, commit `7aef867fb67dfee5c9c95239ebf54ff8779a8b0c`. Attendre une CI complète verte avant de poursuivre la validation Python et WSL2.
+
+
+
+## Passation — preuve MemoryMax runtime validée — 16 décembre 2026
+
+### Résultats confirmés
+- HEAD du probe : `180bc700735b7e771dab11ddc6338e959fd89ca9`; dépôt WSL2 propre après `git pull --ff-only`.
+- `systemd_memory_max_runtime_probe.py` retourne `status=AVAILABLE`.
+- `MemoryMax=64 MiB` et `MemorySwapMax=0` sont tous deux vérifiés; `memory.swap.max=0`.
+- Le worker a commencé l'allocation de 128 MiB, mais ne l'a pas terminée.
+- systemd rapporte `ActiveState=failed`, `Result=oom-kill`, `ExecMainStatus=9`; le rapport confirme `worker_terminated_by_memory_limit=true`.
+- Le superviseur temporaire est arrêté.
+- Les compteurs `memory.events` sont nuls dans le rapport final parce que le cgroup a été supprimé; la preuve repose sur le marqueur d'allocation interrompue et l'état OOM terminal systemd, avec les deux limites vérifiées.
+
+### CI
+- CI #734, run `49819913081`, sur le commit `180bc700735b7e771dab11ddc6338e959fd89ca9` : succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux T-008).
+- Diagnostic parent-death #218, run `49819913086` : succès.
+
+### Étape suivante
+1. Reprendre l'audit architectural restant et traiter AUD-01 à AUD-06 un par un, sans raccorder prématurément le backend systemd à `Supervisor.spawn()`.
+2. Maintenir C9/C10 comme gates bloquants tant que la chaîne de production et ses scénarios de mort/cleanup ne sont pas démontrés.
+3. Après consolidation des constats et preuves, faire une revue finale de la branche et de sa CI avant toute proposition de merge.
+
+Le résultat MemoryMax est limité à l'environnement WSL2 testé. Le prototype systemd n'est toujours pas le backend de production; le chemin Popen/Windows Job Object reste inchangé. Aucun merge vers `main` sans approbation explicite.
