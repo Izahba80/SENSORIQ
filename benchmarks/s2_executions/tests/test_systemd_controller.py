@@ -191,6 +191,25 @@ def test_controller_stops_unit_when_worker_properties_are_unsafe(
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls
 
 
+
+def test_controller_rejects_worker_when_swap_limit_is_not_zero(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(worker_outputs=[worker_properties(memory_swap_max=MEMORY_LIMIT)])
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="memory.swap.max"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
 def test_controller_rejects_main_pid_outside_worker_cgroup(
     tmp_path: Path,
 ) -> None:
