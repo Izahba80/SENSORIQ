@@ -53,6 +53,7 @@ class SystemdServiceWorkerLifecycle:
         "ControlGroup",
         "KillMode",
         "MemoryMax",
+        "MemorySwapMax",
         "BindsTo",
         "After",
         "Result",
@@ -210,3 +211,4 @@ class SystemdServiceWorkerLifecycle:
 
     def close(self) -> None:
         """No local handles exist; intentionally does not stop or forget the unit."""
+}
