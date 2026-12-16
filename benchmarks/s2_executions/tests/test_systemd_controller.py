@@ -72,12 +72,19 @@ class FakeRunner:
         supervisor_output: str | None = None,
         worker_outputs: list[str] | None = None,
         systemd_run_returncode: int = 0,
+        systemd_run_timeout: bool = False,
+        systemctl_stop_returncode: int = 0,
+        worker_load_states: list[str] | None = None,
     ) -> None:
         self.supervisor_output = supervisor_output or supervisor_properties()
         self.worker_outputs = list(worker_outputs or [worker_properties()])
         self.systemd_run_returncode = systemd_run_returncode
+        self.systemd_run_timeout = systemd_run_timeout
+        self.systemctl_stop_returncode = systemctl_stop_returncode
+        self.worker_load_states = list(worker_load_states or ["loaded"])
         self.stopped = False
         self.calls: list[list[str]] = []
+        self.timeouts: list[float] = []
 
     def run(
         self,
@@ -87,7 +94,10 @@ class FakeRunner:
     ) -> subprocess.CompletedProcess[str]:
         command = list(args)
         self.calls.append(command)
+        self.timeouts.append(timeout)
         if command[0] == "systemd-run":
+            if self.systemd_run_timeout:
+                raise subprocess.TimeoutExpired(command, timeout)
             return subprocess.CompletedProcess(
                 command,
                 self.systemd_run_returncode,
@@ -95,8 +105,13 @@ class FakeRunner:
                 "systemd-run rejected unit" if self.systemd_run_returncode else "",
             )
         if command[2] == "stop":
-            self.stopped = True
-            return subprocess.CompletedProcess(command, 0, "", "")
+            self.stopped = self.systemctl_stop_returncode == 0
+            return subprocess.CompletedProcess(
+                command,
+                self.systemctl_stop_returncode,
+                "",
+                "systemctl stop failed" if self.systemctl_stop_returncode else "",
+            )
         unit_name = command[3]
         if unit_name == SUPERVISOR:
             return subprocess.CompletedProcess(command, 0, self.supervisor_output, "")
@@ -112,6 +127,13 @@ class FakeRunner:
                 output = self.worker_outputs.pop(0)
             else:
                 output = self.worker_outputs[0]
+            if any(argument == "--property=LoadState" for argument in command):
+                load_state = (
+                    self.worker_load_states.pop(0)
+                    if len(self.worker_load_states) > 1
+                    else self.worker_load_states[0]
+                )
+                output = f"LoadState={load_state}\n{output}"
             return subprocess.CompletedProcess(command, 0, output, "")
         raise AssertionError(f"unexpected unit: {unit_name}")
 
@@ -122,6 +144,7 @@ def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
     (cgroup_dir / "memory.max").write_text(str(MEMORY_LIMIT), encoding="ascii")
     (cgroup_dir / "memory.swap.max").write_text("0", encoding="ascii")
     (cgroup_dir / "cgroup.procs").write_text(f"{main_pid}\n", encoding="ascii")
+    (cgroup_dir / "cgroup.events").write_text("populated 0\nfrozen 0\n", encoding="ascii")
     proc_dir = tmp_path / "proc" / str(main_pid)
     proc_dir.mkdir(parents=True)
     (proc_dir / "cgroup").write_text(f"0::{WORKER_CGROUP}\n", encoding="utf-8")
@@ -130,11 +153,16 @@ def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
 def make_controller(
     tmp_path: Path,
     runner: FakeRunner,
+    *,
+    command_timeout: float = 5.0,
+    cleanup_timeout: float = 10.0,
 ) -> SystemdWorkerController:
     return SystemdWorkerController(
         runner=runner,
         cgroup_root=tmp_path / "cgroup",
         proc_root=tmp_path / "proc",
+        command_timeout=command_timeout,
+        cleanup_timeout=cleanup_timeout,
         sleep=lambda _: None,
     )
 
@@ -160,6 +188,9 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert "--property=Type=exec" in start_call
     assert "--property=Restart=no" in start_call
     assert "--property=KillMode=control-group" in start_call
+    assert "--property=JobTimeoutSec=10.0s" in start_call
+    assert "--property=JobRunningTimeoutSec=15.0s" in start_call
+    assert "--property=TimeoutStartSec=15.0s" in start_call
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
     assert "--property=MemorySwapMax=0" in start_call
     assert f"--property=BindsTo={SUPERVISOR}" in start_call
@@ -244,6 +275,164 @@ def test_controller_rejects_inactive_supervisor_before_starting_worker(
         )
 
     assert not any(call[0] == "systemd-run" for call in runner.calls)
+
+
+def test_controller_cleans_up_when_systemd_run_times_out_ambiguously(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(systemd_run_timeout=True)
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+    assert [
+        "systemctl",
+        "--user",
+        "show",
+        WORKER,
+        "--no-pager",
+        "--property=LoadState",
+        "--property=ActiveState",
+        "--property=ControlGroup",
+    ] in runner.calls
+
+
+def test_controller_waits_for_delayed_unit_before_cleanup_after_run_timeout(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(
+        systemd_run_timeout=True,
+        worker_load_states=["not-found", "loaded"],
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    load_checks = [
+        call
+        for call in runner.calls
+        if call[0] == "systemctl" and call[2] == "show" and "--property=LoadState" in call
+    ]
+    assert len(load_checks) == 2
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_fails_closed_when_worker_cgroup_remains_populated(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    cgroup_events = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/") / "cgroup.events"
+    cgroup_events.write_text("populated 1\nfrozen 0\n", encoding="ascii")
+    runner = FakeRunner(
+        worker_outputs=[worker_properties(kill_mode="process")],
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="encore peuplé"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_fails_closed_if_timed_out_unit_never_appears(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner(
+        systemd_run_timeout=True,
+        worker_load_states=["not-found"],
+    )
+    controller = make_controller(tmp_path, runner, cleanup_timeout=0.01)
+
+    with pytest.raises(SystemdCommandError, match="attendant l'apparition"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert not any(call[0] == "systemctl" and call[2] == "stop" for call in runner.calls)
+
+
+def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(
+        systemd_run_timeout=True,
+        systemctl_stop_returncode=1,
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="échec du nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+    assert [
+        "systemctl",
+        "--user",
+        "show",
+        WORKER,
+        "--no-pager",
+        "--property=LoadState",
+        "--property=ActiveState",
+        "--property=ControlGroup",
+    ] in runner.calls
+
+
+def test_controller_uses_one_deadline_for_stop_and_terminal_verification(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(systemd_run_timeout=True)
+    controller = make_controller(
+        tmp_path,
+        runner,
+        command_timeout=5.0,
+        cleanup_timeout=2.0,
+    )
+
+    with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    cleanup_calls = [
+        (call, timeout)
+        for call, timeout in zip(runner.calls, runner.timeouts, strict=True)
+        if call[0] == "systemctl"
+        and (call[2] == "stop" or (call[2] == "show" and call[3] == WORKER))
+    ]
+    assert [call[2] for call, _ in cleanup_calls] == ["show", "stop", "show"]
+    assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
 
 
 def test_controller_does_not_cleanup_when_systemd_run_rejects_creation(

@@ -25,6 +25,8 @@ def properties(
     active_state: str = "active",
     sub_state: str = "running",
     exec_status: str = "0",
+    memory_max: str = "67108864",
+    memory_swap_max: str = "0",
 ) -> str:
     return "\n".join(
         (
@@ -33,8 +35,8 @@ def properties(
             f"SubState={sub_state}",
             f"ControlGroup={CGROUP}",
             "KillMode=control-group",
-            "MemoryMax=67108864",
-            "MemorySwapMax=0",
+            f"MemoryMax={memory_max}",
+            f"MemorySwapMax={memory_swap_max}",
             f"BindsTo={SUPERVISOR}",
             f"After=basic.target {SUPERVISOR}",
             "Result=success",
@@ -81,9 +83,13 @@ def test_systemd_lifecycle_waits_for_terminal_unit_state(tmp_path: Path) -> None
     runner = FakeRunner(
         [
             properties(active_state="active"),
-            properties(active_state="inactive", sub_state="dead", exec_status="7").replace(
-                f"ControlGroup={CGROUP}", "ControlGroup="
-            ),
+            properties(
+                active_state="inactive",
+                sub_state="dead",
+                exec_status="7",
+                memory_max="infinity",
+                memory_swap_max="infinity",
+            ).replace(f"ControlGroup={CGROUP}", "ControlGroup="),
         ]
     )
     lifecycle = make_lifecycle(tmp_path, runner)

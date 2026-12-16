@@ -69,10 +69,19 @@ def test_parser_rejects_malformed_lines(output: str) -> None:
         parse_show_output(output)
 
 
-def test_memory_max_infinity_is_not_mistaken_for_a_numeric_limit() -> None:
-    properties = parse_unit_properties(show_output(MemoryMax="infinity"))
+@pytest.mark.parametrize("property_name", ["MemoryMax", "MemorySwapMax"])
+def test_memory_limit_infinity_is_parsed_as_unbounded(
+    property_name: str,
+) -> None:
+    properties = parse_unit_properties(show_output(**{property_name: "infinity"}))
 
-    assert properties.memory_max_bytes is None
+    assert (
+        getattr(
+            properties,
+            "memory_max_bytes" if property_name == "MemoryMax" else "memory_swap_max_bytes",
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize(
@@ -102,6 +111,7 @@ def test_worker_properties_pass_only_when_all_ownership_checks_match() -> None:
         ({"ActiveState": "inactive"}, "non active"),
         ({"KillMode": "process"}, "KillMode"),
         ({"MemoryMax": "infinity"}, "MemoryMax"),
+        ({"MemorySwapMax": "infinity"}, "memory.swap.max"),
         ({"MemorySwapMax": "67108864"}, "memory.swap.max"),
         ({"BindsTo": "other.service"}, "BindsTo"),
         ({"After": "basic.target"}, "After"),
