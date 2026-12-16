@@ -42,6 +42,7 @@ def worker_properties(
     control_group: str = WORKER_CGROUP,
     kill_mode: str = "control-group",
     memory_max: int | str = MEMORY_LIMIT,
+    memory_swap_max: int | str = 0,
     binds_to: str = SUPERVISOR,
     after: str = f"basic.target {SUPERVISOR}",
     result: str = "success",
@@ -55,6 +56,7 @@ def worker_properties(
             f"ControlGroup={control_group}",
             f"KillMode={kill_mode}",
             f"MemoryMax={memory_max}",
+            f"MemorySwapMax={memory_swap_max}",
             f"BindsTo={binds_to}",
             f"After={after}",
             f"Result={result}",
@@ -118,6 +120,7 @@ def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
     cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
     cgroup_dir.mkdir(parents=True)
     (cgroup_dir / "memory.max").write_text(str(MEMORY_LIMIT), encoding="ascii")
+    (cgroup_dir / "memory.swap.max").write_text("0", encoding="ascii")
     (cgroup_dir / "cgroup.procs").write_text(f"{main_pid}\n", encoding="ascii")
     proc_dir = tmp_path / "proc" / str(main_pid)
     proc_dir.mkdir(parents=True)
@@ -158,6 +161,7 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert "--property=Restart=no" in start_call
     assert "--property=KillMode=control-group" in start_call
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
+    assert "--property=MemorySwapMax=0" in start_call
     assert f"--property=BindsTo={SUPERVISOR}" in start_call
     assert f"--property=After={SUPERVISOR}" in start_call
     assert start_call[-4:] == [
