@@ -83,9 +83,7 @@ def test_systemd_lifecycle_reads_worker_identity_and_state(tmp_path: Path) -> No
 
 
 def test_systemd_lifecycle_pid_remains_stable_after_worker_exit(tmp_path: Path) -> None:
-    runner = FakeRunner(
-        [properties(main_pid="0", active_state="inactive", sub_state="dead")]
-    )
+    runner = FakeRunner([properties(main_pid="0", active_state="inactive", sub_state="dead")])
     lifecycle = make_lifecycle(tmp_path, runner)
 
     assert lifecycle.pid == 4123
