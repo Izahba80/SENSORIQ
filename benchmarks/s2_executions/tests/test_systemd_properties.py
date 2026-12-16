@@ -24,6 +24,7 @@ def show_output(**overrides: str) -> str:
         "ControlGroup": WORKER_CGROUP,
         "KillMode": "control-group",
         "MemoryMax": "67108864",
+        "MemorySwapMax": "0",
         "BindsTo": SUPERVISOR,
         "After": f"basic.target {SUPERVISOR}",
         "Result": "success",
@@ -41,16 +42,17 @@ def test_properties_are_parsed_by_name_not_output_order() -> None:
     assert properties.main_pid == 4123
     assert properties.control_group == WORKER_CGROUP
     assert properties.memory_max_bytes == 67108864
+    assert properties.memory_swap_max_bytes == 0
     assert SUPERVISOR in properties.binds_to
     assert SUPERVISOR in properties.after
 
 
 def test_parser_rejects_missing_required_property() -> None:
     output = "\n".join(
-        line for line in show_output().splitlines() if not line.startswith("KillMode=")
+        line for line in show_output().splitlines() if not line.startswith("MemorySwapMax=")
     )
 
-    with pytest.raises(SystemdPropertyError, match="KillMode"):
+    with pytest.raises(SystemdPropertyError, match="MemorySwapMax"):
         parse_show_output(output)
 
 
@@ -100,6 +102,7 @@ def test_worker_properties_pass_only_when_all_ownership_checks_match() -> None:
         ({"ActiveState": "inactive"}, "non active"),
         ({"KillMode": "process"}, "KillMode"),
         ({"MemoryMax": "infinity"}, "MemoryMax"),
+        ({"MemorySwapMax": "67108864"}, "memory.swap.max"),
         ({"BindsTo": "other.service"}, "BindsTo"),
         ({"After": "basic.target"}, "After"),
         ({"ControlGroup": ""}, "ControlGroup"),
