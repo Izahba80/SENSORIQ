@@ -17,7 +17,6 @@ def test_accepts_cgroup_oom_and_systemd_oom_kill() -> None:
     assert memory_limit_termination_confirmed(baseline, final, terminal)
 
 
-
 def test_accepts_systemd_oom_when_cgroup_is_removed_after_allocation_starts() -> None:
     baseline = {"oom": 0, "oom_kill": 0}
     final = {"oom": 0, "oom_kill": 0}
@@ -32,6 +31,7 @@ def test_accepts_systemd_oom_when_cgroup_is_removed_after_allocation_starts() ->
     }
 
     assert memory_limit_termination_confirmed(baseline, final, terminal)
+
 
 def test_rejects_oom_event_without_systemd_confirmation() -> None:
     baseline = {"oom": 0, "oom_kill": 0}
