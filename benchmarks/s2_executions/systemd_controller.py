@@ -226,6 +226,32 @@ class SystemdWorkerController:
                 raise SystemdCommandError(f"expiration en attendant l'arrêt de {unit_name}")
             self._sleep(min(self.poll_interval, remaining))
 
+    def _verify_cgroup_empty(self, control_group: str) -> None:
+        if not control_group:
+            return
+        if not control_group.startswith("/") or ".." in control_group.split("/"):
+            raise SystemdCommandError("ControlGroup invalide pendant la vérification du nettoyage")
+        cgroup_dir = self.cgroup_root / control_group.lstrip("/")
+        events_path = cgroup_dir / "cgroup.events"
+        try:
+            output = events_path.read_text(encoding="ascii")
+        except FileNotFoundError:
+            if not cgroup_dir.exists():
+                return
+            raise SystemdCommandError("cgroup.events absent après l'arrêt du worker") from None
+        except OSError as error:
+            raise SystemdCommandError(f"lecture de cgroup.events impossible: {error}") from error
+
+        populated_values = [
+            line.partition(" ")[2]
+            for line in output.splitlines()
+            if line.startswith("populated ")
+        ]
+        if len(populated_values) != 1 or populated_values[0] not in {"0", "1"}:
+            raise SystemdCommandError("cgroup.events contient un état populated invalide")
+        if populated_values[0] != "0":
+            raise SystemdCommandError("cgroup worker encore peuplé après l'arrêt")
+
     def _cleanup_failed_start(self, unit_name: str) -> None:
         deadline = self._monotonic() + self.cleanup_timeout
 
@@ -240,7 +266,7 @@ class SystemdWorkerController:
                 )
             values = self._show(
                 unit_name,
-                ("LoadState", "ActiveState"),
+                ("LoadState", "ActiveState", "ControlGroup"),
                 timeout=remaining,
             )
             load_state = values["LoadState"]
@@ -276,9 +302,11 @@ class SystemdWorkerController:
                 "inactive",
                 "failed",
             }:
+                self._verify_cgroup_empty(values["ControlGroup"])
                 return
             raise
         self._wait_for_terminal(unit_name, deadline=deadline)
+        self._verify_cgroup_empty(values["ControlGroup"])
 
     def start_worker(
         self,
