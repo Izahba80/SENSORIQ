@@ -137,9 +137,7 @@ def test_worker_properties_pass_only_when_all_ownership_checks_match() -> None:
         ({"ControlGroup": ""}, "ControlGroup"),
     ],
 )
-def test_worker_validation_fails_closed(
-    overrides: dict[str, str], expected_fragment: str
-) -> None:
+def test_worker_validation_fails_closed(overrides: dict[str, str], expected_fragment: str) -> None:
     properties = parse_unit_properties(show_output(**overrides))
 
     with pytest.raises(SystemdPropertyError, match=expected_fragment):
