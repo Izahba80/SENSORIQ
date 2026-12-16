@@ -82,6 +82,32 @@ def test_systemd_lifecycle_reads_worker_identity_and_state(tmp_path: Path) -> No
     assert lifecycle.returncode is None
 
 
+@pytest.mark.parametrize("active_state", ["activating", "deactivating", "reloading"])
+def test_systemd_lifecycle_reports_transitional_states_as_alive(
+    tmp_path: Path, active_state: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state=active_state, sub_state="start")]),
+    )
+
+    assert lifecycle.alive() is True
+    assert lifecycle.returncode is None
+
+
+@pytest.mark.parametrize("active_state", ["unknown", "maintenance"])
+def test_systemd_lifecycle_rejects_unrecognized_active_state(
+    tmp_path: Path, active_state: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state=active_state, sub_state="dead")]),
+    )
+
+    with pytest.raises(SystemdCommandError, match="ActiveState systemd inattendu"):
+        lifecycle.alive()
+
+
 def test_systemd_lifecycle_pid_remains_stable_after_worker_exit(tmp_path: Path) -> None:
     runner = FakeRunner([properties(main_pid="0", active_state="inactive", sub_state="dead")])
     lifecycle = make_lifecycle(tmp_path, runner)
