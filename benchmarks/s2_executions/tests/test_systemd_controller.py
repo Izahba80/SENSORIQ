@@ -390,7 +390,7 @@ def test_controller_fails_closed_when_cgroup_events_is_malformed(
     cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
     cgroup_dir.mkdir(parents=True)
     (cgroup_dir / "cgroup.events").write_text(
-        "populated 0\\npopulated 0\\n",
+        "populated 0\npopulated 0\n",
         encoding="ascii",
     )
     controller = make_controller(tmp_path, FakeRunner())
