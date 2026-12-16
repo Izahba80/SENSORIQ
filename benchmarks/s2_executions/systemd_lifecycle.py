@@ -211,4 +211,3 @@ class SystemdServiceWorkerLifecycle:
 
     def close(self) -> None:
         """No local handles exist; intentionally does not stop or forget the unit."""
-}
