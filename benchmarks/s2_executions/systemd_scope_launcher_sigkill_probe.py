@@ -206,8 +206,7 @@ def main() -> int:
                 )
             else:
                 report["reason"] = (
-                    "scope or one or more processes survived launcher SIGKILL; "
-                    "inspect observations"
+                    "scope or one or more processes survived launcher SIGKILL; inspect observations"
                 )
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
             report["reason"] = f"{type(error).__name__}: {error}"
