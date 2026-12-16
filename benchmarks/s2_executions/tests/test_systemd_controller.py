@@ -188,6 +188,9 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert "--property=Type=exec" in start_call
     assert "--property=Restart=no" in start_call
     assert "--property=KillMode=control-group" in start_call
+    assert "--property=JobTimeoutSec=10.0s" in start_call
+    assert "--property=JobRunningTimeoutSec=15.0s" in start_call
+    assert "--property=TimeoutStartSec=15.0s" in start_call
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
     assert "--property=MemorySwapMax=0" in start_call
     assert f"--property=BindsTo={SUPERVISOR}" in start_call
