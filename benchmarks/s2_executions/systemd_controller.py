@@ -239,7 +239,7 @@ class SystemdWorkerController:
         except SystemdCommandError:
             remaining = deadline - self._monotonic()
             if remaining <= 0:
-                raise SystemdCommandError(f"expiration pendant l'arrêt de {unit_name}") from None from None
+                raise SystemdCommandError(f"expiration pendant l'arrêt de {unit_name}") from None
             values = self._show(unit_name, ("ActiveState",), timeout=remaining)
             if values["ActiveState"] not in {"inactive", "failed"}:
                 raise
