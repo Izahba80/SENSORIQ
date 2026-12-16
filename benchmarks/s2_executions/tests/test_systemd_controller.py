@@ -74,12 +74,14 @@ class FakeRunner:
         systemd_run_returncode: int = 0,
         systemd_run_timeout: bool = False,
         systemctl_stop_returncode: int = 0,
+        worker_load_states: list[str] | None = None,
     ) -> None:
         self.supervisor_output = supervisor_output or supervisor_properties()
         self.worker_outputs = list(worker_outputs or [worker_properties()])
         self.systemd_run_returncode = systemd_run_returncode
         self.systemd_run_timeout = systemd_run_timeout
         self.systemctl_stop_returncode = systemctl_stop_returncode
+        self.worker_load_states = list(worker_load_states or ["loaded"])
         self.stopped = False
         self.calls: list[list[str]] = []
         self.timeouts: list[float] = []
@@ -125,6 +127,13 @@ class FakeRunner:
                 output = self.worker_outputs.pop(0)
             else:
                 output = self.worker_outputs[0]
+            if any(argument == "--property=LoadState" for argument in command):
+                load_state = (
+                    self.worker_load_states.pop(0)
+                    if len(self.worker_load_states) > 1
+                    else self.worker_load_states[0]
+                )
+                output = f"LoadState={load_state}\\n{output}"
             return subprocess.CompletedProcess(command, 0, output, "")
         raise AssertionError(f"unexpected unit: {unit_name}")
 
@@ -288,6 +297,55 @@ def test_controller_cleans_up_when_systemd_run_times_out_ambiguously(
         "--no-pager",
         "--property=ActiveState",
     ] in runner.calls
+
+
+def test_controller_waits_for_delayed_unit_before_cleanup_after_run_timeout(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(
+        systemd_run_timeout=True,
+        worker_load_states=["not-found", "loaded"],
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    load_checks = [
+        call
+        for call in runner.calls
+        if call[0] == "systemctl" and call[2] == "show" and "--property=LoadState" in call
+    ]
+    assert len(load_checks) == 2
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_fails_closed_if_timed_out_unit_never_appears(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner(
+        systemd_run_timeout=True,
+        worker_load_states=["not-found"],
+    )
+    controller = make_controller(tmp_path, runner, cleanup_timeout=0.01)
+
+    with pytest.raises(SystemdCommandError, match="attendant l'apparition"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert not any(
+        call[0] == "systemctl" and call[2] == "stop" for call in runner.calls
+    )
 
 
 def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
