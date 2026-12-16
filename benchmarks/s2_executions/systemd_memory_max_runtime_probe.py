@@ -346,8 +346,8 @@ def main() -> int:
 
         report["status"] = "AVAILABLE"
         report["reason"] = (
-            "The worker exceeded its 64 MiB cgroup limit with swap disabled, "
-            "memory.events recorded an OOM kill, and systemd reported the worker unit as oom-kill"
+            "The worker was interrupted during the allocation under a verified 64 MiB "
+            "memory limit with swap disabled, and systemd reported the worker unit as oom-kill"
         )
         preserve_diagnostics = False
         return emit(report, 0)
