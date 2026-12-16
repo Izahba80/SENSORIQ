@@ -82,6 +82,7 @@ class FakeRunner:
         self.systemctl_stop_returncode = systemctl_stop_returncode
         self.stopped = False
         self.calls: list[list[str]] = []
+        self.timeouts: list[float] = []
 
     def run(
         self,
@@ -91,6 +92,7 @@ class FakeRunner:
     ) -> subprocess.CompletedProcess[str]:
         command = list(args)
         self.calls.append(command)
+        self.timeouts.append(timeout)
         if command[0] == "systemd-run":
             if self.systemd_run_timeout:
                 raise subprocess.TimeoutExpired(command, timeout)
@@ -141,11 +143,16 @@ def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
 def make_controller(
     tmp_path: Path,
     runner: FakeRunner,
+    *,
+    command_timeout: float = 5.0,
+    cleanup_timeout: float = 10.0,
 ) -> SystemdWorkerController:
     return SystemdWorkerController(
         runner=runner,
         cgroup_root=tmp_path / "cgroup",
         proc_root=tmp_path / "proc",
+        command_timeout=command_timeout,
+        cleanup_timeout=cleanup_timeout,
         sleep=lambda _: None,
     )
 
@@ -310,6 +317,36 @@ def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
         "--no-pager",
         "--property=ActiveState",
     ] in runner.calls
+
+
+def test_controller_uses_one_deadline_for_stop_and_terminal_verification(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(systemd_run_timeout=True)
+    controller = make_controller(
+        tmp_path,
+        runner,
+        command_timeout=5.0,
+        cleanup_timeout=2.0,
+    )
+
+    with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    cleanup_calls = [
+        (call, timeout)
+        for call, timeout in zip(runner.calls, runner.timeouts, strict=True)
+        if call[0] == "systemctl"
+        and (call[2] == "stop" or call[2] == "show")
+    ]
+    assert [call[2] for call, _ in cleanup_calls] == ["stop", "show"]
+    assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
 
 
 def test_controller_does_not_cleanup_when_systemd_run_rejects_creation(
