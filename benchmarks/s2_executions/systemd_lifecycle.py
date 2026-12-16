@@ -7,6 +7,8 @@ remain deterministic and do not require a live systemd manager.
 
 from __future__ import annotations
 
+import os
+import stat
 import subprocess
 import time
 from collections.abc import Callable, Sequence
@@ -238,15 +240,72 @@ class SystemdServiceWorkerLifecycle:
         return False
 
     def active_processes(self) -> int:
-        path = self.cgroup_root / self.control_group.lstrip("/") / "cgroup.procs"
+        """Count processes in the worker cgroup and every nested cgroup.
+
+        A missing worker cgroup means the unit has already been removed. Once
+        the root exists, however, every cgroup must expose a readable and
+        well-formed cgroup.procs file; partial results are never reported.
+        """
+        root = self.cgroup_root / self.control_group.lstrip("/")
         try:
-            values = path.read_text(encoding="ascii").splitlines()
+            root_mode = root.lstat().st_mode
         except FileNotFoundError:
             return 0
-        try:
-            return sum(1 for value in values if int(value) > 0)
-        except ValueError as error:
-            raise SystemdCommandError(f"cgroup.procs invalide: {path}") from error
+        except OSError as error:
+            raise SystemdCommandError(f"accès au cgroup worker impossible: {root}: {error}") from error
+        if stat.S_ISLNK(root_mode) or not stat.S_ISDIR(root_mode):
+            raise SystemdCommandError(f"répertoire cgroup worker invalide: {root}")
+
+        pending = [root]
+        process_ids: set[int] = set()
+        while pending:
+            directory = pending.pop()
+            process_file_found = False
+            try:
+                with os.scandir(directory) as entries:
+                    for entry in entries:
+                        if entry.is_symlink():
+                            raise SystemdCommandError(
+                                f"lien symbolique inattendu dans le cgroup worker: {entry.path}"
+                            )
+                        if entry.name == "cgroup.procs":
+                            if not entry.is_file(follow_symlinks=False):
+                                raise SystemdCommandError(
+                                    f"fichier cgroup.procs invalide: {entry.path}"
+                                )
+                            process_file_found = True
+                            try:
+                                values = Path(entry.path).read_text(encoding="ascii").splitlines()
+                            except (OSError, UnicodeError) as error:
+                                raise SystemdCommandError(
+                                    f"lecture de cgroup.procs impossible: {entry.path}: {error}"
+                                ) from error
+                            for value in values:
+                                if not value.isascii() or not value.isdecimal():
+                                    raise SystemdCommandError(
+                                        f"cgroup.procs invalide: {entry.path}"
+                                    )
+                                pid = int(value)
+                                if pid <= 0:
+                                    raise SystemdCommandError(
+                                        f"PID non positif dans cgroup.procs: {entry.path}"
+                                    )
+                                process_ids.add(pid)
+                        elif entry.is_dir(follow_symlinks=False):
+                            pending.append(Path(entry.path))
+            except SystemdCommandError:
+                raise
+            except OSError as error:
+                raise SystemdCommandError(
+                    f"parcours du cgroup worker impossible: {directory}: {error}"
+                ) from error
+
+            if not process_file_found:
+                raise SystemdCommandError(
+                    f"fichier cgroup.procs absent du cgroup worker: {directory}"
+                )
+
+        return len(process_ids)
 
     def memory_usage_mb(self) -> float:
         path = self.cgroup_root / self.control_group.lstrip("/") / "memory.current"
