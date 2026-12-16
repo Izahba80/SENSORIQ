@@ -89,6 +89,15 @@ def unit_inactive(systemctl: str, unit: str) -> bool:
     return state in {"inactive", "failed"}
 
 
+def unit_loaded(systemctl: str, unit: str) -> bool:
+    """Return whether systemd still has the transient unit loaded."""
+    try:
+        state = show_properties(systemctl, unit, "LoadState")["LoadState"]
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return False
+    return state == "loaded"
+
+
 def cleanup_units(
     systemctl: str,
     active_units: list[str],
@@ -108,6 +117,9 @@ def cleanup_units(
     for unit in reversed(created_units):
         if not unit_inactive(systemctl, unit):
             errors.append(f"reset-failed skipped for non-terminal unit {unit}")
+            continue
+        if not unit_loaded(systemctl, unit):
+            # systemd automatically unloaded the transient unit after it stopped.
             continue
         try:
             result = run([systemctl, "--user", "reset-failed", unit], timeout=15)
