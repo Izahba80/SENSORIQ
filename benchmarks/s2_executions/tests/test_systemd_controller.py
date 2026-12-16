@@ -398,6 +398,7 @@ def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
         "--no-pager",
         "--property=LoadState",
         "--property=ActiveState",
+        "--property=ControlGroup",
     ] in runner.calls
 
 
