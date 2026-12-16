@@ -151,8 +151,8 @@ class SystemdServiceWorkerLifecycle:
             return -properties.exec_main_status
         if properties.exec_main_code == 0:
             raise SystemdCommandError(
-                f"{properties.unit_name if hasattr(properties, 'unit_name') else 'unité systemd'}: "
-                "ExecMainCode=0 indique qu'aucun code de terminaison exploitable n'est disponible"
+                "ExecMainCode=0 indique qu'aucun code de terminaison exploitable "
+                "n'est disponible pour l'unité systemd"
             )
         raise SystemdCommandError(
             f"ExecMainCode systemd non pris en charge: {properties.exec_main_code}"
