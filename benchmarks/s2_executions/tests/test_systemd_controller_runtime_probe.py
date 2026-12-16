@@ -1,5 +1,7 @@
 """Tests for transient-unit cleanup in the systemd runtime probe."""
 
+# ruff: noqa: S101
+
 from __future__ import annotations
 
 import subprocess
