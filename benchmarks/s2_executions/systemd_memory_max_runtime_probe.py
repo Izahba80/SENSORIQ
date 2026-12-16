@@ -233,15 +233,18 @@ def main() -> int:
             )
             if latest_events.get("oom_kill", 0) > baseline_events.get("oom_kill", 0):
                 report["oom_kill_observed"] = True
-                break
             if latest_events.get("oom", 0) > baseline_events.get("oom", 0):
                 report["oom_event_observed"] = True
             if marker_value == "allocation_completed":
                 report["allocation_completed_without_oom"] = True
-            if unit_properties(systemctl, worker_unit).get("ActiveState") in {
-                "inactive",
-                "failed",
-            }:
+
+            # cgroup counters can advance before systemd finalizes the unit
+            # result. Keep polling until the unit reaches its terminal state.
+            current_properties = unit_properties(systemctl, worker_unit)
+            if (
+                current_properties.get("ActiveState") in {"inactive", "failed"}
+                and current_properties.get("Result") == "oom-kill"
+            ):
                 break
             time.sleep(0.05)
 
