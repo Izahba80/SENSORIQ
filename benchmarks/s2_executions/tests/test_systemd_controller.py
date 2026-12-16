@@ -198,7 +198,7 @@ def test_controller_rejects_worker_when_swap_limit_is_not_zero(
     runner = FakeRunner(worker_outputs=[worker_properties(memory_swap_max=MEMORY_LIMIT)])
     controller = make_controller(tmp_path, runner)
 
-    with pytest.raises(SystemdCommandError, match="memory.swap.max"):
+    with pytest.raises(SystemdCommandError, match=r"memory.swap.max"):
         controller.start_worker(
             unit_name=WORKER,
             supervisor_unit=SUPERVISOR,
