@@ -94,9 +94,7 @@ def memory_limit_termination_confirmed(
         and terminal.get("MemoryMax") == str(MEMORY_LIMIT_BYTES)
         and terminal.get("MemorySwapMax") == "0"
     )
-    return systemd_oom_kill and (
-        oom_event or oom_kill_event or allocation_interrupted
-    )
+    return systemd_oom_kill and (oom_event or oom_kill_event or allocation_interrupted)
 
 
 def emit(report: dict[str, object], exit_code: int) -> int:
@@ -299,16 +297,12 @@ def main() -> int:
 
         terminal = unit_properties(systemctl, worker_unit)
         final_marker = (
-            worker_marker.read_text(encoding="utf-8").strip()
-            if worker_marker.exists()
-            else ""
+            worker_marker.read_text(encoding="utf-8").strip() if worker_marker.exists() else ""
         )
         terminal["allocation_started"] = str(
             final_marker in {"allocation_started", "allocation_completed"}
         ).lower()
-        terminal["allocation_completed"] = str(
-            final_marker == "allocation_completed"
-        ).lower()
+        terminal["allocation_completed"] = str(final_marker == "allocation_completed").lower()
         report["allocation_interrupted_by_oom"] = (
             terminal["allocation_started"] == "true"
             and terminal["allocation_completed"] == "false"
