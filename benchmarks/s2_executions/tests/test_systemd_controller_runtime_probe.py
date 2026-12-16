@@ -139,3 +139,30 @@ def test_successful_cleanup_preserves_probe_exit_code() -> None:
     assert exit_code == 0
     assert preserve_diagnostics is False
     assert report["status"] == "AVAILABLE"
+
+
+def test_cleanup_reports_unknown_load_state_instead_of_assuming_unloaded(
+    monkeypatch,
+) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], timeout: float = 10.0):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    def fail_to_read_load_state(_systemctl: str, _unit: str) -> bool:
+        raise RuntimeError("systemctl show unavailable")
+
+    monkeypatch.setattr(probe, "run", fake_run)
+    monkeypatch.setattr(probe, "unit_inactive", lambda _systemctl, _unit: True)
+    monkeypatch.setattr(probe, "unit_loaded", fail_to_read_load_state)
+
+    errors = probe.cleanup_units(
+        "systemctl",
+        [],
+        ["worker.service"],
+    )
+
+    assert errors == ["load-state worker.service: systemctl show unavailable"]
+    assert calls == []
+
