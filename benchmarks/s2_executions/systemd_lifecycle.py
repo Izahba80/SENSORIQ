@@ -61,7 +61,10 @@ class SystemdServiceWorkerLifecycle:
         "ExecMainStatus",
     )
 
-    _ACTIVE_STATES: ClassVar[frozenset[str]] = frozenset({"active", "activating", "deactivating"})
+    _ACTIVE_STATES: ClassVar[frozenset[str]] = frozenset(
+        {"active", "activating", "deactivating", "reloading"}
+    )
+    _TERMINAL_STATES: ClassVar[frozenset[str]] = frozenset({"inactive", "failed"})
 
     def __init__(
         self,
@@ -170,11 +173,21 @@ class SystemdServiceWorkerLifecycle:
         properties = self._properties()
         if properties.active_state in self._ACTIVE_STATES:
             return None
-        return self._terminal_returncode(properties)
+        if properties.active_state in self._TERMINAL_STATES:
+            return self._terminal_returncode(properties)
+        raise SystemdCommandError(
+            f"ActiveState systemd inattendu pour {self.unit_name}: {properties.active_state!r}"
+        )
 
     def alive(self) -> bool:
         properties = self._properties()
-        return properties.active_state == "active" and properties.sub_state in {"running", "start"}
+        if properties.active_state in self._ACTIVE_STATES:
+            return True
+        if properties.active_state in self._TERMINAL_STATES:
+            return False
+        raise SystemdCommandError(
+            f"ActiveState systemd inattendu pour {self.unit_name}: {properties.active_state!r}"
+        )
 
     def wait(self, timeout: float | None = None) -> int:
         # Like subprocess.Popen.wait(), timeout=None has no overall deadline.
@@ -182,8 +195,13 @@ class SystemdServiceWorkerLifecycle:
         deadline = None if timeout is None else self._monotonic() + max(timeout, 0.0)
         while True:
             properties = self._properties()
-            if properties.active_state not in self._ACTIVE_STATES:
+            if properties.active_state in self._TERMINAL_STATES:
                 return self._terminal_returncode(properties)
+            if properties.active_state not in self._ACTIVE_STATES:
+                raise SystemdCommandError(
+                    f"ActiveState systemd inattendu pour {self.unit_name}: "
+                    f"{properties.active_state!r}"
+                )
             if deadline is None:
                 self._sleep(self.poll_interval)
                 continue
