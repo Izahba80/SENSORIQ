@@ -166,6 +166,10 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     )
 
     assert lifecycle.pid == MAIN_PID
+    worker_show_call = next(
+        call for call in runner.calls if call[:4] == ["systemctl", "--user", "show", WORKER]
+    )
+    assert "--property=ExecMainCode" in worker_show_call
     start_call = next(call for call in runner.calls if call[0] == "systemd-run")
     assert start_call[:2] == ["systemd-run", "--user"]
     assert "--no-block" in start_call
