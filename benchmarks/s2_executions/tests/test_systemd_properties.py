@@ -75,10 +75,13 @@ def test_memory_limit_infinity_is_parsed_as_unbounded(
 ) -> None:
     properties = parse_unit_properties(show_output(**{property_name: "infinity"}))
 
-    assert getattr(
-        properties,
-        "memory_max_bytes" if property_name == "MemoryMax" else "memory_swap_max_bytes",
-    ) is None
+    assert (
+        getattr(
+            properties,
+            "memory_max_bytes" if property_name == "MemoryMax" else "memory_swap_max_bytes",
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize(
