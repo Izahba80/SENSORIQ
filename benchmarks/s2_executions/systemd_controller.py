@@ -243,6 +243,7 @@ class SystemdWorkerController:
             values = self._show(unit_name, ("ActiveState",), timeout=remaining)
             if values["ActiveState"] not in {"inactive", "failed"}:
                 raise
+            return
         self._wait_for_terminal(unit_name, deadline=deadline)
 
     def start_worker(
