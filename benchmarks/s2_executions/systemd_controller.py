@@ -243,9 +243,7 @@ class SystemdWorkerController:
             raise SystemdCommandError(f"lecture de cgroup.events impossible: {error}") from error
 
         populated_values = [
-            line.partition(" ")[2]
-            for line in output.splitlines()
-            if line.startswith("populated ")
+            line.partition(" ")[2] for line in output.splitlines() if line.startswith("populated ")
         ]
         if len(populated_values) != 1 or populated_values[0] not in {"0", "1"}:
             raise SystemdCommandError("cgroup.events contient un état populated invalide")
