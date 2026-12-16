@@ -61,7 +61,9 @@ class SystemdServiceWorkerLifecycle:
         "ExecMainStatus",
     )
 
-    _ACTIVE_STATES: ClassVar[frozenset[str]] = frozenset(\n        {"active", "activating", "deactivating"}\n    )
+    _ACTIVE_STATES: ClassVar[frozenset[str]] = frozenset(
+        {"active", "activating", "deactivating"}
+    )
 
     def __init__(
         self,
