@@ -80,23 +80,39 @@ class SystemdWorkerController:
         ):
             raise ValueError("nom d'unité .service invalide")
 
-    def _run(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    def _run(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        command_timeout = self.command_timeout
+        if timeout is not None:
+            if timeout <= 0:
+                raise SystemdCommandError("délai de commande épuisé")
+            command_timeout = min(command_timeout, timeout)
         if self.runner is None:
             result = subprocess.run(  # noqa: S603
                 list(args),
                 capture_output=True,
                 text=True,
                 check=False,
-                timeout=self.command_timeout,
+                timeout=command_timeout,
             )
         else:
-            result = self.runner.run(args, timeout=self.command_timeout)
+            result = self.runner.run(args, timeout=command_timeout)
         if result.returncode != 0:
             detail = result.stderr.strip() or result.stdout.strip() or "erreur systemd"
             raise SystemdCommandError(f"{' '.join(args)}: {detail}")
         return result
 
-    def _show(self, unit_name: str, property_names: Sequence[str]) -> dict[str, str]:
+    def _show(
+        self,
+        unit_name: str,
+        property_names: Sequence[str],
+        *,
+        timeout: float | None = None,
+    ) -> dict[str, str]:
         args = [
             self.systemctl,
             "--user",
@@ -105,7 +121,7 @@ class SystemdWorkerController:
             "--no-pager",
             *(f"--property={name}" for name in property_names),
         ]
-        output = self._run(args).stdout
+        output = self._run(args, timeout=timeout).stdout
         values: dict[str, str] = {}
         for line_number, line in enumerate(output.splitlines(), start=1):
             if not line:
@@ -197,10 +213,12 @@ class SystemdWorkerController:
         if actual_cgroup != control_group:
             raise SystemdCommandError("MainPID absent du ControlGroup déclaré par systemd")
 
-    def _wait_for_terminal(self, unit_name: str) -> None:
-        deadline = self._monotonic() + self.cleanup_timeout
+    def _wait_for_terminal(self, unit_name: str, *, deadline: float) -> None:
         while True:
-            values = self._show(unit_name, ("ActiveState",))
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                raise SystemdCommandError(f"expiration en attendant l'arrêt de {unit_name}")
+            values = self._show(unit_name, ("ActiveState",), timeout=remaining)
             if values["ActiveState"] in {"inactive", "failed"}:
                 return
             remaining = deadline - self._monotonic()
@@ -209,13 +227,23 @@ class SystemdWorkerController:
             self._sleep(min(self.poll_interval, remaining))
 
     def _cleanup_failed_start(self, unit_name: str) -> None:
+        deadline = self._monotonic() + self.cleanup_timeout
+        remaining = deadline - self._monotonic()
+        if remaining <= 0:
+            raise SystemdCommandError(f"expiration avant l'arrêt de {unit_name}")
         try:
-            self._run([self.systemctl, "--user", "stop", unit_name])
+            self._run(
+                [self.systemctl, "--user", "stop", unit_name],
+                timeout=remaining,
+            )
         except SystemdCommandError:
-            values = self._show(unit_name, ("ActiveState",))
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                raise SystemdCommandError(f"expiration pendant l'arrêt de {unit_name}")
+            values = self._show(unit_name, ("ActiveState",), timeout=remaining)
             if values["ActiveState"] not in {"inactive", "failed"}:
                 raise
-        self._wait_for_terminal(unit_name)
+        self._wait_for_terminal(unit_name, deadline=deadline)
 
     def start_worker(
         self,
