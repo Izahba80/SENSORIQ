@@ -84,6 +84,8 @@ def test_cleanup_skips_reset_for_transient_units_already_unloaded(monkeypatch) -
     assert errors == []
     assert calls == []
 
+
+
 def test_cleanup_failure_overrides_available_probe_result() -> None:
     report: dict[str, object] = {
         "status": "AVAILABLE",
