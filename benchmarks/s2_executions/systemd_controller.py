@@ -252,7 +252,22 @@ class SystemdWorkerController:
             "--",
             *command,
         ]
-        self._run(args)
+        try:
+            self._run(args)
+        except subprocess.TimeoutExpired as error:
+            # The request may have reached systemd before the client timed out.
+            # Treat the unit state as ambiguous and prove cleanup before failing.
+            try:
+                self._cleanup_failed_start(unit_name)
+            except Exception as cleanup_error:
+                raise SystemdCommandError(
+                    f"expiration de systemd-run pour {unit_name}; "
+                    f"échec du nettoyage: {cleanup_error}"
+                ) from error
+            raise SystemdCommandError(
+                f"expiration de systemd-run pour {unit_name}; "
+                "arrêt et nettoyage de l'unité vérifiés"
+            ) from error
 
         try:
             deadline = self._monotonic() + self.startup_timeout
