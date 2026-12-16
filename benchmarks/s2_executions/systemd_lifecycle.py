@@ -129,10 +129,12 @@ class SystemdServiceWorkerLifecycle:
                 raise SystemdPropertyError(
                     "ControlGroup retourné par systemd différent du cgroup configuré"
                 )
-            if properties.active_state == "active" and properties.sub_state in {
-                "running",
-                "start",
-            }:
+            if properties.active_state == "active":
+                if properties.sub_state != "running":
+                    raise SystemdPropertyError(
+                        "ActiveState=active incohérent avec "
+                        f"SubState={properties.sub_state!r} pour un worker Type=exec"
+                    )
                 validate_worker_properties(
                     properties,
                     expected_supervisor_unit=self.expected_supervisor_unit,
