@@ -24,6 +24,7 @@ def properties(
     main_pid: str = "4123",
     active_state: str = "active",
     sub_state: str = "running",
+    exec_code: str = "1",
     exec_status: str = "0",
     memory_max: str = "67108864",
     memory_swap_max: str = "0",
@@ -40,6 +41,7 @@ def properties(
             f"BindsTo={SUPERVISOR}",
             f"After=basic.target {SUPERVISOR}",
             "Result=success",
+            f"ExecMainCode={exec_code}",
             f"ExecMainStatus={exec_status}",
         )
     )
@@ -79,6 +81,65 @@ def test_systemd_lifecycle_reads_worker_identity_and_state(tmp_path: Path) -> No
     assert lifecycle.returncode is None
 
 
+def test_systemd_lifecycle_maps_normal_exit_code(tmp_path: Path) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state="inactive", sub_state="dead", exec_status="7")]),
+    )
+
+    assert lifecycle.returncode == 7
+
+
+@pytest.mark.parametrize(("exec_code", "signal_number"), [("2", "9"), ("3", "11")])
+def test_systemd_lifecycle_maps_signal_termination_to_negative_returncode(
+    tmp_path: Path, exec_code: str, signal_number: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner(
+            [
+                properties(
+                    active_state="failed",
+                    sub_state="failed",
+                    exec_code=exec_code,
+                    exec_status=signal_number,
+                )
+            ]
+        ),
+    )
+
+    assert lifecycle.returncode == -int(signal_number)
+
+
+@pytest.mark.parametrize(
+    ("exec_code", "exec_status", "expected_message"),
+    [
+        ("0", "0", "aucun code de terminaison"),
+        ("8", "0", "non pris en charge"),
+        ("2", "0", "signal positif"),
+    ],
+)
+def test_systemd_lifecycle_rejects_unusable_termination_metadata(
+    tmp_path: Path, exec_code: str, exec_status: str, expected_message: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner(
+            [
+                properties(
+                    active_state="inactive",
+                    sub_state="dead",
+                    exec_code=exec_code,
+                    exec_status=exec_status,
+                )
+            ]
+        ),
+    )
+
+    with pytest.raises(SystemdCommandError, match=expected_message):
+        _ = lifecycle.returncode
+
+
 def test_systemd_lifecycle_waits_for_terminal_unit_state(tmp_path: Path) -> None:
     runner = FakeRunner(
         [
@@ -95,6 +156,31 @@ def test_systemd_lifecycle_waits_for_terminal_unit_state(tmp_path: Path) -> None
     lifecycle = make_lifecycle(tmp_path, runner)
 
     assert lifecycle.wait(timeout=1) == 7
+    assert len(runner.calls) == 2
+
+
+def test_wait_without_timeout_has_no_overall_deadline(tmp_path: Path) -> None:
+    runner = FakeRunner(
+        [
+            properties(active_state="active"),
+            properties(active_state="inactive", sub_state="dead", exec_status="4"),
+        ]
+    )
+
+    def unexpected_clock_read() -> float:
+        raise AssertionError("monotonic ne doit pas servir à borner wait(timeout=None)")
+
+    lifecycle = SystemdServiceWorkerLifecycle(
+        WORKER,
+        CGROUP,
+        expected_supervisor_unit=SUPERVISOR,
+        expected_memory_max_bytes=67108864,
+        runner=runner,
+        monotonic=unexpected_clock_read,
+        sleep=lambda _: None,
+    )
+
+    assert lifecycle.wait() == 4
     assert len(runner.calls) == 2
 
 
