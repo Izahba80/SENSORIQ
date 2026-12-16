@@ -246,6 +246,7 @@ def test_systemd_lifecycle_rejects_unsafe_unit_and_cgroup_names(tmp_path: Path) 
         SystemdServiceWorkerLifecycle(
             WORKER,
             "/safe/../escape",
+            main_pid=4123,
             expected_supervisor_unit=SUPERVISOR,
             expected_memory_max_bytes=67108864,
         )
