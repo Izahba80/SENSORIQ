@@ -35,6 +35,7 @@ class SystemdWorkerController:
         "ControlGroup",
         "KillMode",
         "MemoryMax",
+        "MemorySwapMax",
         "BindsTo",
         "After",
         "Result",
@@ -161,15 +162,19 @@ class SystemdWorkerController:
 
         cgroup_dir = self.cgroup_root / control_group.lstrip("/")
         memory_max_path = cgroup_dir / "memory.max"
+        memory_swap_max_path = cgroup_dir / "memory.swap.max"
         processes_path = cgroup_dir / "cgroup.procs"
         try:
             memory_max = memory_max_path.read_text(encoding="ascii").strip()
+            memory_swap_max = memory_swap_max_path.read_text(encoding="ascii").strip()
             process_ids = processes_path.read_text(encoding="ascii").splitlines()
         except OSError as error:
             raise SystemdCommandError(f"lecture du cgroup worker impossible: {error}") from error
 
         if memory_max != str(expected_memory_max_bytes):
             raise SystemdCommandError("memory.max ne correspond pas à la limite demandée")
+        if memory_swap_max != "0":
+            raise SystemdCommandError("memory.swap.max doit être égal à zéro pour interdire le swap worker")
         try:
             process_set = {int(value) for value in process_ids if value}
         except ValueError as error:
@@ -239,6 +244,7 @@ class SystemdWorkerController:
             "--property=Restart=no",
             "--property=KillMode=control-group",
             f"--property=MemoryMax={memory_max_bytes}",
+            "--property=MemorySwapMax=0",
             f"--property=BindsTo={supervisor_unit}",
             f"--property=After={supervisor_unit}",
             "--",
