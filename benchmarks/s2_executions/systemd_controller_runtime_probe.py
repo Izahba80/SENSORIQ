@@ -70,9 +70,7 @@ def cgroup_is_empty(control_group: str) -> bool:
     except OSError:
         return False
     populated = [
-        line.partition(" ")[2]
-        for line in output.splitlines()
-        if line.startswith("populated ")
+        line.partition(" ")[2] for line in output.splitlines() if line.startswith("populated ")
     ]
     return len(populated) == 1 and populated[0] == "0"
 
