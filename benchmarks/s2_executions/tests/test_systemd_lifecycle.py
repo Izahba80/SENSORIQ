@@ -64,6 +64,7 @@ def make_lifecycle(tmp_path: Path, runner: FakeRunner) -> SystemdServiceWorkerLi
     return SystemdServiceWorkerLifecycle(
         WORKER,
         CGROUP,
+        main_pid=4123,
         expected_supervisor_unit=SUPERVISOR,
         expected_memory_max_bytes=67108864,
         runner=runner,
@@ -79,6 +80,20 @@ def test_systemd_lifecycle_reads_worker_identity_and_state(tmp_path: Path) -> No
     assert lifecycle.pid == 4123
     assert lifecycle.alive()
     assert lifecycle.returncode is None
+
+
+def test_systemd_lifecycle_pid_remains_stable_after_worker_exit(tmp_path: Path) -> None:
+    runner = FakeRunner(
+        [
+            properties(main_pid="4123", active_state="active"),
+            properties(main_pid="0", active_state="inactive", sub_state="dead"),
+        ]
+    )
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    assert lifecycle.pid == 4123
+    assert lifecycle.returncode == 0
+    assert lifecycle.pid == 4123
 
 
 def test_systemd_lifecycle_maps_normal_exit_code(tmp_path: Path) -> None:
@@ -173,6 +188,7 @@ def test_wait_without_timeout_has_no_overall_deadline(tmp_path: Path) -> None:
     lifecycle = SystemdServiceWorkerLifecycle(
         WORKER,
         CGROUP,
+        main_pid=4123,
         expected_supervisor_unit=SUPERVISOR,
         expected_memory_max_bytes=67108864,
         runner=runner,
@@ -222,6 +238,7 @@ def test_systemd_lifecycle_rejects_unsafe_unit_and_cgroup_names(tmp_path: Path) 
         SystemdServiceWorkerLifecycle(
             "../worker.service",
             CGROUP,
+            main_pid=4123,
             expected_supervisor_unit=SUPERVISOR,
             expected_memory_max_bytes=67108864,
         )
@@ -279,6 +296,7 @@ def test_systemd_lifecycle_wait_raises_timeout(tmp_path: Path) -> None:
     lifecycle = SystemdServiceWorkerLifecycle(
         WORKER,
         CGROUP,
+        main_pid=4123,
         expected_supervisor_unit=SUPERVISOR,
         expected_memory_max_bytes=67108864,
         runner=FakeRunner(),
