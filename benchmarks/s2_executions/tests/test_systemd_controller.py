@@ -138,7 +138,8 @@ def prepare_cgroup(
     cgroup_dir.mkdir(parents=True)
     (cgroup_dir / "memory.max").write_text(str(MEMORY_LIMIT), encoding="ascii")
     (cgroup_dir / "memory.swap.max").write_text("0", encoding="ascii")
-    (cgroup_dir / "cgroup.procs").write_text(f"{main_pid}\n", encoding="ascii")
+    process_list = f"{main_pid}\n" if populated else ""
+    (cgroup_dir / "cgroup.procs").write_text(process_list, encoding="ascii")
     (cgroup_dir / "cgroup.events").write_text(
         f"populated {populated}\nfrozen 0\n",
         encoding="ascii",
@@ -370,6 +371,32 @@ def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
         "--no-pager",
         "--property=ActiveState",
     ] in runner.calls
+
+
+def test_controller_fails_closed_when_cgroup_events_is_missing(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    controller = make_controller(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.events absent"):
+        controller._verify_cgroup_empty(WORKER_CGROUP)
+
+
+def test_controller_fails_closed_when_cgroup_events_is_malformed(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.events").write_text(
+        "populated 0\\npopulated 0\\n",
+        encoding="ascii",
+    )
+    controller = make_controller(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.events invalide"):
+        controller._verify_cgroup_empty(WORKER_CGROUP)
 
 
 def test_controller_fails_closed_when_terminal_unit_cgroup_is_still_populated(
