@@ -73,11 +73,13 @@ class FakeRunner:
         worker_outputs: list[str] | None = None,
         systemd_run_returncode: int = 0,
         systemd_run_timeout: bool = False,
+        systemctl_stop_returncode: int = 0,
     ) -> None:
         self.supervisor_output = supervisor_output or supervisor_properties()
         self.worker_outputs = list(worker_outputs or [worker_properties()])
         self.systemd_run_returncode = systemd_run_returncode
         self.systemd_run_timeout = systemd_run_timeout
+        self.systemctl_stop_returncode = systemctl_stop_returncode
         self.stopped = False
         self.calls: list[list[str]] = []
 
@@ -99,8 +101,13 @@ class FakeRunner:
                 "systemd-run rejected unit" if self.systemd_run_returncode else "",
             )
         if command[2] == "stop":
-            self.stopped = True
-            return subprocess.CompletedProcess(command, 0, "", "")
+            self.stopped = self.systemctl_stop_returncode == 0
+            return subprocess.CompletedProcess(
+                command,
+                self.systemctl_stop_returncode,
+                "",
+                "systemctl stop failed" if self.systemctl_stop_returncode else "",
+            )
         unit_name = command[3]
         if unit_name == SUPERVISOR:
             return subprocess.CompletedProcess(command, 0, self.supervisor_output, "")
@@ -258,6 +265,35 @@ def test_controller_cleans_up_when_systemd_run_times_out_ambiguously(
     controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+    assert [
+        "systemctl",
+        "--user",
+        "show",
+        WORKER,
+        "--no-pager",
+        "--property=ActiveState",
+    ] in runner.calls
+
+
+def test_controller_fails_closed_when_timeout_cleanup_cannot_stop_active_unit(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(
+        systemd_run_timeout=True,
+        systemctl_stop_returncode=1,
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="échec du nettoyage"):
         controller.start_worker(
             unit_name=WORKER,
             supervisor_unit=SUPERVISOR,
