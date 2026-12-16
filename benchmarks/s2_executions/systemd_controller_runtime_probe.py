@@ -452,6 +452,7 @@ def main() -> int:
             "worker_b_stopped_after_supervisor_sigkill",
             "worker_a_gone",
             "worker_a_child_gone",
+            "worker_a_cgroup_empty_after_stop",
             "worker_b_gone",
             "worker_b_child_gone",
             "worker_b_cgroup_empty_after_supervisor_sigkill",
