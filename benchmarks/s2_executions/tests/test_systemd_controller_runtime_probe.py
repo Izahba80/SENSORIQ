@@ -1,0 +1,60 @@
+"""Tests for transient-unit cleanup in the systemd runtime probe."""
+
+from __future__ import annotations
+
+import subprocess
+
+from benchmarks.s2_executions import systemd_controller_runtime_probe as probe
+
+
+def test_cleanup_stops_active_units_then_resets_all_terminal_units(
+    monkeypatch,
+) -> None:
+    calls: list[list[str]] = []
+    terminal = {"worker.service"}
+
+    def fake_run(args: list[str], timeout: float = 10.0):
+        calls.append(args)
+        if args[2] == "stop":
+            terminal.add(args[3])
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(probe, "run", fake_run)
+    monkeypatch.setattr(
+        probe,
+        "unit_inactive",
+        lambda _systemctl, unit: unit in terminal,
+    )
+
+    errors = probe.cleanup_units(
+        "systemctl",
+        ["supervisor.service"],
+        ["supervisor.service", "worker.service"],
+    )
+
+    assert errors == []
+    assert calls == [
+        ["systemctl", "--user", "stop", "supervisor.service"],
+        ["systemctl", "--user", "reset-failed", "worker.service"],
+        ["systemctl", "--user", "reset-failed", "supervisor.service"],
+    ]
+
+
+def test_cleanup_does_not_reset_a_unit_that_remains_active(monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], timeout: float = 10.0):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(probe, "run", fake_run)
+    monkeypatch.setattr(probe, "unit_inactive", lambda _systemctl, _unit: False)
+
+    errors = probe.cleanup_units(
+        "systemctl",
+        ["worker.service"],
+        ["worker.service"],
+    )
+
+    assert errors == ["reset-failed skipped for non-terminal unit worker.service"]
+    assert calls == [["systemctl", "--user", "stop", "worker.service"]]
