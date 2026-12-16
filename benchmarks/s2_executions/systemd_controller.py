@@ -206,7 +206,48 @@ class SystemdWorkerController:
                 raise SystemdCommandError(f"expiration en attendant l'arrêt de {unit_name}")
             self._sleep(min(self.poll_interval, remaining))
 
+    def _verify_cgroup_empty(self, control_group: str) -> None:
+        if not control_group.startswith("/") or ".." in control_group.split("/"):
+            raise SystemdCommandError("ControlGroup invalide pendant le nettoyage")
+        cgroup_dir = self.cgroup_root / control_group.lstrip("/")
+        events_path = cgroup_dir / "cgroup.events"
+        try:
+            events = events_path.read_text(encoding="ascii").splitlines()
+        except FileNotFoundError:
+            # Le noyau ne permet pas de supprimer un cgroup encore peuplé.
+            # Cette vérification n'est recevable qu'après capture du chemin systemd
+            # et confirmation de l'état terminal de l'unité.
+            if not cgroup_dir.exists():
+                return
+            raise SystemdCommandError(f"cgroup.events absent: {events_path}")
+        except OSError as error:
+            raise SystemdCommandError(
+                f"lecture de cgroup.events impossible: {events_path}: {error}"
+            ) from error
+
+        values: dict[str, str] = {}
+        for line in events:
+            name, separator, value = line.partition(" ")
+            if not separator or name in values or not value.strip():
+                raise SystemdCommandError(f"cgroup.events invalide: {events_path}")
+            values[name] = value.strip()
+        if values.get("populated") != "0":
+            raise SystemdCommandError(
+                f"cgroup worker encore peuplé après arrêt: {control_group}"
+            )
+
     def _cleanup_failed_start(self, unit_name: str) -> None:
+        # Capture le chemin tant que l'unité existe : systemd peut vider
+        # ControlGroup une fois le service arrêté et son cgroup supprimé.
+        before_stop = self._show(unit_name, ("ControlGroup",))
+        control_group = before_stop["ControlGroup"]
+        if not control_group:
+            raise SystemdCommandError(
+                f"ControlGroup indisponible avant nettoyage de {unit_name}"
+            )
+        if not control_group.startswith("/") or ".." in control_group.split("/"):
+            raise SystemdCommandError("ControlGroup invalide avant nettoyage")
+
         try:
             self._run([self.systemctl, "--user", "stop", unit_name])
         except SystemdCommandError:
@@ -214,6 +255,7 @@ class SystemdWorkerController:
             if values["ActiveState"] not in {"inactive", "failed"}:
                 raise
         self._wait_for_terminal(unit_name)
+        self._verify_cgroup_empty(control_group)
 
     def start_worker(
         self,
