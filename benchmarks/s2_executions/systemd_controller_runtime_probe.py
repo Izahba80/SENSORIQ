@@ -115,9 +115,7 @@ def cleanup_units(
             errors.append(f"reset-failed {unit}: {error}")
             continue
         if result.returncode != 0:
-            errors.append(
-                f"reset-failed {unit}: {result.stderr.strip() or result.returncode}"
-            )
+            errors.append(f"reset-failed {unit}: {result.stderr.strip() or result.returncode}")
     return errors
 
 
