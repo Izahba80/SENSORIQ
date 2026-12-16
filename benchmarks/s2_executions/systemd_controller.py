@@ -129,10 +129,7 @@ class SystemdWorkerController:
             supervisor_unit,
             ("ActiveState", "SubState", "ControlGroup"),
         )
-        if values["ActiveState"] != "active" or values["SubState"] not in {
-            "running",
-            "start",
-        }:
+        if values["ActiveState"] != "active" or values["SubState"] != "running":
             raise SystemdCommandError(
                 f"unité superviseur non active: {values['ActiveState']}/{values['SubState']}"
             )
@@ -274,10 +271,7 @@ class SystemdWorkerController:
             deadline = self._monotonic() + self.startup_timeout
             while True:
                 properties = self._worker_properties(unit_name)
-                if properties.active_state == "active" and properties.sub_state in {
-                    "running",
-                    "start",
-                }:
+                if properties.active_state == "active" and properties.sub_state == "running":
                     validate_worker_properties(
                         properties,
                         expected_supervisor_unit=supervisor_unit,
