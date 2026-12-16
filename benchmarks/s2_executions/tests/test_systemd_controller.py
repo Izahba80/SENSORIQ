@@ -295,6 +295,7 @@ def test_controller_cleans_up_when_systemd_run_times_out_ambiguously(
         "show",
         WORKER,
         "--no-pager",
+        "--property=LoadState",
         "--property=ActiveState",
     ] in runner.calls
 
@@ -401,7 +402,7 @@ def test_controller_uses_one_deadline_for_stop_and_terminal_verification(
         if call[0] == "systemctl"
         and (call[2] == "stop" or (call[2] == "show" and call[3] == WORKER))
     ]
-    assert [call[2] for call, _ in cleanup_calls] == ["stop", "show"]
+    assert [call[2] for call, _ in cleanup_calls] == ["show", "stop", "show"]
     assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
 
 
