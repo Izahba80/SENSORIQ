@@ -6,6 +6,7 @@ The scope is explicitly stopped in finally so a failed probe cannot leave them b
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -23,7 +24,9 @@ MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
 
 def command(args: list[str], timeout: float = 8.0) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, check=False, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(  # noqa: S603
+        args, check=False, capture_output=True, text=True, timeout=timeout
+    )
 
 
 def process_gone(pid: int) -> bool:
@@ -101,7 +104,7 @@ def main() -> int:
                 json.dump({{"launcher_pid": os.getpid(), "client_pid": client.pid}}, stream)
             client.wait()
         """)
-        launcher = subprocess.Popen(
+        launcher = subprocess.Popen(  # noqa: S603
             [sys.executable, "-c", launcher_code],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -112,7 +115,7 @@ def main() -> int:
         child_pid: int | None = None
         try:
             ready = wait_until(
-                lambda: worker_file.exists() and launcher_file.exists() or error_file.exists(),
+                lambda: (worker_file.exists() and launcher_file.exists()) or error_file.exists(),
                 25,
             )
             if not ready:
@@ -129,11 +132,18 @@ def main() -> int:
             client_pid = int(launcher_info["client_pid"])
             report["scope_created"] = True
 
-            properties = command([
-                systemctl, "--user", "show", unit,
-                "--property=LoadState", "--property=ActiveState",
-                "--property=ControlGroup", "--property=MemoryMax",
-            ])
+            properties = command(
+                [
+                    systemctl,
+                    "--user",
+                    "show",
+                    unit,
+                    "--property=LoadState",
+                    "--property=ActiveState",
+                    "--property=ControlGroup",
+                    "--property=MemoryMax",
+                ]
+            )
             values = dict(
                 line.split("=", 1) for line in properties.stdout.splitlines() if "=" in line
             )
@@ -143,9 +153,10 @@ def main() -> int:
             report["memory_max_verified"] = (
                 values.get("MemoryMax") == str(MEMORY_LIMIT_BYTES)
                 and bool(group)
-                and (Path("/sys/fs/cgroup") / group.lstrip("/") / "memory.max").read_text(
-                    encoding="utf-8"
-                ).strip() == str(MEMORY_LIMIT_BYTES)
+                and (Path("/sys/fs/cgroup") / group.lstrip("/") / "memory.max")
+                .read_text(encoding="utf-8")
+                .strip()
+                == str(MEMORY_LIMIT_BYTES)
             )
 
             # Critical action: kill the launcher itself. Do NOT call systemctl stop
@@ -153,39 +164,51 @@ def main() -> int:
             launcher.kill()
             launcher.wait(timeout=5)
             report["launcher_sigkill_confirmed"] = launcher.returncode == -9
-            report["systemd_run_client_gone"] = wait_until(
-                lambda: process_gone(client_pid), 8
-            )
+            report["systemd_run_client_gone"] = wait_until(lambda: process_gone(client_pid), 8)
             report["worker_gone_without_systemctl_stop"] = wait_until(
                 lambda: process_gone(worker_pid), 8
             )
             report["detached_child_gone_without_systemctl_stop"] = wait_until(
                 lambda: process_gone(child_pid), 8
             )
-            after = command([
-                systemctl, "--user", "show", unit,
-                "--property=LoadState", "--property=ActiveState",
-            ])
+            after = command(
+                [
+                    systemctl,
+                    "--user",
+                    "show",
+                    unit,
+                    "--property=LoadState",
+                    "--property=ActiveState",
+                ]
+            )
             after_values = dict(
                 line.split("=", 1) for line in after.stdout.splitlines() if "=" in line
             )
-            report["scope_gone_without_systemctl_stop"] = (
-                after_values.get("LoadState") == "not-found"
-                or after_values.get("ActiveState") in {"inactive", "failed"}
-            )
+            report["scope_gone_without_systemctl_stop"] = after_values.get(
+                "LoadState"
+            ) == "not-found" or after_values.get("ActiveState") in {"inactive", "failed"}
 
             required = (
-                "scope_created", "launcher_sigkill_confirmed",
-                "worker_in_scope", "detached_child_in_scope",
-                "systemd_run_client_gone", "scope_gone_without_systemctl_stop",
+                "scope_created",
+                "launcher_sigkill_confirmed",
+                "worker_in_scope",
+                "detached_child_in_scope",
+                "systemd_run_client_gone",
+                "scope_gone_without_systemctl_stop",
                 "worker_gone_without_systemctl_stop",
                 "detached_child_gone_without_systemctl_stop",
             )
             if all(report.get(key) is True for key in required):
                 report["status"] = "AVAILABLE"
-                report["reason"] = "scope and all processes disappeared after launcher SIGKILL without explicit stop"
+                report["reason"] = (
+                    "scope and all processes disappeared after launcher SIGKILL "
+                    "without explicit stop"
+                )
             else:
-                report["reason"] = "scope or one or more processes survived launcher SIGKILL; inspect observations"
+                report["reason"] = (
+                    "scope or one or more processes survived launcher SIGKILL; "
+                    "inspect observations"
+                )
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
             report["reason"] = f"{type(error).__name__}: {error}"
         finally:
@@ -193,19 +216,15 @@ def main() -> int:
             command([systemctl, "--user", "stop", unit], timeout=10)
             for pid in (client_pid, worker_pid, child_pid, launcher.pid):
                 if pid is not None and not process_gone(pid):
-                    try:
+                    with contextlib.suppress(psutil.Error, ProcessLookupError):
                         psutil.Process(pid).kill()
-                    except (psutil.Error, ProcessLookupError):
-                        pass
     return emit(report)
 
 
 def emit(report: dict[str, object]) -> int:
     print("SYSTEMD_SCOPE_LAUNCHER_SIGKILL_PROBE")
     print(json.dumps(report, indent=2, sort_keys=True))
-    return {"AVAILABLE": 0, "FAILED": 1, "NOT_AVAILABLE": 2}.get(
-        str(report.get("status")), 1
-    )
+    return {"AVAILABLE": 0, "FAILED": 1, "NOT_AVAILABLE": 2}.get(str(report.get("status")), 1)
 
 
 if __name__ == "__main__":
