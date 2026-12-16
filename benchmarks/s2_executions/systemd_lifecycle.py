@@ -145,9 +145,7 @@ class SystemdServiceWorkerLifecycle:
             return properties.exec_main_status
         if properties.exec_main_code in {2, 3}:  # CLD_KILLED or CLD_DUMPED
             if properties.exec_main_status <= 0:
-                raise SystemdCommandError(
-                    "ExecMainStatus doit être un numéro de signal positif"
-                )
+                raise SystemdCommandError("ExecMainStatus doit être un numéro de signal positif")
             return -properties.exec_main_status
         if properties.exec_main_code == 0:
             raise SystemdCommandError(
