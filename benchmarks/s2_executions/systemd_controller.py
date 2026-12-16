@@ -174,7 +174,9 @@ class SystemdWorkerController:
         if memory_max != str(expected_memory_max_bytes):
             raise SystemdCommandError("memory.max ne correspond pas à la limite demandée")
         if memory_swap_max != "0":
-            raise SystemdCommandError("memory.swap.max doit être égal à zéro pour interdire le swap worker")
+            raise SystemdCommandError(
+                "memory.swap.max doit être égal à zéro pour interdire le swap worker"
+            )
         try:
             process_set = {int(value) for value in process_ids if value}
         except ValueError as error:
