@@ -144,6 +144,7 @@ def prepare_cgroup(tmp_path: Path, *, main_pid: int = MAIN_PID) -> None:
     (cgroup_dir / "memory.max").write_text(str(MEMORY_LIMIT), encoding="ascii")
     (cgroup_dir / "memory.swap.max").write_text("0", encoding="ascii")
     (cgroup_dir / "cgroup.procs").write_text(f"{main_pid}\n", encoding="ascii")
+    (cgroup_dir / "cgroup.events").write_text("populated 0\nfrozen 0\n", encoding="ascii")
     proc_dir = tmp_path / "proc" / str(main_pid)
     proc_dir.mkdir(parents=True)
     (proc_dir / "cgroup").write_text(f"0::{WORKER_CGROUP}\n", encoding="utf-8")
@@ -297,6 +298,7 @@ def test_controller_cleans_up_when_systemd_run_times_out_ambiguously(
         "--no-pager",
         "--property=LoadState",
         "--property=ActiveState",
+        "--property=ControlGroup",
     ] in runner.calls
 
 
@@ -324,6 +326,28 @@ def test_controller_waits_for_delayed_unit_before_cleanup_after_run_timeout(
         if call[0] == "systemctl" and call[2] == "show" and "--property=LoadState" in call
     ]
     assert len(load_checks) == 2
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_fails_closed_when_worker_cgroup_remains_populated(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    cgroup_events = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/") / "cgroup.events"
+    cgroup_events.write_text("populated 1\nfrozen 0\n", encoding="ascii")
+    runner = FakeRunner(
+        worker_outputs=[worker_properties(kill_mode="process")],
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="encore peuplé"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+        )
+
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls
 
 
