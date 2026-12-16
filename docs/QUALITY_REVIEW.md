@@ -711,3 +711,28 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 - Run `49666188194`, commit `ac91391a697178907c6242d3b03c8c4f334d60bb` : Windows et Ubuntu échouent à `ruff format --check`, uniquement sur trois appels `assertTrue/assertFalse` du test MemoryMax (lignes 18, 25 et 32). La règle S101 est donc corrigée; c'est désormais uniquement un écart de formatage.
 - PostgreSQL integration et T-008 Linux parent-death diagnostic : succès. Audit npm, lint frontend et build frontend : succès sur Windows et Ubuntu.
 - Correctif de format appliqué directement : commit `7aef867fb67dfee5c9c95239ebf54ff8779a8b0c`. Nouvelle CI complète requise; analyse statique et tests Python n'ont pas encore été exécutés sur ce HEAD.
+
+
+
+## Validation runtime — enforcement MemoryMax et swap désactivé — 16 décembre 2026
+
+- HEAD testé par l'utilisateur sous WSL2 : `180bc700735b7e771dab11ddc6338e959fd89ca9` (`180bc70`), branche `spike/t-008-s2-v2-review`; `git status --short` était vide.
+- Sonde exécutée : `uv run python benchmarks/s2_executions/systemd_memory_max_runtime_probe.py`; résultat `status=AVAILABLE`.
+- La limite effective du worker est vérifiée à `MemoryMax=67108864` octets (64 MiB) et `MemorySwapMax=0`; le fichier cgroup `memory.swap.max` confirme également zéro swap.
+- Le worker tente une allocation/touche mémoire de 128 MiB. Le marqueur indique `allocation_started=true` et `allocation_completed=false`, donc l'allocation a été interrompue.
+- systemd confirme l'état terminal `ActiveState=failed`, `Result=oom-kill`, `ExecMainStatus=9`; le rapport expose `systemd_oom_kill_confirmed=true` et `worker_terminated_by_memory_limit=true`.
+- Le superviseur de test est arrêté (`supervisor_stopped=true`).
+- Les compteurs `memory.events` avant/après restent à zéro et `ControlGroup` est vide dans les propriétés terminales : le cgroup a disparu après la terminaison. La sonde s'appuie donc sur les limites vérifiées, le marqueur d'allocation interrompue et la confirmation systemd; elle ne prétend pas avoir observé un incrément de compteur cgroup.
+- Conclusion : enforcement runtime de la limite mémoire avec swap désactivé démontré dans cet environnement WSL2/systemd. Ne pas extrapoler à toutes les distributions Linux ou configurations systemd.
+
+### Validation CI associée
+
+- Commit code testé : `180bc700735b7e771dab11ddc6338e959fd89ca9`.
+- CI #734, run ID `49819913081` : succès, 4/4 jobs (Windows, Ubuntu, intégration PostgreSQL, diagnostic Linux T-008).
+- Diagnostic parent-death #218, run ID `49819913086` : succès.
+- Cette validation couvre la CI configurée et la sonde runtime WSL2 ci-dessus; elle ne ferme pas les constats architecturaux AUD-01 à AUD-06 ni les gates C9/C10.
+
+### Portée et limites maintenues
+
+- Le contrôleur systemd reste un prototype isolé. `Supervisor.spawn()` utilise toujours le chemin Popen/containment actuel; aucun branchement systemd de production n'est attesté.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main` ni intégration production n'est autorisé par cette preuve seule.
