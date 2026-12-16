@@ -228,6 +228,35 @@ class SystemdWorkerController:
 
     def _cleanup_failed_start(self, unit_name: str) -> None:
         deadline = self._monotonic() + self.cleanup_timeout
+
+        # A timed-out systemd-run may still have a start request in flight.
+        # Do not treat LoadState=not-found as proof of cleanup until the unit
+        # has appeared at least once: the delayed request could create it later.
+        while True:
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                raise SystemdCommandError(
+                    f"expiration en attendant l'apparition de l'unité {unit_name}"
+                )
+            values = self._show(
+                unit_name,
+                ("LoadState", "ActiveState"),
+                timeout=remaining,
+            )
+            load_state = values["LoadState"]
+            if load_state == "loaded":
+                break
+            if load_state != "not-found":
+                raise SystemdCommandError(
+                    f"LoadState inattendu pour {unit_name}: {load_state!r}"
+                )
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                raise SystemdCommandError(
+                    f"expiration en attendant l'apparition de l'unité {unit_name}"
+                )
+            self._sleep(min(self.poll_interval, remaining))
+
         remaining = deadline - self._monotonic()
         if remaining <= 0:
             raise SystemdCommandError(f"expiration avant l'arrêt de {unit_name}")
@@ -240,10 +269,17 @@ class SystemdWorkerController:
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise SystemdCommandError(f"expiration pendant l'arrêt de {unit_name}") from None
-            values = self._show(unit_name, ("ActiveState",), timeout=remaining)
-            if values["ActiveState"] not in {"inactive", "failed"}:
-                raise
-            return
+            values = self._show(
+                unit_name,
+                ("LoadState", "ActiveState"),
+                timeout=remaining,
+            )
+            if values["LoadState"] == "loaded" and values["ActiveState"] in {
+                "inactive",
+                "failed",
+            }:
+                return
+            raise
         self._wait_for_terminal(unit_name, deadline=deadline)
 
     def start_worker(
