@@ -24,6 +24,7 @@ class SystemdUnitProperties:
     control_group: str
     kill_mode: str
     memory_max_bytes: int | None
+    memory_swap_max_bytes: int
     binds_to: frozenset[str]
     after: frozenset[str]
     result: str
@@ -38,6 +39,7 @@ _REQUIRED_PROPERTIES = frozenset(
         "ControlGroup",
         "KillMode",
         "MemoryMax",
+        "MemorySwapMax",
         "BindsTo",
         "After",
         "Result",
@@ -86,6 +88,7 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
     memory_max = (
         None if memory_value == "infinity" else _positive_or_zero_int("MemoryMax", memory_value)
     )
+    memory_swap_max = _positive_or_zero_int("MemorySwapMax", values["MemorySwapMax"])
     control_group = values["ControlGroup"]
     if control_group and (not control_group.startswith("/") or ".." in control_group.split("/")):
         raise SystemdPropertyError(f"ControlGroup invalide: {control_group!r}")
@@ -97,6 +100,7 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
         control_group=control_group,
         kill_mode=values["KillMode"],
         memory_max_bytes=memory_max,
+        memory_swap_max_bytes=memory_swap_max,
         binds_to=frozenset(values["BindsTo"].split()),
         after=frozenset(values["After"].split()),
         result=values["Result"],
@@ -131,6 +135,8 @@ def validate_worker_properties(
         failures.append("KillMode n'est pas control-group")
     if properties.memory_max_bytes != expected_memory_max_bytes:
         failures.append("MemoryMax ne correspond pas à la limite demandée")
+    if properties.memory_swap_max_bytes != 0:
+        failures.append("MemorySwapMax doit être égal à zéro (memory.swap.max)")
     if expected_supervisor_unit not in properties.binds_to:
         failures.append("BindsTo ne référence pas le superviseur attendu")
     if expected_supervisor_unit not in properties.after:
