@@ -170,7 +170,6 @@ def test_finish_converts_late_cancelled_success_to_cancelled_without_result(
     assert row["result_sha256"] is None
 
 
-
 def test_init_db_adds_memory_columns_to_existing_database(tmp_path: Path) -> None:
     db = tmp_path / "legacy-queue.db"
     legacy = sqlite3.connect(db)
