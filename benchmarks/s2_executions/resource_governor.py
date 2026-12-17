@@ -179,6 +179,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
                 """
             )
+            reservation_columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
+            }
+            if "owner_id" not in reservation_columns:
+                conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
             self._migrate_reservations(conn)
             conn.execute(
                 """
