@@ -510,7 +510,7 @@ def test_sqlite_migration_rejects_extra_columns_without_data_loss(tmp_path: Path
     ).fetchone()[0]
     conn.close()
 
-    with pytest.raises(RuntimeError, match="colonnes non prises en charge"):
+    with pytest.raises(RuntimeError, match="schéma de colonnes non pris en charge"):
         SQLiteResourceGovernor(database, 10_000)
 
     conn = sqlite3.connect(database)
