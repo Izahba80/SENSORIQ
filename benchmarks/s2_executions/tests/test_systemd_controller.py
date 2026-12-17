@@ -147,7 +147,7 @@ def prepare_supervisor_process(
 ) -> None:
     proc_dir = tmp_path / "proc" / str(pid)
     proc_dir.mkdir(parents=True, exist_ok=True)
-    (proc_dir / "cgroup").write_text(f"0::{cgroup}\\n", encoding="utf-8")
+    (proc_dir / "cgroup").write_text(f"0::{cgroup}\n", encoding="utf-8")
 
 
 def prepare_cgroup(
@@ -580,7 +580,7 @@ def test_controller_rejects_process_outside_declared_supervisor_unit(tmp_path: P
         controller.verify_supervisor_process(SUPERVISOR, pid=1234)
 
 
-@pytest.mark.parametrize("contents", ["", "1:name=systemd:/user.slice/example", "0::/a\\n0::/b\\n"])
+@pytest.mark.parametrize("contents", ["", "1:name=systemd:/user.slice/example", "0::/a\n0::/b\n"])
 def test_controller_rejects_missing_or_ambiguous_supervisor_cgroup(
     tmp_path: Path,
     contents: str,
