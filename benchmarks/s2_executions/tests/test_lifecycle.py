@@ -63,7 +63,7 @@ def test_popen_lifecycle_uses_injected_memory_reader() -> None:
     lifecycle = PopenWorkerLifecycle(process, containment, memory_reader=lambda pid: 12.5)
 
     try:
-        assert lifecycle.memory_usage_mb() == 12.5
+        assert lifecycle.rss_memory_usage_mb() == 12.5
     finally:
         lifecycle.terminate()
         lifecycle.wait(timeout=10)
