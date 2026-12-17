@@ -83,9 +83,7 @@ def test_import_probe_requires_an_explicit_estimate_for_modules() -> None:
         (1, 1),
     ],
 )
-def test_task_estimate_rejects_invalid_field_values(
-    estimated_bytes: object, heavy: object
-) -> None:
+def test_task_estimate_rejects_invalid_field_values(estimated_bytes: object, heavy: object) -> None:
     with pytest.raises(ValueError):
         TaskEstimate(estimated_bytes=estimated_bytes, heavy=heavy)  # type: ignore[arg-type]
 
