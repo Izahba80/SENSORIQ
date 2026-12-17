@@ -3,7 +3,9 @@
 
 import multiprocessing
 import os
+import sqlite3
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -164,6 +166,35 @@ def test_sqlite_governor_enforces_memory_budget_across_clients(tmp_path) -> None
     assert second_client.snapshot()["reserved_bytes"] == 4_000
     first.release()
     assert second_client.snapshot()["remaining_bytes"] == 6_000
+
+
+def test_sqlite_governor_bounds_database_lock_wait_by_timeout(tmp_path: Path) -> None:
+    database = tmp_path / "locked.db"
+    governor = SQLiteResourceGovernor(database, 10_000, poll_interval=0.005)
+    blocker = sqlite3.connect(str(database), timeout=0, isolation_level=None)
+    blocker.execute("BEGIN IMMEDIATE")
+    started = time.monotonic()
+    try:
+        with pytest.raises(TimeoutError):
+            governor.acquire(1_000, timeout=0.1)
+    finally:
+        elapsed = time.monotonic() - started
+        blocker.execute("ROLLBACK")
+        blocker.close()
+
+    assert elapsed < 0.5
+
+
+def test_sqlite_governor_rejects_nonpositive_poll_interval(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="poll_interval"):
+        SQLiteResourceGovernor(tmp_path / "invalid-poll.db", 10_000, poll_interval=0)
+
+
+def test_sqlite_governor_rejects_negative_timeout(tmp_path: Path) -> None:
+    governor = SQLiteResourceGovernor(tmp_path / "negative-timeout.db", 10_000)
+
+    with pytest.raises(ValueError, match="timeout"):
+        governor.acquire(1_000, timeout=-0.1)
 
 
 def test_sqlite_governor_shares_reservations_across_processes(tmp_path: Path) -> None:
