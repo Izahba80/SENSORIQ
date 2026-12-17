@@ -74,7 +74,6 @@ def test_import_probe_requires_an_explicit_estimate_for_modules() -> None:
     assert estimate.heavy is False
 
 
-
 @pytest.mark.parametrize(
     ("estimated_bytes", "heavy"),
     [
