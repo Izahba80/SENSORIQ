@@ -260,6 +260,26 @@ def test_systemd_lifecycle_reads_cgroup_processes_and_memory(tmp_path: Path) -> 
     assert not hasattr(lifecycle, "rss_memory_usage_mb")
 
 
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "1:name=systemd:/user.slice/example.service\\n",
+        "0::/user.slice/other.service\\n0::/user.slice/sensoriq-worker-g1.service\\n",
+    ],
+)
+def test_systemd_lifecycle_rejects_missing_or_ambiguous_unified_cgroup(
+    tmp_path: Path,
+    contents: str,
+) -> None:
+    proc_dir = tmp_path / "proc" / "4123"
+    proc_dir.mkdir(parents=True)
+    (proc_dir / "cgroup").write_text(contents, encoding="utf-8")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup v2 absente ou ambiguë"):
+        lifecycle.contains(4123)
+
+
 def test_systemd_lifecycle_counts_processes_in_nested_cgroups(tmp_path: Path) -> None:
     root = tmp_path / "cgroup" / CGROUP.lstrip("/")
     nested = root / "nested"
