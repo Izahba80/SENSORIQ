@@ -257,7 +257,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
             if deadline is not None:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise TimeoutError("capacité mémoire indisponible avant le délai") from lock_error
+                    raise TimeoutError(
+                        "capacité mémoire indisponible avant le délai"
+                    ) from lock_error
                 time.sleep(min(self.poll_interval, remaining))
             else:
                 time.sleep(self.poll_interval)
