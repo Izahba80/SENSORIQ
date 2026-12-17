@@ -71,10 +71,17 @@ FULL = Sizing(
 class Run:
     """Contexte partagé par les scénarios d'un même run."""
 
-    def __init__(self, workdir: Path, sizing: Sizing, submission_budget_bytes: int) -> None:
+    def __init__(
+        self, workdir: Path, sizing: Sizing, submission_budget_bytes: int | None = None
+    ) -> None:
         self.workdir = workdir
         self.sizing = sizing
-        self.submission_budget_bytes = submission_budget_bytes
+        # Les appels autonomes (notamment les tests) figent aussi un budget à la création.
+        self.submission_budget_bytes = (
+            int(psutil.virtual_memory().available * 0.60)
+            if submission_budget_bytes is None
+            else submission_budget_bytes
+        )
 
     def submit(
         self,
