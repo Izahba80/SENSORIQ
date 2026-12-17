@@ -564,7 +564,6 @@ def test_controller_fails_closed_when_cgroup_events_is_malformed(
         controller._verify_cgroup_empty(WORKER_CGROUP)
 
 
-
 def test_controller_verifies_supervisor_process_cgroup_identity(tmp_path: Path) -> None:
     prepare_supervisor_process(tmp_path)
     controller = make_controller(tmp_path, FakeRunner())
