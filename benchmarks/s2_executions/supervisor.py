@@ -229,7 +229,7 @@ class Supervisor:
             while not self._stop.wait(self.sample_ms / 1000):
                 for handle in list(self.handles):
                     if handle.alive():
-                        rss = handle.lifecycle.memory_usage_mb()
+                        rss = handle.lifecycle.rss_memory_usage_mb()
                         handle.peak_rss_mb = max(handle.peak_rss_mb, rss)
                         if self.mem_limit_mb and rss > self.mem_limit_mb and not handle.killed:
                             self._enforce_memory(conn, handle, rss)
