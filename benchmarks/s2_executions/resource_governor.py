@@ -235,9 +235,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if legacy_check is None:
             return
 
-        columns = {
-            item[1] for item in conn.execute("PRAGMA table_info(resource_reservation)")
-        }
+        columns = {item[1] for item in conn.execute("PRAGMA table_info(resource_reservation)")}
         required_columns = {"lease_id", "estimated_bytes", "heavy"}
         allowed_columns = required_columns | {"owner_id"}
         if not required_columns.issubset(columns) or not columns.issubset(allowed_columns):
@@ -282,7 +280,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn.execute(
                 "INSERT INTO resource_reservation_v2 "
                 "(lease_id, estimated_bytes, heavy, owner_id) "
-                "SELECT lease_id, estimated_bytes, heavy, " + owner_expression
+                "SELECT lease_id, estimated_bytes, heavy, "
+                + owner_expression
                 + " FROM resource_reservation"
             )
             conn.execute("DROP TABLE resource_reservation")
