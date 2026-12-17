@@ -265,3 +265,190 @@ def test_release_owner_recovers_lease_after_confirmed_process_death(tmp_path: Pa
     assert governor.release_owner("worker-crashed") == 1
     assert governor.snapshot()["reserved_bytes"] == 0
     process.close()
+
+
+
+def test_in_process_governor_admits_zero_byte_leases_and_counts_heavy_slots() -> None:
+    governor = ResourceGovernor(10_000, max_heavy=2)
+    first = governor.acquire(0, heavy=True)
+    second = governor.acquire(0, heavy=True)
+
+    assert governor.snapshot()["reserved_bytes"] == 0
+    assert governor.snapshot()["active_heavy"] == 2
+    with pytest.raises(TimeoutError):
+        governor.acquire(0, heavy=True, timeout=0)
+
+    first.release()
+    with governor.acquire(0, heavy=True, timeout=1):
+        assert governor.snapshot()["active_heavy"] == 2
+    second.release()
+    assert governor.snapshot()["active_heavy"] == 0
+
+
+def test_sqlite_governor_admits_zero_byte_leases_and_counts_heavy_slots(
+    tmp_path: Path,
+) -> None:
+    governor = SQLiteResourceGovernor(tmp_path / "zero.db", 10_000, max_heavy=2)
+    first = governor.acquire(0, heavy=True)
+    second = governor.acquire(0, heavy=True)
+
+    assert governor.snapshot()["reserved_bytes"] == 0
+    assert governor.snapshot()["active_heavy"] == 2
+    with pytest.raises(TimeoutError):
+        governor.acquire(0, heavy=True, timeout=0)
+
+    first.release()
+    with governor.acquire(0, heavy=True, timeout=1):
+        assert governor.snapshot()["active_heavy"] == 2
+    second.release()
+    assert governor.snapshot()["active_heavy"] == 0
+
+
+@pytest.mark.parametrize("governor_kind", ["memory", "sqlite"])
+def test_waiting_admission_can_be_cancelled(governor_kind: str, tmp_path: Path) -> None:
+    from benchmarks.s2_executions.resource_governor import AdmissionCancelledError
+
+    database = tmp_path / "cancel.db"
+    governor = (
+        ResourceGovernor(10_000, max_heavy=1, poll_interval=0.01)
+        if governor_kind == "memory"
+        else SQLiteResourceGovernor(database, 10_000, max_heavy=1, poll_interval=0.01)
+    )
+    held = governor.acquire(0, heavy=True)
+    cancel = threading.Event()
+    outcome: list[BaseException] = []
+
+    def wait_for_admission() -> None:
+        try:
+            governor.acquire(0, heavy=True, cancelled=cancel.is_set)
+        except BaseException as error:
+            outcome.append(error)
+
+    thread = threading.Thread(target=wait_for_admission)
+    thread.start()
+    try:
+        cancel.set()
+        thread.join(timeout=1)
+    finally:
+        held.release()
+        thread.join(timeout=1)
+
+    assert not thread.is_alive()
+    assert len(outcome) == 1
+    assert isinstance(outcome[0], AdmissionCancelledError)
+
+
+def test_sqlite_busy_lock_wait_is_bounded_by_admission_timeout(tmp_path: Path) -> None:
+    import sqlite3
+    import time
+
+    database = tmp_path / "locked.db"
+    governor = SQLiteResourceGovernor(database, 10_000, poll_interval=0.02)
+    lock = sqlite3.connect(database, isolation_level=None)
+    lock.execute("BEGIN IMMEDIATE")
+    started = time.monotonic()
+    try:
+        with pytest.raises(TimeoutError, match="verrou SQLite"):
+            governor.acquire(0, timeout=0.15)
+    finally:
+        lock.execute("ROLLBACK")
+        lock.close()
+
+    assert time.monotonic() - started < 0.8
+
+
+def test_sqlite_busy_lock_wait_is_interruptible(tmp_path: Path) -> None:
+    import sqlite3
+    import time
+
+    from benchmarks.s2_executions.resource_governor import AdmissionCancelledError
+
+    database = tmp_path / "locked-cancel.db"
+    governor = SQLiteResourceGovernor(database, 10_000, poll_interval=0.01)
+    lock = sqlite3.connect(database, isolation_level=None)
+    lock.execute("BEGIN IMMEDIATE")
+    cancel = threading.Event()
+    outcome: list[BaseException] = []
+
+    def wait_for_lock() -> None:
+        try:
+            governor.acquire(0, cancelled=cancel.is_set)
+        except BaseException as error:
+            outcome.append(error)
+
+    thread = threading.Thread(target=wait_for_lock)
+    thread.start()
+    try:
+        time.sleep(0.06)
+        cancel.set()
+        thread.join(timeout=1)
+    finally:
+        lock.execute("ROLLBACK")
+        lock.close()
+        thread.join(timeout=1)
+
+    assert not thread.is_alive()
+    assert len(outcome) == 1
+    assert isinstance(outcome[0], AdmissionCancelledError)
+
+
+def test_sqlite_migration_preserves_existing_reservations_and_allows_zero(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    database = tmp_path / "legacy-reservations.db"
+    legacy = sqlite3.connect(database)
+    legacy.execute(
+        """
+        CREATE TABLE resource_reservation (
+            lease_id TEXT PRIMARY KEY,
+            estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0),
+            heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
+            owner_id TEXT
+        )
+        """
+    )
+    legacy.execute(
+        "INSERT INTO resource_reservation VALUES ('existing-lease', 1234, 1, 'worker-old')"
+    )
+    legacy.commit()
+    legacy.close()
+
+    governor = SQLiteResourceGovernor(database, 10_000)
+    state = governor.snapshot()
+    assert state["reserved_bytes"] == 1234
+    assert state["active_heavy"] == 1
+
+    conn = sqlite3.connect(database)
+    try:
+        conn.execute(
+            "INSERT INTO resource_reservation VALUES ('zero-lease', 0, 1, 'worker-new')"
+        )
+        conn.commit()
+        rows = conn.execute(
+            "SELECT lease_id, estimated_bytes, heavy, owner_id "
+            "FROM resource_reservation ORDER BY lease_id"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert rows == [
+        ("existing-lease", 1234, 1, "worker-old"),
+        ("zero-lease", 0, 1, "worker-new"),
+    ]
+
+
+@pytest.mark.parametrize("estimated_bytes", [-1, True, 1.5])
+def test_governors_reject_invalid_memory_estimates(estimated_bytes: object, tmp_path: Path) -> None:
+    sqlite_governor = SQLiteResourceGovernor(tmp_path / "invalid.db", 10_000)
+    for governor in (ResourceGovernor(10_000), sqlite_governor):
+        with pytest.raises(ValueError, match="estimated_bytes"):
+            governor.acquire(estimated_bytes)  # type: ignore[arg-type]
+
+
+def test_governors_reject_non_boolean_heavy_flag(tmp_path: Path) -> None:
+    sqlite_governor = SQLiteResourceGovernor(tmp_path / "heavy-type.db", 10_000)
+    for governor in (ResourceGovernor(10_000), sqlite_governor):
+        with pytest.raises(ValueError, match="heavy"):
+            governor.acquire(0, heavy=1)  # type: ignore[arg-type]
