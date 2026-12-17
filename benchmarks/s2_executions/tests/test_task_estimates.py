@@ -74,6 +74,23 @@ def test_import_probe_requires_an_explicit_estimate_for_modules() -> None:
     assert estimate.heavy is False
 
 
+
+@pytest.mark.parametrize(
+    ("estimated_bytes", "heavy"),
+    [
+        (-1, False),
+        (True, False),
+        (1.5, False),
+        (1, 1),
+    ],
+)
+def test_task_estimate_rejects_invalid_field_values(
+    estimated_bytes: object, heavy: object
+) -> None:
+    with pytest.raises(ValueError):
+        TaskEstimate(estimated_bytes=estimated_bytes, heavy=heavy)  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(
     ("kind", "params"),
     [
