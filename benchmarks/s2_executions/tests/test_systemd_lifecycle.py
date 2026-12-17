@@ -256,7 +256,8 @@ def test_systemd_lifecycle_reads_cgroup_processes_and_memory(tmp_path: Path) -> 
     assert lifecycle.contains(4123)
     assert not lifecycle.contains(9999)
     assert lifecycle.active_processes() == 2
-    assert lifecycle.memory_usage_mb() == 3.0
+    assert lifecycle.cgroup_memory_usage_mb() == 3.0
+    assert not hasattr(lifecycle, "rss_memory_usage_mb")
 
 
 def test_systemd_lifecycle_counts_processes_in_nested_cgroups(tmp_path: Path) -> None:
@@ -435,4 +436,4 @@ def test_systemd_lifecycle_rejects_invalid_memory_counter(tmp_path: Path) -> Non
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
     with pytest.raises(SystemdCommandError, match=r"memory.current impossible"):
-        lifecycle.memory_usage_mb()
+        lifecycle.cgroup_memory_usage_mb()
