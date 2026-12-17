@@ -2,7 +2,6 @@
 """Contrat d'estimation mémoire préalable des tâches du spike S2."""
 
 import pytest
-
 from benchmarks.s2_executions.tasks import MB, TaskEstimate, estimate_task
 
 
@@ -55,7 +54,7 @@ def test_probe_alloc_estimate_depends_on_library(
 def test_duckdb_bounded_uses_its_declared_memory_limit() -> None:
     estimate = estimate_task(
         "duckdb_bounded",
-        {"rows": 6_000_000, "memory_limit_mb": 256, "temp_dir": "/tmp"},
+        {"rows": 6_000_000, "memory_limit_mb": 256, "temp_dir": "unused-test-directory"},
     )
 
     assert estimate.estimated_bytes == 256 * MB
@@ -90,7 +89,7 @@ def test_import_probe_requires_an_explicit_estimate_for_modules() -> None:
     ],
 )
 def test_invalid_allocation_parameters_are_rejected(kind: str, params: dict[str, object]) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="strictement positif"):
         estimate_task(kind, params)
 
 
