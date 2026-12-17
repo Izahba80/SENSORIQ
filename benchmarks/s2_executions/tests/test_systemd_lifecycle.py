@@ -263,8 +263,8 @@ def test_systemd_lifecycle_reads_cgroup_processes_and_memory(tmp_path: Path) -> 
 @pytest.mark.parametrize(
     "contents",
     [
-        "1:name=systemd:/user.slice/example.service\\n",
-        "0::/user.slice/other.service\\n0::/user.slice/sensoriq-worker-g1.service\\n",
+        "1:name=systemd:/user.slice/example.service\n",
+        "0::/user.slice/other.service\n0::/user.slice/sensoriq-worker-g1.service\n",
     ],
 )
 def test_systemd_lifecycle_rejects_missing_or_ambiguous_unified_cgroup(
