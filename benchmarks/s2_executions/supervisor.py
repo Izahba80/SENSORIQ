@@ -194,6 +194,7 @@ class Supervisor:
             # Une seconde demande est idempotente et permet de retenter le nettoyage.
             handle.lifecycle.terminate()
             handle.lifecycle.wait(timeout=5)
+        self._release_worker_resources(handle)
 
     def wait_all(self, timeout: float) -> bool:
         """Attend la fin de tous les workers ; ``False`` si le délai est dépassé."""
