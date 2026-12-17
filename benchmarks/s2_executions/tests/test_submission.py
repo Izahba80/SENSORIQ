@@ -7,7 +7,6 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-
 from benchmarks.s2_executions import store
 from benchmarks.s2_executions.submission import SubmissionRejectedError, SubmissionService
 from benchmarks.s2_executions.tasks import MB
