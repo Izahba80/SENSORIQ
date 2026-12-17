@@ -753,3 +753,18 @@ Les capacités visées couvrent l'acquisition/intégration, la préparation et l
 La fiche de référence est `docs/roadmap/CLIMATE_ENVIRONMENT_SCOPE.md`. Le périmètre est enregistré pour planification ; les tâches détaillées, formats, connecteurs et critères d'acceptation restent à définir lors de la revue G0/T-010. Les identifiants T-001 à T-010 ne sont pas renumérotés et aucun développement climatique n'est engagé par cette note. Le socle commun, la provenance, l'immuabilité des sources et la validation scientifique restent obligatoires.
 
 Cette décision ne change pas la priorité de la séance : poursuivre l'audit T-008 S2, sans modifier `main`, les branches isolées ni les PR existantes sans accord explicite.
+
+
+## Admission mémoire T-008 S2 — incrément A1 validé en CI — 17 décembre 2026
+
+- Branche de travail isolée : `feat/t008-memory-admission-a1`; HEAD validé : `c13ae5c202f141a0d8e33e85b3f04fc9e19abeef`.
+- PR #10 : https://github.com/Izahba80/SENSORIQ/pull/10 ; ouverte en brouillon vers `spike/t-008-s2-memory-admission`, non fusionnée.
+- Nouvelle façade `benchmarks/s2_executions/submission.py` : `SubmissionService.submit()` estime la tâche avant insertion et refuse une estimation individuelle supérieure au budget configuré.
+- `benchmarks/s2_executions/store.py` persiste `estimated_bytes` et `heavy`, les transmet dans `Claim` et ajoute une migration SQLite additive pour les bases existantes.
+- Les 13 points de soumission de `benchmarks/s2_executions/scenarios.py` passent par `Run.submit()`. Le budget de 60 % de la mémoire disponible est figé au démarrage du run dans `benchmarks/s2_executions/report.py`; les appels autonomes de tests figent aussi un budget à la construction de `Run`.
+- CI run `50158668761` sur le HEAD ci-dessus : succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death).
+- Suite T-008 S2 : Ubuntu 242 réussis / 2 ignorés ; Windows 219 réussis / 25 ignorés. Les ignorés correspondent aux capacités spécifiques à l'OS.
+- Les premiers cycles CI ont détecté des défauts de format/import, de convention de nommage d'exception et de compatibilité du constructeur `Run`; ils ont été corrigés avant le run final vert.
+- Limite de l'incrément : le précontrôle A1 compare une estimation individuelle au budget total. Il ne réserve pas encore la somme des ressources concurrentes et n'est pas encore branché à `run_claim()` / `Supervisor`. A2/A3 restent nécessaires. Le traitement de la mémoire persistante des imports NumPy/DuckDB reste ouvert.
+- Aucun merge effectué. `main`, PR #5/#6/#7 et la branche d'audit de base n'ont pas été modifiés par cette implémentation.
+- Étape suivante : audit A2 de `benchmarks/s2_executions/resource_governor.py` (zéro octet, annulation interruptible, délais de verrouillage bornés), puis tests ciblés avant l'intégration A3.

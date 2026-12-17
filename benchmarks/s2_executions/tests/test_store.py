@@ -168,3 +168,51 @@ def test_finish_converts_late_cancelled_success_to_cancelled_without_result(
     row = store.get(conn, job)
     assert row["state"] == "cancelled"
     assert row["result_sha256"] is None
+
+
+def test_init_db_adds_memory_columns_to_existing_database(tmp_path: Path) -> None:
+    db = tmp_path / "legacy-queue.db"
+    legacy = sqlite3.connect(db)
+    legacy.execute(
+        """
+        CREATE TABLE execution (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL,
+            priority INTEGER NOT NULL DEFAULT 0,
+            params TEXT NOT NULL,
+            progress REAL,
+            worker_id TEXT,
+            claim_count INTEGER NOT NULL DEFAULT 0,
+            cancel_requested INTEGER NOT NULL DEFAULT 0,
+            heartbeat_at REAL,
+            created_at REAL NOT NULL,
+            started_at REAL,
+            finished_at REAL,
+            error TEXT,
+            result_sha256 TEXT
+        )
+        """
+    )
+    legacy.execute(
+        "INSERT INTO execution (id, kind, state, params, created_at) "
+        "VALUES ('legacy-1', 'noop', 'queued', '{}', 1.0)"
+    )
+    legacy.commit()
+    legacy.close()
+
+    store.init_db(db)
+    with closing(store.connect(db)) as migrated:
+        columns = {row["name"] for row in migrated.execute("PRAGMA table_info(execution)")}
+        row = store.get(migrated, "legacy-1")
+
+    assert {"estimated_bytes", "heavy"} <= columns
+    assert row["estimated_bytes"] == 0
+    assert row["heavy"] == 0
+
+
+def test_enqueue_validates_memory_metadata(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValueError, match="estimated_bytes"):
+        store.enqueue(conn, "noop", estimated_bytes=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="heavy"):
+        store.enqueue(conn, "noop", heavy=1)  # type: ignore[arg-type]

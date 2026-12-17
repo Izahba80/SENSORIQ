@@ -19,6 +19,7 @@ from typing import Any
 import psutil
 from benchmarks.s2_executions import limits, objects, platform_ops, store
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
+from benchmarks.s2_executions.submission import SubmissionService
 from benchmarks.s2_executions.supervisor import REPO_ROOT, Supervisor
 
 
@@ -70,9 +71,30 @@ FULL = Sizing(
 class Run:
     """Contexte partagé par les scénarios d'un même run."""
 
-    def __init__(self, workdir: Path, sizing: Sizing) -> None:
+    def __init__(
+        self, workdir: Path, sizing: Sizing, submission_budget_bytes: int | None = None
+    ) -> None:
         self.workdir = workdir
         self.sizing = sizing
+        # Les appels autonomes (notamment les tests) figent aussi un budget à la création.
+        self.submission_budget_bytes = (
+            int(psutil.virtual_memory().available * 0.60)
+            if submission_budget_bytes is None
+            else submission_budget_bytes
+        )
+
+    def submit(
+        self,
+        conn: Any,
+        kind: str,
+        params: dict[str, Any] | None = None,
+        *,
+        priority: int = 0,
+    ) -> str:
+        """Soumet une tâche avec le budget unique du run."""
+        return SubmissionService(conn, self.submission_budget_bytes).submit(
+            kind, params, priority=priority
+        )
 
     def fresh(self, name: str, synchronous: str = "NORMAL") -> tuple[Path, Path]:
         """Dossier de travail et base neuve pour un scénario."""
@@ -185,13 +207,13 @@ def claim_contention(run: Run) -> dict[str, Any]:
         with contextlib.closing(store.connect(db, synchronous=sync)) as conn:
             first = sz.claim_jobs // 2
             for _ in range(first):
-                store.enqueue(conn, "noop", {"progress_updates": 3}, priority=rng.randint(0, 2))
+                run.submit(conn, "noop", {"progress_updates": 3}, priority=rng.randint(0, 2))
             sup = Supervisor(db, wd, synchronous=sync)
             try:
                 for i in range(sz.workers):
                     sup.spawn(f"w{i}", idle_exit=1.5)
                 for _ in range(sz.claim_jobs - first):  # l'« API » continue d'enfiler
-                    store.enqueue(conn, "noop", {"progress_updates": 3}, priority=rng.randint(0, 2))
+                    run.submit(conn, "noop", {"progress_updates": 3}, priority=rng.randint(0, 2))
                     time.sleep(0.002)
                 finished = sup.wait_all(timeout=180)
                 stats = [sup.stats(h) for h in sup.handles]
@@ -236,7 +258,7 @@ def zombie_fencing(run: Run) -> dict[str, Any]:
     db, wd = run.fresh("orphan-zombie")
     with contextlib.closing(store.connect(db)) as conn:
         silent_s = sz.orphan_after_s + 3 * sz.sweep_s + 1.5
-        job = store.enqueue(conn, "silent", {"seconds": silent_s})
+        job = run.submit(conn, "silent", {"seconds": silent_s})
         sup = Supervisor(db, wd)
         try:
             zombie = sup.spawn("w-z1", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
@@ -282,7 +304,7 @@ def orphans(run: Run) -> dict[str, Any]:
     # (a) détection par battement de cœur seul (le superviseur ne regarde pas les processus)
     db, wd = run.fresh("orphan-heartbeat")
     with contextlib.closing(store.connect(db)) as conn:
-        job = store.enqueue(conn, "blocks", {"n_blocks": 5000, "block_ms": 50})
+        job = run.submit(conn, "blocks", {"n_blocks": 5000, "block_ms": 50})
         sup = Supervisor(db, wd)
         try:
             handle = sup.spawn("w-a", heartbeat_s=sz.heartbeat_s, idle_exit=0)
@@ -317,7 +339,7 @@ def orphans(run: Run) -> dict[str, Any]:
     # (b) détection immédiate par surveillance des processus (voie rapide en local)
     db, wd = run.fresh("orphan-fastpath")
     with contextlib.closing(store.connect(db)) as conn:
-        job = store.enqueue(conn, "blocks", {"n_blocks": 5000, "block_ms": 50})
+        job = run.submit(conn, "blocks", {"n_blocks": 5000, "block_ms": 50})
         sup = Supervisor(db, wd, sample_ms=50, watch_deaths=True)
         try:
             sup.start_monitor()
@@ -340,7 +362,7 @@ def orphans(run: Run) -> dict[str, Any]:
     # (c) worker tué, exécution remise en file, nouveau worker la termine (tentative 2)
     db, wd = run.fresh("orphan-requeue")
     with contextlib.closing(store.connect(db)) as conn:
-        job = store.enqueue(conn, "blocks", {"n_blocks": 40, "block_ms": 50})
+        job = run.submit(conn, "blocks", {"n_blocks": 40, "block_ms": 50})
         sup = Supervisor(db, wd)
         try:
             first = sup.spawn("w-c1", heartbeat_s=sz.heartbeat_s, idle_exit=0)
@@ -384,7 +406,7 @@ def cancellation(run: Run) -> dict[str, Any]:
         try:
             sup.spawn("w-coop", idle_exit=0, cancel_poll_ms=100)
             for _ in range(sz.cancel_runs):
-                job = store.enqueue(conn, "blocks", {"n_blocks": 5000, "block_ms": 50})
+                job = run.submit(conn, "blocks", {"n_blocks": 5000, "block_ms": 50})
                 if wait_for(_is_state(conn, job, "running"), 20) is None:
                     break
                 time.sleep(0.3)
@@ -405,7 +427,7 @@ def cancellation(run: Run) -> dict[str, Any]:
         db, wd = run.fresh(f"cancel-forced-{i}")
         pid_file = wd / "pids.json"
         with contextlib.closing(store.connect(db)) as conn:
-            job = store.enqueue(
+            job = run.submit(
                 conn,
                 "ignore_cancel",
                 {"seconds": 120, "spawn_child": True, "pid_file": str(pid_file)},
@@ -456,7 +478,7 @@ def memory_watchdog(run: Run) -> dict[str, Any]:
                 else {"mb": sz.spike_mb, "hold_s": 3.0}
             )
             with contextlib.closing(store.connect(db)) as conn:
-                job = store.enqueue(conn, kind, params)
+                job = run.submit(conn, kind, params)
                 sup = Supervisor(
                     db, wd, sample_ms=sample_ms, mem_limit_mb=sz.mem_limit_mb, watch_deaths=True
                 )
@@ -502,7 +524,7 @@ def memory_os_limit(run: Run) -> dict[str, Any]:
         for case, mb in (("under", int(sz.os_limit_mb * 0.3)), ("over", int(sz.os_limit_mb * 1.5))):
             db, wd = run.fresh(f"osmem-{lib}-{case}")
             with contextlib.closing(store.connect(db)) as conn:
-                job = store.enqueue(conn, "probe_alloc", {"lib": lib, "mb": mb})
+                job = run.submit(conn, "probe_alloc", {"lib": lib, "mb": mb})
                 sup = Supervisor(db, wd)
                 try:
                     handle = sup.spawn(
@@ -558,7 +580,7 @@ def memory_limit_semantics(run: Run) -> dict[str, Any]:
         os_mech = mech if mech not in ("none", "rss_watchdog") else "none"
         db, wd = run.fresh(f"semantics-{mech}")
         with contextlib.closing(store.connect(db)) as conn:
-            job = store.enqueue(
+            job = run.submit(
                 conn,
                 "tree_alloc",
                 {"children": 2, "child_mb": child_mb, "hold_s": 1.5, "stagger_s": 0.5},
@@ -610,7 +632,7 @@ def duckdb_budget(run: Run) -> dict[str, Any]:
     spill = wd / "spill"
     spill.mkdir(exist_ok=True)
     with contextlib.closing(store.connect(db)) as conn:
-        job = store.enqueue(
+        job = run.submit(
             conn,
             "duckdb_bounded",
             {"rows": sz.duckdb_rows, "memory_limit_mb": sz.duckdb_limit_mb, "temp_dir": str(spill)},
@@ -804,7 +826,7 @@ def spawn_latency(run: Run) -> dict[str, Any]:
         for i in range(sz.spawn_runs):
             db, wd = run.fresh(f"spawn-{combo.replace(',', '+') or 'bare'}-{i}")
             with contextlib.closing(store.connect(db)) as conn:
-                store.enqueue(conn, "noop")
+                run.submit(conn, "noop")
             sup = Supervisor(db, wd)
             try:
                 handle = sup.spawn(f"w{i}", max_jobs=1, idle_exit=5, preimport=combo)
