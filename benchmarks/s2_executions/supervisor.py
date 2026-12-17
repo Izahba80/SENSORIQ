@@ -14,6 +14,7 @@ from typing import Any
 
 import psutil
 from benchmarks.s2_executions import confine, lifecycle, platform_ops, store
+from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -64,6 +65,7 @@ class Supervisor:
         mem_limit_mb: int | None = None,
         watch_deaths: bool = False,
         synchronous: str = "NORMAL",
+        resource_governor: SQLiteResourceGovernor | None = None,
     ) -> None:
         self.db = db
         self.workdir = workdir
@@ -76,6 +78,7 @@ class Supervisor:
         self.mem_limit_mb = mem_limit_mb
         self.watch_deaths = watch_deaths
         self.synchronous = synchronous
+        self.resource_governor = resource_governor
         self.handles: list[WorkerHandle] = []
         self._stop = threading.Event()
         self._monitor: threading.Thread | None = None
@@ -201,6 +204,7 @@ class Supervisor:
                 handle.lifecycle.wait(timeout=max(remaining, 0.01))
             except subprocess.TimeoutExpired:
                 return False
+            self._release_worker_resources(handle)
         return True
 
     def stats(self, handle: WorkerHandle) -> dict[str, Any]:
@@ -233,7 +237,10 @@ class Supervisor:
                         handle.peak_rss_mb = max(handle.peak_rss_mb, rss)
                         if self.mem_limit_mb and rss > self.mem_limit_mb and not handle.killed:
                             self._enforce_memory(conn, handle, rss)
-                    elif self.watch_deaths and not handle.handled_death:
+                    else:
+                        self._release_worker_resources(handle)
+                        if not self.watch_deaths or handle.handled_death:
+                            continue
                         handle.handled_death = True
                         failed = store.force_finish_for_worker(
                             conn,
@@ -246,6 +253,12 @@ class Supervisor:
                         )
         finally:
             conn.close()
+
+    def _release_worker_resources(self, handle: WorkerHandle) -> int:
+        """Libère les réservations SQLite uniquement après confirmation de la mort du worker."""
+        if self.resource_governor is None or handle.lifecycle.alive():
+            return 0
+        return self.resource_governor.release_owner(handle.worker_id)
 
     def _enforce_memory(self, conn: Any, handle: WorkerHandle, rss: float) -> None:
         detected_at = time.time()
@@ -277,4 +290,5 @@ class Supervisor:
         for handle in self.handles:
             if handle.alive():
                 self.kill(handle, reason="cleanup")
+            self._release_worker_resources(handle)
             handle.lifecycle.close()
