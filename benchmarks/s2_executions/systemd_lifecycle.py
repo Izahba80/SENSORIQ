@@ -255,14 +255,20 @@ class SystemdServiceWorkerLifecycle:
             lines = (self.proc_root / str(pid) / "cgroup").read_text(encoding="utf-8").splitlines()
         except (FileNotFoundError, PermissionError):
             return False
-        for line in lines:
-            hierarchy, separator, path = line.partition("::")
-            if separator and hierarchy == "0":
-                normalized = path.rstrip("/") or "/"
-                return normalized == self.control_group or normalized.startswith(
-                    self.control_group.rstrip("/") + "/"
-                )
-        return False
+        unified_groups = [line[3:] for line in lines if line.startswith("0::")]
+        if len(unified_groups) != 1:
+            raise SystemdCommandError(
+                f"entrée cgroup v2 absente ou ambiguë pour le PID {pid}"
+            )
+
+        actual_cgroup = unified_groups[0]
+        if not actual_cgroup.startswith("/") or ".." in actual_cgroup.split("/"):
+            raise SystemdCommandError(f"chemin cgroup invalide pour le PID {pid}")
+
+        normalized = actual_cgroup.rstrip("/") or "/"
+        return normalized == self.control_group or normalized.startswith(
+            self.control_group.rstrip("/") + "/"
+        )
 
     def active_processes(self) -> int:
         """Count processes in the worker cgroup and every nested cgroup.
