@@ -6,6 +6,7 @@ Les réservations représentent les estimations déclarées par les modules, pas
 from __future__ import annotations
 
 import math
+import re
 import sqlite3
 import threading
 import time
@@ -183,12 +184,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
                 """
             )
+            self._migrate_reservations(conn)
             reservation_columns = {
                 row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
             }
             if "owner_id" not in reservation_columns:
                 conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
-            self._migrate_reservations(conn)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_governor_config (
@@ -221,13 +222,51 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
     @staticmethod
     def _migrate_reservations(conn: sqlite3.Connection) -> None:
-        """Remplace atomiquement l'ancienne contrainte > 0 en conservant les baux."""
+        """Migre l'ancienne contrainte sans altérer un schéma personnalisé."""
         row = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()
-        sql = "" if row is None else (row[0] or "").lower()
-        if "estimated_bytes > 0" not in sql.replace("(", "").replace(")", ""):
+        sql = "" if row is None else (row[0] or "")
+        legacy_check = re.search(
+            r"""CHECK\\s*\\(\\s*\\(*\\s*[\"\\x60\\[]?estimated_bytes[\"\\x60\\]]?\\s*>\\s*0\\s*\\)*\\s*\\)""",
+            sql,
+            flags=re.IGNORECASE,
+        )
+        if legacy_check is None:
             return
+
+        columns = {
+            item[1] for item in conn.execute("PRAGMA table_info(resource_reservation)")
+        }
+        required_columns = {"lease_id", "estimated_bytes", "heavy"}
+        allowed_columns = required_columns | {"owner_id"}
+        if not required_columns.issubset(columns) or not columns.issubset(allowed_columns):
+            raise RuntimeError(
+                "migration resource_reservation refusée : schéma de colonnes non pris en charge"
+            )
+
+        custom_indexes = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type='index' AND tbl_name='resource_reservation' AND sql IS NOT NULL"
+        ).fetchall()
+        custom_triggers = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type='trigger' AND tbl_name='resource_reservation'"
+        ).fetchall()
+        if custom_indexes or custom_triggers:
+            raise RuntimeError(
+                "migration resource_reservation refusée : index ou trigger personnalisé détecté"
+            )
+
+        temp_table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_v2'"
+        ).fetchone()
+        if temp_table is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : resource_reservation_v2 existe déjà"
+            )
+
+        owner_expression = "owner_id" if "owner_id" in columns else "NULL"
         conn.execute("BEGIN IMMEDIATE")
         try:
             conn.execute(
@@ -243,13 +282,15 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn.execute(
                 "INSERT INTO resource_reservation_v2 "
                 "(lease_id, estimated_bytes, heavy, owner_id) "
-                "SELECT lease_id, estimated_bytes, heavy, owner_id FROM resource_reservation"
+                "SELECT lease_id, estimated_bytes, heavy, " + owner_expression
+                + " FROM resource_reservation"
             )
             conn.execute("DROP TABLE resource_reservation")
             conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
             conn.execute("COMMIT")
         except Exception:
-            conn.execute("ROLLBACK")
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
             raise
 
     def _connect(self, *, timeout: float) -> sqlite3.Connection:
