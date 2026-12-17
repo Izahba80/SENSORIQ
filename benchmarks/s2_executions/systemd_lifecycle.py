@@ -109,14 +109,24 @@ class SystemdServiceWorkerLifecycle:
         self._monotonic = monotonic
         self._sleep = sleep
 
-    def _run(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
-        result = self.runner.run(args, timeout=self.command_timeout)
+    def _run(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        effective_timeout = self.command_timeout if timeout is None else min(
+            self.command_timeout, timeout
+        )
+        if effective_timeout <= 0:
+            raise subprocess.TimeoutExpired(args, effective_timeout)
+        result = self.runner.run(args, timeout=effective_timeout)
         if result.returncode != 0:
             detail = result.stderr.strip() or result.stdout.strip() or "erreur systemctl"
             raise SystemdCommandError(f"{' '.join(args)}: {detail}")
         return result
 
-    def _properties(self) -> SystemdUnitProperties:
+    def _properties(self, *, timeout: float | None = None) -> SystemdUnitProperties:
         args = [
             "systemctl",
             "--user",
@@ -126,7 +136,7 @@ class SystemdServiceWorkerLifecycle:
             *(f"--property={name}" for name in self._SHOW_PROPERTIES),
         ]
         try:
-            properties = parse_unit_properties(self._run(args).stdout)
+            properties = parse_unit_properties(self._run(args, timeout=timeout).stdout)
             if properties.control_group and properties.control_group != self.control_group:
                 raise SystemdPropertyError(
                     "ControlGroup retourné par systemd différent du cgroup configuré"
@@ -195,10 +205,21 @@ class SystemdServiceWorkerLifecycle:
 
     def wait(self, timeout: float | None = None) -> int:
         # Like subprocess.Popen.wait(), timeout=None has no overall deadline.
-        # Each individual systemctl invocation remains bounded by command_timeout.
         deadline = None if timeout is None else self._monotonic() + max(timeout, 0.0)
         while True:
-            properties = self._properties()
+            remaining: float | None = None
+            if deadline is not None:
+                remaining = deadline - self._monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(self.unit_name, timeout)
+            try:
+                properties = self._properties(timeout=remaining)
+            except subprocess.TimeoutExpired as error:
+                if deadline is not None:
+                    raise subprocess.TimeoutExpired(self.unit_name, timeout) from error
+                raise
+            if deadline is not None and self._monotonic() >= deadline:
+                raise subprocess.TimeoutExpired(self.unit_name, timeout)
             if properties.active_state in self._TERMINAL_STATES:
                 return self._terminal_returncode(properties)
             if properties.active_state not in self._ACTIVE_STATES:
