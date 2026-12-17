@@ -139,6 +139,17 @@ class FakeRunner:
         raise AssertionError(f"unexpected unit: {unit_name}")
 
 
+def prepare_supervisor_process(
+    tmp_path: Path,
+    *,
+    pid: int = 1234,
+    cgroup: str = SUPERVISOR_CGROUP,
+) -> None:
+    proc_dir = tmp_path / "proc" / str(pid)
+    proc_dir.mkdir(parents=True, exist_ok=True)
+    (proc_dir / "cgroup").write_text(f"0::{cgroup}\\n", encoding="utf-8")
+
+
 def prepare_cgroup(
     tmp_path: Path,
     *,
@@ -551,3 +562,40 @@ def test_controller_fails_closed_when_cgroup_events_is_malformed(
 
     with pytest.raises(SystemdCommandError, match=r"cgroup.events invalide"):
         controller._verify_cgroup_empty(WORKER_CGROUP)
+
+
+
+def test_controller_verifies_supervisor_process_cgroup_identity(tmp_path: Path) -> None:
+    prepare_supervisor_process(tmp_path)
+    controller = make_controller(tmp_path, FakeRunner())
+
+    assert controller.verify_supervisor_process(SUPERVISOR, pid=1234) == SUPERVISOR_CGROUP
+
+
+def test_controller_rejects_process_outside_declared_supervisor_unit(tmp_path: Path) -> None:
+    prepare_supervisor_process(tmp_path, cgroup="/user.slice/other.service")
+    controller = make_controller(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="hors de l'unité déclarée"):
+        controller.verify_supervisor_process(SUPERVISOR, pid=1234)
+
+
+@pytest.mark.parametrize("contents", ["", "1:name=systemd:/user.slice/example", "0::/a\\n0::/b\\n"])
+def test_controller_rejects_missing_or_ambiguous_supervisor_cgroup(
+    tmp_path: Path,
+    contents: str,
+) -> None:
+    proc_dir = tmp_path / "proc" / "1234"
+    proc_dir.mkdir(parents=True)
+    (proc_dir / "cgroup").write_text(contents, encoding="utf-8")
+    controller = make_controller(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="entrée cgroup v2 absente ou ambiguë"):
+        controller.verify_supervisor_process(SUPERVISOR, pid=1234)
+
+
+def test_controller_rejects_invalid_supervisor_pid(tmp_path: Path) -> None:
+    controller = make_controller(tmp_path, FakeRunner())
+
+    with pytest.raises(ValueError, match="PID superviseur invalide"):
+        controller.verify_supervisor_process(SUPERVISOR, pid=0)
