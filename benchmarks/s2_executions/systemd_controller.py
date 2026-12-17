@@ -7,6 +7,7 @@ then returns a SystemdServiceWorkerLifecycle handle.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import time
@@ -153,6 +154,42 @@ class SystemdWorkerController:
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise SystemdCommandError("ControlGroup du superviseur invalide")
         return control_group
+
+    def verify_supervisor_process(
+        self,
+        supervisor_unit: str,
+        *,
+        pid: int | None = None,
+    ) -> str:
+        """Require the target process to belong to the declared supervisor unit."""
+        self._validate_unit_name(supervisor_unit)
+        process_id = os.getpid() if pid is None else pid
+        if process_id <= 0:
+            raise ValueError("PID superviseur invalide")
+
+        expected_cgroup = self._supervisor_cgroup(supervisor_unit)
+        cgroup_file = self.proc_root / str(process_id) / "cgroup"
+        try:
+            lines = cgroup_file.read_text(encoding="utf-8").splitlines()
+        except OSError as error:
+            raise SystemdCommandError(
+                f"lecture du cgroup du processus superviseur impossible: {cgroup_file}"
+            ) from error
+
+        unified_groups = [line[3:] for line in lines if line.startswith("0::")]
+        if len(unified_groups) != 1:
+            raise SystemdCommandError(
+                f"entrée cgroup v2 absente ou ambiguë pour le PID {process_id}"
+            )
+        actual_cgroup = unified_groups[0]
+        if not actual_cgroup.startswith("/") or ".." in actual_cgroup.split("/"):
+            raise SystemdCommandError("chemin cgroup du processus superviseur invalide")
+        if actual_cgroup != expected_cgroup:
+            raise SystemdCommandError(
+                f"processus superviseur hors de l'unité déclarée: "
+                f"cgroup={actual_cgroup!r}, attendu={expected_cgroup!r}"
+            )
+        return expected_cgroup
 
     def _worker_properties(self, unit_name: str):
         output = self._show(unit_name, self._WORKER_PROPERTIES)
