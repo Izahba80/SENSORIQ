@@ -9,7 +9,7 @@ from benchmarks.s2_executions import store
 from benchmarks.s2_executions.tasks import estimate_task
 
 
-class SubmissionRejected(ValueError):
+class SubmissionRejectedError(ValueError):
     """La tâche dépasse le budget mémoire maximal autorisé à la soumission."""
 
 
@@ -39,7 +39,7 @@ class SubmissionService:
         normalized_params = {} if params is None else params
         estimate = estimate_task(kind, normalized_params)
         if estimate.estimated_bytes > self._budget_bytes:
-            raise SubmissionRejected(
+            raise SubmissionRejectedError(
                 "submission.memory_budget_exceeded: "
                 f"{estimate.estimated_bytes} octets estimés pour "
                 f"{self._budget_bytes} octets autorisés"
