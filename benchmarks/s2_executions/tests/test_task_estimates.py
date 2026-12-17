@@ -1,3 +1,4 @@
+# ruff: noqa: S101  (assert est l'idiome des tests pytest)
 """Contrat d'estimation mémoire préalable des tâches du spike S2."""
 
 import pytest
