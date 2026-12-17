@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS execution (
     started_at       REAL,
     finished_at      REAL,
     error            TEXT,
-    result_sha256    TEXT
+    result_sha256    TEXT,
+    estimated_bytes  INTEGER NOT NULL DEFAULT 0 CHECK (estimated_bytes >= 0),
+    heavy            INTEGER NOT NULL DEFAULT 0 CHECK (heavy IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS ix_execution_queue ON execution (state, priority DESC, created_at);
 CREATE TABLE IF NOT EXISTS run_log (
@@ -59,6 +61,8 @@ class Claim:
     kind: str
     params: dict[str, Any]
     attempt: int
+    estimated_bytes: int
+    heavy: bool
 
 
 def connect(
@@ -83,6 +87,18 @@ def init_db(path: Path | str, *, synchronous: str = "NORMAL") -> None:
     conn = connect(path, synchronous=synchronous)
     try:
         conn.executescript(SCHEMA)
+        # Migration additive pour les bases S2 créées avant l'admission mémoire.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(execution)")}
+        if "estimated_bytes" not in columns:
+            conn.execute(
+                "ALTER TABLE execution ADD COLUMN estimated_bytes "
+                "INTEGER NOT NULL DEFAULT 0 CHECK (estimated_bytes >= 0)"
+            )
+        if "heavy" not in columns:
+            conn.execute(
+                "ALTER TABLE execution ADD COLUMN heavy "
+                "INTEGER NOT NULL DEFAULT 0 CHECK (heavy IN (0, 1))"
+            )
     finally:
         conn.close()
 
@@ -94,13 +110,28 @@ def enqueue(
     *,
     priority: int = 0,
     now: float | None = None,
+    estimated_bytes: int = 0,
+    heavy: bool = False,
 ) -> str:
     """Ajoute une exécution à l'état ``queued`` et renvoie son identifiant."""
+    if type(estimated_bytes) is not int or estimated_bytes < 0:
+        raise ValueError("estimated_bytes doit être un entier positif ou nul")
+    if type(heavy) is not bool:
+        raise ValueError("heavy doit être un booléen")
     exec_id = uuid.uuid4().hex
     conn.execute(
-        "INSERT INTO execution (id, kind, state, priority, params, created_at)"
-        " VALUES (?, ?, 'queued', ?, ?, ?)",
-        (exec_id, kind, priority, json.dumps(params or {}), time.time() if now is None else now),
+        "INSERT INTO execution "
+        "(id, kind, state, priority, params, created_at, estimated_bytes, heavy)"
+        " VALUES (?, ?, 'queued', ?, ?, ?, ?, ?)",
+        (
+            exec_id,
+            kind,
+            priority,
+            json.dumps(params or {}),
+            time.time() if now is None else now,
+            estimated_bytes,
+            int(heavy),
+        ),
     )
     return exec_id
 
@@ -119,7 +150,7 @@ def claim(conn: sqlite3.Connection, worker_id: str, *, now: float | None = None)
             " claim_count=claim_count+1, progress=0"
             " WHERE id = (SELECT id FROM execution WHERE state='queued'"
             "             ORDER BY priority DESC, created_at LIMIT 1)"
-            " RETURNING id, kind, params, claim_count",
+            " RETURNING id, kind, params, claim_count, estimated_bytes, heavy",
             (worker_id, stamp, stamp),
         ).fetchone()
         conn.execute("COMMIT")
@@ -129,7 +160,12 @@ def claim(conn: sqlite3.Connection, worker_id: str, *, now: float | None = None)
     if row is None:
         return None
     return Claim(
-        id=row["id"], kind=row["kind"], params=json.loads(row["params"]), attempt=row["claim_count"]
+        id=row["id"],
+        kind=row["kind"],
+        params=json.loads(row["params"]),
+        attempt=row["claim_count"],
+        estimated_bytes=row["estimated_bytes"],
+        heavy=bool(row["heavy"]),
     )
 
 
