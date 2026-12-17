@@ -10,8 +10,8 @@ import sqlite3
 import threading
 import time
 import uuid
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 from typing import Self
 
 CancellationCheck = Callable[[], bool]
