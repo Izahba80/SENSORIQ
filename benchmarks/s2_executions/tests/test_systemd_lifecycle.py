@@ -371,6 +371,36 @@ def test_systemd_lifecycle_reports_systemctl_failure(tmp_path: Path) -> None:
         lifecycle.alive()
 
 
+class TimeoutRecordingRunner:
+    def __init__(self) -> None:
+        self.timeout: float | None = None
+
+    def run(self, args: Sequence[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
+        self.timeout = timeout
+        raise subprocess.TimeoutExpired(args, timeout)
+
+
+def test_wait_bounds_systemctl_call_to_remaining_timeout(tmp_path: Path) -> None:
+    runner = TimeoutRecordingRunner()
+    lifecycle = SystemdServiceWorkerLifecycle(
+        WORKER,
+        CGROUP,
+        main_pid=4123,
+        expected_supervisor_unit=SUPERVISOR,
+        expected_memory_max_bytes=67108864,
+        runner=runner,
+        command_timeout=5.0,
+        monotonic=lambda: 0.0,
+        sleep=lambda _: None,
+    )
+
+    with pytest.raises(subprocess.TimeoutExpired) as error:
+        lifecycle.wait(timeout=1.0)
+
+    assert runner.timeout == 1.0
+    assert error.value.timeout == 1.0
+
+
 def test_systemd_lifecycle_wait_raises_timeout(tmp_path: Path) -> None:
     clock_values = iter((0.0, 2.0))
     lifecycle = SystemdServiceWorkerLifecycle(
