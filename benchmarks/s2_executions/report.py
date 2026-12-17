@@ -28,14 +28,15 @@ def _version(package: str) -> str | None:
         return None
 
 
-def environment() -> dict[str, Any]:
+def environment(available_memory_bytes: int) -> dict[str, Any]:
     memory = psutil.virtual_memory()
     return {
         "platform": platform.platform(),
         "python": sys.version.split()[0],
         "cpu_count": os.cpu_count(),
         "ram_gb": round(memory.total / 2**30, 1),
-        "ram_available_gb": round(memory.available / 2**30, 1),
+        "ram_available_gb": round(available_memory_bytes / 2**30, 1),
+        "available_memory_bytes_at_start": available_memory_bytes,
         "sqlite": sqlite3.sqlite_version,
         "psutil": _version("psutil"),
         "numpy": _version("numpy"),
@@ -225,8 +226,10 @@ def sz_runs(sizing: Sizing) -> int:
     return sizing.cancel_runs
 
 
-def run_all(names: list[str], sizing: Sizing, workdir: Path) -> dict[str, Any]:
-    run = Run(workdir, sizing)
+def run_all(
+    names: list[str], sizing: Sizing, workdir: Path, submission_budget_bytes: int
+) -> dict[str, Any]:
+    run = Run(workdir, sizing, submission_budget_bytes)
     results: dict[str, Any] = {}
     for name in names:
         print(f"[{name}] démarrage ...", file=sys.stderr, flush=True)
@@ -260,8 +263,10 @@ def main(argv: list[str] | None = None) -> int:
     sizing = QUICK if args.quick else FULL
     workdir = Path(args.workdir) if args.workdir else Path(tempfile.mkdtemp(prefix="s2-"))
     workdir.mkdir(parents=True, exist_ok=True)
+    available_memory_bytes = psutil.virtual_memory().available
+    submission_budget_bytes = int(available_memory_bytes * 0.60)
     try:
-        scenarios = run_all(names, sizing, workdir)
+        scenarios = run_all(names, sizing, workdir, submission_budget_bytes)
     finally:
         if not args.keep:
             shutil.rmtree(workdir, ignore_errors=True)
@@ -270,7 +275,9 @@ def main(argv: list[str] | None = None) -> int:
         "spike": "S2",
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "sizing": sizing.name,
-        "environment": environment(),
+        "environment": environment(available_memory_bytes),
+        "submission_budget_bytes": submission_budget_bytes,
+        "submission_budget_fraction": 0.60,
         "memory_mechanisms": MECHANISMS,
         "scenarios": scenarios,
         "findings": findings,
