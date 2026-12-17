@@ -281,16 +281,17 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
         deadline = None if timeout is None else time.monotonic() + timeout
         lease_id = uuid.uuid4().hex
+        lock_wait_observed = False
         while True:
             _check_cancelled(cancelled)
             remaining = None if deadline is None else deadline - time.monotonic()
             if remaining is not None and remaining <= 0:
-                raise TimeoutError("capacité mémoire indisponible avant le délai")
+                detail = "verrou SQLite" if lock_wait_observed else "capacité mémoire"
+                raise TimeoutError(f"{detail} indisponible avant le délai")
             connect_timeout = (
                 self.poll_interval if remaining is None else min(self.poll_interval, remaining)
             )
             conn = self._connect(timeout=connect_timeout)
-            locked = False
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 reserved, active_heavy = conn.execute(
@@ -315,14 +316,14 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     conn.execute("ROLLBACK")
                 if not self._is_locked_error(error):
                     raise
-                locked = True
+                lock_wait_observed = True
             finally:
                 conn.close()
 
             _check_cancelled(cancelled)
             remaining = None if deadline is None else deadline - time.monotonic()
             if remaining is not None and remaining <= 0:
-                detail = "verrou SQLite" if locked else "capacité mémoire"
+                detail = "verrou SQLite" if lock_wait_observed else "capacité mémoire"
                 raise TimeoutError(f"{detail} indisponible avant le délai")
             time.sleep(
                 self.poll_interval if remaining is None else min(self.poll_interval, remaining)
