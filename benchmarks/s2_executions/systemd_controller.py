@@ -235,7 +235,7 @@ class SystemdWorkerController:
             # Un cgroup absent ne peut plus contenir de processus.
             if not cgroup_dir.exists():
                 return
-            raise SystemdCommandError(f"cgroup.events absent: {events_path}")
+            raise SystemdCommandError(f"cgroup.events absent: {events_path}") from None
         except OSError as error:
             raise SystemdCommandError(
                 f"lecture de cgroup.events impossible: {events_path}: {error}"
