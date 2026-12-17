@@ -11,7 +11,8 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Callable, Self
+from collections.abc import Callable
+from typing import Self
 
 CancellationCheck = Callable[[], bool]
 
