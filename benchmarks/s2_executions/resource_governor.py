@@ -2,6 +2,7 @@
 
 Les réservations représentent les estimations déclarées par les modules, pas le RSS réel.
 """
+
 from __future__ import annotations
 
 import math
