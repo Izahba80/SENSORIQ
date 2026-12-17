@@ -449,3 +449,131 @@ def test_governors_reject_non_boolean_heavy_flag(tmp_path: Path) -> None:
     for governor in (ResourceGovernor(10_000), sqlite_governor):
         with pytest.raises(ValueError, match="heavy"):
             governor.acquire(0, heavy=1)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "constraint",
+    [
+        "CHECK(estimated_bytes>0)",
+        "CHECK ( estimated_bytes  >  0 )",
+        'CHECK (("estimated_bytes" > 0))',
+        "CHECK ((`estimated_bytes` > 0))",
+        "CHECK (([estimated_bytes] > 0))",
+    ],
+)
+def test_sqlite_migration_detects_legacy_constraint_spacing_and_quoting(
+    tmp_path: Path, constraint: str
+) -> None:
+    import sqlite3
+
+    database = tmp_path / "legacy-variant.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        f"estimated_bytes INTEGER NOT NULL {constraint}, "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO resource_reservation VALUES ('legacy', 123, 0, 'worker-old')"
+    )
+    conn.commit()
+    conn.close()
+
+    governor = SQLiteResourceGovernor(database, 10_000)
+    assert governor.snapshot()["reserved_bytes"] == 123
+    conn = sqlite3.connect(database)
+    try:
+        conn.execute(
+            "INSERT INTO resource_reservation VALUES ('zero', 0, 0, 'worker-new')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_sqlite_migration_rejects_extra_columns_without_data_loss(tmp_path: Path) -> None:
+    import sqlite3
+
+    database = tmp_path / "legacy-extra-column.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT, diagnostic TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO resource_reservation VALUES ('keep-me', 456, 1, 'worker', 'metadata')"
+    )
+    conn.commit()
+    before_sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    conn.close()
+
+    with pytest.raises(RuntimeError, match="colonnes non prises en charge"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        after_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        conn.close()
+    assert after_sql == before_sql
+    assert rows == [("keep-me", 456, 1, "worker", "metadata")]
+
+
+@pytest.mark.parametrize("object_kind", ["index", "trigger"])
+def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
+    tmp_path: Path, object_kind: str
+) -> None:
+    import sqlite3
+
+    database = tmp_path / f"legacy-{object_kind}.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), owner_id TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO resource_reservation VALUES ('keep-me', 789, 1, 'worker')"
+    )
+    if object_kind == "index":
+        conn.execute(
+            "CREATE INDEX custom_reservation_owner ON resource_reservation(owner_id)"
+        )
+    else:
+        conn.execute(
+            "CREATE TRIGGER custom_reservation_guard "
+            "BEFORE INSERT ON resource_reservation "
+            "BEGIN SELECT RAISE(ABORT, 'guard'); END"
+        )
+    conn.commit()
+    before = conn.execute(
+        "SELECT type, name, sql FROM sqlite_master "
+        "WHERE tbl_name='resource_reservation' ORDER BY type, name"
+    ).fetchall()
+    conn.close()
+
+    with pytest.raises(RuntimeError, match="index ou trigger personnalisé"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        after = conn.execute(
+            "SELECT type, name, sql FROM sqlite_master "
+            "WHERE tbl_name='resource_reservation' ORDER BY type, name"
+        ).fetchall()
+        rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        conn.close()
+    assert after == before
+    assert rows == [("keep-me", 789, 1, "worker")]
