@@ -28,6 +28,7 @@ def show_output(**overrides: str) -> str:
         "BindsTo": SUPERVISOR,
         "After": f"basic.target {SUPERVISOR}",
         "Result": "success",
+        "ExecMainCode": "1",
         "ExecMainStatus": "0",
     }
     values.update(overrides)
@@ -43,6 +44,8 @@ def test_properties_are_parsed_by_name_not_output_order() -> None:
     assert properties.control_group == WORKER_CGROUP
     assert properties.memory_max_bytes == 67108864
     assert properties.memory_swap_max_bytes == 0
+    assert properties.exec_main_code == 1
+    assert properties.exec_main_status == 0
     assert SUPERVISOR in properties.binds_to
     assert SUPERVISOR in properties.after
 
@@ -63,16 +66,32 @@ def test_parser_rejects_duplicate_property() -> None:
         parse_show_output(output)
 
 
+def test_parser_requires_exec_main_code() -> None:
+    output = "\n".join(
+        line for line in show_output().splitlines() if not line.startswith("ExecMainCode=")
+    )
+
+    with pytest.raises(SystemdPropertyError, match="ExecMainCode"):
+        parse_show_output(output)
+
+
 @pytest.mark.parametrize("output", ["MainPID", "=value", "MainPID=1\nbroken"])
 def test_parser_rejects_malformed_lines(output: str) -> None:
     with pytest.raises(SystemdPropertyError):
         parse_show_output(output)
 
 
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [("not-an-int", "entier"), ("-1", "négatif")],
+)
+def test_parser_rejects_invalid_exec_main_code(value: str, message: str) -> None:
+    with pytest.raises(SystemdPropertyError, match=message):
+        parse_unit_properties(show_output(ExecMainCode=value))
+
+
 @pytest.mark.parametrize("property_name", ["MemoryMax", "MemorySwapMax"])
-def test_memory_limit_infinity_is_parsed_as_unbounded(
-    property_name: str,
-) -> None:
+def test_memory_limit_infinity_is_parsed_as_unbounded(property_name: str) -> None:
     properties = parse_unit_properties(show_output(**{property_name: "infinity"}))
 
     assert (
