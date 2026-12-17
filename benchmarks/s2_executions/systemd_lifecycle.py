@@ -46,7 +46,11 @@ class SubprocessSystemdRunner:
 
 
 class SystemdServiceWorkerLifecycle:
-    """WorkerLifecycle implementation backed by one transient systemd service."""
+    """Lifecycle adapter for one transient systemd service.
+
+    This backend exposes cgroup memory.current separately; it does not implement
+    the generic RSS measurement contract used by the current Popen supervisor.
+    """
 
     _SHOW_PROPERTIES = (
         "MainPID",
@@ -330,7 +334,8 @@ class SystemdServiceWorkerLifecycle:
 
         return len(process_ids)
 
-    def memory_usage_mb(self) -> float:
+    def cgroup_memory_usage_mb(self) -> float:
+        """Return cgroup v2 memory.current (resident memory plus accounted cache), in MiB."""
         path = self.cgroup_root / self.control_group.lstrip("/") / "memory.current"
         try:
             current_bytes = int(path.read_text(encoding="ascii").strip())
