@@ -252,7 +252,9 @@ class SystemdServiceWorkerLifecycle:
         except FileNotFoundError:
             return 0
         except OSError as error:
-            raise SystemdCommandError(f"accès au cgroup worker impossible: {root}: {error}") from error
+            raise SystemdCommandError(
+                f"accès au cgroup worker impossible: {root}: {error}"
+            ) from error
         if stat.S_ISLNK(root_mode) or not stat.S_ISDIR(root_mode):
             raise SystemdCommandError(f"répertoire cgroup worker invalide: {root}")
 
