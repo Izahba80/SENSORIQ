@@ -248,9 +248,7 @@ class SystemdWorkerController:
                 raise SystemdCommandError(f"cgroup.events invalide: {events_path}")
             values[name] = value.strip()
         if values.get("populated") != "0":
-            raise SystemdCommandError(
-                f"cgroup worker encore peuplé après arrêt: {control_group}"
-            )
+            raise SystemdCommandError(f"cgroup worker encore peuplé après arrêt: {control_group}")
 
     def _cleanup_failed_start(self, unit_name: str) -> None:
         deadline = self._monotonic() + self.cleanup_timeout
@@ -285,9 +283,7 @@ class SystemdWorkerController:
         # after the transient unit becomes terminal and is unloaded.
         control_group = values["ControlGroup"]
         if not control_group:
-            raise SystemdCommandError(
-                f"ControlGroup indisponible avant nettoyage de {unit_name}"
-            )
+            raise SystemdCommandError(f"ControlGroup indisponible avant nettoyage de {unit_name}")
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise SystemdCommandError("ControlGroup invalide avant nettoyage")
 
