@@ -1,15 +1,15 @@
 # ruff: noqa: S101  (assert est l'idiome des tests pytest)
 """Contrat de soumission : estimation, refus préalable et persistance."""
 
+import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-import sqlite3
 
 import pytest
 
 from benchmarks.s2_executions import store
-from benchmarks.s2_executions.submission import SubmissionRejected, SubmissionService
+from benchmarks.s2_executions.submission import SubmissionRejectedError, SubmissionService
 from benchmarks.s2_executions.tasks import MB
 
 
@@ -51,7 +51,7 @@ def test_submit_accepts_zero_incremental_memory(conn: sqlite3.Connection) -> Non
 def test_submit_rejects_over_budget_before_database_insert(conn: sqlite3.Connection) -> None:
     service = SubmissionService(conn, budget_bytes=64 * MB)
 
-    with pytest.raises(SubmissionRejected, match="submission.memory_budget_exceeded"):
+    with pytest.raises(SubmissionRejectedError, match=r"submission\.memory_budget_exceeded"):
         service.submit("mem_spike", {"mb": 128})
 
     assert conn.execute("SELECT count(*) FROM execution").fetchone()[0] == 0
