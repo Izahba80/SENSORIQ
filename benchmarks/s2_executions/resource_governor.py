@@ -264,7 +264,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : resource_reservation_v2 existe déjà"
             )
 
-        owner_expression = "owner_id" if "owner_id" in columns else "NULL"
         conn.execute("BEGIN IMMEDIATE")
         try:
             conn.execute(
@@ -277,13 +276,20 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
                 """
             )
-            conn.execute(
-                "INSERT INTO resource_reservation_v2 "
-                "(lease_id, estimated_bytes, heavy, owner_id) "
-                "SELECT lease_id, estimated_bytes, heavy, "
-                + owner_expression
-                + " FROM resource_reservation"
-            )
+            if "owner_id" in columns:
+                conn.execute(
+                    "INSERT INTO resource_reservation_v2 "
+                    "(lease_id, estimated_bytes, heavy, owner_id) "
+                    "SELECT lease_id, estimated_bytes, heavy, owner_id "
+                    "FROM resource_reservation"
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO resource_reservation_v2 "
+                    "(lease_id, estimated_bytes, heavy, owner_id) "
+                    "SELECT lease_id, estimated_bytes, heavy, NULL "
+                    "FROM resource_reservation"
+                )
             conn.execute("DROP TABLE resource_reservation")
             conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
             conn.execute("COMMIT")
