@@ -277,7 +277,7 @@ def test_systemd_lifecycle_rejects_missing_root_cgroup_procs(tmp_path: Path) -> 
     root.mkdir(parents=True)
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup.procs absent"):
         lifecycle.active_processes()
 
 
@@ -288,7 +288,7 @@ def test_systemd_lifecycle_rejects_missing_nested_cgroup_procs(tmp_path: Path) -
     (root / "cgroup.procs").write_text("4123\n", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup.procs absent"):
         lifecycle.active_processes()
 
 
@@ -300,7 +300,7 @@ def test_systemd_lifecycle_rejects_invalid_pid_in_nested_cgroup(tmp_path: Path) 
     (nested / "cgroup.procs").write_text("not-a-pid\n", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="cgroup.procs invalide"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup.procs invalide"):
         lifecycle.active_processes()
 
 
