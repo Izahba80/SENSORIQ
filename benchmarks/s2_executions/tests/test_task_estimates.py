@@ -89,9 +89,7 @@ def test_import_probe_requires_an_explicit_estimate_for_modules() -> None:
         ("import_probe", {"modules": ["numpy"], "estimated_mb": 0}),
     ],
 )
-def test_invalid_allocation_parameters_are_rejected(
-    kind: str, params: dict[str, object]
-) -> None:
+def test_invalid_allocation_parameters_are_rejected(kind: str, params: dict[str, object]) -> None:
     with pytest.raises(ValueError):
         estimate_task(kind, params)
 
