@@ -257,9 +257,7 @@ class SystemdServiceWorkerLifecycle:
             return False
         unified_groups = [line[3:] for line in lines if line.startswith("0::")]
         if len(unified_groups) != 1:
-            raise SystemdCommandError(
-                f"entrée cgroup v2 absente ou ambiguë pour le PID {pid}"
-            )
+            raise SystemdCommandError(f"entrée cgroup v2 absente ou ambiguë pour le PID {pid}")
 
         actual_cgroup = unified_groups[0]
         if not actual_cgroup.startswith("/") or ".." in actual_cgroup.split("/"):
