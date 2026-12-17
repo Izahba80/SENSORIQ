@@ -475,9 +475,7 @@ def test_sqlite_migration_detects_legacy_constraint_spacing_and_quoting(
         "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
         "owner_id TEXT)"
     )
-    conn.execute(
-        "INSERT INTO resource_reservation VALUES ('legacy', 123, 0, 'worker-old')"
-    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('legacy', 123, 0, 'worker-old')")
     conn.commit()
     conn.close()
 
@@ -485,9 +483,7 @@ def test_sqlite_migration_detects_legacy_constraint_spacing_and_quoting(
     assert governor.snapshot()["reserved_bytes"] == 123
     conn = sqlite3.connect(database)
     try:
-        conn.execute(
-            "INSERT INTO resource_reservation VALUES ('zero', 0, 0, 'worker-new')"
-        )
+        conn.execute("INSERT INTO resource_reservation VALUES ('zero', 0, 0, 'worker-new')")
         conn.commit()
     finally:
         conn.close()
@@ -543,13 +539,9 @@ def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
         "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
         "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), owner_id TEXT)"
     )
-    conn.execute(
-        "INSERT INTO resource_reservation VALUES ('keep-me', 789, 1, 'worker')"
-    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 789, 1, 'worker')")
     if object_kind == "index":
-        conn.execute(
-            "CREATE INDEX custom_reservation_owner ON resource_reservation(owner_id)"
-        )
+        conn.execute("CREATE INDEX custom_reservation_owner ON resource_reservation(owner_id)")
     else:
         conn.execute(
             "CREATE TRIGGER custom_reservation_guard "
