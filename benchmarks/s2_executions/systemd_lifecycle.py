@@ -115,8 +115,8 @@ class SystemdServiceWorkerLifecycle:
         *,
         timeout: float | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        effective_timeout = self.command_timeout if timeout is None else min(
-            self.command_timeout, timeout
+        effective_timeout = (
+            self.command_timeout if timeout is None else min(self.command_timeout, timeout)
         )
         if effective_timeout <= 0:
             raise subprocess.TimeoutExpired(args, effective_timeout)
