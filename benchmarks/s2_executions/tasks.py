@@ -17,6 +17,97 @@ MB = 1024 * 1024
 PAGE = 4096
 
 
+@dataclass(frozen=True)
+class TaskEstimate:
+    """Besoin mémoire supplémentaire déclaré avant la soumission d'une tâche."""
+
+    estimated_bytes: int
+    heavy: bool
+
+    def __post_init__(self) -> None:
+        if type(self.estimated_bytes) is not int:
+            raise ValueError("estimated_bytes doit être un entier")
+        if self.estimated_bytes < 0:
+            raise ValueError("estimated_bytes ne peut pas être négatif")
+        if type(self.heavy) is not bool:
+            raise ValueError("heavy doit être un booléen")
+
+
+def _positive_int(params: dict[str, Any], name: str, default: int | None = None) -> int:
+    """Lit un entier strictement positif utilisé par une formule d'estimation."""
+    value = params.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} doit être un entier strictement positif")
+    return value
+
+
+def estimate_task(kind: str, params: dict[str, Any]) -> TaskEstimate:
+    """Estime la mémoire supplémentaire d'une tâche, avant son admission.
+
+    La mémoire permanente de l'interpréteur et du worker est exclue : elle doit être
+    mesurée et comptabilisée séparément. Les tâches sans allocation significative
+    retournent zéro octet. Les tâches lourdes sont explicitement déclarées ici,
+    sans déduction à partir d'un seuil arbitraire.
+    """
+    if not isinstance(params, dict):
+        raise ValueError("params doit être un dictionnaire")
+
+    if kind in {"noop", "blocks", "ignore_cancel", "silent"}:
+        return TaskEstimate(estimated_bytes=0, heavy=False)
+
+    if kind == "mem_hog":
+        maximum = _positive_int(params, "max_mb", 2000)
+        chunk = _positive_int(params, "chunk_mb", 32)
+        # La boucle alloue toujours un dernier bloc complet, même si max_mb
+        # n'est pas un multiple de chunk_mb.
+        chunks = (maximum + chunk - 1) // chunk
+        return TaskEstimate(chunks * chunk * MB, heavy=True)
+
+    if kind == "mem_spike":
+        size = _positive_int(params, "mb", 1000)
+        return TaskEstimate(size * MB, heavy=True)
+
+    if kind == "tree_alloc":
+        children = _positive_int(params, "children")
+        child_mb = _positive_int(params, "child_mb")
+        return TaskEstimate(children * child_mb * MB, heavy=True)
+
+    if kind == "probe_alloc":
+        library = params.get("lib")
+        if not isinstance(library, str) or not library:
+            raise ValueError("lib doit être une chaîne non vide")
+        size = _positive_int(params, "mb")
+        if library in {"python", "numpy"}:
+            return TaskEstimate(size * MB, heavy=True)
+        if library == "duckdb":
+            # La fixture crée environ size_mb * Mio / 16 lignes avec deux
+            # valeurs par ligne ; facteur 2 pour la représentation de travail.
+            rows = max(size * MB // 16, 1)
+            return TaskEstimate(rows * 32, heavy=True)
+        # La tâche consigne unknown_lib sans effectuer d'allocation.
+        return TaskEstimate(estimated_bytes=0, heavy=False)
+
+    if kind == "duckdb_bounded":
+        _positive_int(params, "rows")
+        limit = _positive_int(params, "memory_limit_mb")
+        # Il s'agit du plafond interne demandé à DuckDB, pas d'une garantie
+        # de plafonnement du RSS complet du processus.
+        return TaskEstimate(limit * MB, heavy=True)
+
+    if kind == "import_probe":
+        modules = params.get("modules", [])
+        if not isinstance(modules, (list, tuple)) or any(
+            not isinstance(module, str) or not module for module in modules
+        ):
+            raise ValueError("modules doit contenir des noms de modules non vides")
+        if not modules:
+            return TaskEstimate(estimated_bytes=0, heavy=False)
+        estimate_mb = _positive_int(params, "estimated_mb")
+        return TaskEstimate(estimate_mb * MB, heavy=False)
+
+    raise ValueError(f"tâche inconnue : {kind}")
+
+
 class Cancelled(Exception):  # noqa: N818  (nom volontairement métier)
     """Levée par une tâche coopérative qui constate la demande d'annulation."""
 

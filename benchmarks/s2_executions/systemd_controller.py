@@ -7,6 +7,7 @@ then returns a SystemdServiceWorkerLifecycle handle.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import time
@@ -39,6 +40,7 @@ class SystemdWorkerController:
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     )
 
@@ -144,10 +146,7 @@ class SystemdWorkerController:
             supervisor_unit,
             ("ActiveState", "SubState", "ControlGroup"),
         )
-        if values["ActiveState"] != "active" or values["SubState"] not in {
-            "running",
-            "start",
-        }:
+        if values["ActiveState"] != "active" or values["SubState"] != "running":
             raise SystemdCommandError(
                 f"unité superviseur non active: {values['ActiveState']}/{values['SubState']}"
             )
@@ -155,6 +154,42 @@ class SystemdWorkerController:
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise SystemdCommandError("ControlGroup du superviseur invalide")
         return control_group
+
+    def verify_supervisor_process(
+        self,
+        supervisor_unit: str,
+        *,
+        pid: int | None = None,
+    ) -> str:
+        """Require the target process to belong to the declared supervisor unit."""
+        self._validate_unit_name(supervisor_unit)
+        process_id = os.getpid() if pid is None else pid
+        if process_id <= 0:
+            raise ValueError("PID superviseur invalide")
+
+        expected_cgroup = self._supervisor_cgroup(supervisor_unit)
+        cgroup_file = self.proc_root / str(process_id) / "cgroup"
+        try:
+            lines = cgroup_file.read_text(encoding="utf-8").splitlines()
+        except OSError as error:
+            raise SystemdCommandError(
+                f"lecture du cgroup du processus superviseur impossible: {cgroup_file}"
+            ) from error
+
+        unified_groups = [line[3:] for line in lines if line.startswith("0::")]
+        if len(unified_groups) != 1:
+            raise SystemdCommandError(
+                f"entrée cgroup v2 absente ou ambiguë pour le PID {process_id}"
+            )
+        actual_cgroup = unified_groups[0]
+        if not actual_cgroup.startswith("/") or ".." in actual_cgroup.split("/"):
+            raise SystemdCommandError("chemin cgroup du processus superviseur invalide")
+        if actual_cgroup != expected_cgroup:
+            raise SystemdCommandError(
+                f"processus superviseur hors de l'unité déclarée: "
+                f"cgroup={actual_cgroup!r}, attendu={expected_cgroup!r}"
+            )
+        return expected_cgroup
 
     def _worker_properties(self, unit_name: str):
         output = self._show(unit_name, self._WORKER_PROPERTIES)
@@ -227,28 +262,30 @@ class SystemdWorkerController:
             self._sleep(min(self.poll_interval, remaining))
 
     def _verify_cgroup_empty(self, control_group: str) -> None:
-        if not control_group:
-            return
         if not control_group.startswith("/") or ".." in control_group.split("/"):
-            raise SystemdCommandError("ControlGroup invalide pendant la vérification du nettoyage")
+            raise SystemdCommandError("ControlGroup invalide pendant le nettoyage")
         cgroup_dir = self.cgroup_root / control_group.lstrip("/")
         events_path = cgroup_dir / "cgroup.events"
         try:
-            output = events_path.read_text(encoding="ascii")
+            events = events_path.read_text(encoding="ascii").splitlines()
         except FileNotFoundError:
+            # Un cgroup absent ne peut plus contenir de processus.
             if not cgroup_dir.exists():
                 return
-            raise SystemdCommandError("cgroup.events absent après l'arrêt du worker") from None
+            raise SystemdCommandError(f"cgroup.events absent: {events_path}") from None
         except OSError as error:
-            raise SystemdCommandError(f"lecture de cgroup.events impossible: {error}") from error
+            raise SystemdCommandError(
+                f"lecture de cgroup.events impossible: {events_path}: {error}"
+            ) from error
 
-        populated_values = [
-            line.partition(" ")[2] for line in output.splitlines() if line.startswith("populated ")
-        ]
-        if len(populated_values) != 1 or populated_values[0] not in {"0", "1"}:
-            raise SystemdCommandError("cgroup.events contient un état populated invalide")
-        if populated_values[0] != "0":
-            raise SystemdCommandError("cgroup worker encore peuplé après l'arrêt")
+        values: dict[str, str] = {}
+        for line in events:
+            name, separator, value = line.partition(" ")
+            if not separator or name in values or not value.strip():
+                raise SystemdCommandError(f"cgroup.events invalide: {events_path}")
+            values[name] = value.strip()
+        if values.get("populated") != "0":
+            raise SystemdCommandError(f"cgroup worker encore peuplé après arrêt: {control_group}")
 
     def _cleanup_failed_start(self, unit_name: str) -> None:
         deadline = self._monotonic() + self.cleanup_timeout
@@ -279,6 +316,14 @@ class SystemdWorkerController:
                 )
             self._sleep(min(self.poll_interval, remaining))
 
+        # Keep the cgroup path before stopping: systemd may clear ControlGroup
+        # after the transient unit becomes terminal and is unloaded.
+        control_group = values["ControlGroup"]
+        if not control_group:
+            raise SystemdCommandError(f"ControlGroup indisponible avant nettoyage de {unit_name}")
+        if not control_group.startswith("/") or ".." in control_group.split("/"):
+            raise SystemdCommandError("ControlGroup invalide avant nettoyage")
+
         remaining = deadline - self._monotonic()
         if remaining <= 0:
             raise SystemdCommandError(f"expiration avant l'arrêt de {unit_name}")
@@ -293,18 +338,18 @@ class SystemdWorkerController:
                 raise SystemdCommandError(f"expiration pendant l'arrêt de {unit_name}") from None
             values = self._show(
                 unit_name,
-                ("LoadState", "ActiveState", "ControlGroup"),
+                ("LoadState", "ActiveState"),
                 timeout=remaining,
             )
             if values["LoadState"] == "loaded" and values["ActiveState"] in {
                 "inactive",
                 "failed",
             }:
-                self._verify_cgroup_empty(values["ControlGroup"])
+                self._verify_cgroup_empty(control_group)
                 return
             raise
         self._wait_for_terminal(unit_name, deadline=deadline)
-        self._verify_cgroup_empty(values["ControlGroup"])
+        self._verify_cgroup_empty(control_group)
 
     def start_worker(
         self,
@@ -365,10 +410,12 @@ class SystemdWorkerController:
             deadline = self._monotonic() + self.startup_timeout
             while True:
                 properties = self._worker_properties(unit_name)
-                if properties.active_state == "active" and properties.sub_state in {
-                    "running",
-                    "start",
-                }:
+                if properties.active_state == "active":
+                    if properties.sub_state != "running":
+                        raise SystemdCommandError(
+                            f"unité non active pour un worker Type=exec: "
+                            f"{properties.active_state}/{properties.sub_state}"
+                        )
                     validate_worker_properties(
                         properties,
                         expected_supervisor_unit=supervisor_unit,
@@ -383,6 +430,7 @@ class SystemdWorkerController:
                     return SystemdServiceWorkerLifecycle(
                         unit_name,
                         properties.control_group,
+                        main_pid=properties.main_pid,
                         expected_supervisor_unit=supervisor_unit,
                         expected_memory_max_bytes=memory_max_bytes,
                         runner=self.runner,

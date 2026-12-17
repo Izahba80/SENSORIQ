@@ -37,7 +37,7 @@ class FakeLifecycle:
         self.terminate_calls += 1
         self.running = False
 
-    def memory_usage_mb(self) -> float:
+    def rss_memory_usage_mb(self) -> float:
         return self.memory_mb
 
     def close(self) -> None:
@@ -88,4 +88,4 @@ def test_worker_handle_delegates_liveness_to_backend(tmp_path: Path) -> None:
     handle = _handle(tmp_path, lifecycle)
 
     assert not handle.alive()
-    assert handle.lifecycle.memory_usage_mb() == 0.0
+    assert handle.lifecycle.rss_memory_usage_mb() == 0.0

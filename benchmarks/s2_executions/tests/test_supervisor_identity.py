@@ -90,3 +90,52 @@ def test_supervisor_rejects_parent_death_worker_spawn_from_non_main_thread(
         assert supervisor.handles == []
     finally:
         supervisor.close()
+
+
+def test_supervisor_releases_sqlite_leases_only_after_worker_exit(tmp_path: Path) -> None:
+    from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
+    from benchmarks.s2_executions.supervisor import WorkerHandle
+
+    class FakeLifecycle:
+        running = True
+
+        def alive(self) -> bool:
+            return self.running
+
+        def wait(self, timeout: float | None = None) -> int:
+            self.running = False
+            return 0
+
+        def close(self) -> None:
+            pass
+
+    database = tmp_path / "governor.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    governor.acquire(1_000, owner_id="worker-instance")
+    governor.acquire(2_000, heavy=True, owner_id="worker-instance")
+    lifecycle = FakeLifecycle()
+    supervisor = Supervisor(
+        tmp_path / "queue.db",
+        tmp_path / "workers",
+        resource_governor=governor,
+    )
+    handle = WorkerHandle(
+        "worker-instance",
+        "worker-label",
+        lifecycle,
+        0.0,
+        tmp_path / "worker.stats.json",
+        tmp_path / "worker.log",
+    )
+
+    try:
+        supervisor.handles.append(handle)
+        assert supervisor._release_worker_resources(handle) == 0
+        assert governor.snapshot()["reserved_bytes"] == 3_000
+
+        assert supervisor.wait_all(timeout=1)
+        state = governor.snapshot()
+        assert state["reserved_bytes"] == 0
+        assert state["active_heavy"] == 0
+    finally:
+        supervisor.close()

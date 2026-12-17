@@ -70,6 +70,8 @@ class ResourceGovernor:
         """
         if estimated_bytes <= 0:
             raise ValueError("estimated_bytes doit être positif")
+        if timeout is not None and timeout < 0:
+            raise ValueError("timeout ne peut pas être négatif")
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
         if heavy and self.max_heavy == 0:
@@ -137,6 +139,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             budget_fraction=budget_fraction,
             max_heavy=max_heavy,
         )
+        if poll_interval <= 0:
+            raise ValueError("poll_interval doit être strictement positif")
         self.database_path = Path(database_path)
         self.poll_interval = poll_interval
         self._sqlite3 = sqlite3
@@ -187,9 +191,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
         finally:
             conn.close()
 
-    def _connect(self):
-        conn = self._sqlite3.connect(str(self.database_path), timeout=10, isolation_level=None)
-        conn.execute("PRAGMA busy_timeout=10000")
+    def _connect(self, *, timeout: float = 10.0):
+        bounded_timeout = max(0.0, timeout)
+        conn = self._sqlite3.connect(
+            str(self.database_path), timeout=bounded_timeout, isolation_level=None
+        )
+        conn.execute(f"PRAGMA busy_timeout={int(bounded_timeout * 1000)}")
         return conn
 
     def acquire(
@@ -205,6 +212,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
         if estimated_bytes <= 0:
             raise ValueError("estimated_bytes doit être positif")
+        if timeout is not None and timeout < 0:
+            raise ValueError("timeout ne peut pas être négatif")
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
         if heavy and self.max_heavy == 0:
@@ -213,32 +222,47 @@ class SQLiteResourceGovernor(ResourceGovernor):
         deadline = None if timeout is None else time.monotonic() + timeout
         lease_id = uuid.uuid4().hex
         while True:
-            conn = self._connect()
+            remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+            connection_timeout = 10.0 if remaining is None else min(10.0, remaining)
+            conn = self._connect(timeout=connection_timeout)
+            lock_error = None
             try:
-                conn.execute("BEGIN IMMEDIATE")
-                reserved, active_heavy = conn.execute(
-                    "SELECT COALESCE(SUM(estimated_bytes), 0), "
-                    "COALESCE(SUM(heavy), 0) FROM resource_reservation"
-                ).fetchone()
-                if reserved + estimated_bytes <= self.budget_bytes and (
-                    not heavy or active_heavy < self.max_heavy
-                ):
-                    conn.execute(
-                        "INSERT INTO resource_reservation "
-                        "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
-                        (lease_id, estimated_bytes, int(heavy), owner_id),
-                    )
-                    conn.execute("COMMIT")
-                    lease = ResourceLease(self, estimated_bytes, heavy)
-                    lease._lease_id = lease_id
-                    return lease
-                conn.execute("ROLLBACK")
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                except self._sqlite3.OperationalError as error:
+                    if "locked" not in str(error).lower():
+                        raise
+                    lock_error = error
+                if lock_error is None:
+                    reserved, active_heavy = conn.execute(
+                        "SELECT COALESCE(SUM(estimated_bytes), 0), "
+                        "COALESCE(SUM(heavy), 0) FROM resource_reservation"
+                    ).fetchone()
+                    if reserved + estimated_bytes <= self.budget_bytes and (
+                        not heavy or active_heavy < self.max_heavy
+                    ):
+                        conn.execute(
+                            "INSERT INTO resource_reservation "
+                            "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
+                            (lease_id, estimated_bytes, int(heavy), owner_id),
+                        )
+                        conn.execute("COMMIT")
+                        lease = ResourceLease(self, estimated_bytes, heavy)
+                        lease._lease_id = lease_id
+                        return lease
+                    conn.execute("ROLLBACK")
             finally:
                 conn.close()
 
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError("capacité mémoire indisponible avant le délai")
-            time.sleep(self.poll_interval)
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError(
+                        "capacité mémoire indisponible avant le délai"
+                    ) from lock_error
+                time.sleep(min(self.poll_interval, remaining))
+            else:
+                time.sleep(self.poll_interval)
 
     def _release(self, lease: ResourceLease) -> None:
         lease_id = getattr(lease, "_lease_id", None)

@@ -32,8 +32,8 @@ class WorkerLifecycle(Protocol):
     def active_processes(self) -> int:
         """Nombre de processus actifs dans le périmètre géré."""
 
-    def memory_usage_mb(self) -> float:
-        """Retourne la mémoire résidente du périmètre géré, en Mio."""
+    def rss_memory_usage_mb(self) -> float:
+        """Retourne la somme RSS du périmètre géré, en Mio."""
 
     def close(self) -> None:
         """Libère les ressources backend après l'arrêt du worker."""
@@ -87,8 +87,8 @@ class PopenWorkerLifecycle:
     def active_processes(self) -> int:
         return self.containment.active_processes()
 
-    def memory_usage_mb(self) -> float:
-        """Mesure RSS de l'arbre pour le backend Popen actuel."""
+    def rss_memory_usage_mb(self) -> float:
+        """Mesure la somme RSS de l'arbre pour le backend Popen actuel."""
         if self.memory_reader is not None:
             return self.memory_reader(self.pid)
         try:
