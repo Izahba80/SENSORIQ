@@ -106,6 +106,9 @@ def test_supervisor_releases_sqlite_leases_only_after_worker_exit(tmp_path: Path
             self.running = False
             return 0
 
+        def close(self) -> None:
+            pass
+
     database = tmp_path / "governor.db"
     governor = SQLiteResourceGovernor(database, 10_000)
     governor.acquire(1_000, owner_id="worker-instance")
