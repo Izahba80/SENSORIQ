@@ -726,3 +726,30 @@ Le probe WSL2 a confirmé l'allocation effective de 128 MiB, mais a révélé un
 3. Après consolidation des constats et preuves, faire une revue finale de la branche et de sa CI avant toute proposition de merge.
 
 Le résultat MemoryMax est limité à l'environnement WSL2 testé. Le prototype systemd n'est toujours pas le backend de production; le chemin Popen/Windows Job Object reste inchangé. Aucun merge vers `main` sans approbation explicite.
+
+
+## Intégration du correctif de sécurité Vite — 17 décembre 2026
+
+- PR #8 (`fix/web: patch critical Vite security advisory`) fusionnée par squash dans `spike/t-008-s2-v2-review` uniquement.
+- Commit de merge : `f1f6e9bb34b89ce4001eb37652a7fbbe236c48fe`.
+- Correctif : Vite 7.3.7 → 7.3.8 dans `web/package.json` et `web/package-lock.json`, pour GHSA-p4f5-76q4-ffq7 / CVE-2026-140097.
+- Le même PR contient le correctif Ruff du probe `benchmarks/s2_executions/systemd_scope_launcher_sigkill_probe.py`.
+- La CI PR #8 avait été validée 4/4 avant fusion. La CI déclenchée sur le commit de merge est en attente au moment de cette note (run CI 50149306690 et diagnostic Linux 50149306660) : ne pas la déclarer verte avant lecture des résultats.
+- Aucun merge vers `main`; PR #5, #6 et #7 n'ont pas été modifiées. La branche `spike/t-008-s2-memory-admission` n'a pas été modifiée par cette opération.
+- Suite : attendre la CI du commit de merge, puis reprendre l'audit de l'admission mémoire sur sa branche dédiée.
+
+
+## Décision de périmètre climatique et environnemental — 17 décembre 2026
+
+Le périmètre fonctionnel cible de SensorIQ Next inclut désormais cinq familles de données retenues :
+1. stations météorologiques et hydrologiques ;
+2. données satellitaires ;
+3. données de réanalyse climatique ;
+4. données de modèles climatiques ;
+5. données agricoles et environnementales.
+
+Les capacités visées couvrent l'acquisition/intégration, la préparation et le traitement, le contrôle qualité climatique, l'analyse scientifique et Big Data, l'IA, le système expert et la restitution.
+
+La fiche de référence est `docs/roadmap/CLIMATE_ENVIRONMENT_SCOPE.md`. Le périmètre est enregistré pour planification ; les tâches détaillées, formats, connecteurs et critères d'acceptation restent à définir lors de la revue G0/T-010. Les identifiants T-001 à T-010 ne sont pas renumérotés et aucun développement climatique n'est engagé par cette note. Le socle commun, la provenance, l'immuabilité des sources et la validation scientifique restent obligatoires.
+
+Cette décision ne change pas la priorité de la séance : poursuivre l'audit T-008 S2, sans modifier `main`, les branches isolées ni les PR existantes sans accord explicite.
