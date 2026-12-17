@@ -267,7 +267,6 @@ def test_release_owner_recovers_lease_after_confirmed_process_death(tmp_path: Pa
     process.close()
 
 
-
 def test_in_process_governor_admits_zero_byte_leases_and_counts_heavy_slots() -> None:
     governor = ResourceGovernor(10_000, max_heavy=2)
     first = governor.acquire(0, heavy=True)
@@ -422,9 +421,7 @@ def test_sqlite_migration_preserves_existing_reservations_and_allows_zero(
 
     conn = sqlite3.connect(database)
     try:
-        conn.execute(
-            "INSERT INTO resource_reservation VALUES ('zero-lease', 0, 1, 'worker-new')"
-        )
+        conn.execute("INSERT INTO resource_reservation VALUES ('zero-lease', 0, 1, 'worker-new')")
         conn.commit()
         rows = conn.execute(
             "SELECT lease_id, estimated_bytes, heavy, owner_id "
