@@ -1,15 +1,39 @@
-"""Gouverneur mémoire expérimental du spike S2 (architecture v2.0, §6.6).
+"""Gouverneur mémoire expérimental du spike S2.
 
-Les réservations sont faites dans le processus superviseur. Elles représentent les
-estimations déclarées par les modules, pas une mesure du RSS réel.
+Les réservations représentent les estimations déclarées par les modules, pas le RSS réel.
 """
-
 from __future__ import annotations
 
+import math
+import sqlite3
 import threading
 import time
+import uuid
 from pathlib import Path
-from typing import Self
+from typing import Callable, Self
+
+CancellationCheck = Callable[[], bool]
+
+
+class AdmissionCancelledError(Exception):
+    """L'admission a été interrompue à la demande du worker."""
+
+
+def _validate_request(estimated_bytes: int, heavy: bool, timeout: float | None) -> None:
+    if type(estimated_bytes) is not int or estimated_bytes < 0:
+        raise ValueError("estimated_bytes doit être un entier positif ou nul")
+    if type(heavy) is not bool:
+        raise ValueError("heavy doit être un booléen")
+    if timeout is not None and (
+        isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout) or timeout < 0
+    ):
+        raise ValueError("timeout doit être un nombre fini positif ou nul")
+
+
+def _check_cancelled(cancelled: CancellationCheck | None) -> None:
+    if cancelled is not None and cancelled():
+        raise AdmissionCancelledError("admission.cancelled")
 
 
 class ResourceLease:
@@ -22,7 +46,6 @@ class ResourceLease:
         self._released = False
 
     def release(self) -> None:
-        """Libère la réservation une seule fois."""
         self._governor._release(self)
 
     def __enter__(self) -> Self:
@@ -41,17 +64,31 @@ class ResourceGovernor:
         *,
         budget_fraction: float = 0.60,
         max_heavy: int = 2,
+        poll_interval: float = 0.02,
     ) -> None:
-        if available_memory_bytes <= 0:
-            raise ValueError("available_memory_bytes doit être positif")
-        if not 0 < budget_fraction <= 1:
+        if type(available_memory_bytes) is not int or available_memory_bytes <= 0:
+            raise ValueError("available_memory_bytes doit être un entier positif")
+        if (
+            isinstance(budget_fraction, bool)
+            or not isinstance(budget_fraction, (int, float))
+            or not math.isfinite(budget_fraction)
+            or not 0 < budget_fraction <= 1
+        ):
             raise ValueError("budget_fraction doit être dans ]0, 1]")
-        if max_heavy < 0:
-            raise ValueError("max_heavy ne peut pas être négatif")
+        if type(max_heavy) is not int or max_heavy < 0:
+            raise ValueError("max_heavy doit être un entier positif ou nul")
+        if (
+            isinstance(poll_interval, bool)
+            or not isinstance(poll_interval, (int, float))
+            or not math.isfinite(poll_interval)
+            or poll_interval <= 0
+        ):
+            raise ValueError("poll_interval doit être strictement positif")
 
         self.available_memory_bytes = available_memory_bytes
         self.budget_bytes = int(available_memory_bytes * budget_fraction)
         self.max_heavy = max_heavy
+        self.poll_interval = float(poll_interval)
         self._reserved_bytes = 0
         self._active_heavy = 0
         self._condition = threading.Condition()
@@ -62,14 +99,9 @@ class ResourceGovernor:
         *,
         heavy: bool = False,
         timeout: float | None = None,
+        cancelled: CancellationCheck | None = None,
     ) -> ResourceLease:
-        """Attend une capacité disponible puis réserve mémoire et créneau atomiquement.
-
-        Une estimation supérieure au budget est refusée immédiatement : attendre ne
-        pourrait jamais rendre cette réservation admissible.
-        """
-        if estimated_bytes <= 0:
-            raise ValueError("estimated_bytes doit être positif")
+        _validate_request(estimated_bytes, heavy, timeout)
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
         if heavy and self.max_heavy == 0:
@@ -77,18 +109,22 @@ class ResourceGovernor:
 
         deadline = None if timeout is None else time.monotonic() + timeout
         with self._condition:
-            while self._reserved_bytes + estimated_bytes > self.budget_bytes or (
-                heavy and self._active_heavy >= self.max_heavy
-            ):
+            while True:
+                _check_cancelled(cancelled)
+                if self._reserved_bytes + estimated_bytes <= self.budget_bytes and (
+                    not heavy or self._active_heavy < self.max_heavy
+                ):
+                    self._reserved_bytes += estimated_bytes
+                    if heavy:
+                        self._active_heavy += 1
+                    return ResourceLease(self, estimated_bytes, heavy)
+
                 remaining = None if deadline is None else deadline - time.monotonic()
                 if remaining is not None and remaining <= 0:
                     raise TimeoutError("capacité mémoire indisponible avant le délai")
-                self._condition.wait(remaining)
-
-            self._reserved_bytes += estimated_bytes
-            if heavy:
-                self._active_heavy += 1
-            return ResourceLease(self, estimated_bytes, heavy)
+                self._condition.wait(
+                    self.poll_interval if remaining is None else min(self.poll_interval, remaining)
+                )
 
     def _release(self, lease: ResourceLease) -> None:
         with self._condition:
@@ -101,7 +137,6 @@ class ResourceGovernor:
             self._condition.notify_all()
 
     def snapshot(self) -> dict[str, int]:
-        """Retourne un instantané cohérent des réservations courantes."""
         with self._condition:
             return {
                 "available_memory_bytes": self.available_memory_bytes,
@@ -114,12 +149,7 @@ class ResourceGovernor:
 
 
 class SQLiteResourceGovernor(ResourceGovernor):
-    """Gouverneur partagé entre processus via réservations transactionnelles SQLite.
-
-    Contrairement au ResourceGovernor en mémoire, chaque client peut être dans un processus
-    distinct. La transaction BEGIN IMMEDIATE sérialise le contrôle du budget et l'insertion
-    de la réservation : deux workers ne peuvent pas dépasser simultanément le plafond.
-    """
+    """Gouverneur partagé entre processus via réservations transactionnelles SQLite."""
 
     def __init__(
         self,
@@ -130,33 +160,26 @@ class SQLiteResourceGovernor(ResourceGovernor):
         max_heavy: int = 2,
         poll_interval: float = 0.02,
     ) -> None:
-        import sqlite3
-
         super().__init__(
             available_memory_bytes,
             budget_fraction=budget_fraction,
             max_heavy=max_heavy,
+            poll_interval=poll_interval,
         )
         self.database_path = Path(database_path)
-        self.poll_interval = poll_interval
-        self._sqlite3 = sqlite3
-        conn = self._connect()
+        conn = self._connect(timeout=10.0)
         try:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_reservation (
                     lease_id TEXT PRIMARY KEY,
-                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0),
+                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
                     heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
                     owner_id TEXT
                 )
                 """
             )
-            reservation_columns = {
-                row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
-            }
-            if "owner_id" not in reservation_columns:
-                conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
+            self._migrate_reservations(conn)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_governor_config (
@@ -187,10 +210,50 @@ class SQLiteResourceGovernor(ResourceGovernor):
         finally:
             conn.close()
 
-    def _connect(self):
-        conn = self._sqlite3.connect(str(self.database_path), timeout=10, isolation_level=None)
-        conn.execute("PRAGMA busy_timeout=10000")
+    @staticmethod
+    def _migrate_reservations(conn: sqlite3.Connection) -> None:
+        """Remplace atomiquement l'ancienne contrainte > 0 en conservant les baux."""
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()
+        sql = "" if row is None else (row[0] or "").lower()
+        if "estimated_bytes > 0" not in sql.replace("(", "").replace(")", ""):
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                """
+                CREATE TABLE resource_reservation_v2 (
+                    lease_id TEXT PRIMARY KEY,
+                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
+                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
+                    owner_id TEXT
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO resource_reservation_v2 "
+                "(lease_id, estimated_bytes, heavy, owner_id) "
+                "SELECT lease_id, estimated_bytes, heavy, owner_id FROM resource_reservation"
+            )
+            conn.execute("DROP TABLE resource_reservation")
+            conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+    def _connect(self, *, timeout: float) -> sqlite3.Connection:
+        conn = sqlite3.connect(
+            str(self.database_path), timeout=max(0.0, timeout), isolation_level=None
+        )
+        conn.execute(f"PRAGMA busy_timeout={int(max(0.0, timeout) * 1000)}")
         return conn
+
+    @staticmethod
+    def _is_locked_error(error: sqlite3.OperationalError) -> bool:
+        message = str(error).lower()
+        return "locked" in message or "busy" in message
 
     def acquire(
         self,
@@ -199,12 +262,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
         heavy: bool = False,
         timeout: float | None = None,
         owner_id: str | None = None,
+        cancelled: CancellationCheck | None = None,
     ) -> ResourceLease:
-        import time
-        import uuid
-
-        if estimated_bytes <= 0:
-            raise ValueError("estimated_bytes doit être positif")
+        _validate_request(estimated_bytes, heavy, timeout)
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
         if heavy and self.max_heavy == 0:
@@ -213,7 +273,15 @@ class SQLiteResourceGovernor(ResourceGovernor):
         deadline = None if timeout is None else time.monotonic() + timeout
         lease_id = uuid.uuid4().hex
         while True:
-            conn = self._connect()
+            _check_cancelled(cancelled)
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining <= 0:
+                raise TimeoutError("capacité mémoire indisponible avant le délai")
+            connect_timeout = self.poll_interval if remaining is None else min(
+                self.poll_interval, remaining
+            )
+            conn = self._connect(timeout=connect_timeout)
+            locked = False
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 reserved, active_heavy = conn.execute(
@@ -233,18 +301,29 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     lease._lease_id = lease_id
                     return lease
                 conn.execute("ROLLBACK")
+            except sqlite3.OperationalError as error:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                if not self._is_locked_error(error):
+                    raise
+                locked = True
             finally:
                 conn.close()
 
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError("capacité mémoire indisponible avant le délai")
-            time.sleep(self.poll_interval)
+            _check_cancelled(cancelled)
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining <= 0:
+                detail = "verrou SQLite" if locked else "capacité mémoire"
+                raise TimeoutError(f"{detail} indisponible avant le délai")
+            time.sleep(self.poll_interval if remaining is None else min(
+                self.poll_interval, remaining
+            ))
 
     def _release(self, lease: ResourceLease) -> None:
         lease_id = getattr(lease, "_lease_id", None)
-        if lease_id is None:
+        if lease_id is None or lease._released:
             return
-        conn = self._connect()
+        conn = self._connect(timeout=10.0)
         try:
             conn.execute("DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,))
         finally:
@@ -252,14 +331,10 @@ class SQLiteResourceGovernor(ResourceGovernor):
         lease._released = True
 
     def release_owner(self, owner_id: str) -> int:
-        """Libère toutes les réservations d'un propriétaire après arrêt confirmé du processus.
-
-        Cette méthode ne doit jamais être appelée sur la seule base d'un heartbeat expiré :
-        le superviseur doit d'abord avoir confirmé que le processus propriétaire est mort.
-        """
+        """Libère les réservations uniquement après confirmation de mort du processus."""
         if not owner_id:
             raise ValueError("owner_id doit être non vide")
-        conn = self._connect()
+        conn = self._connect(timeout=10.0)
         try:
             cursor = conn.execute(
                 "DELETE FROM resource_reservation WHERE owner_id = ?", (owner_id,)
@@ -269,7 +344,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn.close()
 
     def snapshot(self) -> dict[str, int]:
-        conn = self._connect()
+        conn = self._connect(timeout=10.0)
         try:
             reserved, active_heavy = conn.execute(
                 "SELECT COALESCE(SUM(estimated_bytes), 0), "
