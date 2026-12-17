@@ -91,6 +91,7 @@ def test_supervisor_rejects_parent_death_worker_spawn_from_non_main_thread(
     finally:
         supervisor.close()
 
+
 def test_supervisor_releases_sqlite_leases_only_after_worker_exit(tmp_path: Path) -> None:
     from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
     from benchmarks.s2_executions.supervisor import WorkerHandle
@@ -135,4 +136,3 @@ def test_supervisor_releases_sqlite_leases_only_after_worker_exit(tmp_path: Path
         assert state["active_heavy"] == 0
     finally:
         supervisor.close()
-
