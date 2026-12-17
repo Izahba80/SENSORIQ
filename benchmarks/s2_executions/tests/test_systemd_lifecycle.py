@@ -24,6 +24,7 @@ def properties(
     main_pid: str = "4123",
     active_state: str = "active",
     sub_state: str = "running",
+    exec_code: str = "1",
     exec_status: str = "0",
     memory_max: str = "67108864",
     memory_swap_max: str = "0",
@@ -40,6 +41,7 @@ def properties(
             f"BindsTo={SUPERVISOR}",
             f"After=basic.target {SUPERVISOR}",
             "Result=success",
+            f"ExecMainCode={exec_code}",
             f"ExecMainStatus={exec_status}",
         )
     )
@@ -62,6 +64,7 @@ def make_lifecycle(tmp_path: Path, runner: FakeRunner) -> SystemdServiceWorkerLi
     return SystemdServiceWorkerLifecycle(
         WORKER,
         CGROUP,
+        main_pid=4123,
         expected_supervisor_unit=SUPERVISOR,
         expected_memory_max_bytes=67108864,
         runner=runner,
@@ -77,6 +80,113 @@ def test_systemd_lifecycle_reads_worker_identity_and_state(tmp_path: Path) -> No
     assert lifecycle.pid == 4123
     assert lifecycle.alive()
     assert lifecycle.returncode is None
+
+
+@pytest.mark.parametrize("sub_state", ["exited", "dead", "start"])
+def test_systemd_lifecycle_rejects_inconsistent_active_substate(
+    tmp_path: Path, sub_state: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state="active", sub_state=sub_state)]),
+    )
+
+    with pytest.raises(SystemdCommandError, match="ActiveState=active incohérent"):
+        lifecycle.alive()
+
+
+@pytest.mark.parametrize("active_state", ["activating", "deactivating", "reloading"])
+def test_systemd_lifecycle_reports_transitional_states_as_alive(
+    tmp_path: Path, active_state: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state=active_state, sub_state="start")]),
+    )
+
+    assert lifecycle.alive() is True
+    assert lifecycle.returncode is None
+
+
+@pytest.mark.parametrize("active_state", ["unknown", "maintenance"])
+def test_systemd_lifecycle_rejects_unrecognized_active_state(
+    tmp_path: Path, active_state: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state=active_state, sub_state="dead")]),
+    )
+
+    with pytest.raises(SystemdCommandError, match="ActiveState systemd inattendu"):
+        lifecycle.alive()
+
+
+def test_systemd_lifecycle_pid_remains_stable_after_worker_exit(tmp_path: Path) -> None:
+    runner = FakeRunner([properties(main_pid="0", active_state="inactive", sub_state="dead")])
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    assert lifecycle.pid == 4123
+    assert lifecycle.returncode == 0
+    assert lifecycle.pid == 4123
+
+
+def test_systemd_lifecycle_maps_normal_exit_code(tmp_path: Path) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner([properties(active_state="inactive", sub_state="dead", exec_status="7")]),
+    )
+
+    assert lifecycle.returncode == 7
+
+
+@pytest.mark.parametrize(("exec_code", "signal_number"), [("2", "9"), ("3", "11")])
+def test_systemd_lifecycle_maps_signal_termination_to_negative_returncode(
+    tmp_path: Path, exec_code: str, signal_number: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner(
+            [
+                properties(
+                    active_state="failed",
+                    sub_state="failed",
+                    exec_code=exec_code,
+                    exec_status=signal_number,
+                )
+            ]
+        ),
+    )
+
+    assert lifecycle.returncode == -int(signal_number)
+
+
+@pytest.mark.parametrize(
+    ("exec_code", "exec_status", "expected_message"),
+    [
+        ("0", "0", "aucun code de terminaison"),
+        ("8", "0", "non pris en charge"),
+        ("2", "0", "signal positif"),
+    ],
+)
+def test_systemd_lifecycle_rejects_unusable_termination_metadata(
+    tmp_path: Path, exec_code: str, exec_status: str, expected_message: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path,
+        FakeRunner(
+            [
+                properties(
+                    active_state="inactive",
+                    sub_state="dead",
+                    exec_code=exec_code,
+                    exec_status=exec_status,
+                )
+            ]
+        ),
+    )
+
+    with pytest.raises(SystemdCommandError, match=expected_message):
+        _ = lifecycle.returncode
 
 
 def test_systemd_lifecycle_waits_for_terminal_unit_state(tmp_path: Path) -> None:
@@ -95,6 +205,32 @@ def test_systemd_lifecycle_waits_for_terminal_unit_state(tmp_path: Path) -> None
     lifecycle = make_lifecycle(tmp_path, runner)
 
     assert lifecycle.wait(timeout=1) == 7
+    assert len(runner.calls) == 2
+
+
+def test_wait_without_timeout_has_no_overall_deadline(tmp_path: Path) -> None:
+    runner = FakeRunner(
+        [
+            properties(active_state="active"),
+            properties(active_state="inactive", sub_state="dead", exec_status="4"),
+        ]
+    )
+
+    def unexpected_clock_read() -> float:
+        raise AssertionError("monotonic ne doit pas servir à borner wait(timeout=None)")
+
+    lifecycle = SystemdServiceWorkerLifecycle(
+        WORKER,
+        CGROUP,
+        main_pid=4123,
+        expected_supervisor_unit=SUPERVISOR,
+        expected_memory_max_bytes=67108864,
+        runner=runner,
+        monotonic=unexpected_clock_read,
+        sleep=lambda _: None,
+    )
+
+    assert lifecycle.wait() == 4
     assert len(runner.calls) == 2
 
 
@@ -123,6 +259,51 @@ def test_systemd_lifecycle_reads_cgroup_processes_and_memory(tmp_path: Path) -> 
     assert lifecycle.memory_usage_mb() == 3.0
 
 
+def test_systemd_lifecycle_counts_processes_in_nested_cgroups(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    nested = root / "nested"
+    deeper = nested / "deeper"
+    deeper.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("4123\n", encoding="ascii")
+    (nested / "cgroup.procs").write_text("4124\n", encoding="ascii")
+    (deeper / "cgroup.procs").write_text("4125\n4126\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    assert lifecycle.active_processes() == 4
+
+
+def test_systemd_lifecycle_rejects_missing_root_cgroup_procs(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    root.mkdir(parents=True)
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+        lifecycle.active_processes()
+
+
+def test_systemd_lifecycle_rejects_missing_nested_cgroup_procs(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    nested = root / "nested"
+    nested.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("4123\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+        lifecycle.active_processes()
+
+
+def test_systemd_lifecycle_rejects_invalid_pid_in_nested_cgroup(tmp_path: Path) -> None:
+    root = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    nested = root / "nested"
+    nested.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("4123\n", encoding="ascii")
+    (nested / "cgroup.procs").write_text("not-a-pid\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs invalide"):
+        lifecycle.active_processes()
+
+
 def test_systemd_lifecycle_rejects_malformed_properties(tmp_path: Path) -> None:
     runner = FakeRunner(["MainPID=1"])
     lifecycle = make_lifecycle(tmp_path, runner)
@@ -136,6 +317,7 @@ def test_systemd_lifecycle_rejects_unsafe_unit_and_cgroup_names(tmp_path: Path) 
         SystemdServiceWorkerLifecycle(
             "../worker.service",
             CGROUP,
+            main_pid=4123,
             expected_supervisor_unit=SUPERVISOR,
             expected_memory_max_bytes=67108864,
         )
@@ -143,6 +325,7 @@ def test_systemd_lifecycle_rejects_unsafe_unit_and_cgroup_names(tmp_path: Path) 
         SystemdServiceWorkerLifecycle(
             WORKER,
             "/safe/../escape",
+            main_pid=4123,
             expected_supervisor_unit=SUPERVISOR,
             expected_memory_max_bytes=67108864,
         )
@@ -193,6 +376,7 @@ def test_systemd_lifecycle_wait_raises_timeout(tmp_path: Path) -> None:
     lifecycle = SystemdServiceWorkerLifecycle(
         WORKER,
         CGROUP,
+        main_pid=4123,
         expected_supervisor_unit=SUPERVISOR,
         expected_memory_max_bytes=67108864,
         runner=FakeRunner(),
