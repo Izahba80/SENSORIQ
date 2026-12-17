@@ -25,8 +25,12 @@ class TaskEstimate:
     heavy: bool
 
     def __post_init__(self) -> None:
+        if type(self.estimated_bytes) is not int:
+            raise ValueError("estimated_bytes doit être un entier")
         if self.estimated_bytes < 0:
             raise ValueError("estimated_bytes ne peut pas être négatif")
+        if type(self.heavy) is not bool:
+            raise ValueError("heavy doit être un booléen")
 
 
 def _positive_int(params: dict[str, Any], name: str, default: int | None = None) -> int:
