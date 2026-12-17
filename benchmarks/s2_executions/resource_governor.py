@@ -25,8 +25,10 @@ def _validate_request(estimated_bytes: int, heavy: bool, timeout: float | None) 
     if type(heavy) is not bool:
         raise ValueError("heavy doit être un booléen")
     if timeout is not None and (
-        isinstance(timeout, bool) or not isinstance(timeout, (int, float))
-        or not math.isfinite(timeout) or timeout < 0
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout < 0
     ):
         raise ValueError("timeout doit être un nombre fini positif ou nul")
 
@@ -282,8 +284,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             remaining = None if deadline is None else deadline - time.monotonic()
             if remaining is not None and remaining <= 0:
                 raise TimeoutError("capacité mémoire indisponible avant le délai")
-            connect_timeout = self.poll_interval if remaining is None else min(
-                self.poll_interval, remaining
+            connect_timeout = (
+                self.poll_interval if remaining is None else min(self.poll_interval, remaining)
             )
             conn = self._connect(timeout=connect_timeout)
             locked = False
@@ -320,9 +322,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
             if remaining is not None and remaining <= 0:
                 detail = "verrou SQLite" if locked else "capacité mémoire"
                 raise TimeoutError(f"{detail} indisponible avant le délai")
-            time.sleep(self.poll_interval if remaining is None else min(
-                self.poll_interval, remaining
-            ))
+            time.sleep(
+                self.poll_interval if remaining is None else min(self.poll_interval, remaining)
+            )
 
     def _release(self, lease: ResourceLease) -> None:
         lease_id = getattr(lease, "_lease_id", None)
