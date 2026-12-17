@@ -534,7 +534,7 @@ def test_controller_fails_closed_when_cgroup_events_is_missing(
     cgroup_dir.mkdir(parents=True)
     controller = make_controller(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="cgroup.events absent"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup.events absent"):
         controller._verify_cgroup_empty(WORKER_CGROUP)
 
 
@@ -549,5 +549,5 @@ def test_controller_fails_closed_when_cgroup_events_is_malformed(
     )
     controller = make_controller(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="cgroup.events invalide"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup.events invalide"):
         controller._verify_cgroup_empty(WORKER_CGROUP)
