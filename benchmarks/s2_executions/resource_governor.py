@@ -228,7 +228,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchone()
         sql = "" if row is None else (row[0] or "")
         legacy_check = re.search(
-            r"""CHECK\\s*\\(\\s*\\(*\\s*[\"\\x60\\[]?estimated_bytes[\"\\x60\\]]?\\s*>\\s*0\\s*\\)*\\s*\\)""",
+            r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
             sql,
             flags=re.IGNORECASE,
         )
