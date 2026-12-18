@@ -615,7 +615,6 @@ def test_sqlite_admission_cancellation_does_not_leave_reservation(
     assert state["active_heavy"] == 0
 
 
-
 def test_sqlite_release_is_bounded_and_can_be_retried_after_lock(tmp_path: Path) -> None:
     import sqlite3
     import time
