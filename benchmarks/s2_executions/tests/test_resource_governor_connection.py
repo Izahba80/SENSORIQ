@@ -24,14 +24,13 @@ def test_connect_closes_connection_when_busy_timeout_setup_fails(
         "connect",
         lambda *args, **kwargs: connection,
     )
+    governor = resource_governor.SQLiteResourceGovernor.__new__(
+        resource_governor.SQLiteResourceGovernor
+    )
+    governor.database_path = "unused.sqlite"
 
     with pytest.raises(sqlite3.OperationalError, match="busy_timeout setup failed"):
-        resource_governor.SQLiteResourceGovernor._connect(
-            resource_governor.SQLiteResourceGovernor.__new__(
-                resource_governor.SQLiteResourceGovernor
-            ),
-            timeout=1.0,
-        )
+        governor._connect(timeout=1.0)
 
     if not connection.closed:
         pytest.fail("connection remained open after busy_timeout setup failed")
