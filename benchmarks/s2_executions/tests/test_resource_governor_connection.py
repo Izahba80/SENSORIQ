@@ -2,8 +2,8 @@
 
 import sqlite3
 
-from benchmarks.s2_executions import resource_governor
 import pytest
+from benchmarks.s2_executions import resource_governor
 
 
 def test_connect_closes_connection_when_busy_timeout_setup_fails(
