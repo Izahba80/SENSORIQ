@@ -291,9 +291,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         # expressions pour s'assurer que la reconstruction ne supprime aucune
         # règle personnalisée portée par l'ancienne table.
         check_expressions: list[str] = []
-        for match in re.finditer(
-            r"\bCHECK\s*\(", sql_without_comments, flags=re.IGNORECASE
-        ):
+        for match in re.finditer(r"\bCHECK\s*\(", sql_without_comments, flags=re.IGNORECASE):
             opening = match.end() - 1
             depth = 0
             quote: str | None = None
