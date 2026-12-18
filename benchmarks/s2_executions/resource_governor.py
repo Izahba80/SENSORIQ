@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
+import sys
 import threading
 import time
 import uuid
@@ -633,6 +634,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         )
                 raise
             finally:
+                active_error = sys.exception()
                 try:
                     conn.close()
                 except BaseException as close_error:
@@ -647,11 +649,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
                             finally:
                                 cleanup_conn.close()
                         except BaseException as cleanup_error:
-                            close_error.add_note(
+                            error_to_preserve = active_error or close_error
+                            error_to_preserve.add_note(
                                 "Échec du nettoyage de la réservation après fermeture "
                                 f"de connexion : {cleanup_error!r}"
                             )
-                    raise
+                    if active_error is not None:
+                        active_error.add_note(
+                            "Échec de fermeture de la connexion après l'erreur "
+                            f"d'admission : {close_error!r}"
+                        )
+                    else:
+                        raise
 
             _check_cancelled(cancelled)
             remaining = None if deadline is None else deadline - time.monotonic()
