@@ -197,7 +197,8 @@ class ResourceGovernor:
                 return
             lease._released = True
             self._reserved_bytes -= lease.estimated_bytes
-            if lease.heavy:                self._active_heavy -= 1
+            if lease.heavy:
+                self._active_heavy -= 1
             self._condition.notify_all()
 
     def snapshot(self) -> dict[str, int]:
@@ -399,7 +400,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
 
         primary_key_conflict = re.search(
-            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
+            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
+            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
             sql_without_comments,
             flags=re.IGNORECASE,
         )
@@ -598,7 +600,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
         owner_id: str | None = None,
         cancelled: CancellationCheck | None = None,
     ) -> ResourceLease:
-        _validate_request(estimated_bytes, heavy, timeout)        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id):
+        _validate_request(estimated_bytes, heavy, timeout)
+        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id):
             raise ValueError("owner_id doit être une chaîne non vide ou None")
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
@@ -808,12 +811,3 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         f"de lecture de l'instantané : {close_error!r}"
                     )
                 else:
-                    raise
-        return {
-            "available_memory_bytes": self.available_memory_bytes,
-            "budget_bytes": self.budget_bytes,
-            "reserved_bytes": reserved,
-            "remaining_bytes": self.budget_bytes - reserved,
-            "active_heavy": active_heavy,
-            "max_heavy": self.max_heavy,
-        }
