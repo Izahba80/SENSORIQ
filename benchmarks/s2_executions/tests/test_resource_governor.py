@@ -592,11 +592,10 @@ def test_sqlite_admission_cancellation_does_not_leave_reservation(
         def execute(self, statement: str, parameters: tuple = ()) -> Any:
             cursor = self._connection.execute(statement, parameters)
             normalized = statement.strip().upper()
-            if cancel_point == "before_commit" and normalized.startswith(
-                "INSERT INTO RESOURCE_RESERVATION"
-            ):
-                cancelled.set()
-            elif cancel_point == "after_commit" and normalized == "COMMIT":
+            if (
+                cancel_point == "before_commit"
+                and normalized.startswith("INSERT INTO RESOURCE_RESERVATION")
+            ) or (cancel_point == "after_commit" and normalized == "COMMIT"):
                 cancelled.set()
             return cursor
 
