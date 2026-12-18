@@ -172,4 +172,3 @@ def test_sqlite_migration_ignores_check_text_inside_sql_comments(
     assert rows == [("keep-me", 456, 1, "worker")]  # noqa: S101
     assert "CHECK (estimated_bytes >= 0)" in migrated_sql  # noqa: S101
     assert "CHECK (heavy IN (0, 1))" in migrated_sql  # noqa: S101
-
