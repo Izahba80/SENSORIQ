@@ -326,9 +326,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             "owner_id": 0,
         }
         declared_nullability = {item[1]: item[3] for item in table_info}
-        if any(
-            declared_nullability[name] != expected_nullability[name] for name in columns
-        ):
+        if any(declared_nullability[name] != expected_nullability[name] for name in columns):
             raise RuntimeError(
                 "migration resource_reservation refusée : nullabilité de colonne non prise en charge"
             )
