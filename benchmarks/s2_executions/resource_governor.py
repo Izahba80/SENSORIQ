@@ -242,6 +242,53 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if legacy_check is None:
             return
 
+        # SQLite n'expose pas les contraintes CHECK via PRAGMA. Extraire leurs
+        # expressions pour s'assurer que la reconstruction ne supprime aucune
+        # règle personnalisée portée par l'ancienne table.
+        check_expressions: list[str] = []
+        for match in re.finditer(r"\\bCHECK\\s*\\(", sql, flags=re.IGNORECASE):
+            opening = match.end() - 1
+            depth = 0
+            quote: str | None = None
+            expression_end: int | None = None
+            for position in range(opening, len(sql)):
+                char = sql[position]
+                if quote is not None:
+                    if char == quote:
+                        if position + 1 < len(sql) and sql[position + 1] == quote:
+                            continue
+                        quote = None
+                    continue
+                if char in {"'", '"', "`"}:
+                    quote = char
+                    continue
+                if char == "[":
+                    quote = "]"
+                    continue
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    depth -= 1
+                    if depth == 0:
+                        expression_end = position
+                        break
+            if expression_end is None:
+                raise RuntimeError(
+                    "migration resource_reservation refusée : contrainte CHECK illisible"
+                )
+            expression = sql[opening + 1 : expression_end]
+            normalized = re.sub(r"""["`\\[\\]]""", "", expression)
+            normalized = re.sub(r"\\s+", "", normalized).lower()
+            while normalized.startswith("(") and normalized.endswith(")"):
+                normalized = normalized[1:-1]
+            check_expressions.append(normalized)
+
+        expected_checks = {"estimated_bytes>0", "heavyin(0,1)"}
+        if len(check_expressions) != 2 or set(check_expressions) != expected_checks:
+            raise RuntimeError(
+                "migration resource_reservation refusée : contrainte CHECK personnalisée"
+            )
+
         columns = {item[1] for item in conn.execute("PRAGMA table_info(resource_reservation)")}
         required_columns = {"lease_id", "estimated_bytes", "heavy"}
         allowed_columns = required_columns | {"owner_id"}
