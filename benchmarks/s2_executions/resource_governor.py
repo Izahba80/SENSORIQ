@@ -758,3 +758,39 @@ class SQLiteResourceGovernor(ResourceGovernor):
             active_error = sys.exception()
             try:
                 conn.close()
+            except BaseException as close_error:
+                if active_error is not None:
+                    active_error.add_note(
+                        "Échec de fermeture de la connexion après l'erreur "
+                        f"de nettoyage du propriétaire : {close_error!r}"
+                    )
+                else:
+                    raise
+
+    def snapshot(self) -> dict[str, int]:
+        conn = self._connect(timeout=10.0)
+        try:
+            reserved, active_heavy = conn.execute(
+                "SELECT COALESCE(SUM(estimated_bytes), 0), "
+                "COALESCE(SUM(heavy), 0) FROM resource_reservation"
+            ).fetchone()
+        finally:
+            active_error = sys.exception()
+            try:
+                conn.close()
+            except BaseException as close_error:
+                if active_error is not None:
+                    active_error.add_note(
+                        "Échec de fermeture de la connexion après l'erreur "
+                        f"de lecture de l'instantané : {close_error!r}"
+                    )
+                else:
+                    raise
+        return {
+            "available_memory_bytes": self.available_memory_bytes,
+            "budget_bytes": self.budget_bytes,
+            "reserved_bytes": reserved,
+            "remaining_bytes": self.budget_bytes - reserved,
+            "active_heavy": active_heavy,
+            "max_heavy": self.max_heavy,
+        }
