@@ -198,3 +198,84 @@ def test_acquire_removes_committed_reservation_when_connection_close_fails(
             "committed reservation remained after close failure: "
             f"reserved={reserved}, active_heavy={active_heavy}"
         )
+
+
+
+@pytest.mark.parametrize("failure_point", ["insert", "cancel"])
+def test_acquire_preserves_original_error_when_rollback_fails(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_point: str,
+) -> None:
+    database = tmp_path / f"acquire-rollback-{failure_point}.db"
+    governor = resource_governor.SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+
+    class RollbackFailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+            self.closed = False
+
+        @property
+        def in_transaction(self) -> bool:
+            return self.connection.in_transaction
+
+        def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
+            normalized = statement.strip().upper()
+            if normalized == "ROLLBACK":
+                raise sqlite3.OperationalError("injected admission rollback failure")
+            if failure_point == "insert" and normalized.startswith(
+                "INSERT INTO RESOURCE_RESERVATION"
+            ):
+                raise sqlite3.IntegrityError("injected admission insert failure")
+            return self.connection.execute(statement, parameters)
+
+        def close(self) -> None:
+            self.connection.close()
+            self.closed = True
+
+    connections: list[RollbackFailingConnection] = []
+
+    def connect(*, timeout: float) -> RollbackFailingConnection:
+        connection = RollbackFailingConnection(original_connect(timeout=timeout))
+        connections.append(connection)
+        return connection
+
+    callback_calls = 0
+
+    def cancelled() -> bool:
+        nonlocal callback_calls
+        callback_calls += 1
+        return failure_point == "cancel" and callback_calls == 2
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    expected_error = (
+        sqlite3.IntegrityError if failure_point == "insert" else resource_governor.AdmissionCancelledError
+    )
+    expected_message = (
+        "injected admission insert failure"
+        if failure_point == "insert"
+        else "admission.cancelled"
+    )
+    with pytest.raises(expected_error, match=expected_message) as captured:
+        governor.acquire(1_000, cancelled=cancelled if failure_point == "cancel" else None)
+
+    if len(connections) != 1 or not connections[0].closed:
+        pytest.fail("admission connection was not closed after rollback failure")
+    if not any(
+        "injected admission rollback failure" in note
+        for note in getattr(captured.value, "__notes__", [])
+    ):
+        pytest.fail("rollback failure was not attached to the original admission error")
+
+    verification = sqlite3.connect(database)
+    try:
+        rows = verification.execute(
+            "SELECT lease_id, estimated_bytes, heavy FROM resource_reservation"
+        ).fetchall()
+    finally:
+        verification.close()
+
+    if rows:
+        pytest.fail(f"failed admission left reservation rows: {rows!r}")
