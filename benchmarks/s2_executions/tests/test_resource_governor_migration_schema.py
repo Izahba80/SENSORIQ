@@ -48,6 +48,7 @@ def test_sqlite_migration_rejects_primary_key_collation_without_data_loss(
     assert after_index == before_index  # noqa: S101
     assert rows == [("Keep-Me", 654, 1, "worker")]  # noqa: S101
 
+
 def test_sqlite_migration_rejects_noncanonical_column_type_without_data_loss(
     tmp_path: Path,
 ) -> None:
@@ -86,4 +87,3 @@ def test_sqlite_migration_rejects_noncanonical_column_type_without_data_loss(
     assert after_sql == before_sql
     assert after_rows == before_rows
     assert column_types["estimated_bytes"] == "TEXT"
-
