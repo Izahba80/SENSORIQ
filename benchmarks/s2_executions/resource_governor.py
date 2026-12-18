@@ -287,9 +287,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if legacy_check is None:
             return
 
-        table_options = conn.execute(
-            "PRAGMA table_list(resource_reservation)"
-        ).fetchone()
+        table_options = conn.execute("PRAGMA table_list(resource_reservation)").fetchone()
         if table_options is not None and table_options[4]:
             raise RuntimeError(
                 "migration resource_reservation refusée : option WITHOUT ROWID non prise en charge"
