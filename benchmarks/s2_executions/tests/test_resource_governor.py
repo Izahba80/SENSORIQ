@@ -638,6 +638,41 @@ def test_sqlite_migration_rejects_custom_check_constraint_without_data_loss(
     assert rows == [("keep-me", 321, 1, "worker")]
 
 
+def test_sqlite_migration_rejects_column_default_without_data_loss(tmp_path: Path) -> None:
+    import sqlite3
+
+    database = tmp_path / "legacy-default.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT DEFAULT 'legacy-worker')"
+    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    conn.commit()
+    before_sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    conn.close()
+
+    with pytest.raises(RuntimeError, match="valeur par défaut"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        after_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        conn.close()
+
+    assert after_sql == before_sql
+    assert rows == [("keep-me", 654, 1, "worker")]
+
+
 @pytest.mark.parametrize("cancel_point", ["before_commit", "after_commit"])
 def test_sqlite_admission_cancellation_respects_commit_boundary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_point: str
