@@ -1,3 +1,5 @@
+# ruff: noqa: S101
+
 """Concurrent process admission tests for the SQLite resource governor."""
 
 import multiprocessing
