@@ -332,7 +332,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         sql = "" if row is None else (row[0] or "")
         sql_without_comments = _mask_sql_comments(sql)
         legacy_check = re.search(
-            r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
+            r"""CHECKs*(s*(*s*["`[]?estimated_bytes["`]]?s*>s*0s*)*s*)""",
             sql_without_comments,
             flags=re.IGNORECASE,
         )
@@ -624,6 +624,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                             "Échec du rollback après l'erreur SQLite d'admission : "
                             f"{rollback_error!r}"
                         )
+                if commit_outcome_ambiguous:
+                    raise
                 _check_cancelled(cancelled)
                 if not self._is_locked_error(error):
                     raise
