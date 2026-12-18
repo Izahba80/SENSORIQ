@@ -569,3 +569,48 @@ def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
         conn.close()
     assert after == before
     assert rows == [("keep-me", 789, 1, "worker")]
+
+
+@pytest.mark.parametrize("cancel_point", ["before_commit", "after_commit"])
+def test_sqlite_admission_cancellation_does_not_leave_reservation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_point: str
+) -> None:
+    """Cancellation at either side of COMMIT must not leak a reservation."""
+    import sqlite3
+
+    from benchmarks.s2_executions.resource_governor import AdmissionCancelledError
+
+    database = tmp_path / f"cancel-{cancel_point}.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    cancelled = threading.Event()
+    original_connect = governor._connect
+
+    class CancellationConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def execute(self, statement: str, parameters: tuple = ()) -> Any:
+            cursor = self._connection.execute(statement, parameters)
+            normalized = statement.strip().upper()
+            if cancel_point == "before_commit" and normalized.startswith(
+                "INSERT INTO RESOURCE_RESERVATION"
+            ):
+                cancelled.set()
+            elif cancel_point == "after_commit" and normalized == "COMMIT":
+                cancelled.set()
+            return cursor
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._connection, name)
+
+    def connect(*, timeout: float) -> CancellationConnection:
+        return CancellationConnection(original_connect(timeout=timeout))
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(AdmissionCancelledError):
+        governor.acquire(1_000, heavy=True, cancelled=cancelled.is_set)
+
+    state = governor.snapshot()
+    assert state["reserved_bytes"] == 0
+    assert state["active_heavy"] == 0
