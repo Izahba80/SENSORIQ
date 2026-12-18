@@ -718,7 +718,17 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
             return cursor.rowcount
         finally:
-            conn.close()
+            active_error = sys.exception()
+            try:
+                conn.close()
+            except BaseException as close_error:
+                if active_error is not None:
+                    active_error.add_note(
+                        "Échec de fermeture de la connexion après l'erreur "
+                        f"de nettoyage du propriétaire : {close_error!r}"
+                    )
+                else:
+                    raise
 
     def snapshot(self) -> dict[str, int]:
         conn = self._connect(timeout=10.0)
