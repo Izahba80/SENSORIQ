@@ -71,7 +71,6 @@ def test_release_can_be_retried_when_connection_close_fails_after_delete(
         pytest.fail("retry did not close a fresh release connection")
 
 
-
 def test_release_preserves_delete_error_when_connection_close_also_fails(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
