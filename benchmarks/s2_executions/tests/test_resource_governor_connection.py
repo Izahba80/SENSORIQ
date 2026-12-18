@@ -1,4 +1,4 @@
-"""Connection lifecycle tests for the SQLite resource governor."""
+""""Connection lifecycle tests for the SQLite resource governor."""
 
 import sqlite3
 
@@ -60,9 +60,7 @@ def test_connect_preserves_busy_timeout_error_when_connection_close_also_fails(
     )
     governor.database_path = "unused.sqlite"
 
-    with pytest.raises(
-        sqlite3.OperationalError, match="busy_timeout setup failed"
-    ) as captured:
+    with pytest.raises(sqlite3.OperationalError, match="busy_timeout setup failed") as captured:
         governor._connect(timeout=1.0)
 
     if not connection.closed:
