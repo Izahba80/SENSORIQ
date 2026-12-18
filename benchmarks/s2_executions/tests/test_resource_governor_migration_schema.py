@@ -45,6 +45,6 @@ def test_sqlite_migration_rejects_primary_key_collation_without_data_loss(
     finally:
         conn.close()
 
-    assert after_sql == before_sql
-    assert after_index == before_index
-    assert rows == [("Keep-Me", 654, 1, "worker")]
+    assert after_sql == before_sql  # noqa: S101
+    assert after_index == before_index  # noqa: S101
+    assert rows == [("Keep-Me", 654, 1, "worker")]  # noqa: S101
