@@ -287,6 +287,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if legacy_check is None:
             return
 
+        primary_key_conflict = re.search(
+            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
+            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
+            sql_without_comments,
+            flags=re.IGNORECASE,
+        )
+        if primary_key_conflict is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "politique de conflit de clé primaire non prise en charge"
+            )
+
         # SQLite n'expose pas les contraintes CHECK via PRAGMA. Extraire leurs
         # expressions pour s'assurer que la reconstruction ne supprime aucune
         # règle personnalisée portée par l'ancienne table.
