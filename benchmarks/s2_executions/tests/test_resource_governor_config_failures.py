@@ -4,7 +4,6 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 
