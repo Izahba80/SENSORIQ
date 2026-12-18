@@ -287,6 +287,14 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if legacy_check is None:
             return
 
+        foreign_keys = conn.execute(
+            "PRAGMA foreign_key_list(resource_reservation)"
+        ).fetchall()
+        if foreign_keys:
+            raise RuntimeError(
+                "migration resource_reservation refusée : clé étrangère non prise en charge"
+            )
+
         primary_key_conflict = re.search(
             r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
             r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
