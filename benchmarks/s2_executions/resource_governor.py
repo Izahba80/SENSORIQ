@@ -352,14 +352,30 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
                         (lease_id, estimated_bytes, int(heavy), owner_id),
                     )
+                    _check_cancelled(cancelled)
                     conn.execute("COMMIT")
+                    try:
+                        _check_cancelled(cancelled)
+                    except AdmissionCancelledError:
+                        # COMMIT est déjà effectif : compenser avant de signaler l'annulation.
+                        conn.execute("PRAGMA busy_timeout=10000")
+                        conn.execute(
+                            "DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,)
+                        )
+                        raise
                     lease = ResourceLease(self, estimated_bytes, heavy)
                     lease._lease_id = lease_id
                     return lease
                 conn.execute("ROLLBACK")
+            except AdmissionCancelledError:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
             except sqlite3.OperationalError as error:
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")
+                if cancelled is not None and cancelled():
+                    raise
                 if not self._is_locked_error(error):
                     raise
                 lock_wait_observed = True
