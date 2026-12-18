@@ -172,3 +172,38 @@ def test_sqlite_migration_ignores_check_text_inside_sql_comments(
     assert rows == [("keep-me", 456, 1, "worker")]  # noqa: S101
     assert "CHECK (estimated_bytes >= 0)" in migrated_sql  # noqa: S101
     assert "CHECK (heavy IN (0, 1))" in migrated_sql  # noqa: S101
+
+def test_sqlite_migration_rejects_primary_key_replace_conflict_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "legacy-primary-key-replace-conflict.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY ON CONFLICT REPLACE, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    conn.commit()
+    before_sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    conn.close()
+
+    with pytest.raises(RuntimeError, match="conflit"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        after_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        conn.close()
+
+    assert after_sql == before_sql  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
