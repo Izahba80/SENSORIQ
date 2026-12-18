@@ -439,7 +439,6 @@ def test_sqlite_busy_lock_wait_is_interruptible(tmp_path: Path) -> None:
     assert isinstance(outcome[0], AdmissionCancelledError)
 
 
-
 def test_sqlite_lock_error_observes_cancellation_without_sampling_twice(
     tmp_path: Path,
 ) -> None:
@@ -466,6 +465,7 @@ def test_sqlite_lock_error_observes_cancellation_without_sampling_twice(
         lock.close()
 
     assert cancellation_checks == 2
+
 
 def test_sqlite_migration_preserves_existing_reservations_and_allows_zero(
     tmp_path: Path,
