@@ -461,10 +461,8 @@ def test_sqlite_current_schema_rejects_custom_trigger_without_data_loss(
     finally:
         verification.close()
 
-    if (after_schema, after_trigger, after_rows) != (
+    assert (after_schema, after_trigger, after_rows) == (
         before_schema,
         before_trigger,
         before_rows,
-    ):
-        pytest.fail("custom reservation trigger or its data was modified")
-
+    ), "custom reservation trigger or its data was modified"
