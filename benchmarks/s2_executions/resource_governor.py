@@ -599,13 +599,25 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     lease._lease_id = lease_id
                     return lease
                 conn.execute("ROLLBACK")
-            except AdmissionCancelledError:
+            except AdmissionCancelledError as cancellation_error:
                 if conn.in_transaction:
-                    conn.execute("ROLLBACK")
+                    try:
+                        conn.execute("ROLLBACK")
+                    except BaseException as rollback_error:
+                        cancellation_error.add_note(
+                            "Échec du rollback après l'annulation de l'admission : "
+                            f"{rollback_error!r}"
+                        )
                 raise
             except sqlite3.OperationalError as error:
                 if conn.in_transaction:
-                    conn.execute("ROLLBACK")
+                    try:
+                        conn.execute("ROLLBACK")
+                    except BaseException as rollback_error:
+                        error.add_note(
+                            "Échec du rollback après l'erreur SQLite d'admission : "
+                            f"{rollback_error!r}"
+                        )
                 if cancelled is not None and cancelled():
                     _check_cancelled(cancelled)
                 if not self._is_locked_error(error):
