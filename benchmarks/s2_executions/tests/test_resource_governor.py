@@ -166,6 +166,22 @@ def test_sqlite_governor_enforces_memory_budget_across_clients(tmp_path) -> None
     assert second_client.snapshot()["remaining_bytes"] == 6_000
 
 
+@pytest.mark.parametrize("governor_kind", ["memory", "sqlite"])
+def test_available_capacity_is_admitted_without_wait_when_timeout_is_zero(
+    governor_kind: str, tmp_path: Path
+) -> None:
+    governor = (
+        ResourceGovernor(10_000)
+        if governor_kind == "memory"
+        else SQLiteResourceGovernor(tmp_path / "zero-timeout.db", 10_000)
+    )
+
+    with governor.acquire(1_000, timeout=0):
+        assert governor.snapshot()["reserved_bytes"] == 1_000
+
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
 def test_sqlite_governor_shares_reservations_across_processes(tmp_path: Path) -> None:
     database = tmp_path / "process-shared.db"
     governor = SQLiteResourceGovernor(database, 10_000)
