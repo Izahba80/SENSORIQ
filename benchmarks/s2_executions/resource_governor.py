@@ -57,7 +57,14 @@ class ResourceLease:
         return self
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
-        self.release()
+        if exc is None:
+            self.release()
+            return
+        try:
+            self.release()
+        except BaseException as release_error:
+            if isinstance(exc, BaseException):
+                exc.add_note(f"Échec de la libération de la réservation : {release_error!r}")
 
 
 class ResourceGovernor:
@@ -395,7 +402,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         lease_id = getattr(lease, "_lease_id", None)
         if lease_id is None or lease._released:
             return
-        conn = self._connect(timeout=10.0)
+        conn = self._connect(timeout=self.poll_interval)
         try:
             conn.execute("DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,))
         finally:
