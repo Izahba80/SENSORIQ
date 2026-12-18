@@ -243,7 +243,7 @@ def test_memory_admission_scenario_reports_third_request_waiting(tmp_path: Path)
     result = memory_admission(Run(tmp_path, QUICK))
 
     assert result["third_blocked_while_two_heavy_active"] is True
-    assert result["third_admitted_after_first_release"] is True
+    assert result["third_admitted_after_first_release"] is True, result
     assert result["active_heavy_after_admission"] == 2
     assert result["thread_finished"] is True
     assert result["reservations_after_cleanup"] == 0
