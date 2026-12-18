@@ -332,7 +332,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         sql = "" if row is None else (row[0] or "")
         sql_without_comments = _mask_sql_comments(sql)
         legacy_check = re.search(
-            r"""CHECKs*(s*(*s*["`[]?estimated_bytes["`]]?s*>s*0s*)*s*)""",
+            r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
             sql_without_comments,
             flags=re.IGNORECASE,
         )
