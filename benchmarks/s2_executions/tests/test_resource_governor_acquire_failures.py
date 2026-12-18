@@ -176,9 +176,7 @@ def test_acquire_removes_committed_reservation_when_connection_close_fails(
 
     monkeypatch.setattr(governor, "_connect", connect)
 
-    with pytest.raises(
-        sqlite3.OperationalError, match="injected close failure after commit"
-    ):
+    with pytest.raises(sqlite3.OperationalError, match="injected close failure after commit"):
         governor.acquire(1_000, heavy=True)
 
     if first_connection is None or not first_connection.closed:
