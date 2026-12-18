@@ -744,7 +744,17 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "COALESCE(SUM(heavy), 0) FROM resource_reservation"
             ).fetchone()
         finally:
-            conn.close()
+            active_error = sys.exception()
+            try:
+                conn.close()
+            except BaseException as close_error:
+                if active_error is not None:
+                    active_error.add_note(
+                        "Échec de fermeture de la connexion après l'erreur "
+                        f"de lecture de l'instantané : {close_error!r}"
+                    )
+                else:
+                    raise
         return {
             "available_memory_bytes": self.available_memory_bytes,
             "budget_bytes": self.budget_bytes,
