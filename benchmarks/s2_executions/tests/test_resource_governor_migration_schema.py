@@ -1,4 +1,4 @@
-"""Regression tests for SQLite reservation schema migration."""
+""""Regression tests for SQLite reservation schema migration."""
 
 import sqlite3
 from pathlib import Path
@@ -87,3 +87,56 @@ def test_sqlite_migration_rejects_noncanonical_column_type_without_data_loss(
     assert after_sql == before_sql  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
     assert column_types["estimated_bytes"] == "TEXT"  # noqa: S101
+
+
+@pytest.mark.parametrize(
+    ("estimated_bytes_definition", "owner_id_definition"),
+    [
+        ("INTEGER NOT NULL", "TEXT NOT NULL"),
+        ("INTEGER", "TEXT"),
+    ],
+    ids=["owner-id-not-null", "estimated-bytes-nullable"],
+)
+def test_sqlite_migration_rejects_noncanonical_column_nullability_without_data_loss(
+    tmp_path: Path,
+    estimated_bytes_definition: str,
+    owner_id_definition: str,
+) -> None:
+    database = tmp_path / "legacy-column-nullability.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        f"estimated_bytes {estimated_bytes_definition} CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        f"owner_id {owner_id_definition})"
+    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 123, 1, 'worker')")
+    conn.commit()
+    before_sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    before_nullability = {
+        row[1]: row[3] for row in conn.execute("PRAGMA table_info(resource_reservation)")
+    }
+    conn.close()
+
+    with pytest.raises(RuntimeError, match="nullabilité"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        after_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+        after_nullability = {
+            row[1]: row[3] for row in conn.execute("PRAGMA table_info(resource_reservation)")
+        }
+    finally:
+        conn.close()
+
+    assert after_sql == before_sql  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
+    assert after_nullability == before_nullability  # noqa: S101
