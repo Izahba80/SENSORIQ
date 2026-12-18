@@ -439,6 +439,34 @@ def test_sqlite_busy_lock_wait_is_interruptible(tmp_path: Path) -> None:
     assert isinstance(outcome[0], AdmissionCancelledError)
 
 
+
+def test_sqlite_lock_error_observes_cancellation_without_sampling_twice(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    from benchmarks.s2_executions.resource_governor import AdmissionCancelledError
+
+    database = tmp_path / "locked-cancel-once.db"
+    governor = SQLiteResourceGovernor(database, 10_000, poll_interval=0.01)
+    lock = sqlite3.connect(database, isolation_level=None)
+    lock.execute("BEGIN IMMEDIATE")
+    cancellation_checks = 0
+
+    def cancel_on_second_check() -> bool:
+        nonlocal cancellation_checks
+        cancellation_checks += 1
+        return cancellation_checks == 2
+
+    try:
+        with pytest.raises(AdmissionCancelledError):
+            governor.acquire(0, timeout=0, cancelled=cancel_on_second_check)
+    finally:
+        lock.execute("ROLLBACK")
+        lock.close()
+
+    assert cancellation_checks == 2
+
 def test_sqlite_migration_preserves_existing_reservations_and_allows_zero(
     tmp_path: Path,
 ) -> None:
