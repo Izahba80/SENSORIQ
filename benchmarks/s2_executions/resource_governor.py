@@ -384,6 +384,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchone()
         sql = "" if row is None else (row[0] or "")
         sql_without_comments = _mask_sql_comments(sql)
+        custom_triggers = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type='trigger' AND tbl_name='resource_reservation'"
+        ).fetchall()
+        indexes = conn.execute("PRAGMA index_list(resource_reservation)").fetchall()
+        non_primary_indexes = [item for item in indexes if item[3] != "pk"]
+        if non_primary_indexes or custom_triggers:
+            raise RuntimeError(
+                "schéma resource_reservation non pris en charge : "
+                "index, contrainte UNIQUE ou trigger personnalisé détecté"
+            )
+
         legacy_check = re.search(
             r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
             sql_without_comments,
