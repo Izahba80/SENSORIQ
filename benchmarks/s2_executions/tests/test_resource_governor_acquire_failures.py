@@ -200,7 +200,6 @@ def test_acquire_removes_committed_reservation_when_connection_close_fails(
         )
 
 
-
 @pytest.mark.parametrize("failure_point", ["insert", "cancel"])
 def test_acquire_preserves_original_error_when_rollback_fails(
     tmp_path,
@@ -251,12 +250,12 @@ def test_acquire_preserves_original_error_when_rollback_fails(
     monkeypatch.setattr(governor, "_connect", connect)
 
     expected_error = (
-        sqlite3.IntegrityError if failure_point == "insert" else resource_governor.AdmissionCancelledError
+        sqlite3.IntegrityError
+        if failure_point == "insert"
+        else resource_governor.AdmissionCancelledError
     )
     expected_message = (
-        "injected admission insert failure"
-        if failure_point == "insert"
-        else "admission.cancelled"
+        "injected admission insert failure" if failure_point == "insert" else "admission.cancelled"
     )
     with pytest.raises(expected_error, match=expected_message) as captured:
         governor.acquire(1_000, cancelled=cancelled if failure_point == "cancel" else None)
