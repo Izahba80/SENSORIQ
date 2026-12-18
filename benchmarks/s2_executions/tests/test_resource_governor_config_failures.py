@@ -83,3 +83,67 @@ def test_configuration_initialization_rolls_back_on_failure(
 
     if rows:
         pytest.fail(f"partial configuration remained after rollback: {rows!r}")
+
+
+
+def test_configuration_mismatch_preserves_error_when_rollback_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database = tmp_path / "configuration-mismatch-rollback-failure.db"
+    SQLiteResourceGovernor(database, 10_000)
+
+    original_connect = SQLiteResourceGovernor._connect
+    connections = []
+
+    class RollbackFailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+            self.closed = False
+
+        @property
+        def in_transaction(self) -> bool:
+            return self.connection.in_transaction
+
+        def execute(
+            self, statement: str, parameters: tuple[object, ...] = ()
+        ) -> sqlite3.Cursor:
+            if statement.strip().upper() == "ROLLBACK":
+                raise sqlite3.OperationalError("injected configuration rollback failure")
+            return self.connection.execute(statement, parameters)
+
+        def close(self) -> None:
+            self.connection.close()
+            self.closed = True
+
+    def connect_with_failure(
+        governor: SQLiteResourceGovernor, *, timeout: float
+    ) -> RollbackFailingConnection:
+        connection = RollbackFailingConnection(original_connect(governor, timeout=timeout))
+        connections.append(connection)
+        return connection
+
+    monkeypatch.setattr(SQLiteResourceGovernor, "_connect", connect_with_failure)
+
+    with pytest.raises(ValueError, match="configuration") as captured:
+        SQLiteResourceGovernor(database, 20_000)
+
+    if len(connections) != 1 or not connections[0].closed:
+        pytest.fail("configuration connection was not closed after rollback failure")
+    if not any(
+        "injected configuration rollback failure" in note
+        for note in getattr(captured.value, "__notes__", [])
+    ):
+        pytest.fail("rollback failure was not attached to the configuration error")
+
+    verification = sqlite3.connect(database)
+    try:
+        rows = verification.execute(
+            "SELECT singleton, available_memory_bytes, budget_bytes, max_heavy "
+            "FROM resource_governor_config"
+        ).fetchall()
+    finally:
+        verification.close()
+
+    if rows != [(1, 10_000, 6_000, 2)]:
+        pytest.fail(f"configuration changed after rejected initialization: {rows!r}")
