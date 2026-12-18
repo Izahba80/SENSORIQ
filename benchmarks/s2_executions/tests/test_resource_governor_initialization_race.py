@@ -3,14 +3,11 @@
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any
-
-import pytest
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 
 def test_concurrent_initialization_adds_owner_id_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
     database = tmp_path / "concurrent-initialization.db"
     setup = sqlite3.connect(database)
