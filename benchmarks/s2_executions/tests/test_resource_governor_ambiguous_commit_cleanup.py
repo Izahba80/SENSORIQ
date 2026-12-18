@@ -25,9 +25,7 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
         def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
             cursor = self.connection.execute(statement, parameters)
             if statement.strip().upper() == "COMMIT":
-                raise sqlite3.OperationalError(
-                    "database is locked after successful COMMIT"
-                )
+                raise sqlite3.OperationalError("database is locked after successful COMMIT")
             return cursor
 
         def close(self) -> None:
@@ -66,8 +64,7 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
 
     assert connect_calls == 2
     assert any(
-        "injected cleanup failure" in note
-        for note in getattr(captured.value, "__notes__", [])
+        "injected cleanup failure" in note for note in getattr(captured.value, "__notes__", [])
     )
 
     verification = sqlite3.connect(database)
