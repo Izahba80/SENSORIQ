@@ -416,3 +416,55 @@ def test_sqlite_migration_detects_trigger_created_after_schema_preflight(
     assert after_rows == before_rows  # noqa: S101
     assert trigger_sql is not None  # noqa: S101
     assert temporary_table is None  # noqa: S101
+
+
+def test_sqlite_current_schema_rejects_custom_trigger_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "current-schema-custom-trigger.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    setup.execute(
+        "CREATE TRIGGER mutate_reservation AFTER INSERT ON resource_reservation "
+        "BEGIN UPDATE resource_reservation SET estimated_bytes = estimated_bytes + 100 "
+        "WHERE lease_id = NEW.lease_id; END"
+    )
+    setup.commit()
+    before_schema = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_trigger = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='mutate_reservation'"
+    ).fetchone()[0]
+    before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="trigger personnalisé"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_schema = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_trigger = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='mutate_reservation'"
+        ).fetchone()[0]
+        after_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        verification.close()
+
+    if (
+        after_schema != before_schema
+        or after_trigger != before_trigger
+        or after_rows != before_rows
+    ):
+        pytest.fail("custom reservation trigger or its data was modified")
+
