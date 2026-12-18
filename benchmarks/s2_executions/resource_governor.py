@@ -197,8 +197,7 @@ class ResourceGovernor:
                 return
             lease._released = True
             self._reserved_bytes -= lease.estimated_bytes
-            if lease.heavy:
-                self._active_heavy -= 1
+            if lease.heavy:                self._active_heavy -= 1
             self._condition.notify_all()
 
     def snapshot(self) -> dict[str, int]:
@@ -275,6 +274,13 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
             conn.execute("BEGIN IMMEDIATE")
             try:
+                duplicate_singletons = conn.execute(
+                    "SELECT COUNT(*) FROM resource_governor_config WHERE singleton = 1"
+                ).fetchone()[0]
+                if duplicate_singletons > 1:
+                    raise RuntimeError(
+                        "configuration du gouverneur invalide : plusieurs lignes singleton"
+                    )
                 config_columns = conn.execute(
                     "PRAGMA table_info(resource_governor_config)"
                 ).fetchall()
@@ -307,10 +313,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     "SELECT available_memory_bytes, budget_bytes, max_heavy "
                     "FROM resource_governor_config WHERE singleton = 1"
                 ).fetchall()
-                if len(configurations) > 1:
-                    raise RuntimeError(
-                        "configuration du gouverneur invalide : plusieurs lignes singleton"
-                    )
                 config = configurations[0] if configurations else None
                 expected = (self.available_memory_bytes, self.budget_bytes, self.max_heavy)
                 if config is None:
@@ -397,8 +399,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
 
         primary_key_conflict = re.search(
-            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
-            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
+            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
             sql_without_comments,
             flags=re.IGNORECASE,
         )
@@ -597,8 +598,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         owner_id: str | None = None,
         cancelled: CancellationCheck | None = None,
     ) -> ResourceLease:
-        _validate_request(estimated_bytes, heavy, timeout)
-        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id):
+        _validate_request(estimated_bytes, heavy, timeout)        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id):
             raise ValueError("owner_id doit être une chaîne non vide ou None")
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
@@ -753,6 +753,30 @@ class SQLiteResourceGovernor(ResourceGovernor):
         conn = self._connect(timeout=self.poll_interval)
         try:
             conn.execute("DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,))
+        finally:
+            active_error = sys.exception()
+            try:
+                conn.close()
+            except BaseException as close_error:
+                if active_error is not None:
+                    active_error.add_note(
+                        "Échec de fermeture de la connexion après l'erreur "
+                        f"de libération : {close_error!r}"
+                    )
+                else:
+                    raise
+        lease._released = True
+
+    def release_owner(self, owner_id: str) -> int:
+        """Libère les réservations uniquement après confirmation de mort du processus."""
+        if not isinstance(owner_id, str) or not owner_id:
+            raise ValueError("owner_id doit être une chaîne non vide")
+        conn = self._connect(timeout=10.0)
+        try:
+            cursor = conn.execute(
+                "DELETE FROM resource_reservation WHERE owner_id = ?", (owner_id,)
+            )
+            return cursor.rowcount
         finally:
             active_error = sys.exception()
             try:
