@@ -250,17 +250,16 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : schéma de colonnes non pris en charge"
             )
 
-        custom_indexes = conn.execute(
-            "SELECT name FROM sqlite_master "
-            "WHERE type='index' AND tbl_name='resource_reservation' AND sql IS NOT NULL"
-        ).fetchall()
+        indexes = conn.execute("PRAGMA index_list(resource_reservation)").fetchall()
+        non_primary_indexes = [item for item in indexes if item[3] != "pk"]
         custom_triggers = conn.execute(
             "SELECT name FROM sqlite_master "
             "WHERE type='trigger' AND tbl_name='resource_reservation'"
         ).fetchall()
-        if custom_indexes or custom_triggers:
+        if non_primary_indexes or custom_triggers:
             raise RuntimeError(
-                "migration resource_reservation refusée : index ou trigger personnalisé détecté"
+                "migration resource_reservation refusée : index, contrainte UNIQUE "
+                "ou trigger personnalisé détecté"
             )
 
         temp_table = conn.execute(
