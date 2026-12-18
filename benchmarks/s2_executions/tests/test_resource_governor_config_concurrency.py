@@ -78,9 +78,7 @@ def test_concurrent_initialization_rejects_conflicting_configuration(
             "SELECT available_memory_bytes, budget_bytes, max_heavy "
             "FROM resource_governor_config WHERE singleton = 1"
         ).fetchone()
-        reservations = connection.execute(
-            "SELECT COUNT(*) FROM resource_reservation"
-        ).fetchone()[0]
+        reservations = connection.execute("SELECT COUNT(*) FROM resource_reservation").fetchone()[0]
     finally:
         connection.close()
 
