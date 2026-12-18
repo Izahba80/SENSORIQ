@@ -39,9 +39,7 @@ def test_release_owner_preserves_delete_error_when_connection_close_also_fails(
 
     monkeypatch.setattr(governor, "_connect", connect)
 
-    with pytest.raises(
-        sqlite3.IntegrityError, match="injected owner DELETE failure"
-    ) as captured:
+    with pytest.raises(sqlite3.IntegrityError, match="injected owner DELETE failure") as captured:
         governor.release_owner("worker-delete-close")
 
     if len(connections) != 1 or not connections[0].closed:
