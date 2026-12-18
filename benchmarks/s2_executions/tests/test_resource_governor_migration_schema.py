@@ -210,16 +210,12 @@ def test_sqlite_migration_rejects_primary_key_replace_conflict_without_data_loss
     assert after_rows == before_rows  # noqa: S101
 
 
-
 def test_sqlite_migration_rejects_foreign_key_without_data_loss(
     tmp_path: Path,
 ) -> None:
     database = tmp_path / "legacy-foreign-key.db"
     conn = sqlite3.connect(database)
-    conn.execute(
-        "CREATE TABLE resource_owner ("
-        "owner_id TEXT PRIMARY KEY)"
-    )
+    conn.execute("CREATE TABLE resource_owner (owner_id TEXT PRIMARY KEY)")
     conn.execute(
         "CREATE TABLE resource_reservation ("
         "lease_id TEXT PRIMARY KEY, "
@@ -233,9 +229,7 @@ def test_sqlite_migration_rejects_foreign_key_without_data_loss(
     before_sql = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
     ).fetchone()[0]
-    before_foreign_keys = conn.execute(
-        "PRAGMA foreign_key_list(resource_reservation)"
-    ).fetchall()
+    before_foreign_keys = conn.execute("PRAGMA foreign_key_list(resource_reservation)").fetchall()
     before_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
     conn.close()
 
