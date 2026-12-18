@@ -144,9 +144,7 @@ def test_owner_column_migration_preserves_original_error_when_rollback_fails(
         SQLiteResourceGovernor(database, 10_000)
 
     if len(connections) != 1 or not connections[0].closed:
-        pytest.fail(
-            "initialization connection was not closed after owner column migration failure"
-        )
+        pytest.fail("initialization connection was not closed after owner column migration failure")
     if not any(
         "injected owner column rollback failure" in note
         for note in getattr(captured.value, "__notes__", [])
