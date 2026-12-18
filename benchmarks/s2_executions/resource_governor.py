@@ -287,9 +287,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if legacy_check is None:
             return
 
-        foreign_keys = conn.execute(
-            "PRAGMA foreign_key_list(resource_reservation)"
-        ).fetchall()
+        foreign_keys = conn.execute("PRAGMA foreign_key_list(resource_reservation)").fetchall()
         if foreign_keys:
             raise RuntimeError(
                 "migration resource_reservation refusée : clé étrangère non prise en charge"
