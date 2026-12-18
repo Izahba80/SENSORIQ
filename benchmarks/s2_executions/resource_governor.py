@@ -91,9 +91,17 @@ class ResourceLease:
 
     def __init__(self, governor: ResourceGovernor, estimated_bytes: int, heavy: bool) -> None:
         self._governor = governor
-        self.estimated_bytes = estimated_bytes
-        self.heavy = heavy
+        self._estimated_bytes = estimated_bytes
+        self._heavy = heavy
         self._released = False
+
+    @property
+    def estimated_bytes(self) -> int:
+        return self._estimated_bytes
+
+    @property
+    def heavy(self) -> bool:
+        return self._heavy
 
     def release(self) -> None:
         self._governor._release(self)
