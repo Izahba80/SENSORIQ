@@ -360,16 +360,10 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         (lease_id, estimated_bytes, int(heavy), owner_id),
                     )
                     _check_cancelled(cancelled)
+                    # COMMIT est le point de validation de l'admission.
+                    # Une annulation observée avant COMMIT annule la transaction ; après COMMIT,
+                    # le bail est acquis et doit être libéré par son appelant.
                     conn.execute("COMMIT")
-                    try:
-                        _check_cancelled(cancelled)
-                    except AdmissionCancelledError:
-                        # COMMIT est déjà effectif : compenser avant de signaler l'annulation.
-                        conn.execute("PRAGMA busy_timeout=10000")
-                        conn.execute(
-                            "DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,)
-                        )
-                        raise
                     lease = ResourceLease(self, estimated_bytes, heavy)
                     lease._lease_id = lease_id
                     return lease
