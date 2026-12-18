@@ -33,15 +33,19 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
     class CleanupFailingConnection:
         def __init__(self, connection: sqlite3.Connection) -> None:
             self.connection = connection
+            self.delete_error: sqlite3.OperationalError | None = None
 
         def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
             if statement.strip().upper().startswith("DELETE FROM RESOURCE_RESERVATION"):
-                raise sqlite3.OperationalError("injected cleanup failure")
+                self.delete_error = sqlite3.OperationalError("injected cleanup failure")
+                raise self.delete_error
             return self.connection.execute(statement, parameters)
 
         def close(self) -> None:
             self.connection.close()
+            raise RuntimeError("injected cleanup connection close failure")
 
+    cleanup_connections: list[CleanupFailingConnection] = []
     connect_calls = 0
 
     def connect(*, timeout: float):
@@ -51,7 +55,9 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
         if connect_calls == 1:
             return CommitThenLockingConnection(connection)
         if connect_calls == 2:
-            return CleanupFailingConnection(connection)
+            cleanup_connection = CleanupFailingConnection(connection)
+            cleanup_connections.append(cleanup_connection)
+            return cleanup_connection
         return connection
 
     monkeypatch.setattr(governor, "_connect", connect)
@@ -67,6 +73,12 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
         "injected cleanup failure" in note for note in getattr(captured.value, "__notes__", [])
     ):
         pytest.fail("cleanup failure was not attached to the original COMMIT error")
+    cleanup_error = cleanup_connections[0].delete_error
+    if cleanup_error is None or not any(
+        "injected cleanup connection close failure" in note
+        for note in getattr(cleanup_error, "__notes__", [])
+    ):
+        pytest.fail("cleanup connection close failure masked or was not attached to DELETE error")
 
     verification = sqlite3.connect(database)
     try:
