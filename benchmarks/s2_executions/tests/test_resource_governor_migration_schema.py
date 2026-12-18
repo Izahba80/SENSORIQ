@@ -300,3 +300,47 @@ def test_sqlite_migration_rejects_unpreserved_table_options_without_data_loss(
     assert after_sql == before_sql  # noqa: S101
     assert after_table_options == before_table_options  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
+
+
+
+def test_sqlite_migration_rejects_primary_key_sort_order_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "legacy-primary-key-sort-order.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY DESC, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    conn.commit()
+    before_sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_index = conn.execute(
+        "PRAGMA index_xinfo('sqlite_autoindex_resource_reservation_1')"
+    ).fetchall()
+    before_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    conn.close()
+
+    with pytest.raises(RuntimeError, match="ordre de clé primaire"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        after_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_index = conn.execute(
+            "PRAGMA index_xinfo('sqlite_autoindex_resource_reservation_1')"
+        ).fetchall()
+        after_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        conn.close()
+
+    assert after_sql == before_sql  # noqa: S101
+    assert after_index == before_index  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
