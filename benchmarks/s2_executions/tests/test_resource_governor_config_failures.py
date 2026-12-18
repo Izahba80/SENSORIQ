@@ -28,20 +28,12 @@ def test_configuration_initialization_rolls_back_on_failure(
         def in_transaction(self) -> bool:
             return self.connection.in_transaction
 
-        def execute(
-            self, statement: str, parameters: tuple[object, ...] = ()
-        ) -> sqlite3.Cursor:
+        def execute(self, statement: str, parameters: tuple[object, ...] = ()) -> sqlite3.Cursor:
             normalized = statement.strip().upper()
-            is_configuration_insert = normalized.startswith(
-                "INSERT INTO RESOURCE_GOVERNOR_CONFIG"
-            )
+            is_configuration_insert = normalized.startswith("INSERT INTO RESOURCE_GOVERNOR_CONFIG")
             if failure_point == "insert" and is_configuration_insert:
                 raise sqlite3.OperationalError("injected configuration insert failure")
-            if (
-                failure_point == "commit"
-                and normalized == "COMMIT"
-                and self.configuration_inserted
-            ):
+            if failure_point == "commit" and normalized == "COMMIT" and self.configuration_inserted:
                 raise sqlite3.OperationalError("injected configuration commit failure")
             cursor = self.connection.execute(statement, parameters)
             if is_configuration_insert:
