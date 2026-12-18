@@ -77,7 +77,9 @@ def test_migration_reconstruction_failure_rolls_back_without_data_loss(
         after_schema = verification.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()[0]
-        after_rows = verification.execute("SELECT * FROM resource_reservation ORDER BY lease_id").fetchall()
+        after_rows = verification.execute(
+            "SELECT * FROM resource_reservation ORDER BY lease_id"
+        ).fetchall()
         temporary_table = verification.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_v2'"
         ).fetchone()
