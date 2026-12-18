@@ -8,10 +8,12 @@ from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 
 @pytest.mark.parametrize("failure_point", ["insert", "commit"])
+@pytest.mark.parametrize("close_fails", [False, True])
 def test_configuration_initialization_rolls_back_on_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     failure_point: str,
+    close_fails: bool,
 ) -> None:
     database = tmp_path / f"configuration-{failure_point}-failure.db"
     original_connect = SQLiteResourceGovernor._connect
@@ -42,6 +44,8 @@ def test_configuration_initialization_rolls_back_on_failure(
         def close(self) -> None:
             self.connection.close()
             self.closed = True
+            if close_fails:
+                raise sqlite3.OperationalError("injected connection close failure")
 
     def connect_with_failure(
         governor: SQLiteResourceGovernor, *, timeout: float
@@ -57,11 +61,16 @@ def test_configuration_initialization_rolls_back_on_failure(
         if failure_point == "insert"
         else "configuration commit failure"
     )
-    with pytest.raises(sqlite3.OperationalError, match=expected_message):
+    with pytest.raises(sqlite3.OperationalError, match=expected_message) as captured:
         SQLiteResourceGovernor(database, 10_000)
 
     if len(connections) != 1 or not connections[0].closed:
         pytest.fail("initialization connection was not closed after configuration failure")
+    if close_fails and not any(
+        "injected connection close failure" in note
+        for note in getattr(captured.value, "__notes__", [])
+    ):
+        pytest.fail("connection close failure was not attached to the initialization error")
 
     verification = sqlite3.connect(database)
     try:
