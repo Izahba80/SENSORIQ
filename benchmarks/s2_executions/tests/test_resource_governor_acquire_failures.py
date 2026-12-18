@@ -318,8 +318,10 @@ def test_acquire_cleans_up_when_commit_succeeds_but_reports_an_error(
     with pytest.raises(sqlite3.OperationalError, match="after successful commit"):
         governor.acquire(1_000)
 
-    if len(connections) != 1 or not connections[0].closed:
-        pytest.fail("admission connection was not closed after ambiguous COMMIT")
+    if len(connections) != 2:
+        pytest.fail(f"expected admission and cleanup connections, got {len(connections)}")
+    if not all(connection.closed for connection in connections):
+        pytest.fail("admission or cleanup connection remained open after ambiguous COMMIT")
 
     verification = sqlite3.connect(database)
     try:
