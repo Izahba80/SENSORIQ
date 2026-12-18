@@ -496,7 +496,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
         conn = sqlite3.connect(
             str(self.database_path), timeout=max(0.0, timeout), isolation_level=None
         )
-        conn.execute(f"PRAGMA busy_timeout={int(max(0.0, timeout) * 1000)}")
+        try:
+            conn.execute(f"PRAGMA busy_timeout={int(max(0.0, timeout) * 1000)}")
+        except BaseException:
+            conn.close()
+            raise
         return conn
 
     @staticmethod
