@@ -578,7 +578,25 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     raise
                 lock_wait_observed = True
             finally:
-                conn.close()
+                try:
+                    conn.close()
+                except BaseException as close_error:
+                    if "lease_id" in locals() and lease_id and not conn.in_transaction:
+                        try:
+                            cleanup_conn = self._connect(timeout=self.poll_interval)
+                            try:
+                                cleanup_conn.execute(
+                                    "DELETE FROM resource_reservation WHERE lease_id = ?",
+                                    (lease_id,),
+                                )
+                            finally:
+                                cleanup_conn.close()
+                        except BaseException as cleanup_error:
+                            close_error.add_note(
+                                "Échec du nettoyage de la réservation après fermeture "
+                                f"de connexion : {cleanup_error!r}"
+                            )
+                    raise
 
             _check_cancelled(cancelled)
             remaining = None if deadline is None else deadline - time.monotonic()
