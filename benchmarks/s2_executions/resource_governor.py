@@ -244,9 +244,14 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 if "owner_id" not in reservation_columns:
                     conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
                 conn.execute("COMMIT")
-            except Exception:
+            except BaseException as migration_error:
                 if conn.in_transaction:
-                    conn.execute("ROLLBACK")
+                    try:
+                        conn.execute("ROLLBACK")
+                    except BaseException as rollback_error:
+                        migration_error.add_note(
+                            f"Échec du rollback après l'erreur d'ajout de owner_id : {rollback_error!r}"
+                        )
                 raise
             conn.execute(
                 """
