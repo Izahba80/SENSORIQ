@@ -333,3 +333,64 @@ def test_acquire_cleans_up_when_commit_succeeds_but_reports_an_error(
 
     if rows:
         pytest.fail(f"ambiguous COMMIT left an orphaned reservation: {rows!r}")
+
+
+
+def test_acquire_cleans_up_when_lease_creation_fails_after_commit(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "acquire-lease-creation-failure.db"
+    governor = resource_governor.SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+
+    class TrackingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+            self.closed = False
+
+        @property
+        def in_transaction(self) -> bool:
+            return self.connection.in_transaction
+
+        def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
+            return self.connection.execute(statement, parameters)
+
+        def close(self) -> None:
+            self.connection.close()
+            self.closed = True
+
+    connections: list[TrackingConnection] = []
+
+    def connect(*, timeout: float) -> TrackingConnection:
+        connection = TrackingConnection(original_connect(timeout=timeout))
+        connections.append(connection)
+        return connection
+
+    def fail_lease_creation(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("injected lease creation failure after commit")
+
+    monkeypatch.setattr(governor, "_connect", connect)
+    monkeypatch.setattr(resource_governor, "ResourceLease", fail_lease_creation)
+
+    with pytest.raises(RuntimeError, match="lease creation failure after commit"):
+        governor.acquire(1_000, heavy=True)
+
+    if len(connections) != 2:
+        pytest.fail(f"expected admission and cleanup connections, got {len(connections)}")
+    if not all(connection.closed for connection in connections):
+        pytest.fail("admission or cleanup connection remained open")
+
+    verification = original_connect(timeout=1.0)
+    try:
+        reserved, active_heavy = verification.execute(
+            "SELECT COALESCE(SUM(estimated_bytes), 0), "
+            "COALESCE(SUM(heavy), 0) FROM resource_reservation"
+        ).fetchone()
+    finally:
+        verification.close()
+
+    if reserved != 0 or active_heavy != 0:
+        pytest.fail(
+            "committed reservation remained after lease creation failure: "
+            f"reserved={reserved}, active_heavy={active_heavy}"
+        )
