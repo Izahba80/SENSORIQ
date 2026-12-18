@@ -811,3 +811,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         f"de lecture de l'instantané : {close_error!r}"
                     )
                 else:
+                    raise
+        return {
+            "available_memory_bytes": self.available_memory_bytes,
+            "budget_bytes": self.budget_bytes,
+            "reserved_bytes": reserved,
+            "remaining_bytes": self.budget_bytes - reserved,
+            "active_heavy": active_heavy,
+            "max_heavy": self.max_heavy,
+        }
