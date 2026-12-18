@@ -531,8 +531,14 @@ class SQLiteResourceGovernor(ResourceGovernor):
         )
         try:
             conn.execute(f"PRAGMA busy_timeout={int(max(0.0, timeout) * 1000)}")
-        except BaseException:
-            conn.close()
+        except BaseException as setup_error:
+            try:
+                conn.close()
+            except BaseException as close_error:
+                setup_error.add_note(
+                    "Échec de fermeture de la connexion après l'erreur "
+                    f"de configuration SQLite : {close_error!r}"
+                )
             raise
         return conn
 
