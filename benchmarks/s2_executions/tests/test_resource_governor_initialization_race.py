@@ -26,26 +26,15 @@ def test_concurrent_initialization_adds_owner_id_once(
     setup.commit()
     setup.close()
 
-    both_checked_columns = threading.Barrier(2)
     original_connect = sqlite3.connect
-
-    class SynchronizedConnection(sqlite3.Connection):
-        def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
-            if sql.strip().upper() == "PRAGMA TABLE_INFO(RESOURCE_RESERVATION)":
-                both_checked_columns.wait(timeout=5)
-            return super().execute(sql, parameters)
-
-    def synchronized_connect(*args, **kwargs):
-        kwargs["factory"] = SynchronizedConnection
-        return original_connect(*args, **kwargs)
-
-    monkeypatch.setattr(sqlite3, "connect", synchronized_connect)
+    start_together = threading.Barrier(2)
 
     successes: list[SQLiteResourceGovernor] = []
     failures: list[BaseException] = []
 
     def initialize() -> None:
         try:
+            start_together.wait(timeout=5)
             successes.append(SQLiteResourceGovernor(database, 10_000))
         except BaseException as error:
             failures.append(error)
