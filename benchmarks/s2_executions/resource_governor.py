@@ -335,15 +335,19 @@ class SQLiteResourceGovernor(ResourceGovernor):
         deadline = None if timeout is None else time.monotonic() + timeout
         lease_id = uuid.uuid4().hex
         lock_wait_observed = False
+        first_attempt = True
         while True:
             _check_cancelled(cancelled)
             remaining = None if deadline is None else deadline - time.monotonic()
-            if remaining is not None and remaining <= 0:
+            if remaining is not None and remaining <= 0 and not first_attempt:
                 detail = "verrou SQLite" if lock_wait_observed else "capacité mémoire"
                 raise TimeoutError(f"{detail} indisponible avant le délai")
             connect_timeout = (
-                self.poll_interval if remaining is None else min(self.poll_interval, remaining)
+                self.poll_interval
+                if remaining is None
+                else max(0.0, min(self.poll_interval, remaining))
             )
+            first_attempt = False
             conn = self._connect(timeout=connect_timeout)
             try:
                 conn.execute("BEGIN IMMEDIATE")
