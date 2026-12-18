@@ -18,6 +18,50 @@ from typing import Self
 CancellationCheck = Callable[[], bool]
 
 
+def _mask_sql_comments(sql: str) -> str:
+    """Remplace les commentaires SQL par des espaces sans décaler les positions."""
+    characters = list(sql)
+    position = 0
+    quote: str | None = None
+
+    while position < len(sql):
+        char = sql[position]
+        if quote is not None:
+            if char == quote:
+                if quote != "]" and position + 1 < len(sql) and sql[position + 1] == quote:
+                    position += 2
+                    continue
+                quote = None
+            position += 1
+            continue
+
+        if char in {"'", '"', chr(96)}:
+            quote = char
+            position += 1
+            continue
+        if char == "[":
+            quote = "]"
+            position += 1
+            continue
+        if sql.startswith("--", position):
+            end = position
+            while end < len(sql) and sql[end] not in "\r\n":
+                end += 1
+        elif sql.startswith("/*", position):
+            comment_end = sql.find("*/", position + 2)
+            end = len(sql) if comment_end == -1 else comment_end + 2
+        else:
+            position += 1
+            continue
+
+        for index in range(position, end):
+            if characters[index] not in "\r\n":
+                characters[index] = " "
+        position = end
+
+    return "".join(characters)
+
+
 class AdmissionCancelledError(Exception):
     """L'admission a été interrompue à la demande du worker."""
 
@@ -234,9 +278,10 @@ class SQLiteResourceGovernor(ResourceGovernor):
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()
         sql = "" if row is None else (row[0] or "")
+        sql_without_comments = _mask_sql_comments(sql)
         legacy_check = re.search(
             r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
-            sql,
+            sql_without_comments,
             flags=re.IGNORECASE,
         )
         if legacy_check is None:
@@ -246,13 +291,15 @@ class SQLiteResourceGovernor(ResourceGovernor):
         # expressions pour s'assurer que la reconstruction ne supprime aucune
         # règle personnalisée portée par l'ancienne table.
         check_expressions: list[str] = []
-        for match in re.finditer(r"\bCHECK\s*\(", sql, flags=re.IGNORECASE):
+        for match in re.finditer(
+            r"\bCHECK\s*\(", sql_without_comments, flags=re.IGNORECASE
+        ):
             opening = match.end() - 1
             depth = 0
             quote: str | None = None
             expression_end: int | None = None
-            for position in range(opening, len(sql)):
-                char = sql[position]
+            for position in range(opening, len(sql_without_comments)):
+                char = sql_without_comments[position]
                 if quote is not None:
                     if char == quote:
                         if position + 1 < len(sql) and sql[position + 1] == quote:
@@ -276,7 +323,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 raise RuntimeError(
                     "migration resource_reservation refusée : contrainte CHECK illisible"
                 )
-            expression = sql[opening + 1 : expression_end]
+            expression = sql_without_comments[opening + 1 : expression_end]
             normalized = re.sub(r"""["`\[\]]""", "", expression)
             normalized = re.sub(r"\s+", "", normalized).lower()
             while normalized.startswith("(") and normalized.endswith(")"):
