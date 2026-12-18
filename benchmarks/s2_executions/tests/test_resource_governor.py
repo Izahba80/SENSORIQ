@@ -625,6 +625,8 @@ def test_sqlite_admission_cancellation_respects_commit_boundary(
     final_state = governor.snapshot()
     assert final_state["reserved_bytes"] == 0
     assert final_state["active_heavy"] == 0
+
+
 def test_sqlite_release_is_bounded_and_can_be_retried_after_lock(tmp_path: Path) -> None:
     import sqlite3
     import time
