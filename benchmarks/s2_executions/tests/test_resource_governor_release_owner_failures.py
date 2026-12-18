@@ -15,7 +15,7 @@ def test_release_owner_preserves_reservations_when_delete_fails(
     governor = SQLiteResourceGovernor(tmp_path / "owner-delete-failure.db", 10_000)
     governor.acquire(1_000, owner_id="worker-delete")
     original_connect = governor._connect
-    connections: list[tuple[Any, bool]] = []
+    connections: list[Any] = []
 
     class DeleteFailingConnection:
         def __init__(self, connection: sqlite3.Connection) -> None:
@@ -33,7 +33,7 @@ def test_release_owner_preserves_reservations_when_delete_fails(
 
     def connect(*, timeout: float) -> DeleteFailingConnection:
         connection = DeleteFailingConnection(original_connect(timeout=timeout))
-        connections.append((connection, False))
+        connections.append(connection)
         return connection
 
     monkeypatch.setattr(governor, "_connect", connect)
@@ -41,9 +41,9 @@ def test_release_owner_preserves_reservations_when_delete_fails(
     with pytest.raises(sqlite3.OperationalError, match="injected DELETE failure"):
         governor.release_owner("worker-delete")
 
-    assert governor.snapshot()["reserved_bytes"] == 1_000
     assert len(connections) == 1
-    assert connections[0][0].closed is True
+    assert connections[0].closed is True
+    assert governor.snapshot()["reserved_bytes"] == 1_000
 
 
 def test_release_owner_is_idempotent_when_close_fails_after_delete(
