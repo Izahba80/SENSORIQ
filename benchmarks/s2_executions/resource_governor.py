@@ -246,7 +246,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         # expressions pour s'assurer que la reconstruction ne supprime aucune
         # règle personnalisée portée par l'ancienne table.
         check_expressions: list[str] = []
-        for match in re.finditer(r"\\bCHECK\\s*\\(", sql, flags=re.IGNORECASE):
+        for match in re.finditer(r"\bCHECK\s*\(", sql, flags=re.IGNORECASE):
             opening = match.end() - 1
             depth = 0
             quote: str | None = None
@@ -277,8 +277,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     "migration resource_reservation refusée : contrainte CHECK illisible"
                 )
             expression = sql[opening + 1 : expression_end]
-            normalized = re.sub(r"""["`\\[\\]]""", "", expression)
-            normalized = re.sub(r"\\s+", "", normalized).lower()
+            normalized = re.sub(r"""["`\[\]]""", "", expression)
+            normalized = re.sub(r"\s+", "", normalized).lower()
             while normalized.startswith("(") and normalized.endswith(")"):
                 normalized = normalized[1:-1]
             check_expressions.append(normalized)
