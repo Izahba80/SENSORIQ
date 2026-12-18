@@ -1,4 +1,4 @@
-"Failure-path tests for SQLite reservation migration."""
+"""Failure-path tests for SQLite reservation migration."""
 
 import sqlite3
 from pathlib import Path
@@ -98,9 +98,7 @@ def test_owner_column_migration_preserves_original_error_when_rollback_fails(
         "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0), "
         "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)))"
     )
-    setup.execute(
-        "INSERT INTO resource_reservation VALUES ('preserve-me', 1234, 1)"
-    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('preserve-me', 1234, 1)")
     setup.commit()
     before_schema = setup.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
@@ -146,12 +144,16 @@ def test_owner_column_migration_preserves_original_error_when_rollback_fails(
         SQLiteResourceGovernor(database, 10_000)
 
     if len(connections) != 1 or not connections[0].closed:
-        pytest.fail("initialization connection was not closed after owner column migration failure")
+        pytest.fail(
+            "initialization connection was not closed after owner column migration failure"
+        )
     if not any(
         "injected owner column rollback failure" in note
         for note in getattr(captured.value, "__notes__", [])
     ):
-        pytest.fail("rollback failure was not attached to the original owner column migration error")
+        pytest.fail(
+            "rollback failure was not attached to the original owner column migration error"
+        )
 
     verification = sqlite3.connect(database)
     try:
