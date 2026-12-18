@@ -275,10 +275,15 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
             conn.execute("BEGIN IMMEDIATE")
             try:
-                config = conn.execute(
+                configurations = conn.execute(
                     "SELECT available_memory_bytes, budget_bytes, max_heavy "
                     "FROM resource_governor_config WHERE singleton = 1"
-                ).fetchone()
+                ).fetchall()
+                if len(configurations) > 1:
+                    raise RuntimeError(
+                        "configuration du gouverneur invalide : plusieurs lignes singleton"
+                    )
+                config = configurations[0] if configurations else None
                 expected = (self.available_memory_bytes, self.budget_bytes, self.max_heavy)
                 if config is None:
                     conn.execute(
