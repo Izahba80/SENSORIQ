@@ -64,8 +64,7 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
     if connect_calls != 2:
         pytest.fail(f"expected admission and cleanup connections, got {connect_calls}")
     if not any(
-        "injected cleanup failure" in note
-        for note in getattr(captured.value, "__notes__", [])
+        "injected cleanup failure" in note for note in getattr(captured.value, "__notes__", [])
     ):
         pytest.fail("cleanup failure was not attached to the original COMMIT error")
 
