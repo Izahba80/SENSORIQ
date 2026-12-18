@@ -461,7 +461,7 @@ def test_sqlite_current_schema_rejects_custom_trigger_without_data_loss(
     finally:
         verification.close()
 
-    assert (after_schema, after_trigger, after_rows) == (
+    assert (after_schema, after_trigger, after_rows) == (  # noqa: S101
         before_schema,
         before_trigger,
         before_rows,
