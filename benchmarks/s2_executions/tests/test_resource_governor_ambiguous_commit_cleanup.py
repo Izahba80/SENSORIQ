@@ -3,7 +3,6 @@
 import sqlite3
 
 import pytest
-
 from benchmarks.s2_executions import resource_governor
 
 
@@ -62,10 +61,13 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
     ) as captured:
         governor.acquire(1_000, timeout=0)
 
-    assert connect_calls == 2
-    assert any(
-        "injected cleanup failure" in note for note in getattr(captured.value, "__notes__", [])
-    )
+    if connect_calls != 2:
+        pytest.fail(f"expected admission and cleanup connections, got {connect_calls}")
+    if not any(
+        "injected cleanup failure" in note
+        for note in getattr(captured.value, "__notes__", [])
+    ):
+        pytest.fail("cleanup failure was not attached to the original COMMIT error")
 
     verification = sqlite3.connect(database)
     try:
@@ -75,4 +77,5 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
     finally:
         verification.close()
 
-    assert rows == [(1_000, 0)]
+    if rows != [(1_000, 0)]:
+        pytest.fail(f"expected the uncleaned committed reservation, got {rows!r}")
