@@ -613,3 +613,76 @@ def test_sqlite_admission_cancellation_does_not_leave_reservation(
     state = governor.snapshot()
     assert state["reserved_bytes"] == 0
     assert state["active_heavy"] == 0
+
+
+
+def test_sqlite_release_is_bounded_and_can_be_retried_after_lock(tmp_path: Path) -> None:
+    import sqlite3
+    import time
+
+    database = tmp_path / "release-lock.db"
+    governor = SQLiteResourceGovernor(database, 10_000, poll_interval=0.02)
+    lease = governor.acquire(1_000)
+    lock = sqlite3.connect(database, isolation_level=None)
+    lock.execute("BEGIN IMMEDIATE")
+    started = time.monotonic()
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            lease.release()
+        assert time.monotonic() - started < 0.5
+        assert lease._released is False
+    finally:
+        lock.execute("ROLLBACK")
+        lock.close()
+
+    lease.release()
+    assert lease._released is True
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_release_after_owner_cleanup_is_idempotent(tmp_path: Path) -> None:
+    governor = SQLiteResourceGovernor(tmp_path / "owner-release.db", 10_000)
+    lease = governor.acquire(1_000, owner_id="worker-cleaned")
+
+    assert governor.release_owner("worker-cleaned") == 1
+    lease.release()
+
+    assert lease._released is True
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_context_manager_preserves_body_exception_when_release_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    governor = ResourceGovernor(10_000)
+    lease = governor.acquire(1_000)
+
+    def fail_release(_lease: object) -> None:
+        raise RuntimeError("release failed")
+
+    monkeypatch.setattr(governor, "_release", fail_release)
+
+    with pytest.raises(ValueError, match="body failed") as captured:
+        with lease:
+            raise ValueError("body failed")
+
+    assert any("release failed" in note for note in getattr(captured.value, "__notes__", []))
+    assert lease._released is False
+
+
+def test_context_manager_propagates_release_error_without_body_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    governor = ResourceGovernor(10_000)
+    lease = governor.acquire(1_000)
+
+    def fail_release(_lease: object) -> None:
+        raise RuntimeError("release failed")
+
+    monkeypatch.setattr(governor, "_release", fail_release)
+
+    with pytest.raises(RuntimeError, match="release failed"):
+        with lease:
+            pass
+
+    assert lease._released is False
