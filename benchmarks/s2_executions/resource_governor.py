@@ -250,7 +250,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         conn.execute("ROLLBACK")
                     except BaseException as rollback_error:
                         migration_error.add_note(
-                            f"Échec du rollback après l'erreur d'ajout de owner_id : {rollback_error!r}"
+                            "Échec du rollback après l'erreur d'ajout de owner_id : "
+                            f"{rollback_error!r}"
                         )
                 raise
             conn.execute(
