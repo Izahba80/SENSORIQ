@@ -253,7 +253,6 @@ def test_sqlite_migration_rejects_foreign_key_without_data_loss(
     assert after_rows == before_rows  # noqa: S101
 
 
-
 @pytest.mark.parametrize(
     ("table_options", "expected_error"),
     [
