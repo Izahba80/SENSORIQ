@@ -186,6 +186,16 @@ def test_acquire_removes_committed_reservation_when_connection_close_fails(
     if connect_calls != 2:
         pytest.fail(f"expected admission and cleanup connections, got {connect_calls}")
 
-    snapshot = governor.snapshot()
+    verification = original_connect(timeout=1.0)
+    try:
+        reserved, active_heavy = verification.execute(
+            "SELECT COALESCE(SUM(estimated_bytes), 0), "
+            "COALESCE(SUM(heavy), 0) FROM resource_reservation"
+        ).fetchone()
+    finally:
+        verification.close()
+
+    assert reserved == 0
+    assert active_heavy == 0
     assert snapshot["reserved_bytes"] == 0
     assert snapshot["active_heavy"] == 0
