@@ -236,11 +236,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 """
             )
             self._migrate_reservations(conn)
-            reservation_columns = {
-                row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
-            }
-            if "owner_id" not in reservation_columns:
-                conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                reservation_columns = {
+                    row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
+                }
+                if "owner_id" not in reservation_columns:
+                    conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
+                conn.execute("COMMIT")
+            except Exception:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_governor_config (
