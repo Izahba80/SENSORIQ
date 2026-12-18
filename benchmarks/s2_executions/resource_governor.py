@@ -576,6 +576,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             first_attempt = False
             conn = self._connect(timeout=connect_timeout)
             committed = False
+            commit_attempted = False
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 reserved, active_heavy = conn.execute(
@@ -594,6 +595,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     # COMMIT est le point de validation de l'admission.
                     # Une annulation observée avant COMMIT annule la transaction ; après COMMIT,
                     # le bail est acquis et doit être libéré par son appelant.
+                    commit_attempted = True
                     conn.execute("COMMIT")
                     committed = True
                     lease = ResourceLease(self, estimated_bytes, heavy)
@@ -635,32 +637,41 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 raise
             finally:
                 active_error = sys.exception()
+                close_error: BaseException | None = None
                 try:
                     conn.close()
-                except BaseException as close_error:
-                    if committed:
+                except BaseException as error:
+                    close_error = error
+
+                cleanup_required = (committed and close_error is not None) or (
+                    commit_attempted and active_error is not None
+                )
+                if cleanup_required:
+                    try:
+                        cleanup_conn = self._connect(timeout=self.poll_interval)
                         try:
-                            cleanup_conn = self._connect(timeout=self.poll_interval)
-                            try:
-                                cleanup_conn.execute(
-                                    "DELETE FROM resource_reservation WHERE lease_id = ?",
-                                    (lease_id,),
-                                )
-                            finally:
-                                cleanup_conn.close()
-                        except BaseException as cleanup_error:
-                            error_to_preserve = active_error or close_error
-                            error_to_preserve.add_note(
-                                "Échec du nettoyage de la réservation après fermeture "
-                                f"de connexion : {cleanup_error!r}"
+                            cleanup_conn.execute(
+                                "DELETE FROM resource_reservation WHERE lease_id = ?",
+                                (lease_id,),
                             )
+                        finally:
+                            cleanup_conn.close()
+                    except BaseException as cleanup_error:
+                        error_to_preserve = active_error or close_error
+                        if error_to_preserve is not None:
+                            error_to_preserve.add_note(
+                                "Échec du nettoyage de la réservation après résultat "
+                                f"ambigu de l'admission : {cleanup_error!r}"
+                            )
+
+                if close_error is not None:
                     if active_error is not None:
                         active_error.add_note(
                             "Échec de fermeture de la connexion après l'erreur "
                             f"d'admission : {close_error!r}"
                         )
                     else:
-                        raise
+                        raise close_error
 
             _check_cancelled(cancelled)
             remaining = None if deadline is None else deadline - time.monotonic()
