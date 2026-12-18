@@ -136,3 +136,56 @@ def test_acquire_closes_connection_and_rolls_back_when_cancellation_callback_rai
 
     if rows:
         pytest.fail(f"callback failure left reservation rows: {rows!r}")
+
+
+def test_acquire_removes_committed_reservation_when_connection_close_fails(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "acquire-close-after-commit.db"
+    governor = resource_governor.SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+
+    class CloseFailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+            self.closed = False
+
+        @property
+        def in_transaction(self) -> bool:
+            return self.connection.in_transaction
+
+        def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
+            return self.connection.execute(statement, parameters)
+
+        def close(self) -> None:
+            self.connection.close()
+            self.closed = True
+            raise sqlite3.OperationalError("injected close failure after commit")
+
+    first_connection: CloseFailingConnection | None = None
+    connect_calls = 0
+
+    def connect(*, timeout: float):
+        nonlocal connect_calls, first_connection
+        connect_calls += 1
+        connection = original_connect(timeout=timeout)
+        if connect_calls == 1:
+            first_connection = CloseFailingConnection(connection)
+            return first_connection
+        return connection
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(
+        sqlite3.OperationalError, match="injected close failure after commit"
+    ):
+        governor.acquire(1_000, heavy=True)
+
+    if first_connection is None or not first_connection.closed:
+        pytest.fail("admission connection was not closed")
+    if connect_calls != 2:
+        pytest.fail(f"expected admission and cleanup connections, got {connect_calls}")
+
+    snapshot = governor.snapshot()
+    assert snapshot["reserved_bytes"] == 0
+    assert snapshot["active_heavy"] == 0
