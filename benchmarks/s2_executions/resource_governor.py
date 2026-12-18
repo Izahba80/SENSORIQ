@@ -292,13 +292,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchone()
         if table_options is not None and table_options[4]:
             raise RuntimeError(
-                "migration resource_reservation refusée : "
-                "option WITHOUT ROWID non prise en charge"
+                "migration resource_reservation refusée : option WITHOUT ROWID non prise en charge"
             )
         if table_options is not None and table_options[5]:
             raise RuntimeError(
-                "migration resource_reservation refusée : "
-                "option STRICT non prise en charge"
+                "migration resource_reservation refusée : option STRICT non prise en charge"
             )
 
         foreign_keys = conn.execute("PRAGMA foreign_key_list(resource_reservation)").fetchall()
