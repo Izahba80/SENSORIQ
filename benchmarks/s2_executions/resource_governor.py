@@ -646,9 +646,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 except BaseException as error:
                     close_error = error
 
-                cleanup_required = (committed and (active_error is not None or close_error is not None)) or (
-                    commit_outcome_ambiguous and active_error is not None
-                )
+                cleanup_required = (
+                    committed and (active_error is not None or close_error is not None)
+                ) or (commit_outcome_ambiguous and active_error is not None)
                 if cleanup_required:
                     try:
                         cleanup_conn = self._connect(timeout=self.poll_interval)
