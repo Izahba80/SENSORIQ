@@ -576,7 +576,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
             first_attempt = False
             conn = self._connect(timeout=connect_timeout)
             committed = False
-            commit_attempted = False
             commit_outcome_ambiguous = False
             try:
                 conn.execute("BEGIN IMMEDIATE")
@@ -596,7 +595,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     # COMMIT est le point de validation de l'admission.
                     # Une annulation observée avant COMMIT annule la transaction ; après COMMIT,
                     # le bail est acquis et doit être libéré par son appelant.
-                    commit_attempted = True
                     try:
                         conn.execute("COMMIT")
                     except BaseException:
