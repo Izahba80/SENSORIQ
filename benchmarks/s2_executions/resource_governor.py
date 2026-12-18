@@ -417,6 +417,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
         for index in primary_indexes:
             index_name = index[1].replace('"', '""')
             index_columns = conn.execute(f'PRAGMA index_xinfo("{index_name}")').fetchall()
+            if any(item[5] == 1 and item[3] != 0 for item in index_columns):
+                raise RuntimeError(
+                    "migration resource_reservation refusée : ordre de clé primaire "
+                    "non pris en charge"
+                )
             if any(item[5] == 1 and (item[4] or "").upper() != "BINARY" for item in index_columns):
                 raise RuntimeError(
                     "migration resource_reservation refusée : collation de clé primaire "
