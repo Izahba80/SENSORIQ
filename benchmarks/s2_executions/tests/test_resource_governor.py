@@ -601,7 +601,6 @@ def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
     assert rows == [("keep-me", 789, 1, "worker")]
 
 
-
 def test_sqlite_migration_rejects_custom_check_constraint_without_data_loss(
     tmp_path: Path,
 ) -> None:
