@@ -331,17 +331,29 @@ def test_waiting_admission_can_be_cancelled(governor_kind: str, tmp_path: Path) 
     )
     held = governor.acquire(0, heavy=True)
     cancel = threading.Event()
+    waiting = threading.Event()
+    cancel_checks = 0
     outcome: list[BaseException] = []
+
+    def is_cancelled() -> bool:
+        nonlocal cancel_checks
+        cancel_checks += 1
+        # Le deuxième contrôle prouve que la première tentative a rencontré
+        # la capacité occupée avant que le test ne demande l'annulation.
+        if cancel_checks >= 2:
+            waiting.set()
+        return cancel.is_set()
 
     def wait_for_admission() -> None:
         try:
-            governor.acquire(0, heavy=True, cancelled=cancel.is_set)
+            governor.acquire(0, heavy=True, cancelled=is_cancelled)
         except BaseException as error:
             outcome.append(error)
 
     thread = threading.Thread(target=wait_for_admission)
     thread.start()
     try:
+        assert waiting.wait(1), "la demande n'a pas atteint son cycle d'attente"
         cancel.set()
         thread.join(timeout=1)
     finally:
