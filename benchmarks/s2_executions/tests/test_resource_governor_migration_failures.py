@@ -27,8 +27,7 @@ def test_migration_preserves_original_error_when_rollback_fails(
     )
     setup.commit()
     before_schema = setup.execute(
-        "SELECT sql FROM sqlite_master "
-        "WHERE type='table' AND name='resource_reservation'"
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
     ).fetchone()[0]
     setup.close()
 
@@ -44,9 +43,7 @@ def test_migration_preserves_original_error_when_rollback_fails(
         def in_transaction(self) -> bool:
             return self.connection.in_transaction
 
-        def execute(
-            self, statement: str, parameters: tuple[object, ...] = ()
-        ) -> sqlite3.Cursor:
+        def execute(self, statement: str, parameters: tuple[object, ...] = ()) -> sqlite3.Cursor:
             if statement.strip().upper() == "ROLLBACK":
                 raise sqlite3.OperationalError("injected migration rollback failure")
             return self.connection.execute(statement, parameters)
@@ -78,8 +75,7 @@ def test_migration_preserves_original_error_when_rollback_fails(
     verification = sqlite3.connect(database)
     try:
         after_schema = verification.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='table' AND name='resource_reservation'"
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()[0]
         rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
     finally:
