@@ -265,22 +265,34 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 """
             )
             conn.execute("BEGIN IMMEDIATE")
-            config = conn.execute(
-                "SELECT available_memory_bytes, budget_bytes, max_heavy "
-                "FROM resource_governor_config WHERE singleton = 1"
-            ).fetchone()
-            expected = (self.available_memory_bytes, self.budget_bytes, self.max_heavy)
-            if config is None:
-                conn.execute(
-                    "INSERT INTO resource_governor_config "
-                    "(singleton, available_memory_bytes, budget_bytes, max_heavy) "
-                    "VALUES (1, ?, ?, ?)",
-                    expected,
-                )
-            elif tuple(config) != expected:
-                conn.execute("ROLLBACK")
-                raise ValueError("configuration du gouverneur différente de celle du superviseur")
-            conn.execute("COMMIT")
+            try:
+                config = conn.execute(
+                    "SELECT available_memory_bytes, budget_bytes, max_heavy "
+                    "FROM resource_governor_config WHERE singleton = 1"
+                ).fetchone()
+                expected = (self.available_memory_bytes, self.budget_bytes, self.max_heavy)
+                if config is None:
+                    conn.execute(
+                        "INSERT INTO resource_governor_config "
+                        "(singleton, available_memory_bytes, budget_bytes, max_heavy) "
+                        "VALUES (1, ?, ?, ?)",
+                        expected,
+                    )
+                elif tuple(config) != expected:
+                    raise ValueError(
+                        "configuration du gouverneur différente de celle du superviseur"
+                    )
+                conn.execute("COMMIT")
+            except BaseException as configuration_error:
+                if conn.in_transaction:
+                    try:
+                        conn.execute("ROLLBACK")
+                    except BaseException as rollback_error:
+                        configuration_error.add_note(
+                            "Échec du rollback après l'erreur de configuration : "
+                            f"{rollback_error!r}"
+                        )
+                raise
         except BaseException as initialization_error:
             try:
                 conn.close()
