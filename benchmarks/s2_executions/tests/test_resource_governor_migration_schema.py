@@ -404,12 +404,10 @@ def test_sqlite_migration_detects_trigger_created_after_schema_preflight(
         ).fetchone()[0]
         after_rows = verify.execute("SELECT * FROM resource_reservation").fetchall()
         trigger_sql = verify.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='trigger' AND name='preserve_audit'"
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='preserve_audit'"
         ).fetchone()[0]
         temporary_table = verify.execute(
-            "SELECT 1 FROM sqlite_master "
-            "WHERE type='table' AND name='resource_reservation_v2'"
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_v2'"
         ).fetchone()
     finally:
         verify.close()
