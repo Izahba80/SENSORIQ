@@ -20,13 +20,10 @@ def test_sqlite_migration_rejects_primary_key_collation_without_data_loss(
         "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
         "owner_id TEXT)"
     )
-    conn.execute(
-        "INSERT INTO resource_reservation VALUES ('Keep-Me', 654, 1, 'worker')"
-    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('Keep-Me', 654, 1, 'worker')")
     conn.commit()
     before_sql = conn.execute(
-        "SELECT sql FROM sqlite_master "
-        "WHERE type='table' AND name='resource_reservation'"
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
     ).fetchone()[0]
     before_index = conn.execute(
         "PRAGMA index_xinfo('sqlite_autoindex_resource_reservation_1')"
@@ -39,8 +36,7 @@ def test_sqlite_migration_rejects_primary_key_collation_without_data_loss(
     conn = sqlite3.connect(database)
     try:
         after_sql = conn.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='table' AND name='resource_reservation'"
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()[0]
         after_index = conn.execute(
             "PRAGMA index_xinfo('sqlite_autoindex_resource_reservation_1')"
