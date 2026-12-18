@@ -300,8 +300,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     conn.execute("ROLLBACK")
                 except BaseException as rollback_error:
                     migration_error.add_note(
-                        "Échec du rollback après l'erreur de migration : "
-                        f"{rollback_error!r}"
+                        f"Échec du rollback après l'erreur de migration : {rollback_error!r}"
                     )
             raise
 
