@@ -2,6 +2,7 @@
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 import pytest
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
@@ -370,7 +371,7 @@ def test_sqlite_migration_detects_trigger_created_after_schema_preflight(
     trigger_injected = False
 
     class TriggerInjectionConnection(sqlite3.Connection):
-        def execute(self, sql: str, parameters: object = (), /) -> sqlite3.Cursor:
+        def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
             nonlocal trigger_injected
             if sql.strip().upper() == "BEGIN IMMEDIATE" and not trigger_injected:
                 competing = original_connect(database)
@@ -385,7 +386,7 @@ def test_sqlite_migration_detects_trigger_created_after_schema_preflight(
                     competing.close()
             return super().execute(sql, parameters)
 
-    def connect_with_injection(*args: object, **kwargs: object) -> sqlite3.Connection:
+    def connect_with_injection(*args: Any, **kwargs: Any) -> sqlite3.Connection:
         kwargs["factory"] = TriggerInjectionConnection
         return original_connect(*args, **kwargs)
 
