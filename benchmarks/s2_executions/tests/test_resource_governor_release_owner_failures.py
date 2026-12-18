@@ -68,7 +68,8 @@ def test_release_owner_preserves_reservations_when_delete_fails(
     verification = sqlite3.connect(database)
     try:
         rows = verification.execute(
-            "SELECT owner_id, estimated_bytes FROM resource_reservation ORDER BY owner_id, estimated_bytes"
+            "SELECT owner_id, estimated_bytes FROM resource_reservation "
+            "ORDER BY owner_id, estimated_bytes"
         ).fetchall()
     finally:
         verification.close()
@@ -78,6 +79,8 @@ def test_release_owner_preserves_reservations_when_delete_fails(
         ("worker-delete", 2_000),
         ("worker-other", 500),
     ]
+
+
 def test_release_owner_is_idempotent_when_close_fails_after_delete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
