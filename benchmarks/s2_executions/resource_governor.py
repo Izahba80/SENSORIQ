@@ -518,6 +518,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
         cancelled: CancellationCheck | None = None,
     ) -> ResourceLease:
         _validate_request(estimated_bytes, heavy, timeout)
+        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id):
+            raise ValueError("owner_id doit être une chaîne non vide ou None")
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
         if heavy and self.max_heavy == 0:
@@ -600,8 +602,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
     def release_owner(self, owner_id: str) -> int:
         """Libère les réservations uniquement après confirmation de mort du processus."""
-        if not owner_id:
-            raise ValueError("owner_id doit être non vide")
+        if not isinstance(owner_id, str) or not owner_id:
+            raise ValueError("owner_id doit être une chaîne non vide")
         conn = self._connect(timeout=10.0)
         try:
             cursor = conn.execute(
