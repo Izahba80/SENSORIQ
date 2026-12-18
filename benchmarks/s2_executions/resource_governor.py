@@ -294,9 +294,15 @@ class SQLiteResourceGovernor(ResourceGovernor):
         try:
             SQLiteResourceGovernor._migrate_reservations_locked(conn)
             conn.execute("COMMIT")
-        except Exception:
+        except BaseException as migration_error:
             if conn.in_transaction:
-                conn.execute("ROLLBACK")
+                try:
+                    conn.execute("ROLLBACK")
+                except BaseException as rollback_error:
+                    migration_error.add_note(
+                        "Échec du rollback après l'erreur de migration : "
+                        f"{rollback_error!r}"
+                    )
             raise
 
     @staticmethod
