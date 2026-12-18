@@ -193,5 +193,8 @@ def test_acquire_removes_committed_reservation_when_connection_close_fails(
     finally:
         verification.close()
 
-    assert reserved == 0
-    assert active_heavy == 0
+    if reserved != 0 or active_heavy != 0:
+        pytest.fail(
+            "committed reservation remained after close failure: "
+            f"reserved={reserved}, active_heavy={active_heavy}"
+        )
