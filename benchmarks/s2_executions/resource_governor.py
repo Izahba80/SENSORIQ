@@ -275,7 +275,16 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 conn.execute("ROLLBACK")
                 raise ValueError("configuration du gouverneur différente de celle du superviseur")
             conn.execute("COMMIT")
-        finally:
+        except BaseException as initialization_error:
+            try:
+                conn.close()
+            except BaseException as close_error:
+                initialization_error.add_note(
+                    "Échec de fermeture de la connexion après l'erreur "
+                    f"d'initialisation : {close_error!r}"
+                )
+            raise
+        else:
             conn.close()
 
     @staticmethod
