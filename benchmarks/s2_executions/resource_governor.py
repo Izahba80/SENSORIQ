@@ -307,6 +307,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : schéma de colonnes non pris en charge"
             )
 
+        expected_types = {
+            "lease_id": "TEXT",
+            "estimated_bytes": "INTEGER",
+            "heavy": "INTEGER",
+            "owner_id": "TEXT",
+        }
+        declared_types = {item[1]: item[2].upper() for item in table_info}
+        if any(declared_types[name] != expected_types[name] for name in columns):
+            raise RuntimeError(
+                "migration resource_reservation refusée : type de colonne non pris en charge"
+            )
+
         primary_key_columns = [item[1] for item in table_info if item[5] > 0]
         if primary_key_columns != ["lease_id"]:
             raise RuntimeError(
