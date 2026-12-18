@@ -289,7 +289,17 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : contrainte CHECK personnalisée"
             )
 
-        columns = {item[1] for item in conn.execute("PRAGMA table_info(resource_reservation)")}
+        table_info = conn.execute("PRAGMA table_info(resource_reservation)").fetchall()
+        table_xinfo = conn.execute("PRAGMA table_xinfo(resource_reservation)").fetchall()
+        if any(item[4] is not None for item in table_info) or any(
+            item[6] != 0 for item in table_xinfo
+        ):
+            raise RuntimeError(
+                "migration resource_reservation refusée : valeur par défaut "
+                "ou colonne générée non prise en charge"
+            )
+
+        columns = {item[1] for item in table_info}
         required_columns = {"lease_id", "estimated_bytes", "heavy"}
         allowed_columns = required_columns | {"owner_id"}
         if not required_columns.issubset(columns) or not columns.issubset(allowed_columns):
