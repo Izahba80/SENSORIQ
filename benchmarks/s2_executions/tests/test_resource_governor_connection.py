@@ -1,4 +1,4 @@
-""""Connection lifecycle tests for the SQLite resource governor."""
+"""Connection lifecycle tests for the SQLite resource governor."""
 
 import sqlite3
 
@@ -70,4 +70,3 @@ def test_connect_preserves_busy_timeout_error_when_connection_close_also_fails(
         for note in getattr(captured.value, "__notes__", [])
     ):
         pytest.fail("connection close failure masked or was not attached to setup error")
-
