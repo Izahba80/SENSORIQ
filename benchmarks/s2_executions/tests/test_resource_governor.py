@@ -541,7 +541,7 @@ def test_sqlite_migration_rejects_extra_columns_without_data_loss(tmp_path: Path
     assert rows == [("keep-me", 456, 1, "worker", "metadata")]
 
 
-@pytest.mark.parametrize("object_kind", ["index", "trigger"])
+@pytest.mark.parametrize("object_kind", ["index", "trigger", "unique"])
 def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
     tmp_path: Path, object_kind: str
 ) -> None:
@@ -549,16 +549,18 @@ def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
 
     database = tmp_path / f"legacy-{object_kind}.db"
     conn = sqlite3.connect(database)
+    owner_column = "owner_id TEXT UNIQUE" if object_kind == "unique" else "owner_id TEXT"
     conn.execute(
         "CREATE TABLE resource_reservation ("
         "lease_id TEXT PRIMARY KEY, "
         "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
-        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), owner_id TEXT)"
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        f"{owner_column})"
     )
     conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 789, 1, 'worker')")
     if object_kind == "index":
         conn.execute("CREATE INDEX custom_reservation_owner ON resource_reservation(owner_id)")
-    else:
+    elif object_kind == "trigger":
         conn.execute(
             "CREATE TRIGGER custom_reservation_guard "
             "BEFORE INSERT ON resource_reservation "
