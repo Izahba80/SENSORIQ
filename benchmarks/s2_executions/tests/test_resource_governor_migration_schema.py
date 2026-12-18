@@ -302,7 +302,6 @@ def test_sqlite_migration_rejects_unpreserved_table_options_without_data_loss(
     assert after_rows == before_rows  # noqa: S101
 
 
-
 def test_sqlite_migration_rejects_primary_key_sort_order_without_data_loss(
     tmp_path: Path,
 ) -> None:
