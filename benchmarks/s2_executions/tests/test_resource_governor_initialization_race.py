@@ -5,8 +5,9 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 import pytest
+
+from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 
 def test_concurrent_initialization_adds_owner_id_once(
