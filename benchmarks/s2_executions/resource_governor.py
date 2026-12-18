@@ -624,8 +624,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                             "Échec du rollback après l'erreur SQLite d'admission : "
                             f"{rollback_error!r}"
                         )
-                if cancelled is not None and cancelled():
-                    _check_cancelled(cancelled)
+                _check_cancelled(cancelled)
                 if not self._is_locked_error(error):
                     raise
                 lock_wait_observed = True
