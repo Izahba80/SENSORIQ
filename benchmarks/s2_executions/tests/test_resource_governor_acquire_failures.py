@@ -1,0 +1,77 @@
+"""Failure-path tests for SQLite admission connection cleanup."""
+
+import sqlite3
+
+import pytest
+from benchmarks.s2_executions import resource_governor
+
+
+@pytest.mark.parametrize(
+    ("failure_point", "error_type"),
+    [
+        ("begin", sqlite3.OperationalError),
+        ("insert", sqlite3.IntegrityError),
+        ("commit", sqlite3.OperationalError),
+    ],
+)
+def test_acquire_closes_connection_and_rolls_back_failed_transaction(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, failure_point: str, error_type: type[Exception]
+) -> None:
+    database = tmp_path / f"acquire-{failure_point}.db"
+    governor = resource_governor.SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+
+    class FailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+            self.closed = False
+
+        @property
+        def in_transaction(self) -> bool:
+            return self.connection.in_transaction
+
+        def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
+            normalized = statement.strip().upper()
+            should_fail = (
+                (failure_point == "begin" and normalized == "BEGIN IMMEDIATE")
+                or (
+                    failure_point == "insert"
+                    and normalized.startswith("INSERT INTO RESOURCE_RESERVATION")
+                )
+                or (failure_point == "commit" and normalized == "COMMIT")
+            )
+            if should_fail:
+                raise error_type(f"injected {failure_point} failure")
+            return self.connection.execute(statement, parameters)
+
+        def close(self) -> None:
+            self.closed = True
+            self.connection.close()
+
+    connections: list[FailingConnection] = []
+
+    def connect(*, timeout: float) -> FailingConnection:
+        connection = FailingConnection(original_connect(timeout=timeout))
+        connections.append(connection)
+        return connection
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(error_type, match=f"injected {failure_point} failure"):
+        governor.acquire(1_000)
+
+    if len(connections) != 1:
+        pytest.fail(f"expected one connection, got {len(connections)}")
+    if not connections[0].closed:
+        pytest.fail(f"connection remained open after {failure_point} failure")
+
+    verification = sqlite3.connect(database)
+    try:
+        rows = verification.execute(
+            "SELECT lease_id, estimated_bytes, heavy FROM resource_reservation"
+        ).fetchall()
+    finally:
+        verification.close()
+
+    if rows:
+        pytest.fail(f"failed {failure_point} left reservation rows: {rows!r}")
