@@ -297,17 +297,14 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 if actual_config_schema != expected_config_schema:
                     raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
                 config_triggers = conn.execute(
-                    "SELECT name FROM sqlite_master "
-                    "WHERE type='trigger' AND tbl_name = ?",
+                    "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name = ?",
                     ("resource_governor_config",),
                 ).fetchall()
                 config_indexes = conn.execute(
                     "PRAGMA index_list(resource_governor_config)"
                 ).fetchall()
                 if config_triggers or any(index[3] != "pk" for index in config_indexes):
-                    raise RuntimeError(
-                        "schéma de configuration du gouverneur non pris en charge"
-                    )
+                    raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
                 config_sql_row = conn.execute(
                     "SELECT sql FROM sqlite_master "
                     "WHERE type='table' AND name='resource_governor_config'"
