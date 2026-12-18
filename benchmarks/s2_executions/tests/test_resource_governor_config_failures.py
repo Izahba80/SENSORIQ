@@ -144,3 +144,42 @@ def test_configuration_mismatch_preserves_error_when_rollback_fails(
 
     if rows != [(1, 10_000, 6_000, 2)]:
         pytest.fail(f"configuration changed after rejected initialization: {rows!r}")
+
+
+def test_configuration_initialization_rejects_duplicate_singleton_rows(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "configuration-duplicate-singleton.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_governor_config ("
+        "singleton INTEGER, "
+        "available_memory_bytes INTEGER NOT NULL, "
+        "budget_bytes INTEGER NOT NULL, "
+        "max_heavy INTEGER NOT NULL)"
+    )
+    setup.executemany(
+        "INSERT INTO resource_governor_config VALUES (?, ?, ?, ?)",
+        [(1, 10_000, 6_000, 2), (1, 20_000, 12_000, 4)],
+    )
+    setup.commit()
+    before_rows = setup.execute(
+        "SELECT singleton, available_memory_bytes, budget_bytes, max_heavy "
+        "FROM resource_governor_config ORDER BY rowid"
+    ).fetchall()
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="plusieurs lignes singleton"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_rows = verification.execute(
+            "SELECT singleton, available_memory_bytes, budget_bytes, max_heavy "
+            "FROM resource_governor_config ORDER BY rowid"
+        ).fetchall()
+    finally:
+        verification.close()
+
+    if after_rows != before_rows:
+        pytest.fail(f"duplicate configuration rows were modified: {after_rows!r}")
