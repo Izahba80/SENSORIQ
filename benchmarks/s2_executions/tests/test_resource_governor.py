@@ -87,6 +87,22 @@ def test_heavy_admission_is_limited_to_two_and_resumes_after_release() -> None:
     assert governor.snapshot()["reserved_bytes"] == 0
 
 
+def test_resource_lease_accounting_attributes_are_read_only() -> None:
+    governor = ResourceGovernor(10_000)
+    lease = governor.acquire(1_000, heavy=True)
+
+    with pytest.raises(AttributeError):
+        lease.estimated_bytes = 5_000  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        lease.heavy = False  # type: ignore[misc]
+
+    assert lease.estimated_bytes == 1_000
+    assert lease.heavy is True
+    lease.release()
+    assert governor.snapshot()["reserved_bytes"] == 0
+    assert governor.snapshot()["active_heavy"] == 0
+
+
 def test_release_is_idempotent_and_context_manager_releases() -> None:
     governor = ResourceGovernor(available_memory_bytes=10_000)
 
