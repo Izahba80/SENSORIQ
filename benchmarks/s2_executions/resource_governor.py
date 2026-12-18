@@ -375,7 +375,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")
                 if cancelled is not None and cancelled():
-                    raise
+                    _check_cancelled(cancelled)
                 if not self._is_locked_error(error):
                     raise
                 lock_wait_observed = True
