@@ -335,7 +335,6 @@ def test_acquire_cleans_up_when_commit_succeeds_but_reports_an_error(
         pytest.fail(f"ambiguous COMMIT left an orphaned reservation: {rows!r}")
 
 
-
 def test_acquire_cleans_up_when_lease_creation_fails_after_commit(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
