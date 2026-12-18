@@ -665,7 +665,17 @@ class SQLiteResourceGovernor(ResourceGovernor):
                                 (lease_id,),
                             )
                         finally:
-                            cleanup_conn.close()
+                            cleanup_error = sys.exception()
+                            try:
+                                cleanup_conn.close()
+                            except BaseException as cleanup_close_error:
+                                if cleanup_error is not None:
+                                    cleanup_error.add_note(
+                                        "Échec de fermeture de la connexion de nettoyage "
+                                        f"après l'erreur de suppression : {cleanup_close_error!r}"
+                                    )
+                                else:
+                                    raise
                     except BaseException as cleanup_error:
                         error_to_preserve = active_error or close_error
                         if error_to_preserve is not None:
