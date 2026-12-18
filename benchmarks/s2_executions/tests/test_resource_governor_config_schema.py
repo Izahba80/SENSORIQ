@@ -60,3 +60,52 @@ def test_configuration_initialization_rejects_unsupported_schema_without_data_lo
 
     if after_sql != before_sql or after_rows != before_rows:
         pytest.fail("unsupported configuration schema or its data was modified")
+
+
+def test_configuration_initialization_rejects_custom_trigger_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "configuration-custom-trigger.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_governor_config ("
+        "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), "
+        "available_memory_bytes INTEGER NOT NULL, "
+        "budget_bytes INTEGER NOT NULL, "
+        "max_heavy INTEGER NOT NULL)"
+    )
+    setup.execute(
+        "CREATE TRIGGER mutate_governor_config AFTER INSERT "
+        "ON resource_governor_config BEGIN "
+        "UPDATE resource_governor_config SET budget_bytes = budget_bytes + 1 "
+        "WHERE singleton = NEW.singleton; END"
+    )
+    setup.commit()
+    before_schema = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
+    ).fetchone()[0]
+    before_trigger = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='mutate_governor_config'"
+    ).fetchone()[0]
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="schéma de configuration"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_schema = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
+        ).fetchone()[0]
+        after_trigger = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='mutate_governor_config'"
+        ).fetchone()[0]
+        rows = verification.execute(
+            "SELECT singleton, available_memory_bytes, budget_bytes, max_heavy "
+            "FROM resource_governor_config"
+        ).fetchall()
+    finally:
+        verification.close()
+
+    if after_schema != before_schema or after_trigger != before_trigger or rows:
+        pytest.fail("custom configuration trigger or its data was modified")
