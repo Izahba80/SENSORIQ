@@ -694,7 +694,17 @@ class SQLiteResourceGovernor(ResourceGovernor):
         try:
             conn.execute("DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,))
         finally:
-            conn.close()
+            active_error = sys.exception()
+            try:
+                conn.close()
+            except BaseException as close_error:
+                if active_error is not None:
+                    active_error.add_note(
+                        "Échec de fermeture de la connexion après l'erreur "
+                        f"de libération : {close_error!r}"
+                    )
+                else:
+                    raise
         lease._released = True
 
     def release_owner(self, owner_id: str) -> int:
