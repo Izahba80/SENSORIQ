@@ -278,3 +278,57 @@ def test_acquire_preserves_original_error_when_rollback_fails(
 
     if rows:
         pytest.fail(f"failed admission left reservation rows: {rows!r}")
+
+
+
+def test_acquire_cleans_up_when_commit_succeeds_but_reports_an_error(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "acquire-ambiguous-commit.db"
+    governor = resource_governor.SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+
+    class CommitThenFailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+            self.closed = False
+
+        @property
+        def in_transaction(self) -> bool:
+            return self.connection.in_transaction
+
+        def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
+            cursor = self.connection.execute(statement, parameters)
+            if statement.strip().upper() == "COMMIT":
+                raise sqlite3.OperationalError("injected error after successful commit")
+            return cursor
+
+        def close(self) -> None:
+            self.connection.close()
+            self.closed = True
+
+    connections: list[CommitThenFailingConnection] = []
+
+    def connect(*, timeout: float) -> CommitThenFailingConnection:
+        connection = CommitThenFailingConnection(original_connect(timeout=timeout))
+        connections.append(connection)
+        return connection
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(sqlite3.OperationalError, match="after successful commit"):
+        governor.acquire(1_000)
+
+    if len(connections) != 1 or not connections[0].closed:
+        pytest.fail("admission connection was not closed after ambiguous COMMIT")
+
+    verification = sqlite3.connect(database)
+    try:
+        rows = verification.execute(
+            "SELECT lease_id, estimated_bytes, heavy FROM resource_reservation"
+        ).fetchall()
+    finally:
+        verification.close()
+
+    if rows:
+        pytest.fail(f"ambiguous COMMIT left an orphaned reservation: {rows!r}")
