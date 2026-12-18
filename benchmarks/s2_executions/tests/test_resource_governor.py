@@ -616,13 +616,10 @@ def test_sqlite_migration_rejects_custom_check_constraint_without_data_loss(
         "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
         "owner_id TEXT)"
     )
-    conn.execute(
-        "INSERT INTO resource_reservation VALUES ('keep-me', 321, 1, 'worker')"
-    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 321, 1, 'worker')")
     conn.commit()
     before_sql = conn.execute(
-        "SELECT sql FROM sqlite_master "
-        "WHERE type='table' AND name='resource_reservation'"
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
     ).fetchone()[0]
     conn.close()
 
@@ -632,8 +629,7 @@ def test_sqlite_migration_rejects_custom_check_constraint_without_data_loss(
     conn = sqlite3.connect(database)
     try:
         after_sql = conn.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='table' AND name='resource_reservation'"
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()[0]
         rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
     finally:
