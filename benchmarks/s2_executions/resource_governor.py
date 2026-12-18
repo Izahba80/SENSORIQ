@@ -288,22 +288,21 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     ("max_heavy", "INTEGER", 1, 0),
                 ]
                 if actual_config_schema != expected_config_schema:
-                    raise RuntimeError(
-                        "schéma de configuration du gouverneur non pris en charge"
-                    )
+                    raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
                 config_sql_row = conn.execute(
                     "SELECT sql FROM sqlite_master "
                     "WHERE type='table' AND name='resource_governor_config'"
                 ).fetchone()
                 config_sql = "" if config_sql_row is None else (config_sql_row[0] or "")
-                if re.search(
-                    r"\bCHECK\s*\(\s*singleton\s*=\s*1\s*\)",
-                    _mask_sql_comments(config_sql),
-                    flags=re.IGNORECASE,
-                ) is None:
-                    raise RuntimeError(
-                        "schéma de configuration du gouverneur non pris en charge"
+                if (
+                    re.search(
+                        r"\bCHECK\s*\(\s*singleton\s*=\s*1\s*\)",
+                        _mask_sql_comments(config_sql),
+                        flags=re.IGNORECASE,
                     )
+                    is None
+                ):
+                    raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
                 configurations = conn.execute(
                     "SELECT available_memory_bytes, budget_bytes, max_heavy "
                     "FROM resource_governor_config WHERE singleton = 1"
