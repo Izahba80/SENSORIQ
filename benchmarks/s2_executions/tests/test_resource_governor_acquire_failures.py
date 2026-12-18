@@ -279,8 +279,6 @@ def test_acquire_preserves_original_error_when_rollback_fails(
     if rows:
         pytest.fail(f"failed admission left reservation rows: {rows!r}")
 
-
-
 def test_acquire_cleans_up_when_commit_succeeds_but_reports_an_error(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
