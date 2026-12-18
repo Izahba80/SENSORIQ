@@ -75,3 +75,64 @@ def test_acquire_closes_connection_and_rolls_back_failed_transaction(
 
     if rows:
         pytest.fail(f"failed {failure_point} left reservation rows: {rows!r}")
+
+
+def test_acquire_closes_connection_and_rolls_back_when_cancellation_callback_raises(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "acquire-callback-error.db"
+    governor = resource_governor.SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+
+    class TrackingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+            self.closed = False
+
+        @property
+        def in_transaction(self) -> bool:
+            return self.connection.in_transaction
+
+        def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
+            return self.connection.execute(statement, parameters)
+
+        def close(self) -> None:
+            self.closed = True
+            self.connection.close()
+
+    connections: list[TrackingConnection] = []
+
+    def connect(*, timeout: float) -> TrackingConnection:
+        connection = TrackingConnection(original_connect(timeout=timeout))
+        connections.append(connection)
+        return connection
+
+    callback_calls = 0
+
+    def cancelled() -> bool:
+        nonlocal callback_calls
+        callback_calls += 1
+        if callback_calls == 2:
+            raise RuntimeError("injected cancellation callback failure")
+        return False
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(RuntimeError, match="injected cancellation callback failure"):
+        governor.acquire(1_000, cancelled=cancelled)
+
+    if len(connections) != 1:
+        pytest.fail(f"expected one connection, got {len(connections)}")
+    if not connections[0].closed:
+        pytest.fail("connection remained open after cancellation callback failure")
+
+    verification = sqlite3.connect(database)
+    try:
+        rows = verification.execute(
+            "SELECT lease_id, estimated_bytes, heavy FROM resource_reservation"
+        ).fetchall()
+    finally:
+        verification.close()
+
+    if rows:
+        pytest.fail(f"callback failure left reservation rows: {rows!r}")
