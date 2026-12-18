@@ -401,6 +401,28 @@ def test_waiting_admission_can_be_cancelled(governor_kind: str, tmp_path: Path) 
     assert isinstance(outcome[0], AdmissionCancelledError)
 
 
+def test_sqlite_preserves_operational_error_from_cancellation_callback(tmp_path: Path) -> None:
+    import sqlite3
+
+    governor = SQLiteResourceGovernor(tmp_path / "callback-error.db", 10_000)
+    checks = 0
+
+    def cancelled() -> bool:
+        nonlocal checks
+        checks += 1
+        if checks == 2:
+            raise sqlite3.OperationalError("database is locked in cancellation callback")
+        return False
+
+    with pytest.raises(
+        sqlite3.OperationalError, match="database is locked in cancellation callback"
+    ):
+        governor.acquire(1_000, cancelled=cancelled)
+
+    assert checks == 2
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
 def test_sqlite_busy_lock_wait_is_bounded_by_admission_timeout(tmp_path: Path) -> None:
     import sqlite3
     import time
