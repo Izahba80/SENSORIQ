@@ -261,9 +261,7 @@ def test_sqlite_acquire_rejects_invalid_owner_id(tmp_path: Path, owner_id: objec
 
 
 @pytest.mark.parametrize("owner_id", ["", None, 17])
-def test_sqlite_release_owner_rejects_invalid_owner_id(
-    tmp_path: Path, owner_id: object
-) -> None:
+def test_sqlite_release_owner_rejects_invalid_owner_id(tmp_path: Path, owner_id: object) -> None:
     governor = SQLiteResourceGovernor(tmp_path / "invalid-release-owner.db", 10_000)
 
     with pytest.raises(ValueError, match="owner_id"):
