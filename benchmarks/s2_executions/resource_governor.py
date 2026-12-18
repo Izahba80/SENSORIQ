@@ -577,6 +577,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn = self._connect(timeout=connect_timeout)
             committed = False
             commit_attempted = False
+            commit_outcome_ambiguous = False
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 reserved, active_heavy = conn.execute(
@@ -596,7 +597,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     # Une annulation observée avant COMMIT annule la transaction ; après COMMIT,
                     # le bail est acquis et doit être libéré par son appelant.
                     commit_attempted = True
-                    conn.execute("COMMIT")
+                    try:
+                        conn.execute("COMMIT")
+                    except BaseException:
+                        commit_outcome_ambiguous = not conn.in_transaction
+                        raise
                     committed = True
                     lease = ResourceLease(self, estimated_bytes, heavy)
                     lease._lease_id = lease_id
@@ -644,7 +649,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     close_error = error
 
                 cleanup_required = (committed and close_error is not None) or (
-                    commit_attempted and active_error is not None
+                    commit_outcome_ambiguous and active_error is not None
                 )
                 if cleanup_required:
                     try:
