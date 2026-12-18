@@ -273,7 +273,19 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
     @staticmethod
     def _migrate_reservations(conn: sqlite3.Connection) -> None:
-        """Migre l'ancienne contrainte sans altérer un schéma personnalisé."""
+        """Valide et migre le schéma sous un verrou d'écriture SQLite."""
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            SQLiteResourceGovernor._migrate_reservations_locked(conn)
+            conn.execute("COMMIT")
+        except Exception:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+
+    @staticmethod
+    def _migrate_reservations_locked(conn: sqlite3.Connection) -> None:
+        """Effectue les contrôles et la migration pendant la transaction."""
         row = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()
@@ -446,40 +458,33 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : resource_reservation_v2 existe déjà"
             )
 
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            conn.execute(
-                """
-                CREATE TABLE resource_reservation_v2 (
-                    lease_id TEXT PRIMARY KEY,
-                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
-                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
-                    owner_id TEXT
-                )
-                """
+        conn.execute(
+            """
+            CREATE TABLE resource_reservation_v2 (
+                lease_id TEXT PRIMARY KEY,
+                estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
+                heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
+                owner_id TEXT
             )
-            if "owner_id" in columns:
-                conn.execute(
-                    "INSERT INTO resource_reservation_v2 "
-                    "(lease_id, estimated_bytes, heavy, owner_id) "
-                    "SELECT lease_id, estimated_bytes, heavy, owner_id "
-                    "FROM resource_reservation"
-                )
-            else:
-                conn.execute(
-                    "INSERT INTO resource_reservation_v2 "
-                    "(lease_id, estimated_bytes, heavy, owner_id) "
-                    "SELECT lease_id, estimated_bytes, heavy, NULL "
-                    "FROM resource_reservation"
-                )
-            conn.execute("DROP TABLE resource_reservation")
-            conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
-            conn.execute("COMMIT")
-        except Exception:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-
+            """
+        )
+        if "owner_id" in columns:
+            conn.execute(
+                "INSERT INTO resource_reservation_v2 "
+                "(lease_id, estimated_bytes, heavy, owner_id) "
+                "SELECT lease_id, estimated_bytes, heavy, owner_id "
+                "FROM resource_reservation"
+            )
+        else:
+            conn.execute(
+                "INSERT INTO resource_reservation_v2 "
+                "(lease_id, estimated_bytes, heavy, owner_id) "
+                "SELECT lease_id, estimated_bytes, heavy, NULL "
+                "FROM resource_reservation"
+            )
+        conn.execute("DROP TABLE resource_reservation")
+        conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
+        conn.execute("COMMIT")
     def _connect(self, *, timeout: float) -> sqlite3.Connection:
         conn = sqlite3.connect(
             str(self.database_path), timeout=max(0.0, timeout), isolation_level=None
