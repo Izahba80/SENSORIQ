@@ -591,6 +591,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn = self._connect(timeout=connect_timeout)
             committed = False
             commit_outcome_ambiguous = False
+            cancellation_check_active = False
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 reserved, active_heavy = conn.execute(
@@ -605,7 +606,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
                         (lease_id, estimated_bytes, int(heavy), owner_id),
                     )
+                    cancellation_check_active = True
                     _check_cancelled(cancelled)
+                    cancellation_check_active = False
                     # COMMIT est le point de validation de l'admission.
                     # Une annulation observée avant COMMIT annule la transaction ; après COMMIT,
                     # le bail est acquis et doit être libéré par son appelant.
@@ -638,7 +641,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                             "Échec du rollback après l'erreur SQLite d'admission : "
                             f"{rollback_error!r}"
                         )
-                if commit_outcome_ambiguous:
+                if commit_outcome_ambiguous or cancellation_check_active:
                     raise
                 _check_cancelled(cancelled)
                 if not self._is_locked_error(error):
