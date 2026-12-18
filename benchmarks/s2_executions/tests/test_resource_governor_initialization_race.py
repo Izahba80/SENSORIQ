@@ -3,6 +3,7 @@
 import sqlite3
 import threading
 from pathlib import Path
+
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 
