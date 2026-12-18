@@ -572,10 +572,10 @@ def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
 
 
 @pytest.mark.parametrize("cancel_point", ["before_commit", "after_commit"])
-def test_sqlite_admission_cancellation_does_not_leave_reservation(
+def test_sqlite_admission_cancellation_respects_commit_boundary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_point: str
 ) -> None:
-    """Cancellation at either side of COMMIT must not leak a reservation."""
+    """Before COMMIT cancellation rolls back; after COMMIT the caller owns the lease."""
     import sqlite3
 
     from benchmarks.s2_executions.resource_governor import AdmissionCancelledError
@@ -607,14 +607,24 @@ def test_sqlite_admission_cancellation_does_not_leave_reservation(
 
     monkeypatch.setattr(governor, "_connect", connect)
 
-    with pytest.raises(AdmissionCancelledError):
-        governor.acquire(1_000, heavy=True, cancelled=cancelled.is_set)
+    if cancel_point == "before_commit":
+        with pytest.raises(AdmissionCancelledError):
+            governor.acquire(1_000, heavy=True, cancelled=cancelled.is_set)
+        state = governor.snapshot()
+        assert state["reserved_bytes"] == 0
+        assert state["active_heavy"] == 0
+        return
 
+    lease = governor.acquire(1_000, heavy=True, cancelled=cancelled.is_set)
     state = governor.snapshot()
-    assert state["reserved_bytes"] == 0
-    assert state["active_heavy"] == 0
+    assert cancelled.is_set()
+    assert state["reserved_bytes"] == 1_000
+    assert state["active_heavy"] == 1
 
-
+    lease.release()
+    final_state = governor.snapshot()
+    assert final_state["reserved_bytes"] == 0
+    assert final_state["active_heavy"] == 0
 def test_sqlite_release_is_bounded_and_can_be_retried_after_lock(tmp_path: Path) -> None:
     import sqlite3
     import time
