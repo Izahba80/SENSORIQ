@@ -140,3 +140,36 @@ def test_sqlite_migration_rejects_noncanonical_column_nullability_without_data_l
     assert after_sql == before_sql  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
     assert after_nullability == before_nullability  # noqa: S101
+
+def test_sqlite_migration_ignores_check_text_inside_sql_comments(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "legacy-check-comment.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT /* CHECK (estimated_bytes > 0) */)"
+    )
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 456, 1, 'worker')")
+    conn.commit()
+    conn.close()
+
+    SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+        migrated_sql = conn.execute(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+    assert rows == [("keep-me", 456, 1, "worker")]  # noqa: S101
+    assert "CHECK (estimated_bytes >= 0)" in migrated_sql  # noqa: S101
+    assert "CHECK (heavy IN (0, 1))" in migrated_sql  # noqa: S101
+
