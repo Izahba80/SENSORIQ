@@ -85,7 +85,6 @@ def test_configuration_initialization_rolls_back_on_failure(
         pytest.fail(f"partial configuration remained after rollback: {rows!r}")
 
 
-
 def test_configuration_mismatch_preserves_error_when_rollback_fails(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -105,9 +104,7 @@ def test_configuration_mismatch_preserves_error_when_rollback_fails(
         def in_transaction(self) -> bool:
             return self.connection.in_transaction
 
-        def execute(
-            self, statement: str, parameters: tuple[object, ...] = ()
-        ) -> sqlite3.Cursor:
+        def execute(self, statement: str, parameters: tuple[object, ...] = ()) -> sqlite3.Cursor:
             if statement.strip().upper() == "ROLLBACK":
                 raise sqlite3.OperationalError("injected configuration rollback failure")
             return self.connection.execute(statement, parameters)
