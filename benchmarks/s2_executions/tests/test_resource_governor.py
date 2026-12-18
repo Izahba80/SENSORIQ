@@ -661,9 +661,8 @@ def test_context_manager_preserves_body_exception_when_release_fails(
 
     monkeypatch.setattr(governor, "_release", fail_release)
 
-    with pytest.raises(ValueError, match="body failed") as captured:
-        with lease:
-            raise ValueError("body failed")
+    with pytest.raises(ValueError, match="body failed") as captured, lease:
+        raise ValueError("body failed")
 
     assert any("release failed" in note for note in getattr(captured.value, "__notes__", []))
     assert lease._released is False
@@ -680,8 +679,7 @@ def test_context_manager_propagates_release_error_without_body_exception(
 
     monkeypatch.setattr(governor, "_release", fail_release)
 
-    with pytest.raises(RuntimeError, match="release failed"):
-        with lease:
-            pass
+    with pytest.raises(RuntimeError, match="release failed"), lease:
+        pass
 
     assert lease._released is False
