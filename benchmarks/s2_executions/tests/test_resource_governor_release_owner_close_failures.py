@@ -3,7 +3,6 @@
 import sqlite3
 
 import pytest
-
 from benchmarks.s2_executions import resource_governor
 
 
