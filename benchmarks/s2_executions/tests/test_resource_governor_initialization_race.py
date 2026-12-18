@@ -63,9 +63,7 @@ def test_concurrent_initialization_adds_owner_id_once(
 
     verify = original_connect(database)
     try:
-        columns = [
-            row[1] for row in verify.execute("PRAGMA table_info(resource_reservation)")
-        ]
+        columns = [row[1] for row in verify.execute("PRAGMA table_info(resource_reservation)")]
     finally:
         verify.close()
 
