@@ -297,7 +297,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 ).fetchone()
                 config_sql = "" if config_sql_row is None else (config_sql_row[0] or "")
                 if re.search(
-                    r"\\bCHECK\\s*\\(\\s*singleton\\s*=\\s*1\\s*\\)",
+                    r"\bCHECK\s*\(\s*singleton\s*=\s*1\s*\)",
                     _mask_sql_comments(config_sql),
                     flags=re.IGNORECASE,
                 ) is None:
@@ -758,32 +758,3 @@ class SQLiteResourceGovernor(ResourceGovernor):
             active_error = sys.exception()
             try:
                 conn.close()
-            except BaseException as close_error:
-                if active_error is not None:
-                    active_error.add_note(
-                        "Échec de fermeture de la connexion après l'erreur "
-                        f"de libération : {close_error!r}"
-                    )
-                else:
-                    raise
-        lease._released = True
-
-    def release_owner(self, owner_id: str) -> int:
-        """Libère les réservations uniquement après confirmation de mort du processus."""
-        if not isinstance(owner_id, str) or not owner_id:
-            raise ValueError("owner_id doit être une chaîne non vide")
-        conn = self._connect(timeout=10.0)
-        try:
-            cursor = conn.execute(
-                "DELETE FROM resource_reservation WHERE owner_id = ?", (owner_id,)
-            )
-            return cursor.rowcount
-        finally:
-            active_error = sys.exception()
-            try:
-                conn.close()
-            except BaseException as close_error:
-                if active_error is not None:
-                    active_error.add_note(
-                        "Échec de fermeture de la connexion après l'erreur "
-                        f"de nettoyage du propriétaire : {close_error!r}"
