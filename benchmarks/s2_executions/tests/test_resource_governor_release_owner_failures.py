@@ -14,40 +14,70 @@ from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 def test_release_owner_preserves_reservations_when_delete_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    governor = SQLiteResourceGovernor(tmp_path / "owner-delete-failure.db", 10_000)
+    database = tmp_path / "owner-delete-failure.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
     governor.acquire(1_000, owner_id="worker-delete")
+    governor.acquire(2_000, owner_id="worker-delete")
+    governor.acquire(500, owner_id="worker-other")
+
+    setup = sqlite3.connect(database)
+    try:
+        setup.execute(
+            """
+            CREATE TRIGGER fail_owner_reservation_delete
+            BEFORE DELETE ON resource_reservation
+            WHEN OLD.owner_id = 'worker-delete'
+            BEGIN
+                SELECT RAISE(ABORT, 'injected DELETE failure');
+            END
+            """
+        )
+        setup.commit()
+    finally:
+        setup.close()
+
     original_connect = governor._connect
     connections: list[Any] = []
 
-    class DeleteFailingConnection:
+    class TrackingConnection:
         def __init__(self, connection: sqlite3.Connection) -> None:
             self.connection = connection
             self.closed = False
 
         def execute(self, statement: str, parameters: tuple = ()) -> sqlite3.Cursor:
-            if statement.lstrip().upper().startswith("DELETE FROM RESOURCE_RESERVATION"):
-                raise sqlite3.OperationalError("injected DELETE failure")
             return self.connection.execute(statement, parameters)
 
         def close(self) -> None:
             self.closed = True
             self.connection.close()
 
-    def connect(*, timeout: float) -> DeleteFailingConnection:
-        connection = DeleteFailingConnection(original_connect(timeout=timeout))
+    def connect(*, timeout: float) -> TrackingConnection:
+        connection = TrackingConnection(original_connect(timeout=timeout))
         connections.append(connection)
         return connection
 
     monkeypatch.setattr(governor, "_connect", connect)
 
-    with pytest.raises(sqlite3.OperationalError, match="injected DELETE failure"):
+    with pytest.raises(sqlite3.IntegrityError, match="injected DELETE failure"):
         governor.release_owner("worker-delete")
 
     assert len(connections) == 1
     assert connections[0].closed is True
-    assert governor.snapshot()["reserved_bytes"] == 1_000
+    assert governor.snapshot()["reserved_bytes"] == 3_500
 
+    verification = sqlite3.connect(database)
+    try:
+        rows = verification.execute(
+            "SELECT owner_id, estimated_bytes FROM resource_reservation ORDER BY owner_id, estimated_bytes"
+        ).fetchall()
+    finally:
+        verification.close()
 
+    assert rows == [
+        ("worker-delete", 1_000),
+        ("worker-delete", 2_000),
+        ("worker-other", 500),
+    ]
 def test_release_owner_is_idempotent_when_close_fails_after_delete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
