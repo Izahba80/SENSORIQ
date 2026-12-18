@@ -573,7 +573,7 @@ def test_sqlite_migration_rejects_custom_schema_objects_without_data_loss(
     ).fetchall()
     conn.close()
 
-    with pytest.raises(RuntimeError, match="index ou trigger personnalisé"):
+    with pytest.raises(RuntimeError, match="index, contrainte UNIQUE ou trigger personnalisé"):
         SQLiteResourceGovernor(database, 10_000)
 
     conn = sqlite3.connect(database)
