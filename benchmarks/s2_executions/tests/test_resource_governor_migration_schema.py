@@ -281,9 +281,7 @@ def test_sqlite_migration_rejects_unpreserved_table_options_without_data_loss(
     before_sql = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
     ).fetchone()[0]
-    before_table_options = conn.execute(
-        "PRAGMA table_list(resource_reservation)"
-    ).fetchall()
+    before_table_options = conn.execute("PRAGMA table_list(resource_reservation)").fetchall()
     before_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
     conn.close()
 
@@ -295,9 +293,7 @@ def test_sqlite_migration_rejects_unpreserved_table_options_without_data_loss(
         after_sql = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()[0]
-        after_table_options = conn.execute(
-            "PRAGMA table_list(resource_reservation)"
-        ).fetchall()
+        after_table_options = conn.execute("PRAGMA table_list(resource_reservation)").fetchall()
         after_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
     finally:
         conn.close()
