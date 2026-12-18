@@ -173,6 +173,7 @@ def test_sqlite_migration_ignores_check_text_inside_sql_comments(
     assert "CHECK (estimated_bytes >= 0)" in migrated_sql  # noqa: S101
     assert "CHECK (heavy IN (0, 1))" in migrated_sql  # noqa: S101
 
+
 def test_sqlite_migration_rejects_primary_key_replace_conflict_without_data_loss(
     tmp_path: Path,
 ) -> None:
