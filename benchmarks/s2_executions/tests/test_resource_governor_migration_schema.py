@@ -343,3 +343,77 @@ def test_sqlite_migration_rejects_primary_key_sort_order_without_data_loss(
     assert after_sql == before_sql  # noqa: S101
     assert after_index == before_index  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
+
+
+def test_sqlite_migration_detects_trigger_created_after_schema_preflight(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database = tmp_path / "legacy-concurrent-trigger.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    setup.commit()
+    before_sql = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
+    setup.close()
+
+    original_connect = sqlite3.connect
+    trigger_injected = False
+
+    class TriggerInjectionConnection(sqlite3.Connection):
+        def execute(self, sql: str, parameters: object = (), /) -> sqlite3.Cursor:
+            nonlocal trigger_injected
+            if sql.strip().upper() == "BEGIN IMMEDIATE" and not trigger_injected:
+                competing = original_connect(database)
+                try:
+                    competing.execute(
+                        "CREATE TRIGGER preserve_audit AFTER DELETE ON resource_reservation "
+                        "BEGIN SELECT 1; END"
+                    )
+                    competing.commit()
+                    trigger_injected = True
+                finally:
+                    competing.close()
+            return super().execute(sql, parameters)
+
+    def connect_with_injection(*args: object, **kwargs: object) -> sqlite3.Connection:
+        kwargs["factory"] = TriggerInjectionConnection
+        return original_connect(*args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", connect_with_injection)
+
+    with pytest.raises(RuntimeError, match="trigger personnalisé"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    assert trigger_injected  # noqa: S101
+
+    verify = original_connect(database)
+    try:
+        after_sql = verify.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = verify.execute("SELECT * FROM resource_reservation").fetchall()
+        trigger_sql = verify.execute(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type='trigger' AND name='preserve_audit'"
+        ).fetchone()[0]
+        temporary_table = verify.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type='table' AND name='resource_reservation_v2'"
+        ).fetchone()
+    finally:
+        verify.close()
+
+    assert after_sql == before_sql  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
+    assert trigger_sql is not None  # noqa: S101
+    assert temporary_table is None  # noqa: S101
