@@ -275,6 +275,35 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
             conn.execute("BEGIN IMMEDIATE")
             try:
+                config_columns = conn.execute(
+                    "PRAGMA table_info(resource_governor_config)"
+                ).fetchall()
+                actual_config_schema = [
+                    (row[1], row[2].upper(), row[3], row[5]) for row in config_columns
+                ]
+                expected_config_schema = [
+                    ("singleton", "INTEGER", 0, 1),
+                    ("available_memory_bytes", "INTEGER", 1, 0),
+                    ("budget_bytes", "INTEGER", 1, 0),
+                    ("max_heavy", "INTEGER", 1, 0),
+                ]
+                if actual_config_schema != expected_config_schema:
+                    raise RuntimeError(
+                        "schéma de configuration du gouverneur non pris en charge"
+                    )
+                config_sql_row = conn.execute(
+                    "SELECT sql FROM sqlite_master "
+                    "WHERE type='table' AND name='resource_governor_config'"
+                ).fetchone()
+                config_sql = "" if config_sql_row is None else (config_sql_row[0] or "")
+                if re.search(
+                    r"\\bCHECK\\s*\\(\\s*singleton\\s*=\\s*1\\s*\\)",
+                    _mask_sql_comments(config_sql),
+                    flags=re.IGNORECASE,
+                ) is None:
+                    raise RuntimeError(
+                        "schéma de configuration du gouverneur non pris en charge"
+                    )
                 configurations = conn.execute(
                     "SELECT available_memory_bytes, budget_bytes, max_heavy "
                     "FROM resource_governor_config WHERE singleton = 1"
@@ -758,34 +787,3 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     active_error.add_note(
                         "Échec de fermeture de la connexion après l'erreur "
                         f"de nettoyage du propriétaire : {close_error!r}"
-                    )
-                else:
-                    raise
-
-    def snapshot(self) -> dict[str, int]:
-        conn = self._connect(timeout=10.0)
-        try:
-            reserved, active_heavy = conn.execute(
-                "SELECT COALESCE(SUM(estimated_bytes), 0), "
-                "COALESCE(SUM(heavy), 0) FROM resource_reservation"
-            ).fetchone()
-        finally:
-            active_error = sys.exception()
-            try:
-                conn.close()
-            except BaseException as close_error:
-                if active_error is not None:
-                    active_error.add_note(
-                        "Échec de fermeture de la connexion après l'erreur "
-                        f"de lecture de l'instantané : {close_error!r}"
-                    )
-                else:
-                    raise
-        return {
-            "available_memory_bytes": self.available_memory_bytes,
-            "budget_bytes": self.budget_bytes,
-            "reserved_bytes": reserved,
-            "remaining_bytes": self.budget_bytes - reserved,
-            "active_heavy": active_heavy,
-            "max_heavy": self.max_heavy,
-        }
