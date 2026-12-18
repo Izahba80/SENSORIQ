@@ -141,6 +141,7 @@ def test_sqlite_migration_rejects_noncanonical_column_nullability_without_data_l
     assert after_rows == before_rows  # noqa: S101
     assert after_nullability == before_nullability  # noqa: S101
 
+
 def test_sqlite_migration_ignores_check_text_inside_sql_comments(
     tmp_path: Path,
 ) -> None:
