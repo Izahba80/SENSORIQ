@@ -36,8 +36,7 @@ def test_configuration_initialization_rejects_unsupported_schema_without_data_lo
     )
     setup.commit()
     before_sql = setup.execute(
-        "SELECT sql FROM sqlite_master "
-        "WHERE type='table' AND name='resource_governor_config'"
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
     ).fetchone()[0]
     before_rows = setup.execute(
         "SELECT singleton, available_memory_bytes, budget_bytes, max_heavy "
@@ -51,8 +50,7 @@ def test_configuration_initialization_rejects_unsupported_schema_without_data_lo
     verification = sqlite3.connect(database)
     try:
         after_sql = verification.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='table' AND name='resource_governor_config'"
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
         ).fetchone()[0]
         after_rows = verification.execute(
             "SELECT singleton, available_memory_bytes, budget_bytes, max_heavy "
