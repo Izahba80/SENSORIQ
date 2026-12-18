@@ -623,6 +623,16 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 if not self._is_locked_error(error):
                     raise
                 lock_wait_observed = True
+            except BaseException as admission_error:
+                if conn.in_transaction:
+                    try:
+                        conn.execute("ROLLBACK")
+                    except BaseException as rollback_error:
+                        admission_error.add_note(
+                            "Échec du rollback après l'erreur d'admission : "
+                            f"{rollback_error!r}"
+                        )
+                raise
             finally:
                 try:
                     conn.close()
