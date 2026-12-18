@@ -307,8 +307,29 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : schéma de colonnes non pris en charge"
             )
 
+        primary_key_columns = [item[1] for item in table_info if item[5] > 0]
+        if primary_key_columns != ["lease_id"]:
+            raise RuntimeError(
+                "migration resource_reservation refusée : clé primaire non prise en charge"
+            )
+
         indexes = conn.execute("PRAGMA index_list(resource_reservation)").fetchall()
         non_primary_indexes = [item for item in indexes if item[3] != "pk"]
+        primary_indexes = [item for item in indexes if item[3] == "pk"]
+        for index in primary_indexes:
+            index_name = index[1].replace('"', '""')
+            index_columns = conn.execute(
+                f'PRAGMA index_xinfo("{index_name}")'
+            ).fetchall()
+            if any(
+                item[5] == 1 and (item[4] or "").upper() != "BINARY"
+                for item in index_columns
+            ):
+                raise RuntimeError(
+                    "migration resource_reservation refusée : collation de clé primaire "
+                    "non prise en charge"
+                )
+
         custom_triggers = conn.execute(
             "SELECT name FROM sqlite_master "
             "WHERE type='trigger' AND tbl_name='resource_reservation'"
