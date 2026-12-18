@@ -629,8 +629,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         conn.execute("ROLLBACK")
                     except BaseException as rollback_error:
                         admission_error.add_note(
-                            "Échec du rollback après l'erreur d'admission : "
-                            f"{rollback_error!r}"
+                            f"Échec du rollback après l'erreur d'admission : {rollback_error!r}"
                         )
                 raise
             finally:
