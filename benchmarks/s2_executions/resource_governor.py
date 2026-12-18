@@ -484,7 +484,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
         conn.execute("DROP TABLE resource_reservation")
         conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
-        conn.execute("COMMIT")
+
     def _connect(self, *, timeout: float) -> sqlite3.Connection:
         conn = sqlite3.connect(
             str(self.database_path), timeout=max(0.0, timeout), isolation_level=None
