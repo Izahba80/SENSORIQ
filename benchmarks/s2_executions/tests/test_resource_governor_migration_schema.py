@@ -208,3 +208,52 @@ def test_sqlite_migration_rejects_primary_key_replace_conflict_without_data_loss
 
     assert after_sql == before_sql  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
+
+
+
+def test_sqlite_migration_rejects_foreign_key_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "legacy-foreign-key.db"
+    conn = sqlite3.connect(database)
+    conn.execute(
+        "CREATE TABLE resource_owner ("
+        "owner_id TEXT PRIMARY KEY)"
+    )
+    conn.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT REFERENCES resource_owner(owner_id))"
+    )
+    conn.execute("INSERT INTO resource_owner VALUES ('worker')")
+    conn.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    conn.commit()
+    before_sql = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_foreign_keys = conn.execute(
+        "PRAGMA foreign_key_list(resource_reservation)"
+    ).fetchall()
+    before_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    conn.close()
+
+    with pytest.raises(RuntimeError, match="clé étrangère"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    conn = sqlite3.connect(database)
+    try:
+        after_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_foreign_keys = conn.execute(
+            "PRAGMA foreign_key_list(resource_reservation)"
+        ).fetchall()
+        after_rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        conn.close()
+
+    assert after_sql == before_sql  # noqa: S101
+    assert after_foreign_keys == before_foreign_keys  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
