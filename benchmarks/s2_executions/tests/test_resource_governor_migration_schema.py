@@ -84,6 +84,6 @@ def test_sqlite_migration_rejects_noncanonical_column_type_without_data_loss(
     finally:
         conn.close()
 
-    assert after_sql == before_sql
-    assert after_rows == before_rows
-    assert column_types["estimated_bytes"] == "TEXT"
+    assert after_sql == before_sql  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
+    assert column_types["estimated_bytes"] == "TEXT"  # noqa: S101
