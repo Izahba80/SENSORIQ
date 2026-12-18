@@ -94,3 +94,5 @@ def test_release_owner_is_idempotent_when_close_fails_after_delete(
     assert len(release_connections) == 3
     assert all(connection.closed for connection in release_connections)
     assert governor.snapshot()["reserved_bytes"] == 0
+
+# ruff: noqa: S101, I001  (assert idiomatique ; import du banc isolé)
