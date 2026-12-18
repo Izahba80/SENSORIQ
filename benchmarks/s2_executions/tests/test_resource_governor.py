@@ -250,6 +250,28 @@ def test_release_owner_only_releases_that_workers_reservations(tmp_path: Path) -
     assert governor.release_owner("worker-a") == 0
 
 
+@pytest.mark.parametrize("owner_id", ["", 17, b"worker"])
+def test_sqlite_acquire_rejects_invalid_owner_id(tmp_path: Path, owner_id: object) -> None:
+    governor = SQLiteResourceGovernor(tmp_path / "invalid-owner.db", 10_000)
+
+    with pytest.raises(ValueError, match="owner_id"):
+        governor.acquire(1_000, owner_id=owner_id)  # type: ignore[arg-type]
+
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+@pytest.mark.parametrize("owner_id", ["", None, 17])
+def test_sqlite_release_owner_rejects_invalid_owner_id(
+    tmp_path: Path, owner_id: object
+) -> None:
+    governor = SQLiteResourceGovernor(tmp_path / "invalid-release-owner.db", 10_000)
+
+    with pytest.raises(ValueError, match="owner_id"):
+        governor.release_owner(owner_id)  # type: ignore[arg-type]
+
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
 def test_release_owner_recovers_lease_after_confirmed_process_death(tmp_path: Path) -> None:
     database = tmp_path / "crashed-owner.db"
     governor = SQLiteResourceGovernor(database, 10_000)
