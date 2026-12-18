@@ -164,8 +164,7 @@ def test_sqlite_migration_ignores_check_text_inside_sql_comments(
     try:
         rows = conn.execute("SELECT * FROM resource_reservation").fetchall()
         migrated_sql = conn.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='table' AND name='resource_reservation'"
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()[0]
     finally:
         conn.close()
