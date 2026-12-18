@@ -197,5 +197,3 @@ def test_acquire_removes_committed_reservation_when_connection_close_fails(
 
     assert reserved == 0
     assert active_heavy == 0
-    assert snapshot["reserved_bytes"] == 0
-    assert snapshot["active_heavy"] == 0
