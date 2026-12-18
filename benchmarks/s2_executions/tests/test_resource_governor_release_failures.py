@@ -103,9 +103,7 @@ def test_release_preserves_delete_error_when_connection_close_also_fails(
 
     monkeypatch.setattr(governor, "_connect", connect)
 
-    with pytest.raises(
-        sqlite3.IntegrityError, match="injected release delete failure"
-    ) as captured:
+    with pytest.raises(sqlite3.IntegrityError, match="injected release delete failure") as captured:
         lease.release()
 
     if len(connections) != 1 or not connections[0].closed:
