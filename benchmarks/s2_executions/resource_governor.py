@@ -491,7 +491,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             view_names = {name.casefold() for (name,) in views}
             for (view_name,) in views:
                 try:
-                    # The name comes from sqlite_master and quoted() escapes it as an SQL identifier.
+                    # sqlite_master supplies the name; quoted() escapes it as an identifier.
                     conn.execute(f"EXPLAIN SELECT * FROM {quoted(view_name)}").fetchall()  # noqa: S608
                 except sqlite3.Error as error:
                     raise RuntimeError(
