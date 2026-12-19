@@ -443,15 +443,14 @@ class SQLiteResourceGovernor(ResourceGovernor):
             flags=re.IGNORECASE,
         )
         if legacy_check is None:
-            expected_current_checks = {"estimated_bytes>=0", "heavyin(0,1)"}
-            if len(check_expressions) != 2 or set(check_expressions) != expected_current_checks:
+            expected_checks = {"estimated_bytes>=0", "heavyin(0,1)"}
+        else:
+            expected_checks = {"estimated_bytes>0", "heavyin(0,1)"}
+        if len(check_expressions) != 2 or set(check_expressions) != expected_checks:
+            if legacy_check is None:
                 raise RuntimeError(
                     "schéma resource_reservation non pris en charge : contraintes CHECK invalides"
                 )
-            return
-
-        expected_checks = {"estimated_bytes>0", "heavyin(0,1)"}
-        if len(check_expressions) != 2 or set(check_expressions) != expected_checks:
             raise RuntimeError(
                 "migration resource_reservation refusée : contrainte CHECK personnalisée"
             )
@@ -559,6 +558,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : index, contrainte UNIQUE "
                 "ou trigger personnalisé détecté"
             )
+
+        if legacy_check is None:
+            return
 
         temp_table = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_v2'"
