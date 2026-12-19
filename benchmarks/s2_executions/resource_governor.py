@@ -271,20 +271,36 @@ class ResourceGovernor:
         with self._condition:
             while True:
                 _check_cancelled(cancelled)
+                remaining = None if deadline is None else deadline - time.monotonic()
+                if remaining is not None and remaining <= 0 and timeout != 0:
+                    raise TimeoutError("capacité mémoire indisponible avant le délai")
+
                 if self._reserved_bytes + estimated_bytes <= self.budget_bytes and (
                     not heavy or self._active_heavy < self.max_heavy
                 ):
+                    # Revalider juste avant la réservation pour ne pas admettre
+                    # une demande dont le délai a expiré pendant le contrôle.
+                    if (
+                        deadline is not None
+                        and timeout != 0
+                        and time.monotonic() >= deadline
+                    ):
+                        raise TimeoutError("capacité mémoire indisponible avant le délai")
                     self._reserved_bytes += estimated_bytes
                     if heavy:
                         self._active_heavy += 1
                     return ResourceLease(self, estimated_bytes, heavy)
 
-                remaining = None if deadline is None else deadline - time.monotonic()
                 if remaining is not None and remaining <= 0:
                     raise TimeoutError("capacité mémoire indisponible avant le délai")
-                self._condition.wait(
-                    self.poll_interval if remaining is None else min(self.poll_interval, remaining)
-                )
+
+                if remaining is None:
+                    wait_timeout = self.poll_interval if cancelled is not None else None
+                elif cancelled is None:
+                    wait_timeout = remaining
+                else:
+                    wait_timeout = min(self.poll_interval, remaining)
+                self._condition.wait(wait_timeout)
 
     def _release(self, lease: ResourceLease) -> None:
         with self._condition:

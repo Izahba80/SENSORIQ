@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from benchmarks.s2_executions import resource_governor
 from benchmarks.s2_executions.resource_governor import ResourceGovernor, SQLiteResourceGovernor
 
 
@@ -196,6 +197,52 @@ def test_available_capacity_is_admitted_without_wait_when_timeout_is_zero(
         assert governor.snapshot()["reserved_bytes"] == 1_000
 
     assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_memory_admission_does_not_admit_after_deadline_when_capacity_is_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    governor = ResourceGovernor(10_000, poll_interval=1.0)
+    held = governor.acquire(6_000)
+    now = 100.0
+
+    def monotonic() -> float:
+        return now
+
+    def expire_wait(wait_timeout: float | None = None) -> bool:
+        nonlocal now
+        assert wait_timeout == pytest.approx(0.05)
+        now += wait_timeout
+        held.release()
+        return True
+
+    monkeypatch.setattr(resource_governor.time, "monotonic", monotonic)
+    monkeypatch.setattr(governor._condition, "wait", expire_wait)
+
+    with pytest.raises(TimeoutError, match="avant le délai"):
+        governor.acquire(1, timeout=0.05)
+
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_memory_admission_without_deadline_or_cancellation_waits_for_notification(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    governor = ResourceGovernor(10_000, poll_interval=0.01)
+    held = governor.acquire(6_000)
+    wait_timeouts: list[float | None] = []
+
+    def wake_on_release(wait_timeout: float | None = None) -> bool:
+        wait_timeouts.append(wait_timeout)
+        held.release()
+        return True
+
+    monkeypatch.setattr(governor._condition, "wait", wake_on_release)
+    lease = governor.acquire(1)
+
+    assert wait_timeouts == [None]
+    assert governor.snapshot()["reserved_bytes"] == 1
+    lease.release()
 
 
 def test_sqlite_governor_shares_reservations_across_processes(tmp_path: Path) -> None:
