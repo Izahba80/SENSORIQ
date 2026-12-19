@@ -1,7 +1,9 @@
 """Regression tests for SQLite reservation schema migration."""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import pytest
@@ -615,3 +617,41 @@ def test_sqlite_current_schema_rejects_invalid_storage_class_without_data_loss(
 
     assert after_schema == before_schema  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
+
+
+
+def test_concurrent_initialization_adds_owner_id_once(tmp_path: Path) -> None:
+    database = tmp_path / "concurrent-owner-id-initialization.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)))"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('existing-lease', 256, 1)")
+    setup.commit()
+    setup.close()
+
+    start = Barrier(2)
+
+    def initialize() -> SQLiteResourceGovernor:
+        start.wait(timeout=5)
+        return SQLiteResourceGovernor(database, 10_000)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(initialize) for _ in range(2)]
+        for future in futures:
+            future.result(timeout=15)
+
+    verification = sqlite3.connect(database)
+    try:
+        columns = [
+            row[1] for row in verification.execute("PRAGMA table_info(resource_reservation)")
+        ]
+        rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        verification.close()
+
+    assert columns.count("owner_id") == 1  # noqa: S101
+    assert rows == [("existing-lease", 256, 1, None)]  # noqa: S101
