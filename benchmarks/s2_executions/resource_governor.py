@@ -384,6 +384,16 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchone()
         sql = "" if row is None else (row[0] or "")
         sql_without_comments = _mask_sql_comments(sql)
+        nondefault_collation = re.search(
+            r"\bCOLLATE\s+(?!BINARY\b)[A-Za-z_][A-Za-z_0-9]*",
+            sql_without_comments,
+            flags=re.IGNORECASE,
+        )
+        if nondefault_collation is not None:
+            raise RuntimeError(
+                "schéma resource_reservation non pris en charge : "
+                "collation de colonne non prise en charge"
+            )
         custom_triggers = conn.execute(
             "SELECT name FROM sqlite_master "
             "WHERE type='trigger' AND tbl_name='resource_reservation'"
