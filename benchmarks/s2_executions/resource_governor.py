@@ -633,17 +633,23 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "ou trigger personnalisé détecté"
             )
 
-        owner_storage_check = (
-            " OR (owner_id IS NOT NULL AND typeof(owner_id) != 'text')"
-            if "owner_id" in columns
-            else ""
-        )
-        invalid_storage = conn.execute(
-            "SELECT 1 FROM resource_reservation WHERE "
-            "typeof(lease_id) != 'text' "
-            "OR typeof(estimated_bytes) != 'integer' "
-            "OR typeof(heavy) != 'integer'" + owner_storage_check + " LIMIT 1"
-        ).fetchone()
+        if "owner_id" in columns:
+            invalid_storage = conn.execute(
+                "SELECT 1 FROM resource_reservation WHERE "
+                "typeof(lease_id) != 'text' "
+                "OR typeof(estimated_bytes) != 'integer' "
+                "OR typeof(heavy) != 'integer' "
+                "OR (owner_id IS NOT NULL AND typeof(owner_id) != 'text') "
+                "LIMIT 1"
+            ).fetchone()
+        else:
+            invalid_storage = conn.execute(
+                "SELECT 1 FROM resource_reservation WHERE "
+                "typeof(lease_id) != 'text' "
+                "OR typeof(estimated_bytes) != 'integer' "
+                "OR typeof(heavy) != 'integer' "
+                "LIMIT 1"
+            ).fetchone()
         if invalid_storage is not None:
             raise RuntimeError(
                 "schéma resource_reservation non pris en charge : "
