@@ -23,12 +23,16 @@ def test_sqlite_admission_timeout_includes_slow_sql_operations(
 
         def execute(self, statement: str, parameters: tuple = ()) -> Any:
             is_slow_operation = (
-                slow_operation == "capacity_query"
-                and statement.startswith("SELECT COALESCE(SUM(estimated_bytes)")
-            ) or (
-                slow_operation == "insert"
-                and statement.startswith("INSERT INTO resource_reservation")
-            ) or (slow_operation == "commit" and statement == "COMMIT")
+                (
+                    slow_operation == "capacity_query"
+                    and statement.startswith("SELECT COALESCE(SUM(estimated_bytes)")
+                )
+                or (
+                    slow_operation == "insert"
+                    and statement.startswith("INSERT INTO resource_reservation")
+                )
+                or (slow_operation == "commit" and statement == "COMMIT")
+            )
             if is_slow_operation:
                 time.sleep(0.05)
             return self._connection.execute(statement, parameters)
