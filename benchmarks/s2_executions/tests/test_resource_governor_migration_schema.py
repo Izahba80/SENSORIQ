@@ -573,4 +573,3 @@ def test_sqlite_migration_rejects_nondefault_owner_collation_without_data_loss(
 
     assert after_schema == before_schema  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
-
