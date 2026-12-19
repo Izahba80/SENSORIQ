@@ -5,9 +5,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
+import pytest
 
 
 def test_sqlite_admission_timeout_includes_slow_capacity_query(
@@ -38,4 +37,5 @@ def test_sqlite_admission_timeout_includes_slow_capacity_query(
         governor.acquire(1_000, timeout=0.01)
 
     monkeypatch.setattr(governor, "_connect", original_connect)
-    assert governor.snapshot()["reserved_bytes"] == 0
+    if governor.snapshot()["reserved_bytes"] != 0:
+        pytest.fail("Une réservation subsiste après le timeout d'admission.")
