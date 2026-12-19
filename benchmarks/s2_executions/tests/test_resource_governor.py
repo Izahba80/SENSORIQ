@@ -160,9 +160,9 @@ def test_sqlite_governor_shares_heavy_limit_between_independent_clients(tmp_path
         assert second_client.snapshot()["active_heavy"] == 2
     finally:
         release_third.set()
+        thread.join(timeout=2)
         first.release()
         second.release()
-        thread.join(timeout=2)
 
     assert not thread.is_alive()
     assert first_client.snapshot()["reserved_bytes"] == 0
