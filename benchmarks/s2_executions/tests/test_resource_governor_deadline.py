@@ -5,8 +5,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 import pytest
+
+from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 
 def test_sqlite_admission_timeout_includes_slow_capacity_query(
