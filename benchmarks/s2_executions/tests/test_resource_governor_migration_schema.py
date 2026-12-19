@@ -539,12 +539,13 @@ def test_sqlite_current_schema_rejects_non_integer_memory_column_without_data_lo
     assert after_rows == before_rows  # noqa: S101
 
 
-@pytest.mark.parametrize("collation", ['"NOCASE"', "`NOCASE`", "[NOCASE]"])
+@pytest.mark.parametrize("collation", ['"NOCASE"', "`NOCASE`", "[NOCASE]", "Ω"])
 def test_sqlite_migration_rejects_nondefault_owner_collation_without_data_loss(
     tmp_path: Path, collation: str
 ) -> None:
     database = tmp_path / "legacy-owner-collation.db"
     setup = sqlite3.connect(database)
+    setup.create_collation("Ω", lambda left, right: (left > right) - (left < right))
     setup.execute(
         "CREATE TABLE resource_reservation ("
         "lease_id TEXT PRIMARY KEY, "
