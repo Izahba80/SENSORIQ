@@ -581,8 +581,6 @@ def test_sqlite_migration_rejects_nondefault_owner_collation_without_data_loss(
 def test_sqlite_current_schema_rejects_invalid_storage_class_without_data_loss(
     tmp_path: Path, estimated_bytes: object
 ) -> None:
-    import sqlite3
-
     database = tmp_path / "invalid-storage-class.db"
     setup = sqlite3.connect(database)
     setup.execute(
@@ -615,5 +613,5 @@ def test_sqlite_current_schema_rejects_invalid_storage_class_without_data_loss(
     finally:
         verification.close()
 
-    assert after_schema == before_schema
-    assert after_rows == before_rows
+    assert after_schema == before_schema  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
