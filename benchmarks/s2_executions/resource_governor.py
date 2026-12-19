@@ -734,6 +734,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
             raise ValueError("aucune exécution lourde n'est autorisée")
 
         deadline = None if timeout is None else time.monotonic() + timeout
+
+        def check_deadline() -> None:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("délai global d'admission SQLite dépassé")
+
         lease_id = uuid.uuid4().hex
         lock_wait_observed = False
         first_attempt = True
@@ -755,10 +760,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
             cancellation_check_active = False
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                check_deadline()
                 reserved, active_heavy = conn.execute(
                     "SELECT COALESCE(SUM(estimated_bytes), 0), "
                     "COALESCE(SUM(heavy), 0) FROM resource_reservation"
                 ).fetchone()
+                check_deadline()
                 if reserved + estimated_bytes <= self.budget_bytes and (
                     not heavy or active_heavy < self.max_heavy
                 ):
@@ -767,6 +774,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
                         (lease_id, estimated_bytes, int(heavy), owner_id),
                     )
+                    check_deadline()
                     cancellation_check_active = True
                     _check_cancelled(cancelled)
                     cancellation_check_active = False
@@ -779,6 +787,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         commit_outcome_ambiguous = not conn.in_transaction
                         raise
                     committed = True
+                    check_deadline()
                     lease = ResourceLease(self, estimated_bytes, heavy)
                     lease._lease_id = lease_id
                     return lease
