@@ -539,7 +539,7 @@ def test_sqlite_current_schema_rejects_non_integer_memory_column_without_data_lo
     assert after_rows == before_rows  # noqa: S101
 
 
-@pytest.mark.parametrize("collation", ['"NOCASE"', "`NOCASE`", "[NOCASE]", "Ω"])
+@pytest.mark.parametrize("collation", ['"NOCASE"', "`NOCASE`", "[NOCASE]", "'NOCASE'", "Ω"])
 def test_sqlite_migration_rejects_nondefault_owner_collation_without_data_loss(
     tmp_path: Path, collation: str
 ) -> None:
