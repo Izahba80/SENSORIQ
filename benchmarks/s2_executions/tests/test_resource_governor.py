@@ -423,6 +423,44 @@ def test_sqlite_preserves_operational_error_from_cancellation_callback(tmp_path:
     assert governor.snapshot()["reserved_bytes"] == 0
 
 
+def test_sqlite_preserves_database_error_when_cancellation_is_requested(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    governor = SQLiteResourceGovernor(tmp_path / "database-error.db", 10_000)
+    original_connect = governor._connect
+    checks = 0
+
+    class FailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def execute(self, statement: str, parameters: tuple = ()) -> Any:
+            if statement.startswith("SELECT COALESCE(SUM(estimated_bytes)"):
+                raise sqlite3.OperationalError("disk I/O error")
+            return self._connection.execute(statement, parameters)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._connection, name)
+
+    def connect(*, timeout: float) -> FailingConnection:
+        return FailingConnection(original_connect(timeout=timeout))
+
+    def cancelled() -> bool:
+        nonlocal checks
+        checks += 1
+        return checks == 2
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
+        governor.acquire(1_000, cancelled=cancelled)
+
+    assert checks == 1
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
 def test_sqlite_busy_lock_wait_is_bounded_by_admission_timeout(tmp_path: Path) -> None:
     import sqlite3
     import time
