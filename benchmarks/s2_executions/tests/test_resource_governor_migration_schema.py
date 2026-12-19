@@ -714,9 +714,7 @@ def test_sqlite_migration_rejects_inbound_foreign_key_without_data_loss(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_ref'"
         ).fetchone()[0]
         child_fk = verification.execute("PRAGMA foreign_key_list(audit_ref)").fetchall()
-        reservation_rows = verification.execute(
-            "SELECT * FROM resource_reservation"
-        ).fetchall()
+        reservation_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
         child_rows = verification.execute("SELECT * FROM audit_ref").fetchall()
     finally:
         verification.close()

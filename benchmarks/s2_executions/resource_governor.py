@@ -63,7 +63,6 @@ def _mask_sql_comments(sql: str) -> str:
     return "".join(characters)
 
 
-
 def _mask_sql_quoted_regions(sql: str) -> str:
     """Masque les chaînes et identifiants cités sans modifier les positions."""
     characters = list(sql)
@@ -88,6 +87,7 @@ def _mask_sql_quoted_regions(sql: str) -> str:
             if characters[index] not in "\r\n":
                 characters[index] = " "
     return "".join(characters)
+
 
 def _read_sql_identifier(sql: str, position: int) -> tuple[str, int, bool] | None:
     """Lit un identifiant SQL simple ou cité à une position donnée."""
@@ -487,9 +487,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
         conn.set_authorizer(authorize)
         try:
-            views = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'view'"
-            ).fetchall()
+            views = conn.execute("SELECT name FROM sqlite_master WHERE type = 'view'").fetchall()
             view_names = {name.casefold() for (name,) in views}
             for (view_name,) in views:
                 try:
@@ -504,9 +502,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "SELECT DISTINCT tbl_name FROM sqlite_master WHERE type = 'trigger'"
             ).fetchall()
             for (table_name,) in trigger_tables:
-                columns = conn.execute(
-                    f"PRAGMA table_xinfo({quoted(table_name)})"
-                ).fetchall()
+                columns = conn.execute(f"PRAGMA table_xinfo({quoted(table_name)})").fetchall()
                 writable_columns = [row[1] for row in columns if row[6] == 0]
                 if not writable_columns:
                     raise RuntimeError(
@@ -792,9 +788,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchall()
         for (external_table_name,) in external_tables:
             quoted_table = '"' + external_table_name.replace('"', '""') + '"'
-            foreign_keys = conn.execute(
-                f"PRAGMA foreign_key_list({quoted_table})"
-            ).fetchall()
+            foreign_keys = conn.execute(f"PRAGMA foreign_key_list({quoted_table})").fetchall()
             if any(
                 str(foreign_key[2]).casefold() == "resource_reservation"
                 for foreign_key in foreign_keys
@@ -803,16 +797,14 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if reservation_references:
             raise RuntimeError(
                 "migration resource_reservation refusée : "
-                "clé étrangère entrante détectée dans "
-                + ", ".join(sorted(reservation_references))
+                "clé étrangère entrante détectée dans " + ", ".join(sorted(reservation_references))
             )
 
         external_dependencies = SQLiteResourceGovernor._external_reservation_dependencies(conn)
         if external_dependencies:
             raise RuntimeError(
                 "migration resource_reservation refusée : "
-                "dépendance externe détectée dans "
-                + ", ".join(external_dependencies)
+                "dépendance externe détectée dans " + ", ".join(external_dependencies)
             )
 
         temp_table = conn.execute(
