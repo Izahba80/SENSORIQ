@@ -969,3 +969,148 @@ def test_context_manager_propagates_release_error_without_body_exception(
         pass
 
     assert lease._released is False
+
+
+def test_sqlite_cleans_reservation_when_commit_acknowledgement_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A committed reservation is removed if COMMIT reports an ambiguous failure."""
+    import sqlite3
+
+    database = tmp_path / "ambiguous-commit.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+
+    class LostCommitAcknowledgement:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def execute(self, statement: str, parameters: tuple = ()) -> Any:
+            cursor = self._connection.execute(statement, parameters)
+            if statement.strip().upper() == "COMMIT":
+                raise sqlite3.OperationalError("commit acknowledgement lost")
+            return cursor
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._connection, name)
+
+    def connect(*, timeout: float) -> LostCommitAcknowledgement:
+        return LostCommitAcknowledgement(original_connect(timeout=timeout))
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(sqlite3.OperationalError, match="commit acknowledgement lost"):
+        governor.acquire(1_000, owner_id="worker-ambiguous")
+
+    assert governor.snapshot()["reserved_bytes"] == 0
+    assert governor.release_owner("worker-ambiguous") == 0
+
+
+def test_sqlite_failed_post_commit_cleanup_preserves_error_and_owner_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed emergency DELETE is reported and remains recoverable by owner."""
+    import sqlite3
+
+    database = tmp_path / "failed-emergency-cleanup.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    original_connect = governor._connect
+    now = 100.0
+    connect_calls = 0
+
+    def monotonic() -> float:
+        return now
+
+    class AdmissionConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def execute(self, statement: str, parameters: tuple = ()) -> Any:
+            nonlocal now
+            cursor = self._connection.execute(statement, parameters)
+            if statement.strip().upper() == "COMMIT":
+                now = 101.0
+            return cursor
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._connection, name)
+
+    class FailedCleanupConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def execute(self, statement: str, parameters: tuple = ()) -> Any:
+            if statement.strip().upper().startswith("DELETE FROM RESOURCE_RESERVATION"):
+                raise sqlite3.OperationalError("emergency cleanup failed")
+            return self._connection.execute(statement, parameters)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._connection, name)
+
+    def connect(*, timeout: float) -> Any:
+        nonlocal connect_calls
+        connect_calls += 1
+        connection = original_connect(timeout=timeout)
+        if connect_calls == 1:
+            return AdmissionConnection(connection)
+        if connect_calls == 2:
+            return FailedCleanupConnection(connection)
+        return connection
+
+    monkeypatch.setattr(resource_governor.time, "monotonic", monotonic)
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(TimeoutError, match="délai global d'admission SQLite dépassé") as captured:
+        governor.acquire(1_000, timeout=1.0, owner_id="worker-needs-recovery")
+
+    assert any(
+        "emergency cleanup failed" in note
+        for note in getattr(captured.value, "__notes__", [])
+    )
+    assert governor.snapshot()["reserved_bytes"] == 1_000
+    assert governor.release_owner("worker-needs-recovery") == 1
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_release_remains_retryable_when_connection_close_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    governor = SQLiteResourceGovernor(tmp_path / "release-close-error.db", 10_000)
+    lease = governor.acquire(1_000)
+    original_connect = governor._connect
+    close_calls = 0
+
+    class CloseFailsOnce:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def close(self) -> None:
+            nonlocal close_calls
+            self._connection.close()
+            close_calls += 1
+            if close_calls == 1:
+                raise sqlite3.OperationalError("connection close failed")
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._connection, name)
+
+    def connect(*, timeout: float) -> Any:
+        connection = original_connect(timeout=timeout)
+        if close_calls == 0:
+            return CloseFailsOnce(connection)
+        return connection
+
+    monkeypatch.setattr(governor, "_connect", connect)
+
+    with pytest.raises(sqlite3.OperationalError, match="connection close failed"):
+        lease.release()
+
+    assert lease._released is False
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+    lease.release()
+
+    assert lease._released is True
+    assert governor.snapshot()["reserved_bytes"] == 0
