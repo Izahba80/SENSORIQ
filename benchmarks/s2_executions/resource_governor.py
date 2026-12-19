@@ -85,7 +85,7 @@ def _read_sql_identifier(sql: str, position: int) -> tuple[str, int, bool] | Non
             position += 1
         return None
 
-    match = re.match(r"[A-Za-z_][A-Za-z_0-9]*", sql[position:])
+    match = re.match(r"[^\\W\\d]\\w*", sql[position:], flags=re.UNICODE)
     if match is None:
         return None
     return match.group(0), position + len(match.group(0)), False
