@@ -437,18 +437,20 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 normalized = normalized[1:-1]
             check_expressions.append(normalized)
 
-
         legacy_check = re.search(
             r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
             sql_without_comments,
             flags=re.IGNORECASE,
         )
         if legacy_check is None:
-            return
-        if legacy_check is None:
             expected_current_checks = {"estimated_bytes>=0", "heavyin(0,1)"}
-            if len(check_expressions) != 2 or set(check_expressions) != expected_current_checks:
-                raise RuntimeError("schéma resource_reservation non pris en charge : contraintes CHECK invalides")
+            if (
+                len(check_expressions) != 2
+                or set(check_expressions) != expected_current_checks
+            ):
+                raise RuntimeError(
+                    "schéma resource_reservation non pris en charge : contraintes CHECK invalides"
+                )
             return
 
         expected_checks = {"estimated_bytes>0", "heavyin(0,1)"}
