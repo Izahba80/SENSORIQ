@@ -523,7 +523,7 @@ def test_sqlite_current_schema_rejects_non_integer_memory_column_without_data_lo
     before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
     setup.close()
 
-    with pytest.raises(RuntimeError, match="schéma resource_reservation"):
+    with pytest.raises(RuntimeError, match="type de colonne non pris en charge"):
         SQLiteResourceGovernor(database, 10_000)
 
     verification = sqlite3.connect(database)
