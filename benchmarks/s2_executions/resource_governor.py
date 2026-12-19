@@ -396,42 +396,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "index, contrainte UNIQUE ou trigger personnalisé détecté"
             )
 
-        legacy_check = re.search(
-            r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
-            sql_without_comments,
-            flags=re.IGNORECASE,
-        )
-        if legacy_check is None:
-            return
-
-        table_options = conn.execute("PRAGMA table_list(resource_reservation)").fetchone()
-        if table_options is not None and table_options[4]:
-            raise RuntimeError(
-                "migration resource_reservation refusée : option WITHOUT ROWID non prise en charge"
-            )
-        if table_options is not None and table_options[5]:
-            raise RuntimeError(
-                "migration resource_reservation refusée : option STRICT non prise en charge"
-            )
-
-        foreign_keys = conn.execute("PRAGMA foreign_key_list(resource_reservation)").fetchall()
-        if foreign_keys:
-            raise RuntimeError(
-                "migration resource_reservation refusée : clé étrangère non prise en charge"
-            )
-
-        primary_key_conflict = re.search(
-            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
-            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
-            sql_without_comments,
-            flags=re.IGNORECASE,
-        )
-        if primary_key_conflict is not None:
-            raise RuntimeError(
-                "migration resource_reservation refusée : "
-                "politique de conflit de clé primaire non prise en charge"
-            )
-
         # SQLite n'expose pas les contraintes CHECK via PRAGMA. Extraire leurs
         # expressions pour s'assurer que la reconstruction ne supprime aucune
         # règle personnalisée portée par l'ancienne table.
@@ -473,11 +437,55 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 normalized = normalized[1:-1]
             check_expressions.append(normalized)
 
+
+        legacy_check = re.search(
+            r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
+            sql_without_comments,
+            flags=re.IGNORECASE,
+        )
+        if legacy_check is None:
+            return
+        if legacy_check is None:
+            expected_current_checks = {"estimated_bytes>=0", "heavyin(0,1)"}
+            if len(check_expressions) != 2 or set(check_expressions) != expected_current_checks:
+                raise RuntimeError("schéma resource_reservation non pris en charge : contraintes CHECK invalides")
+            return
+
         expected_checks = {"estimated_bytes>0", "heavyin(0,1)"}
         if len(check_expressions) != 2 or set(check_expressions) != expected_checks:
             raise RuntimeError(
                 "migration resource_reservation refusée : contrainte CHECK personnalisée"
             )
+
+        table_options = conn.execute("PRAGMA table_list(resource_reservation)").fetchone()
+        if table_options is not None and table_options[4]:
+            raise RuntimeError(
+                "migration resource_reservation refusée : option WITHOUT ROWID non prise en charge"
+            )
+        if table_options is not None and table_options[5]:
+            raise RuntimeError(
+                "migration resource_reservation refusée : option STRICT non prise en charge"
+            )
+
+        foreign_keys = conn.execute("PRAGMA foreign_key_list(resource_reservation)").fetchall()
+        if foreign_keys:
+            raise RuntimeError(
+                "migration resource_reservation refusée : clé étrangère non prise en charge"
+            )
+
+        primary_key_conflict = re.search(
+            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
+            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
+            sql_without_comments,
+            flags=re.IGNORECASE,
+        )
+        if primary_key_conflict is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "politique de conflit de clé primaire non prise en charge"
+            )
+
+
 
         table_info = conn.execute("PRAGMA table_info(resource_reservation)").fetchall()
         table_xinfo = conn.execute("PRAGMA table_xinfo(resource_reservation)").fetchall()
