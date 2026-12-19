@@ -444,10 +444,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         )
         if legacy_check is None:
             expected_current_checks = {"estimated_bytes>=0", "heavyin(0,1)"}
-            if (
-                len(check_expressions) != 2
-                or set(check_expressions) != expected_current_checks
-            ):
+            if len(check_expressions) != 2 or set(check_expressions) != expected_current_checks:
                 raise RuntimeError(
                     "schéma resource_reservation non pris en charge : contraintes CHECK invalides"
                 )
@@ -486,8 +483,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : "
                 "politique de conflit de clé primaire non prise en charge"
             )
-
-
 
         table_info = conn.execute("PRAGMA table_info(resource_reservation)").fetchall()
         table_xinfo = conn.execute("PRAGMA table_xinfo(resource_reservation)").fetchall()
