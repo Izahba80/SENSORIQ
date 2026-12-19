@@ -466,6 +466,7 @@ def test_sqlite_current_schema_rejects_custom_trigger_without_data_loss(
     if actual_state != expected_state:
         raise AssertionError
 
+
 def test_sqlite_current_schema_rejects_missing_nonnegative_check_without_data_loss(
     tmp_path: Path,
 ) -> None:
