@@ -538,6 +538,7 @@ def test_sqlite_current_schema_rejects_non_integer_memory_column_without_data_lo
     assert after_schema == before_schema  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
 
+
 def test_sqlite_migration_rejects_nondefault_owner_collation_without_data_loss(
     tmp_path: Path,
 ) -> None:
