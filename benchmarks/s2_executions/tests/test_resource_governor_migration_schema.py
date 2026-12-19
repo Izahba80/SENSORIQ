@@ -619,7 +619,6 @@ def test_sqlite_current_schema_rejects_invalid_storage_class_without_data_loss(
     assert after_rows == before_rows  # noqa: S101
 
 
-
 def test_concurrent_initialization_adds_owner_id_once(tmp_path: Path) -> None:
     database = tmp_path / "concurrent-owner-id-initialization.db"
     setup = sqlite3.connect(database)
