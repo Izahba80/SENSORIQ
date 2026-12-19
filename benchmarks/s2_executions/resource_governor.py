@@ -247,8 +247,7 @@ class ResourceGovernor:
 
         self.available_memory_bytes = available_memory_bytes
         self.budget_bytes = int(available_memory_bytes * budget_fraction)
-        self.max_heavy = max_heavy
-        self.poll_interval = float(poll_interval)
+        self.max_heavy = max_heavy        self.poll_interval = float(poll_interval)
         self._reserved_bytes = 0
         self._active_heavy = 0
         self._condition = threading.Condition()
@@ -280,11 +279,7 @@ class ResourceGovernor:
                 ):
                     # Revalider juste avant la réservation pour ne pas admettre
                     # une demande dont le délai a expiré pendant le contrôle.
-                    if (
-                        deadline is not None
-                        and timeout != 0
-                        and time.monotonic() >= deadline
-                    ):
+                    if deadline is not None and timeout != 0 and time.monotonic() >= deadline:
                         raise TimeoutError("capacité mémoire indisponible avant le délai")
                     self._reserved_bytes += estimated_bytes
                     if heavy:
@@ -497,7 +492,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
             ):
                 dependencies.add(source_name)
             return sqlite3.SQLITE_OK
-
         def quoted(identifier: str) -> str:
             return '"' + identifier.replace('"', '""') + '"'
 
@@ -747,8 +741,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         indexes = conn.execute("PRAGMA index_list(resource_reservation)").fetchall()
         non_primary_indexes = [item for item in indexes if item[3] != "pk"]
         primary_indexes = [item for item in indexes if item[3] == "pk"]
-        for index in primary_indexes:
-            index_name = index[1].replace('"', '""')
+        for index in primary_indexes:            index_name = index[1].replace('"', '""')
             index_columns = conn.execute(f'PRAGMA index_xinfo("{index_name}")').fetchall()
             if any(item[5] == 1 and item[3] != 0 for item in index_columns):
                 raise RuntimeError(
@@ -997,8 +990,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         admission_error.add_note(
                             f"Échec du rollback après l'erreur d'admission : {rollback_error!r}"
                         )
-                raise
-            finally:
+                raise            finally:
                 active_error = sys.exception()
                 close_error: BaseException | None = None
                 try:
