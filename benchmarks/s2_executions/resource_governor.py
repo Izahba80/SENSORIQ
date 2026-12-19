@@ -63,6 +63,75 @@ def _mask_sql_comments(sql: str) -> str:
     return "".join(characters)
 
 
+def _read_sql_identifier(sql: str, position: int) -> tuple[str, int, bool] | None:
+    """Lit un identifiant SQL simple ou cité à une position donnée."""
+    if position >= len(sql):
+        return None
+
+    opening = sql[position]
+    if opening in {'"', chr(96), "["}:
+        closing = "]" if opening == "[" else opening
+        value: list[str] = []
+        position += 1
+        while position < len(sql):
+            char = sql[position]
+            if char == closing:
+                if opening != "[" and position + 1 < len(sql) and sql[position + 1] == closing:
+                    value.append(closing)
+                    position += 2
+                    continue
+                return "".join(value), position + 1, True
+            value.append(char)
+            position += 1
+        return None
+
+    match = re.match(r"[A-Za-z_][A-Za-z_0-9]*", sql[position:])
+    if match is None:
+        return None
+    return match.group(0), position + len(match.group(0)), False
+
+
+def _has_nondefault_collation(sql: str) -> bool:
+    """Détecte les clauses COLLATE sans confondre mots-clés et identifiants cités."""
+    position = 0
+    while position < len(sql):
+        if sql[position].isspace():
+            position += 1
+            continue
+
+        if sql[position] == "'":
+            position += 1
+            while position < len(sql):
+                if sql[position] == "'":
+                    if position + 1 < len(sql) and sql[position + 1] == "'":
+                        position += 2
+                        continue
+                    position += 1
+                    break
+                position += 1
+            continue
+
+        identifier = _read_sql_identifier(sql, position)
+        if identifier is None:
+            position += 1
+            continue
+
+        value, end, quoted = identifier
+        if not quoted and value.upper() == "COLLATE":
+            next_position = end
+            while next_position < len(sql) and sql[next_position].isspace():
+                next_position += 1
+            collation = _read_sql_identifier(sql, next_position)
+            if collation is not None and collation[0].upper() != "BINARY":
+                return True
+            if collation is not None:
+                position = collation[1]
+                continue
+        position = end
+
+    return False
+
+
 class AdmissionCancelledError(Exception):
     """L'admission a été interrompue à la demande du worker."""
 
@@ -384,12 +453,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchone()
         sql = "" if row is None else (row[0] or "")
         sql_without_comments = _mask_sql_comments(sql)
-        nondefault_collation = re.search(
-            r"\bCOLLATE\s+(?!BINARY\b)[A-Za-z_][A-Za-z_0-9]*",
-            sql_without_comments,
-            flags=re.IGNORECASE,
-        )
-        if nondefault_collation is not None:
+        if _has_nondefault_collation(sql_without_comments):
             raise RuntimeError(
                 "schéma resource_reservation non pris en charge : "
                 "collation de colonne non prise en charge"
