@@ -575,3 +575,47 @@ def test_sqlite_migration_rejects_nondefault_owner_collation_without_data_loss(
 
     assert after_schema == before_schema  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
+
+
+@pytest.mark.parametrize("estimated_bytes", ["not-an-integer", 1.5])
+def test_sqlite_current_schema_rejects_invalid_storage_class_without_data_loss(
+    tmp_path: Path, estimated_bytes: object
+) -> None:
+    import sqlite3
+
+    database = tmp_path / "invalid-storage-class.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute(
+        "INSERT INTO resource_reservation VALUES (?, ?, ?, ?)",
+        ("keep-me", estimated_bytes, 1, "worker"),
+    )
+    setup.commit()
+    before_schema = setup.execute(
+        "SELECT sql FROM sqlite_master "
+        "WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="types de stockage des réservations invalides"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_schema = verification.execute(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        verification.close()
+
+    assert after_schema == before_schema
+    assert after_rows == before_rows
