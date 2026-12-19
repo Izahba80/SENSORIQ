@@ -654,3 +654,276 @@ def test_concurrent_initialization_adds_owner_id_once(tmp_path: Path) -> None:
 
     assert columns.count("owner_id") == 1  # noqa: S101
     assert rows == [("existing-lease", 256, 1, None)]  # noqa: S101
+
+
+@pytest.mark.parametrize(
+    "foreign_keys_enabled",
+    [False, True],
+    ids=["foreign-keys-off", "foreign-keys-on"],
+)
+def test_sqlite_migration_rejects_inbound_foreign_key_without_data_loss(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    foreign_keys_enabled: bool,
+) -> None:
+    database = tmp_path / "legacy-inbound-foreign-key.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute(
+        "CREATE TABLE audit_ref ("
+        "lease_id TEXT REFERENCES resource_reservation(lease_id) ON DELETE CASCADE)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    setup.execute("INSERT INTO audit_ref VALUES ('keep-me')")
+    setup.commit()
+    before_reservation_sql = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_child_sql = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_ref'"
+    ).fetchone()[0]
+    before_child_fk = setup.execute("PRAGMA foreign_key_list(audit_ref)").fetchall()
+    setup.close()
+
+    original_connect = SQLiteResourceGovernor._connect
+
+    def connect_with_foreign_key_setting(
+        governor: SQLiteResourceGovernor, *, timeout: float
+    ) -> sqlite3.Connection:
+        connection = original_connect(governor, timeout=timeout)
+        connection.execute(f"PRAGMA foreign_keys = {int(foreign_keys_enabled)}")
+        return connection
+
+    monkeypatch.setattr(SQLiteResourceGovernor, "_connect", connect_with_foreign_key_setting)
+
+    with pytest.raises(RuntimeError, match="clé étrangère entrante"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        reservation_sql = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        child_sql = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_ref'"
+        ).fetchone()[0]
+        child_fk = verification.execute("PRAGMA foreign_key_list(audit_ref)").fetchall()
+        reservation_rows = verification.execute(
+            "SELECT * FROM resource_reservation"
+        ).fetchall()
+        child_rows = verification.execute("SELECT * FROM audit_ref").fetchall()
+    finally:
+        verification.close()
+
+    assert reservation_sql == before_reservation_sql  # noqa: S101
+    assert child_sql == before_child_sql  # noqa: S101
+    assert child_fk == before_child_fk  # noqa: S101
+    assert reservation_rows == [("keep-me", 654, 1, "worker")]  # noqa: S101
+    assert child_rows == [("keep-me",)]  # noqa: S101
+
+
+@pytest.mark.parametrize(
+    "dependency_kind",
+    ["view", "trigger"],
+    ids=["dependent-view", "external-trigger"],
+)
+def test_sqlite_migration_rejects_external_sql_dependency_without_data_loss(
+    tmp_path: Path,
+    dependency_kind: str,
+) -> None:
+    database = tmp_path / f"legacy-external-{dependency_kind}.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    if dependency_kind == "view":
+        setup.execute(
+            "CREATE VIEW reservation_view AS "
+            "SELECT lease_id, estimated_bytes FROM resource_reservation"
+        )
+        dependency_name = "reservation_view"
+        dependency_type = "view"
+    else:
+        setup.execute("CREATE TABLE audit_log (event_id INTEGER PRIMARY KEY)")
+        setup.execute(
+            "CREATE TRIGGER audit_add AFTER INSERT ON audit_log "
+            "BEGIN INSERT INTO resource_reservation "
+            "VALUES ('from-trigger', 1, 0, NULL); END"
+        )
+        dependency_name = "audit_add"
+        dependency_type = "trigger"
+    setup.commit()
+    before_table_sql = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
+    before_dependency_sql = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type=? AND name=?",
+        (dependency_type, dependency_name),
+    ).fetchone()[0]
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="dépendance externe"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_table_sql = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+        after_dependency_sql = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type=? AND name=?",
+            (dependency_type, dependency_name),
+        ).fetchone()[0]
+    finally:
+        verification.close()
+
+    assert after_table_sql == before_table_sql  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
+    assert after_dependency_sql == before_dependency_sql  # noqa: S101
+
+
+def test_sqlite_migration_allows_unrelated_views_and_triggers(tmp_path: Path) -> None:
+    database = tmp_path / "legacy-unrelated-sql-objects.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    setup.execute("CREATE TABLE audit_log (event_id INTEGER PRIMARY KEY)")
+    setup.execute("CREATE TABLE audit_copy (event_id INTEGER)")
+    setup.execute("CREATE VIEW audit_view AS SELECT event_id FROM audit_log")
+    setup.execute(
+        "CREATE TRIGGER audit_copy_insert AFTER INSERT ON audit_log "
+        "BEGIN INSERT INTO audit_copy VALUES (NEW.event_id); END"
+    )
+    setup.execute("CREATE VIEW audit_write_view AS SELECT event_id FROM audit_log")
+    setup.execute(
+        "CREATE TRIGGER audit_view_insert INSTEAD OF INSERT ON audit_write_view "
+        "BEGIN INSERT INTO audit_log VALUES (NEW.event_id); END"
+    )
+    setup.commit()
+    setup.close()
+
+    SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        rows = verification.execute(
+            "SELECT * FROM resource_reservation ORDER BY lease_id"
+        ).fetchall()
+        view_exists = verification.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='view' AND name='audit_view'"
+        ).fetchone()
+        trigger_exists = verification.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='audit_copy_insert'"
+        ).fetchone()
+        view_trigger_exists = verification.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='audit_view_insert'"
+        ).fetchone()
+    finally:
+        verification.close()
+
+    assert rows == [("keep-me", 654, 1, "worker")]  # noqa: S101
+    assert view_exists is not None  # noqa: S101
+    assert trigger_exists is not None  # noqa: S101
+    assert view_trigger_exists is not None  # noqa: S101
+
+
+@pytest.mark.parametrize(
+    "conflict_policy",
+    ["ROLLBACK", "ABORT", "FAIL", "IGNORE", "REPLACE"],
+)
+def test_sqlite_migration_rejects_not_null_conflict_policy_without_data_loss(
+    tmp_path: Path,
+    conflict_policy: str,
+) -> None:
+    database = tmp_path / f"legacy-not-null-conflict-{conflict_policy.lower()}.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        f"estimated_bytes INTEGER NOT NULL ON CONFLICT {conflict_policy} "
+        "CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    setup.commit()
+    before_sql = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="politique de conflit NOT NULL"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_sql = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        verification.close()
+
+    assert after_sql == before_sql  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
+
+
+def test_sqlite_migration_preserves_multiple_rows_without_legacy_owner_id(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "legacy-multiple-rows-without-owner.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)))"
+    )
+    expected_rows = [
+        ("lease-a", 128, 0, None),
+        ("lease-b", 4096, 1, None),
+        ("lease-c", 2048, 0, None),
+    ]
+    setup.executemany(
+        "INSERT INTO resource_reservation (lease_id, estimated_bytes, heavy) VALUES (?, ?, ?)",
+        [row[:3] for row in expected_rows],
+    )
+    setup.commit()
+    setup.close()
+
+    SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        migrated_rows = verification.execute(
+            "SELECT lease_id, estimated_bytes, heavy, owner_id "
+            "FROM resource_reservation ORDER BY lease_id"
+        ).fetchall()
+        temporary_table = verification.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_v2'"
+        ).fetchone()
+    finally:
+        verification.close()
+
+    assert migrated_rows == expected_rows  # noqa: S101
+    assert temporary_table is None  # noqa: S101

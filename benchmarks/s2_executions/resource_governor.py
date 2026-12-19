@@ -63,6 +63,32 @@ def _mask_sql_comments(sql: str) -> str:
     return "".join(characters)
 
 
+
+def _mask_sql_quoted_regions(sql: str) -> str:
+    """Masque les chaînes et identifiants cités sans modifier les positions."""
+    characters = list(sql)
+    position = 0
+    while position < len(sql):
+        opening = sql[position]
+        if opening not in {"'", '"', chr(96), "["}:
+            position += 1
+            continue
+        closing = "]" if opening == "[" else opening
+        start = position
+        position += 1
+        while position < len(sql):
+            if sql[position] == closing:
+                if opening != "[" and position + 1 < len(sql) and sql[position + 1] == closing:
+                    position += 2
+                    continue
+                position += 1
+                break
+            position += 1
+        for index in range(start, position):
+            if characters[index] not in "\r\n":
+                characters[index] = " "
+    return "".join(characters)
+
 def _read_sql_identifier(sql: str, position: int) -> tuple[str, int, bool] | None:
     """Lit un identifiant SQL simple ou cité à une position donnée."""
     if position >= len(sql):
@@ -429,6 +455,92 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn.close()
 
     @staticmethod
+    def _external_reservation_dependencies(conn: sqlite3.Connection) -> list[str]:
+        """Repère les vues et triggers externes qui dépendent de resource_reservation."""
+        dependencies: set[str] = set()
+
+        def authorize(
+            action: int,
+            argument_one: str | None,
+            argument_two: str | None,
+            database_name: str | None,
+            source_name: str | None,
+        ) -> int:
+            del argument_two, database_name
+            if (
+                source_name is not None
+                and argument_one is not None
+                and argument_one.casefold() == "resource_reservation"
+                and action
+                in {
+                    sqlite3.SQLITE_READ,
+                    sqlite3.SQLITE_INSERT,
+                    sqlite3.SQLITE_UPDATE,
+                    sqlite3.SQLITE_DELETE,
+                }
+            ):
+                dependencies.add(source_name)
+            return sqlite3.SQLITE_OK
+
+        def quoted(identifier: str) -> str:
+            return '"' + identifier.replace('"', '""') + '"'
+
+        conn.set_authorizer(authorize)
+        try:
+            views = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'view'"
+            ).fetchall()
+            view_names = {name.casefold() for (name,) in views}
+            for (view_name,) in views:
+                try:
+                    conn.execute(f"EXPLAIN SELECT * FROM {quoted(view_name)}").fetchall()
+                except sqlite3.Error as error:
+                    raise RuntimeError(
+                        "migration resource_reservation refusée : "
+                        f"vue impossible à vérifier ({view_name})"
+                    ) from error
+
+            trigger_tables = conn.execute(
+                "SELECT DISTINCT tbl_name FROM sqlite_master WHERE type = 'trigger'"
+            ).fetchall()
+            for (table_name,) in trigger_tables:
+                columns = conn.execute(
+                    f"PRAGMA table_xinfo({quoted(table_name)})"
+                ).fetchall()
+                writable_columns = [row[1] for row in columns if row[6] == 0]
+                if not writable_columns:
+                    raise RuntimeError(
+                        "migration resource_reservation refusée : "
+                        f"table de trigger impossible à vérifier ({table_name})"
+                    )
+                assignments = ", ".join(
+                    f"{quoted(column)} = {quoted(column)}" for column in writable_columns
+                )
+                statements = (
+                    f"EXPLAIN INSERT INTO {quoted(table_name)} DEFAULT VALUES",
+                    f"EXPLAIN UPDATE {quoted(table_name)} SET {assignments} WHERE 0",
+                    f"EXPLAIN DELETE FROM {quoted(table_name)} WHERE 0",
+                )
+                for statement in statements:
+                    try:
+                        conn.execute(statement).fetchall()
+                    except sqlite3.Error as error:
+                        if (
+                            table_name.casefold() in view_names
+                            and "cannot modify" in str(error).casefold()
+                            and "because it is a view" in str(error).casefold()
+                        ):
+                            continue
+                        raise RuntimeError(
+                            "migration resource_reservation refusée : "
+                            f"trigger impossible à vérifier sur {table_name}"
+                        ) from error
+        finally:
+            conn.set_authorizer(None)
+
+        return sorted(dependencies)
+
+    @staticmethod
     def _migrate_reservations(conn: sqlite3.Connection) -> None:
         """Valide et migre le schéma sous un verrou d'écriture SQLite."""
         conn.execute("BEGIN IMMEDIATE")
@@ -545,10 +657,23 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : clé étrangère non prise en charge"
             )
 
+        sql_without_comments_or_quotes = _mask_sql_quoted_regions(sql_without_comments)
+        not_null_conflict = re.search(
+            r"\bNOT\s+NULL\s+ON\s+CONFLICT\s+"
+            r"(?:ROLLBACK|ABORT|FAIL|IGNORE|REPLACE)\b",
+            sql_without_comments_or_quotes,
+            flags=re.IGNORECASE,
+        )
+        if not_null_conflict is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "politique de conflit NOT NULL non prise en charge"
+            )
+
         primary_key_conflict = re.search(
             r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
             r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
-            sql_without_comments,
+            sql_without_comments_or_quotes,
             flags=re.IGNORECASE,
         )
         if primary_key_conflict is not None:
@@ -658,6 +783,37 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
         if legacy_check is None:
             return
+
+        reservation_references: list[str] = []
+        external_tables = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "AND name != 'resource_reservation'"
+        ).fetchall()
+        for (external_table_name,) in external_tables:
+            quoted_table = '"' + external_table_name.replace('"', '""') + '"'
+            foreign_keys = conn.execute(
+                f"PRAGMA foreign_key_list({quoted_table})"
+            ).fetchall()
+            if any(
+                str(foreign_key[2]).casefold() == "resource_reservation"
+                for foreign_key in foreign_keys
+            ):
+                reservation_references.append(external_table_name)
+        if reservation_references:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "clé étrangère entrante détectée dans "
+                + ", ".join(sorted(reservation_references))
+            )
+
+        external_dependencies = SQLiteResourceGovernor._external_reservation_dependencies(conn)
+        if external_dependencies:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "dépendance externe détectée dans "
+                + ", ".join(external_dependencies)
+            )
 
         temp_table = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_v2'"
