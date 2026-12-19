@@ -804,9 +804,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         )
                 if commit_outcome_ambiguous or cancellation_check_active:
                     raise
-                _check_cancelled(cancelled)
                 if not self._is_locked_error(error):
                     raise
+                _check_cancelled(cancelled)
                 lock_wait_observed = True
             except BaseException as admission_error:
                 if conn.in_transaction:
