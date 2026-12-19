@@ -69,7 +69,7 @@ def _read_sql_identifier(sql: str, position: int) -> tuple[str, int, bool] | Non
         return None
 
     opening = sql[position]
-    if opening in {'"', chr(96), "["}:
+    if opening in {"'", '"', chr(96), "["}:
         closing = "]" if opening == "[" else opening
         value: list[str] = []
         position += 1
