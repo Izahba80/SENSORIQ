@@ -1064,8 +1064,7 @@ def test_sqlite_failed_post_commit_cleanup_preserves_error_and_owner_recovery(
         governor.acquire(1_000, timeout=1.0, owner_id="worker-needs-recovery")
 
     assert any(
-        "emergency cleanup failed" in note
-        for note in getattr(captured.value, "__notes__", [])
+        "emergency cleanup failed" in note for note in getattr(captured.value, "__notes__", [])
     )
     assert governor.snapshot()["reserved_bytes"] == 1_000
     assert governor.release_owner("worker-needs-recovery") == 1
