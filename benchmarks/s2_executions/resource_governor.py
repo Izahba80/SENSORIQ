@@ -736,8 +736,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
         deadline = None if timeout is None else time.monotonic() + timeout
 
         def check_deadline() -> None:
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError("délai global d'admission SQLite dépassé")
+            # timeout=0 signifie « essayer immédiatement sans attendre » :
+            # une admission disponible reste possible, mais un verrou ne sera pas attendu.
+            if timeout is not None and timeout > 0 and deadline is not None:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("délai global d'admission SQLite dépassé")
 
         lease_id = uuid.uuid4().hex
         lock_wait_observed = False
