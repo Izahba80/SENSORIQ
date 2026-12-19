@@ -501,4 +501,3 @@ def test_sqlite_current_schema_rejects_missing_nonnegative_check_without_data_lo
 
     assert after_schema == before_schema  # noqa: S101
     assert after_rows == before_rows  # noqa: S101
-
