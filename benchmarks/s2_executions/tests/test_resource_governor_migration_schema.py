@@ -465,3 +465,39 @@ def test_sqlite_current_schema_rejects_custom_trigger_without_data_loss(
     expected_state = (before_schema, before_trigger, before_rows)
     if actual_state != expected_state:
         raise AssertionError
+
+def test_sqlite_current_schema_rejects_missing_nonnegative_check_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "current-schema-missing-check.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL, "
+        "heavy INTEGER NOT NULL, "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('negative-lease', -500, 0, 'worker')")
+    setup.commit()
+    before_schema = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="schéma resource_reservation"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_schema = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        verification.close()
+
+    assert after_schema == before_schema  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
+
