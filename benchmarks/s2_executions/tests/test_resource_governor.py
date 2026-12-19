@@ -458,6 +458,7 @@ def test_sqlite_preserves_database_error_when_cancellation_is_requested(
         governor.acquire(1_000, cancelled=cancelled)
 
     assert checks == 1
+    monkeypatch.setattr(governor, "_connect", original_connect)
     assert governor.snapshot()["reserved_bytes"] == 0
 
 
