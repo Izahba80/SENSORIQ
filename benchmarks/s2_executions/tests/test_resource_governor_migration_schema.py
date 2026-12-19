@@ -598,8 +598,7 @@ def test_sqlite_current_schema_rejects_invalid_storage_class_without_data_loss(
     )
     setup.commit()
     before_schema = setup.execute(
-        "SELECT sql FROM sqlite_master "
-        "WHERE type='table' AND name='resource_reservation'"
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
     ).fetchone()[0]
     before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
     setup.close()
@@ -610,8 +609,7 @@ def test_sqlite_current_schema_rejects_invalid_storage_class_without_data_loss(
     verification = sqlite3.connect(database)
     try:
         after_schema = verification.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='table' AND name='resource_reservation'"
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()[0]
         after_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
     finally:
