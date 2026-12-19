@@ -700,9 +700,10 @@ def memory_admission(run: Run) -> dict[str, Any]:
     first.release()
     admitted_after_release = third_entered.wait(5)
     after_release = governor.snapshot()
+    # Serialize the SQLite DELETE transactions performed by the two lease releases.
     third_release.set()
-    second.release()
     thread.join(timeout=5)
+    second.release()
     final_state = governor.snapshot()
 
     return {
