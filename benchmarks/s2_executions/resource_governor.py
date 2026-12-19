@@ -491,7 +491,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             view_names = {name.casefold() for (name,) in views}
             for (view_name,) in views:
                 try:
-                    conn.execute(f"EXPLAIN SELECT * FROM {quoted(view_name)}").fetchall()
+                    # The name comes from sqlite_master and quoted() escapes it as an SQL identifier.
+                    conn.execute(f"EXPLAIN SELECT * FROM {quoted(view_name)}").fetchall()  # noqa: S608
                 except sqlite3.Error as error:
                     raise RuntimeError(
                         "migration resource_reservation refusée : "
@@ -514,8 +515,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
                 statements = (
                     f"EXPLAIN INSERT INTO {quoted(table_name)} DEFAULT VALUES",
-                    f"EXPLAIN UPDATE {quoted(table_name)} SET {assignments} WHERE 0",
-                    f"EXPLAIN DELETE FROM {quoted(table_name)} WHERE 0",
+                    f"EXPLAIN UPDATE {quoted(table_name)} SET {assignments} WHERE 0",  # noqa: S608
+                    f"EXPLAIN DELETE FROM {quoted(table_name)} WHERE 0",  # noqa: S608
                 )
                 for statement in statements:
                     try:
