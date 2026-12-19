@@ -642,9 +642,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             "SELECT 1 FROM resource_reservation WHERE "
             "typeof(lease_id) != 'text' "
             "OR typeof(estimated_bytes) != 'integer' "
-            "OR typeof(heavy) != 'integer'"
-            + owner_storage_check
-            + " LIMIT 1"
+            "OR typeof(heavy) != 'integer'" + owner_storage_check + " LIMIT 1"
         ).fetchone()
         if invalid_storage is not None:
             raise RuntimeError(
