@@ -168,7 +168,8 @@ def test_root_exit_cleans_remaining_contained_processes_before_finalization(
     with store.connect(db) as conn:
         execution_id = store.enqueue(conn, "noop")
         claim = store.claim(conn, "worker-instance")
-        assert claim is not None and claim.id == execution_id
+        assert claim is not None
+        assert claim.id == execution_id
 
     supervisor = Supervisor(db, tmp_path / "work", sample_ms=1, watch_deaths=True)
     lifecycle = FakeLifecycle(running=False, active=1)
@@ -193,7 +194,8 @@ def test_unknown_containment_state_prevents_orphan_finalization(tmp_path: Path) 
     with store.connect(db) as conn:
         execution_id = store.enqueue(conn, "noop")
         claim = store.claim(conn, "worker-instance")
-        assert claim is not None and claim.id == execution_id
+        assert claim is not None
+        assert claim.id == execution_id
 
     supervisor = Supervisor(db, tmp_path / "work", sample_ms=1, watch_deaths=True)
     lifecycle = FakeLifecycle(running=False, active=-1)
