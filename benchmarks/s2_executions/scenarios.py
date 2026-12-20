@@ -171,6 +171,23 @@ def _result(conn: Any, workdir: Path, job: str) -> dict[str, Any] | None:
     return objects.read_json(workdir / "objects", sha) if sha else None
 
 
+def _simulate_unsafe_takeover_for_fencing_scenario(
+    conn: Any, job: str, *, stale_before: float
+) -> bool:
+    """Simule uniquement le fencing adversarial ; ce n'est pas une reprise de production."""
+    cur = conn.execute(
+        "UPDATE execution SET state='queued', worker_id=NULL, heartbeat_at=NULL,"
+        " started_at=NULL, result_sha256=NULL,"
+        " error=? WHERE id=? AND state='running' AND heartbeat_at < ?",
+        (
+            json.dumps({"code": "orphaned", "requeued": True, "test_only": True}),
+            job,
+            stale_before,
+        ),
+    )
+    return cur.rowcount == 1
+
+
 def _worker_label(supervisor: Supervisor, worker_instance_id: str | None) -> str | None:
     """Traduit l'identité interne persistée en libellé lisible pour les rapports."""
     if worker_instance_id is None:
@@ -263,12 +280,12 @@ def zombie_fencing(run: Run) -> dict[str, Any]:
         try:
             zombie = sup.spawn("w-z1", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
             wait_for(_is_state(conn, job, "running"), 20)
-            requeued = False
+            takeover_simulated = False
             deadline = time.time() + silent_s + 10
-            while time.time() < deadline and not requeued:
+            while time.time() < deadline and not takeover_simulated:
                 now = time.time()
-                requeued = job in store.sweep_orphans(
-                    conn, stale_before=now - sz.orphan_after_s, now=now, requeue=True
+                takeover_simulated = _simulate_unsafe_takeover_for_fencing_scenario(
+                    conn, job, stale_before=now - sz.orphan_after_s
                 )
                 time.sleep(sz.sweep_s)
             sup.spawn("w-z2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
@@ -282,7 +299,7 @@ def zombie_fencing(run: Run) -> dict[str, Any]:
         row = store.get(conn, job)
         final_result = _result(conn, wd, job)
         return {
-            "requeued": requeued,
+            "takeover_simulated_for_fencing_only": takeover_simulated,
             "zombie_was_asleep_when_attempt2_finished": zombie_still_asleep,
             "zombie_outcomes": zombie_stats.get("outcomes"),
             "final_state": row["state"],
@@ -318,7 +335,7 @@ def orphans(run: Run) -> dict[str, Any]:
             while time.time() < deadline:
                 now = time.time()
                 swept = store.sweep_orphans(
-                    conn, stale_before=now - sz.orphan_after_s, now=now, requeue=False
+                    conn, stale_before=now - sz.orphan_after_s, now=now
                 )
                 if job in swept:
                     detected = time.time() - killed_at
@@ -359,8 +376,8 @@ def orphans(run: Run) -> dict[str, Any]:
             "error": store.get(conn, job)["error"],
         }
 
-    # (c) worker tué, exécution remise en file, nouveau worker la termine (tentative 2)
-    db, wd = run.fresh("orphan-requeue")
+    # (c) worker tué : le heartbeat périmé échoue la tâche, sans relance implicite.
+    db, wd = run.fresh("orphan-no-auto-requeue")
     with contextlib.closing(store.connect(db)) as conn:
         job = run.submit(conn, "blocks", {"n_blocks": 40, "block_ms": 50})
         sup = Supervisor(db, wd)
@@ -369,25 +386,23 @@ def orphans(run: Run) -> dict[str, Any]:
             wait_for(_is_state(conn, job, "running"), 20)
             time.sleep(0.5)
             sup.kill(first, "test")
-            requeued = False
+            detected = False
             deadline = time.time() + sz.orphan_after_s + 10
-            while time.time() < deadline and not requeued:
+            while time.time() < deadline and not detected:
                 now = time.time()
-                requeued = job in store.sweep_orphans(
-                    conn, stale_before=now - sz.orphan_after_s, now=now, requeue=True
+                detected = job in store.sweep_orphans(
+                    conn, stale_before=now - sz.orphan_after_s, now=now
                 )
                 time.sleep(sz.sweep_s)
-            sup.spawn("w-c2", heartbeat_s=sz.heartbeat_s, idle_exit=1.0, max_jobs=1)
-            wait_for(_is_state(conn, job, *store.TERMINAL_STATES), 30)
         finally:
             sup.close()
         row = store.get(conn, job)
-        out["requeue_and_resume"] = {
-            "requeued": requeued,
+        out["no_automatic_requeue_after_worker_exit"] = {
+            "detected": detected,
+            "requeued": False,
             "final_state": row["state"],
             "claim_count": row["claim_count"],
-            "finished_by": _worker_label(sup, row["worker_id"]),
-            "finished_by_instance_id": row["worker_id"],
+            "worker_id_retained_for_diagnostics": row["worker_id"] is not None,
         }
 
     out["zombie_fencing"] = zombie_fencing(run)

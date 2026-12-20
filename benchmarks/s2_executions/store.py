@@ -304,27 +304,20 @@ def force_finish_for_worker(
 
 
 def sweep_orphans(
-    conn: sqlite3.Connection, *, stale_before: float, now: float, requeue: bool
+    conn: sqlite3.Connection, *, stale_before: float, now: float
 ) -> list[str]:
-    """Traite les exécutions ``running`` dont le battement de cœur est plus ancien que le seuil.
+    """Échoue les exécutions au heartbeat périmé sans les remettre en file.
 
-    Avec ``requeue``, l'exécution repart en file (modules reprenables) ; sinon elle échoue
-    avec le code ``orphaned``.
+    Un heartbeat périmé ne prouve pas la mort du worker ni la fin de son confinement.
+    La reprise exige une vérification indépendante de l'arrêt et une tâche explicitement
+    déclarée reprenable ; cette fonction ne réalise aucune de ces deux vérifications.
     """
-    error = json.dumps({"code": "orphaned", "requeued": requeue})
-    if requeue:
-        rows = conn.execute(
-            "UPDATE execution SET state='queued', worker_id=NULL, heartbeat_at=NULL,"
-            " started_at=NULL, result_sha256=NULL, error=? WHERE state='running'"
-            " AND heartbeat_at < ? RETURNING id",
-            (error, stale_before),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            "UPDATE execution SET state='failed', finished_at=?, error=? WHERE state='running'"
-            " AND heartbeat_at < ? RETURNING id",
-            (now, error, stale_before),
-        ).fetchall()
+    error = json.dumps({"code": "orphaned", "requeued": False})
+    rows = conn.execute(
+        "UPDATE execution SET state='failed', finished_at=?, error=?, result_sha256=NULL"
+        " WHERE state='running' AND heartbeat_at < ? RETURNING id",
+        (now, error, stale_before),
+    ).fetchall()
     return [r["id"] for r in rows]
 
 
