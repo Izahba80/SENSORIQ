@@ -265,3 +265,221 @@ def test_release_owner_recovers_lease_after_confirmed_process_death(tmp_path: Pa
     assert governor.release_owner("worker-crashed") == 1
     assert governor.snapshot()["reserved_bytes"] == 0
     process.close()
+
+
+def test_zero_byte_reservations_are_admitted_and_released(
+    tmp_path: Path,
+) -> None:
+    memory_governor = ResourceGovernor(available_memory_bytes=10_000)
+    memory_lease = memory_governor.acquire(0)
+    assert memory_governor.snapshot()["reserved_bytes"] == 0
+    memory_lease.release()
+    assert memory_governor.snapshot()["reserved_bytes"] == 0
+
+    sqlite_governor = SQLiteResourceGovernor(tmp_path / "zero.db", 10_000)
+    sqlite_lease = sqlite_governor.acquire(0, owner_id="zero-worker")
+    assert sqlite_governor.snapshot()["reserved_bytes"] == 0
+    sqlite_lease.release()
+    assert sqlite_governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_zero_byte_heavy_lease_still_reserves_a_heavy_slot(
+    tmp_path: Path,
+) -> None:
+    memory_governor = ResourceGovernor(available_memory_bytes=10_000, max_heavy=1)
+    memory_lease = memory_governor.acquire(0, heavy=True)
+    with pytest.raises(TimeoutError):
+        memory_governor.acquire(0, heavy=True, timeout=0)
+    memory_lease.release()
+    assert memory_governor.snapshot()["active_heavy"] == 0
+
+    sqlite_governor = SQLiteResourceGovernor(
+        tmp_path / "zero-heavy.db", 10_000, max_heavy=1
+    )
+    sqlite_lease = sqlite_governor.acquire(0, heavy=True, owner_id="heavy-zero")
+    with pytest.raises(TimeoutError):
+        sqlite_governor.acquire(0, heavy=True, timeout=0)
+    sqlite_lease.release()
+    assert sqlite_governor.snapshot()["active_heavy"] == 0
+
+
+def test_sqlite_governor_migrates_positive_only_reservation_schema(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+
+    database = tmp_path / "legacy-reservations.db"
+    conn = sqlite3.connect(database)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE resource_reservation (
+                lease_id TEXT PRIMARY KEY,
+                estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0),
+                heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
+                owner_id TEXT
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO resource_reservation "
+            "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
+            ("legacy-lease", 1_000, 1, "legacy-worker"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    governor = SQLiteResourceGovernor(database, 10_000, max_heavy=2)
+
+    assert governor.snapshot()["reserved_bytes"] == 1_000
+    assert governor.snapshot()["active_heavy"] == 1
+    zero_lease = governor.acquire(0, owner_id="zero-worker")
+    zero_lease.release()
+    assert governor.release_owner("legacy-worker") == 1
+    assert governor.snapshot()["reserved_bytes"] == 0
+    assert governor.snapshot()["active_heavy"] == 0
+
+
+def test_memory_governor_wait_is_interruptible() -> None:
+    governor = ResourceGovernor(available_memory_bytes=10_000)
+    held = governor.acquire(6_000)
+    cancel_event = threading.Event()
+    entered_wait = threading.Event()
+    finished = threading.Event()
+    errors: list[BaseException] = []
+
+    def cancel_check() -> bool:
+        entered_wait.set()
+        return cancel_event.is_set()
+
+    def waiter() -> None:
+        try:
+            governor.acquire(1, cancel_check=cancel_check)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            finished.set()
+
+    thread = threading.Thread(target=waiter)
+    thread.start()
+    try:
+        assert entered_wait.wait(1)
+        cancel_event.set()
+        assert finished.wait(1)
+    finally:
+        held.release()
+        thread.join(timeout=2)
+
+    assert not thread.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], ResourceAdmissionCancelled)
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_governor_wait_is_interruptible_when_capacity_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    governor = SQLiteResourceGovernor(tmp_path / "cancel-capacity.db", 10_000)
+    held = governor.acquire(6_000)
+    cancel_event = threading.Event()
+    entered_wait = threading.Event()
+    finished = threading.Event()
+    errors: list[BaseException] = []
+
+    def cancel_check() -> bool:
+        entered_wait.set()
+        return cancel_event.is_set()
+
+    def waiter() -> None:
+        try:
+            governor.acquire(1, cancel_check=cancel_check)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            finished.set()
+
+    thread = threading.Thread(target=waiter)
+    thread.start()
+    try:
+        assert entered_wait.wait(1)
+        cancel_event.set()
+        assert finished.wait(1)
+    finally:
+        held.release()
+        thread.join(timeout=2)
+
+    assert not thread.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], ResourceAdmissionCancelled)
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_busy_lock_respects_acquire_timeout(tmp_path: Path) -> None:
+    import sqlite3
+    import time
+
+    database = tmp_path / "busy-timeout.db"
+    governor = SQLiteResourceGovernor(
+        database,
+        10_000,
+        poll_interval=0.01,
+        sqlite_busy_timeout_s=0.25,
+    )
+    locker = sqlite3.connect(database, timeout=0, isolation_level=None)
+    try:
+        locker.execute("BEGIN IMMEDIATE")
+        started = time.monotonic()
+        with pytest.raises(TimeoutError):
+            governor.acquire(1, timeout=0.08)
+        elapsed = time.monotonic() - started
+        assert elapsed < 0.5
+    finally:
+        if locker.in_transaction:
+            locker.execute("ROLLBACK")
+        locker.close()
+
+
+def test_sqlite_busy_lock_is_interruptible(tmp_path: Path) -> None:
+    import sqlite3
+    import time
+
+    database = tmp_path / "busy-cancel.db"
+    governor = SQLiteResourceGovernor(
+        database,
+        10_000,
+        poll_interval=0.01,
+        sqlite_busy_timeout_s=0.25,
+    )
+    locker = sqlite3.connect(database, timeout=0, isolation_level=None)
+    cancel_event = threading.Event()
+    entered_wait = threading.Event()
+
+    def cancel_check() -> bool:
+        entered_wait.set()
+        return cancel_event.is_set()
+
+    def cancel_soon() -> None:
+        assert entered_wait.wait(1)
+        time.sleep(0.05)
+        cancel_event.set()
+
+    thread = threading.Thread(target=cancel_soon)
+    thread.start()
+    try:
+        locker.execute("BEGIN IMMEDIATE")
+        with pytest.raises(ResourceAdmissionCancelled):
+            governor.acquire(1, timeout=2, cancel_check=cancel_check)
+    finally:
+        if locker.in_transaction:
+            locker.execute("ROLLBACK")
+        locker.close()
+        thread.join(timeout=2)
+
+    assert not thread.is_alive()
+
+
+def test_sqlite_poll_interval_must_be_positive(tmp_path: Path) -> None:
+    for invalid in (0, -0.01):
+        with pytest.raises(ValueError, match="poll_interval"):
+            SQLiteResourceGovernor(tmp_path / f"poll-{invalid}.db", 10_000, poll_interval=invalid)
