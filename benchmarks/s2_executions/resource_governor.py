@@ -19,7 +19,7 @@ from typing import Self
 _WAIT_POLL_INTERVAL_S = 0.05
 
 
-class ResourceAdmissionCancelled(RuntimeError):
+class ResourceAdmissionCancelledError(RuntimeError):
     """L'admission a été interrompue par une demande d'annulation."""
 
 
@@ -43,7 +43,7 @@ def _validate_acquire_arguments(
 
 def _check_cancelled(cancel_check: Callable[[], bool] | None) -> None:
     if cancel_check is not None and cancel_check():
-        raise ResourceAdmissionCancelled("admission mémoire annulée")
+        raise ResourceAdmissionCancelledError("admission mémoire annulée")
 
 
 def _is_sqlite_busy(error: sqlite3.OperationalError) -> bool:

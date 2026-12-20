@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from benchmarks.s2_executions.resource_governor import (
-    ResourceAdmissionCancelled,
+    ResourceAdmissionCancelledError,
     ResourceGovernor,
     SQLiteResourceGovernor,
 )
@@ -375,7 +375,7 @@ def test_memory_governor_wait_is_interruptible() -> None:
 
     assert not thread.is_alive()
     assert len(errors) == 1
-    assert isinstance(errors[0], ResourceAdmissionCancelled)
+    assert isinstance(errors[0], ResourceAdmissionCancelledError)
     assert governor.snapshot()["reserved_bytes"] == 0
 
 
@@ -413,7 +413,7 @@ def test_sqlite_governor_wait_is_interruptible_when_capacity_is_unavailable(
 
     assert not thread.is_alive()
     assert len(errors) == 1
-    assert isinstance(errors[0], ResourceAdmissionCancelled)
+    assert isinstance(errors[0], ResourceAdmissionCancelledError)
     assert governor.snapshot()["reserved_bytes"] == 0
 
 
@@ -470,7 +470,7 @@ def test_sqlite_busy_lock_is_interruptible(tmp_path: Path) -> None:
     thread.start()
     try:
         locker.execute("BEGIN IMMEDIATE")
-        with pytest.raises(ResourceAdmissionCancelled):
+        with pytest.raises(ResourceAdmissionCancelledError):
             governor.acquire(1, timeout=2, cancel_check=cancel_check)
     finally:
         if locker.in_transaction:
