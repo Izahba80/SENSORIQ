@@ -942,9 +942,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchall()
         expected = (self.available_memory_bytes, self.budget_bytes, self.max_heavy)
         if len(configurations) != 1 or tuple(configurations[0]) != expected:
-            raise RuntimeError(
-                "configuration persistée du gouverneur modifiée ou incohérente"
-            )
+            raise RuntimeError("configuration persistée du gouverneur modifiée ou incohérente")
 
     @staticmethod
     def _read_reservation_totals(conn: sqlite3.Connection) -> tuple[int, int]:
