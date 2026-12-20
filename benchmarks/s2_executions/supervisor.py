@@ -320,7 +320,7 @@ class Supervisor:
         self._pool_size = worker_count
         self._pool_prefix = worker_prefix
         self._pool_spawn_kwargs = dict(spawn_kwargs)
-        self._pool_slots = {slot: None for slot in range(worker_count)}
+        self._pool_slots = dict.fromkeys(range(worker_count))
         initial: list[WorkerHandle] = []
         for slot in range(worker_count):
             initial.append(self._spawn_pool_worker(slot))
