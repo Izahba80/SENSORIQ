@@ -1219,7 +1219,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     "réservations persistées incohérentes : les limites mémoire "
                     "ou de tâches lourdes sont dépassées"
                 )
-            conn.execute("COMMIT")
         finally:
             active_error = sys.exception()
             try:
