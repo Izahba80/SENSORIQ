@@ -105,6 +105,7 @@ class Supervisor:
         self._pool_spawn_kwargs: dict[str, Any] = {}
         self._pool_slots: dict[int, WorkerHandle | None] = {}
         self._pool_generations: dict[int, int] = {}
+        self._pool_no_progress_failures: dict[int, int] = {}
         self._pool_drained_since: float | None = None
         self._stop = threading.Event()
         self._monitor: threading.Thread | None = None
@@ -321,6 +322,7 @@ class Supervisor:
         self._pool_prefix = worker_prefix
         self._pool_spawn_kwargs = dict(spawn_kwargs)
         self._pool_slots = dict.fromkeys(range(worker_count))
+        self._pool_no_progress_failures = dict.fromkeys(range(worker_count), 0)
         initial: list[WorkerHandle] = []
         for slot in range(worker_count):
             initial.append(self._spawn_pool_worker(slot))
@@ -358,13 +360,42 @@ class Supervisor:
                 {"event": "worker_died", "t": time.time(), "jobs_failed": len(failed)}
             )
 
+    def _worker_has_claimed_execution(self, handle: WorkerHandle) -> bool:
+        """Détecte un vrai progrès même si le worker a crashé avant d'écrire ses stats."""
+        with store.connect(self.db, synchronous=self.synchronous) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM execution WHERE worker_id = ? LIMIT 1",
+                (handle.worker_id,),
+            ).fetchone()
+        return row is not None
+
     def _wait_pool(self, timeout: float) -> bool:
         deadline = time.monotonic() + timeout
         drain_grace = max(1.0, float(self._pool_spawn_kwargs.get("idle_exit", 2.0)) + 0.5)
         while True:
+            with store.connect(self.db, synchronous=self.synchronous) as conn:
+                counts_before_reap = store.counts(conn)
+            queued_before_reap = counts_before_reap.get("queued", 0) > 0
+
             for slot, handle in list(self._pool_slots.items()):
                 if handle is not None and not handle.lifecycle.alive():
                     self._reap_pool_worker(handle)
+                    if queued_before_reap and not self._worker_has_claimed_execution(handle):
+                        failures = self._pool_no_progress_failures.get(slot, 0) + 1
+                        self._pool_no_progress_failures[slot] = failures
+                        handle.events.append(
+                            {
+                                "event": "pool_worker_no_progress",
+                                "t": time.time(),
+                                "consecutive_failures": failures,
+                            }
+                        )
+                        if failures >= 3:
+                            raise RuntimeError(
+                                f"le slot {slot} a échoué trois fois sans réclamer de tâche"
+                            )
+                    else:
+                        self._pool_no_progress_failures[slot] = 0
                     self._pool_slots[slot] = None
 
             with store.connect(self.db, synchronous=self.synchronous) as conn:

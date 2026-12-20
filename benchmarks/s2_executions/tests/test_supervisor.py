@@ -280,3 +280,38 @@ def test_governed_worker_rejects_more_than_one_job_per_process(
         supervisor.spawn("invalid-worker", max_jobs=2)
 
     assert supervisor.handles == []
+
+
+
+def test_pool_stops_after_repeated_worker_startup_failures_without_claiming_work(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "startup-failure.db"
+    store.init_db(db)
+    with store.connect(db) as conn:
+        execution_id = store.enqueue(conn, "noop")
+
+    supervisor = Supervisor(
+        db,
+        tmp_path / "work",
+        memory_budget_bytes=10_000,
+    )
+    try:
+        supervisor.start_pool(
+            1,
+            worker_prefix="broken-import",
+            idle_exit=0.05,
+            preimport="sensoriq_missing_worker_dependency_for_test",
+        )
+
+        with pytest.raises(RuntimeError, match="trois fois sans réclamer"):
+            supervisor.wait_all(timeout=10)
+
+        assert len(supervisor.handles) == 3
+        assert supervisor._pool_no_progress_failures[0] == 3
+        with store.connect(db) as conn:
+            row = store.get(conn, execution_id)
+            assert row["state"] == "queued"
+            assert row["claim_count"] == 0
+    finally:
+        supervisor.close()
