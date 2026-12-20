@@ -9,7 +9,11 @@ from typing import Any
 
 import pytest
 
-from benchmarks.s2_executions.resource_governor import ResourceGovernor, SQLiteResourceGovernor
+from benchmarks.s2_executions.resource_governor import (
+    ResourceAdmissionCancelled,
+    ResourceGovernor,
+    SQLiteResourceGovernor,
+)
 
 
 def _hold_sqlite_lease(database: str, ready: Any, release: Any) -> None:
