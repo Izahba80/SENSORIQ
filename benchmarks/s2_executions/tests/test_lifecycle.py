@@ -77,7 +77,6 @@ def test_popen_lifecycle_uses_injected_memory_reader() -> None:
         lifecycle.close()
 
 
-
 def test_wait_for_empty_returns_false_until_backend_reports_zero() -> None:
     process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     containment = FakeContainment()
