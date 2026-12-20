@@ -110,3 +110,12 @@ def test_invalid_allocation_parameters_are_rejected(kind: str, params: dict[str,
 def test_unknown_task_kind_is_rejected() -> None:
     with pytest.raises(ValueError, match="inconnue"):
         estimate_task("not-a-task", {})
+
+
+def test_all_registered_tasks_are_non_resumable_by_default() -> None:
+    from benchmarks.s2_executions.tasks import TASKS, TASK_RESUMABILITY, is_task_resumable
+
+    assert set(TASK_RESUMABILITY) == set(TASKS)
+    assert all(value is False for value in TASK_RESUMABILITY.values())
+    assert all(not is_task_resumable(kind) for kind in TASKS)
+    assert not is_task_resumable("unknown-task")

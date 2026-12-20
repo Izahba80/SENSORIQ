@@ -129,6 +129,40 @@ def test_cancel_queued_is_immediate_and_running_sets_flag(conn: sqlite3.Connecti
     assert store.request_cancel(conn, running) == "cancelled"  # déjà terminée : inchangée
 
 
+def test_finish_rejects_non_terminal_state(conn: sqlite3.Connection) -> None:
+    job = store.enqueue(conn, "noop")
+    claim = store.claim(conn, "w")
+    assert claim is not None
+    with pytest.raises(ValueError, match="état terminal"):
+        store.finish(conn, job, "w", claim.attempt, "running")
+    assert store.get(conn, job)["state"] == "running"
+
+
+def test_finish_rejects_result_for_failed_execution(conn: sqlite3.Connection) -> None:
+    job = store.enqueue(conn, "noop")
+    claim = store.claim(conn, "w")
+    assert claim is not None
+    with pytest.raises(ValueError, match="réservé"):
+        store.finish(conn, job, "w", claim.attempt, "failed", result_sha256="not-a-success")
+    assert store.get(conn, job)["state"] == "running"
+    assert store.get(conn, job)["result_sha256"] is None
+
+
+def test_force_finish_rejects_non_terminal_state_and_clears_result(
+    conn: sqlite3.Connection,
+) -> None:
+    job = store.enqueue(conn, "noop")
+    claim = store.claim(conn, "w")
+    assert claim is not None
+    with pytest.raises(ValueError, match="état terminal"):
+        store.force_finish_for_worker(conn, "w", "running", {"code": "invalid"})
+    conn.execute("UPDATE execution SET result_sha256='stale' WHERE id=?", (job,))
+    assert store.force_finish_for_worker(conn, "w", "failed", {"code": "orphaned"}) == [job]
+    row = store.get(conn, job)
+    assert row["state"] == "failed"
+    assert row["result_sha256"] is None
+
+
 def test_finish_cannot_be_applied_twice(conn: sqlite3.Connection) -> None:
     job = store.enqueue(conn, "noop")
     claim = store.claim(conn, "w")

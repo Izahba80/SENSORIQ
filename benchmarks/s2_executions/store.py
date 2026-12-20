@@ -241,10 +241,15 @@ def finish(
     result_sha256: str | None = None,
     now: float | None = None,
 ) -> bool:
-    """Termine une exécution ET enregistre le pointeur de résultat, en une seule instruction.
+    """Termine une exécution avec un état terminal et un résultat cohérent.
 
-    ``False`` si le worker a perdu la propriété : ni l'état ni le résultat ne sont alors modifiés.
+    ``False`` si le worker a perdu la propriété. Un résultat ne peut être associé qu'à
+    ``succeeded`` ; les annulations et échecs ne publient jamais de pointeur.
     """
+    if state not in TERMINAL_STATES:
+        raise ValueError(f"état terminal invalide : {state}")
+    if result_sha256 is not None and state != "succeeded":
+        raise ValueError("result_sha256 est réservé à l'état succeeded")
     cur = conn.execute(
         "UPDATE execution SET state=CASE"
         " WHEN cancel_requested=1 AND ?='succeeded' THEN 'cancelled' ELSE ? END,"
@@ -283,9 +288,15 @@ def force_finish_for_worker(
     *,
     now: float | None = None,
 ) -> list[str]:
-    """Utilisé par le superviseur quand il a lui-même arrêté ou constaté la mort d'un worker."""
+    """Finalise les exécutions d'un worker dont l'arrêt a été vérifié par le superviseur.
+
+    Cette fonction ne prouve pas elle-même la mort du worker : son appelant doit l'avoir
+    établie. Un résultat antérieur est systématiquement invalidé lors d'une finalisation forcée.
+    """
+    if state not in TERMINAL_STATES:
+        raise ValueError(f"état terminal invalide : {state}")
     rows = conn.execute(
-        "UPDATE execution SET state=?, finished_at=?, error=? WHERE worker_id=?"
+        "UPDATE execution SET state=?, finished_at=?, error=?, result_sha256=NULL WHERE worker_id=?"
         " AND state='running' RETURNING id",
         (state, time.time() if now is None else now, json.dumps(error), worker_id),
     ).fetchall()

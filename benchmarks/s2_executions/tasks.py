@@ -321,6 +321,27 @@ def import_probe(params: dict[str, Any], ctx: TaskContext) -> None:
     ctx.note({"import_ms": timings})
 
 
+# Une tâche n'est reprenable qu'après audit explicite de son idempotence et de ses effets.
+# Toutes les tâches du spike restent non reprenables par défaut.
+TASK_RESUMABILITY: dict[str, bool] = {
+    "noop": False,
+    "blocks": False,
+    "ignore_cancel": False,
+    "silent": False,
+    "mem_hog": False,
+    "mem_spike": False,
+    "tree_alloc": False,
+    "probe_alloc": False,
+    "duckdb_bounded": False,
+    "import_probe": False,
+}
+
+
+def is_task_resumable(kind: str) -> bool:
+    """Indique si une tâche a été explicitement déclarée sûre à reprendre."""
+    return TASK_RESUMABILITY.get(kind, False)
+
+
 TASKS: dict[str, Callable[[dict[str, Any], TaskContext], None]] = {
     "noop": noop,
     "blocks": blocks,
