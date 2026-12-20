@@ -185,7 +185,6 @@ def test_configuration_initialization_rejects_duplicate_singleton_rows(
         pytest.fail(f"duplicate configuration rows were modified: {after_rows!r}")
 
 
-
 def test_configuration_initialization_can_be_retried_after_transient_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -199,9 +198,8 @@ def test_configuration_initialization_can_be_retried_after_transient_failure(
 
         def execute(self, statement: str, parameters: tuple = ()):
             nonlocal failed_once
-            if (
-                not failed_once
-                and statement.strip().upper().startswith("INSERT INTO RESOURCE_GOVERNOR_CONFIG")
+            if not failed_once and statement.strip().upper().startswith(
+                "INSERT INTO RESOURCE_GOVERNOR_CONFIG"
             ):
                 failed_once = True
                 raise sqlite3.OperationalError("transient configuration insert failure")
