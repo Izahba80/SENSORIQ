@@ -799,7 +799,7 @@ def parent_death(run: Run) -> dict[str, Any]:
             workers_gone = workers_gone_after_s is not None
             descendants_gone = descendants_gone_after_s is not None
             stale = store.sweep_orphans(
-                conn, stale_before=time.time() + 1, now=time.time(), requeue=False
+                conn, stale_before=time.time() + 1, now=time.time()
             )
         return {
             "workers": len(workers),
