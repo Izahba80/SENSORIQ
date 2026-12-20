@@ -209,3 +209,19 @@ def test_unknown_containment_state_prevents_orphan_finalization(tmp_path: Path) 
     assert lifecycle.close_calls == 0
     with pytest.raises(RuntimeError, match="a échoué"):
         supervisor.stop_monitor()
+
+
+
+def test_kill_does_not_signal_group_after_root_exit_when_containment_is_empty(
+    tmp_path: Path,
+) -> None:
+    supervisor = Supervisor(tmp_path / "unused.db", tmp_path / "work")
+    lifecycle = FakeLifecycle(running=False, active=0)
+    handle = _handle(tmp_path, lifecycle)
+
+    supervisor.kill(handle, reason="test-after-exit")
+
+    assert lifecycle.terminate_calls == 0
+    assert lifecycle.empty_wait_calls == 0
+    assert handle.killed
+    assert handle.events[-1]["already_empty"] is True

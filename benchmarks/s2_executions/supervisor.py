@@ -183,6 +183,19 @@ class Supervisor:
 
     def kill(self, handle: WorkerHandle, reason: str = "supervisor") -> None:
         """Arrête le worker puis exige la preuve que son confinement est vide."""
+        if not handle.alive():
+            active = handle.lifecycle.active_processes()
+            if type(active) is not int or active < 0:
+                raise lifecycle.ContainmentStateError(
+                    f"état du confinement inconnu pour {handle.worker_id}"
+                )
+            if active == 0:
+                # Ne pas signaler un PGID vide : il pourrait avoir été réutilisé par l'OS.
+                handle.killed = True
+                handle.events.append(
+                    {"event": "kill", "reason": reason, "t": time.time(), "already_empty": True}
+                )
+                return
         handle.killed = True
         handle.events.append({"event": "kill", "reason": reason, "t": time.time()})
         try:
