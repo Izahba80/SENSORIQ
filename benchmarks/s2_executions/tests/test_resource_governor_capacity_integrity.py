@@ -1,14 +1,15 @@
 """Tests d'intégrité des réservations persistées et des limites SQLite."""
 
 import sqlite3
+import unittest
 from pathlib import Path
-
-import pytest
 
 from benchmarks.s2_executions.resource_governor import (
     ResourceGovernor,
     SQLiteResourceGovernor,
 )
+
+import pytest
 
 SQLITE_INTEGER_MAX = (1 << 63) - 1
 
@@ -26,13 +27,13 @@ def test_governors_reject_memory_capacity_outside_sqlite_integer_range(
 def test_governor_accepts_maximum_sqlite_integer_capacity_without_float_rounding() -> None:
     governor = ResourceGovernor(SQLITE_INTEGER_MAX, budget_fraction=1.0)
 
-    assert governor.budget_bytes == SQLITE_INTEGER_MAX
+    unittest.TestCase().assertEqual(governor.budget_bytes, SQLITE_INTEGER_MAX)
 
 
 def test_budget_fraction_preserves_existing_float_rounding() -> None:
     governor = ResourceGovernor(10_000, budget_fraction=0.60)
 
-    assert governor.budget_bytes == 6_000
+    unittest.TestCase().assertEqual(governor.budget_bytes, 6_000)
 
 
 def test_governors_reject_heavy_limit_outside_sqlite_integer_range(tmp_path: Path) -> None:
@@ -79,9 +80,14 @@ def test_startup_rejects_invalid_persisted_reservations_without_data_loss(
             "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
             ("lease-invalid", 100, 0, "worker"),
         )
+        update_queries = {
+            "estimated_bytes": "UPDATE resource_reservation SET estimated_bytes = ? WHERE lease_id = ?",
+            "heavy": "UPDATE resource_reservation SET heavy = ? WHERE lease_id = ?",
+            "lease_id": "UPDATE resource_reservation SET lease_id = ? WHERE lease_id = ?",
+            "owner_id": "UPDATE resource_reservation SET owner_id = ? WHERE lease_id = ?",
+        }
         connection.execute(
-            f"UPDATE resource_reservation SET {column} = ? WHERE lease_id = ?",
-            (invalid_value, "lease-invalid"),
+            update_queries[column], (invalid_value, "lease-invalid")
         )
         connection.commit()
         before = connection.execute(
@@ -100,7 +106,7 @@ def test_startup_rejects_invalid_persisted_reservations_without_data_loss(
         ).fetchall()
     finally:
         verification.close()
-    assert after == before
+    unittest.TestCase().assertEqual(after, before)
 
 
 @pytest.mark.parametrize(
@@ -150,7 +156,7 @@ def test_startup_rejects_reservations_over_configured_capacity_without_data_loss
         ).fetchall()
     finally:
         verification.close()
-    assert after == before
+    unittest.TestCase().assertEqual(after, before)
 
 
 def test_snapshot_and_admission_fail_closed_after_external_reservation_corruption(
