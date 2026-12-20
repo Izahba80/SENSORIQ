@@ -116,6 +116,7 @@ class Heartbeat(threading.Thread):
             self._fail("heartbeat_stop_timeout")
         return stopped
 
+
 class CancelPoller:
     """Lit l'indicateur d'annulation en base, au plus une fois par ``interval`` secondes."""
 
@@ -268,6 +269,7 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
         shutil.rmtree(scratch, ignore_errors=True)
         with contextlib.suppress(OSError):
             scratch.parent.rmdir()
+
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse(argv)
