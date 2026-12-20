@@ -268,17 +268,23 @@ def run_claim(
         except Cancelled:
             state = "lost_ownership" if beat.lost_event.is_set() else "cancelled"
         except TimeoutError as exc:
-            state, error = "failed", {
-                "code": "resource.admission_timeout",
-                "type": type(exc).__name__,
-            }
+            state, error = (
+                "failed",
+                {
+                    "code": "resource.admission_timeout",
+                    "type": type(exc).__name__,
+                },
+            )
         except MemoryError:
             state, error = "failed", {"code": "resource.memory_exceeded", "source": "memory_error"}
         except sqlite3.Error as exc:
-            state, error = "failed", {
-                "code": "resource.admission_error",
-                "type": type(exc).__name__,
-            }
+            state, error = (
+                "failed",
+                {
+                    "code": "resource.admission_error",
+                    "type": type(exc).__name__,
+                },
+            )
         except Exception as exc:
             state, error = "failed", {"code": "task.exception", "type": type(exc).__name__}
         finally:

@@ -134,7 +134,9 @@ def test_sqlite_governor_shares_heavy_limit_between_independent_clients(tmp_path
     release_third = threading.Event()
 
     def third_client() -> None:
-        with SQLiteResourceGovernor(database, 10_000).acquire(1_000, heavy=True, timeout=2, owner_id="worker-c"):
+        with SQLiteResourceGovernor(database, 10_000).acquire(
+            1_000, heavy=True, timeout=2, owner_id="worker-c"
+        ):
             entered.set()
             release_third.wait(2)
 

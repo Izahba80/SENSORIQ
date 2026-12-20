@@ -226,7 +226,6 @@ def test_kill_does_not_signal_group_after_root_exit_when_containment_is_empty(
     assert handle.events[-1]["already_empty"] is True
 
 
-
 def test_kill_releases_owner_only_after_root_exit_and_empty_containment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -19,7 +19,6 @@ def test_claim_contention_with_real_worker_processes(tmp_path: Path) -> None:
     assert sum(result["per_worker_jobs"].values()) == 40
 
 
-
 def test_claim_contention_replaces_one_task_workers_until_queue_is_empty(
     tmp_path: Path,
 ) -> None:

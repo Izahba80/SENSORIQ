@@ -237,9 +237,7 @@ def claim_contention(run: Run) -> dict[str, Any]:
                 run.submit(conn, "noop", {"progress_updates": 3}, priority=rng.randint(0, 2))
             sup = run.new_supervisor(db, wd, synchronous=sync)
             try:
-                initial_workers = sup.start_pool(
-                    sz.workers, worker_prefix="w", idle_exit=1.5
-                )
+                initial_workers = sup.start_pool(sz.workers, worker_prefix="w", idle_exit=1.5)
                 for _ in range(sz.claim_jobs - first):  # l'« API » continue d'enfiler
                     run.submit(conn, "noop", {"progress_updates": 3}, priority=rng.randint(0, 2))
                     time.sleep(0.002)
