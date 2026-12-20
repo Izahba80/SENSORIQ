@@ -121,9 +121,12 @@ def test_sweep_fails_stale_running_jobs_without_requeue(conn: sqlite3.Connection
     assert row["state"] == "failed"
     assert json.loads(row["error"]) == {"code": "orphaned", "requeued": False}
     assert row["claim_count"] == 1
-    assert store.claim(conn, "w3", now=101.0) is None
+    remaining = store.claim(conn, "w3", now=101.0)
+    assert remaining is not None
+    assert remaining.id == queued  # seule la tâche déjà en file reste disponible
+    assert store.claim(conn, "w4", now=102.0) is None
     assert store.get(conn, fresh)["state"] == "running"
-    assert store.get(conn, queued)["state"] == "queued"
+    assert store.get(conn, queued)["state"] == "running"
 
 
 def test_cancel_queued_is_immediate_and_running_sets_flag(conn: sqlite3.Connection) -> None:
