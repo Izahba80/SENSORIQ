@@ -774,13 +774,22 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
 
         expected_nullability = {
-            "lease_id": 0 if legacy_check is not None else 1,
+            "lease_id": 1,
             "estimated_bytes": 1,
             "heavy": 1,
             "owner_id": 0,
         }
         declared_nullability = {item[1]: item[3] for item in table_info}
-        if any(declared_nullability[name] != expected_nullability[name] for name in columns):
+        invalid_lease_nullability = (
+            declared_nullability["lease_id"] not in {0, 1}
+            if legacy_check is not None
+            else declared_nullability["lease_id"] != 1
+        )
+        if invalid_lease_nullability or any(
+            declared_nullability[name] != expected_nullability[name]
+            for name in columns
+            if name != "lease_id"
+        ):
             raise RuntimeError(
                 "migration resource_reservation refusée : "
                 "nullabilité de colonne non prise en charge"
