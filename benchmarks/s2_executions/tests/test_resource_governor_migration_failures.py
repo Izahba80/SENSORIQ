@@ -171,3 +171,43 @@ def test_owner_column_migration_preserves_original_error_when_rollback_fails(
         pytest.fail("owner_id column remained after failed migration")
     if rows != [("preserve-me", 1234, 1)]:
         pytest.fail(f"owner column migration changed reservation data: {rows!r}")
+
+
+
+def test_migration_can_be_retried_after_transient_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "migration-retry-after-failure.db"
+    original_migration = SQLiteResourceGovernor._migrate_reservations_locked
+    failed_once = False
+
+    def fail_first_migration(connection: sqlite3.Connection) -> None:
+        nonlocal failed_once
+        if not failed_once:
+            failed_once = True
+            raise RuntimeError("transient migration failure")
+        original_migration(connection)
+
+    monkeypatch.setattr(
+        SQLiteResourceGovernor,
+        "_migrate_reservations_locked",
+        staticmethod(fail_first_migration),
+    )
+    with pytest.raises(RuntimeError, match="transient migration failure"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    monkeypatch.setattr(
+        SQLiteResourceGovernor,
+        "_migrate_reservations_locked",
+        staticmethod(original_migration),
+    )
+    governor = SQLiteResourceGovernor(database, 10_000)
+    assert governor.snapshot()["reserved_bytes"] == 0  # noqa: S101
+    verification = sqlite3.connect(database)
+    try:
+        columns = [
+            row[1] for row in verification.execute("PRAGMA table_info(resource_reservation)")
+        ]
+    finally:
+        verification.close()
+    assert columns == ["lease_id", "estimated_bytes", "heavy", "owner_id"]  # noqa: S101
