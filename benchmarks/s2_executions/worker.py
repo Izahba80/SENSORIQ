@@ -262,10 +262,13 @@ def run_claim(
                         cancel_check=should_cancel,
                     )
                 except ValueError as exc:
-                    state, error = "failed", {
-                        "code": "resource.admission_rejected",
-                        "type": type(exc).__name__,
-                    }
+                    state, error = (
+                        "failed",
+                        {
+                            "code": "resource.admission_rejected",
+                            "type": type(exc).__name__,
+                        },
+                    )
                     admission_rejected = True
                 # L'objet lease est volontairement abandonné sans release() : le processus
                 # unique par tâche doit mourir avant la libération de la réservation durable.
@@ -275,7 +278,9 @@ def run_claim(
                     state = "lost_ownership"
                 elif cancel_requested():
                     state, error = "cancelled", {"code": "cancelled.before_run"}
-                elif not store.record_run(conn, claim.id, attempt=claim.attempt, worker_id=worker_id):
+                elif not store.record_run(
+                    conn, claim.id, attempt=claim.attempt, worker_id=worker_id
+                ):
                     state, error = "failed", {"code": "double_run"}
                 else:
                     TASKS[claim.kind](claim.params, ctx)

@@ -250,7 +250,6 @@ def test_admission_timeout_finalizes_failed_without_running_task(
     assert not task_called
 
 
-
 def test_worker_adds_measured_baseline_to_task_estimate_before_admission(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
