@@ -183,3 +183,40 @@ def test_configuration_initialization_rejects_duplicate_singleton_rows(
 
     if after_rows != before_rows:
         pytest.fail(f"duplicate configuration rows were modified: {after_rows!r}")
+
+
+
+def test_configuration_initialization_can_be_retried_after_transient_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "configuration-retry-after-failure.db"
+    original_connect = SQLiteResourceGovernor._connect
+    failed_once = False
+
+    class FailFirstConfigurationInsert:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self.connection = connection
+
+        def execute(self, statement: str, parameters: tuple = ()):
+            nonlocal failed_once
+            if (
+                not failed_once
+                and statement.strip().upper().startswith("INSERT INTO RESOURCE_GOVERNOR_CONFIG")
+            ):
+                failed_once = True
+                raise sqlite3.OperationalError("transient configuration insert failure")
+            return self.connection.execute(statement, parameters)
+
+        def __getattr__(self, name: str):
+            return getattr(self.connection, name)
+
+    def connect(governor, *, timeout: float):
+        return FailFirstConfigurationInsert(original_connect(governor, timeout=timeout))
+
+    monkeypatch.setattr(SQLiteResourceGovernor, "_connect", connect)
+    with pytest.raises(sqlite3.OperationalError, match="transient configuration insert failure"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    monkeypatch.setattr(SQLiteResourceGovernor, "_connect", original_connect)
+    governor = SQLiteResourceGovernor(database, 10_000)
+    assert governor.snapshot()["reserved_bytes"] == 0  # noqa: S101
