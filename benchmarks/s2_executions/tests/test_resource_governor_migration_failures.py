@@ -117,6 +117,9 @@ def test_owner_column_migration_preserves_original_error_when_rollback_fails(
         def in_transaction(self) -> bool:
             return self.connection.in_transaction
 
+        def set_authorizer(self, callback: object) -> None:
+            self.connection.set_authorizer(callback)  # type: ignore[arg-type]
+
         def execute(self, statement: str, parameters: tuple[object, ...] = ()) -> sqlite3.Cursor:
             normalized = " ".join(statement.split()).upper()
             if normalized.startswith("ALTER TABLE RESOURCE_RESERVATION ADD COLUMN OWNER_ID"):
