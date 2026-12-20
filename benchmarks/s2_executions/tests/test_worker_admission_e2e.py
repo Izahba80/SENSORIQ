@@ -145,3 +145,68 @@ def test_cancellation_of_third_real_worker_during_heavy_admission_releases_no_le
 def _state_is(db: Path, execution_id: str, expected: str) -> bool:
     with store.connect(db) as conn:
         return store.get(conn, execution_id)["state"] == expected
+
+
+
+def test_killing_an_admitted_worker_releases_owner_after_containment_is_empty(
+    tmp_path: Path,
+) -> None:
+    run, db, workdir = _make_run(tmp_path, "heavy-admission-worker-death")
+    with store.connect(db) as conn:
+        execution_id = run.submit(
+            conn,
+            "mem_hog",
+            {"max_mb": 1, "chunk_mb": 1, "delay_ms": 30_000},
+        )
+    supervisor = run.new_supervisor(db, workdir)
+    governor = supervisor.resource_governor
+    assert governor is not None
+    handle = supervisor.spawn(
+        "admitted-worker",
+        max_jobs=1,
+        idle_exit=0,
+        heartbeat_s=0.05,
+        cancel_poll_ms=20,
+        poll_ms=10,
+    )
+
+    try:
+        def admitted_and_running() -> bool:
+            snapshot = governor.snapshot()
+            with store.connect(db) as conn:
+                row = store.get(conn, execution_id)
+                run_log_count = conn.execute(
+                    "SELECT count(*) FROM run_log WHERE execution_id = ?",
+                    (execution_id,),
+                ).fetchone()[0]
+            return (
+                row["state"] == "running"
+                and run_log_count == 1
+                and snapshot["reserved_bytes"] == MB
+                and snapshot["active_heavy"] == 1
+            )
+
+        assert _wait_until(admitted_and_running, timeout=10)
+        assert handle.lifecycle.alive()
+
+        supervisor.kill(handle, reason="e2e_kill_after_admission")
+
+        assert not handle.lifecycle.alive()
+        assert handle.lifecycle.active_processes() == 0
+        assert handle.reservations_released
+        assert governor.snapshot()["reserved_bytes"] == 0
+        assert governor.snapshot()["active_heavy"] == 0
+
+        # La mort a libéré la mémoire, mais l'état SQL reste running jusqu'à la récolte.
+        with store.connect(db) as conn:
+            assert store.get(conn, execution_id)["state"] == "running"
+        assert supervisor.wait_all(timeout=5)
+
+        with store.connect(db) as conn:
+            row = store.get(conn, execution_id)
+        assert row["state"] == "failed"
+        assert row["error"]["code"] == "orphaned"
+        assert row["result_sha256"] is None
+        assert governor.snapshot()["reserved_bytes"] == 0
+    finally:
+        supervisor.close()
