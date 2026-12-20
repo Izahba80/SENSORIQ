@@ -113,7 +113,7 @@ def test_unknown_task_kind_is_rejected() -> None:
 
 
 def test_all_registered_tasks_are_non_resumable_by_default() -> None:
-    from benchmarks.s2_executions.tasks import TASKS, TASK_RESUMABILITY, is_task_resumable
+    from benchmarks.s2_executions.tasks import TASK_RESUMABILITY, TASKS, is_task_resumable
 
     assert set(TASK_RESUMABILITY) == set(TASKS)
     assert all(value is False for value in TASK_RESUMABILITY.values())
