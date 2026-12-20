@@ -314,5 +314,5 @@ def test_controller_failed_start_cleanup_rejects_missing_procs_file(
     runner = FakeRunner()
     controller = make_controller(tmp_path, runner)
 
-    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup\.procs absent"):
         controller._cleanup_failed_start(WORKER, expected_control_group=WORKER_CGROUP)

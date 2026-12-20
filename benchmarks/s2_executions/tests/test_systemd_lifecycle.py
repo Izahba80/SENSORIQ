@@ -269,7 +269,7 @@ def test_systemd_lifecycle_rejects_missing_procs_file_in_existing_cgroup(
     cgroup_dir.mkdir(parents=True)
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
-    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+    with pytest.raises(SystemdCommandError, match=r"cgroup\.procs absent"):
         lifecycle.active_processes()
 
 
@@ -317,7 +317,7 @@ def test_systemd_lifecycle_close_refuses_active_unit_even_with_empty_cgroup(
     (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
     lifecycle = make_lifecycle(tmp_path, FakeRunner())
 
-    with pytest.raises(ContainmentNotEmptyError, match="unité .* encore active"):
+    with pytest.raises(ContainmentNotEmptyError, match=r"unité .* encore active"):
         lifecycle.close()
 
 

@@ -14,10 +14,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from benchmarks.s2_executions.systemd_lifecycle import (
-    count_cgroup_processes,
     SystemdCommandError,
     SystemdCommandRunner,
     SystemdServiceWorkerLifecycle,
+    count_cgroup_processes,
 )
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
