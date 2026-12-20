@@ -357,6 +357,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             poll_interval=poll_interval,
         )
         self.database_path = Path(database_path)
+        # Identifiant de récupération stable pour les réservations sans owner_id explicite.
+        self.owner_id = uuid.uuid4().hex
         conn = self._connect(timeout=10.0)
         try:
             conn.execute(
@@ -499,7 +501,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
             raise
         else:
-            conn.close()
+            try:
+                conn.close()
+            except BaseException as close_error:
+                raise RuntimeError(
+                    "initialisation SQLite validée, mais échec de fermeture de la connexion"
+                ) from close_error
 
     @staticmethod
     def _external_reservation_dependencies(conn: sqlite3.Connection) -> list[str]:
@@ -877,7 +884,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         conn.execute(
             """
             CREATE TABLE resource_reservation_v2 (
-                lease_id TEXT PRIMARY KEY,
+                lease_id TEXT NOT NULL PRIMARY KEY,
                 estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
                 heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
                 owner_id TEXT
@@ -917,6 +924,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
             raise
         return conn
+
+    def _validate_persisted_config(self, conn: sqlite3.Connection) -> None:
+        """Refuse toute divergence de configuration après l'ouverture du gouverneur."""
+        configurations = conn.execute(
+            "SELECT available_memory_bytes, budget_bytes, max_heavy "
+            "FROM resource_governor_config WHERE singleton = 1"
+        ).fetchall()
+        expected = (self.available_memory_bytes, self.budget_bytes, self.max_heavy)
+        if len(configurations) != 1 or tuple(configurations[0]) != expected:
+            raise RuntimeError(
+                "configuration persistée du gouverneur modifiée ou incohérente"
+            )
 
     @staticmethod
     def _read_reservation_totals(conn: sqlite3.Connection) -> tuple[int, int]:
@@ -961,6 +980,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         _validate_request(estimated_bytes, heavy, timeout)
         if owner_id is not None and (not isinstance(owner_id, str) or not owner_id):
             raise ValueError("owner_id doit être une chaîne non vide ou None")
+        effective_owner_id = self.owner_id if owner_id is None else owner_id
         if estimated_bytes > self.budget_bytes:
             raise ValueError("estimation supérieure au budget mémoire global")
         if heavy and self.max_heavy == 0:
@@ -1001,6 +1021,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 check_deadline()
+                self._validate_persisted_config(conn)
                 reserved, active_heavy = self._read_reservation_totals(conn)
                 if reserved > self.budget_bytes or active_heavy > self.max_heavy:
                     raise RuntimeError(
@@ -1014,7 +1035,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     conn.execute(
                         "INSERT INTO resource_reservation "
                         "(lease_id, estimated_bytes, heavy, owner_id) VALUES (?, ?, ?, ?)",
-                        (lease_id, estimated_bytes, int(heavy), owner_id),
+                        (lease_id, estimated_bytes, int(heavy), effective_owner_id),
                     )
                     check_deadline()
                     cancellation_check_active = True
@@ -1147,7 +1168,11 @@ class SQLiteResourceGovernor(ResourceGovernor):
         lease._released = True
 
     def release_owner(self, owner_id: str) -> int:
-        """Libère les réservations uniquement après confirmation de mort du processus."""
+        """Libère les réservations d'un propriétaire après confirmation de sa mort.
+
+        owner_id doit être unique à l'échelle de tous les processus pendant la durée
+        de vie du worker. Le réutiliser entre processus permettrait une purge croisée.
+        """
         if not isinstance(owner_id, str) or not owner_id:
             raise ValueError("owner_id doit être une chaîne non vide")
         conn = self._connect(timeout=10.0)
@@ -1172,12 +1197,15 @@ class SQLiteResourceGovernor(ResourceGovernor):
     def snapshot(self) -> dict[str, int]:
         conn = self._connect(timeout=10.0)
         try:
+            conn.execute("BEGIN")
+            self._validate_persisted_config(conn)
             reserved, active_heavy = self._read_reservation_totals(conn)
             if reserved > self.budget_bytes or active_heavy > self.max_heavy:
                 raise RuntimeError(
                     "réservations persistées incohérentes : les limites mémoire "
                     "ou de tâches lourdes sont dépassées"
                 )
+            conn.execute("COMMIT")
         finally:
             active_error = sys.exception()
             try:
