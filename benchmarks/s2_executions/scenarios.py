@@ -244,6 +244,7 @@ def claim_contention(run: Run) -> dict[str, Any]:
                 finished = sup.wait_all(timeout=180)
                 stats = [sup.stats(h) for h in sup.handles]
                 exit_codes = [h.lifecycle.returncode for h in initial_workers]
+                admission_snapshot = sup.resource_governor.snapshot()
             finally:
                 sup.close()
             rows = conn.execute(
@@ -269,6 +270,8 @@ def claim_contention(run: Run) -> dict[str, Any]:
             },
             "workers_finished": finished,
             "workers_exit_codes": exit_codes,
+            "reservations_after_cleanup": admission_snapshot["reserved_bytes"],
+            "heavy_after_cleanup": admission_snapshot["active_heavy"],
         }
     return {"by_sync": out}
 

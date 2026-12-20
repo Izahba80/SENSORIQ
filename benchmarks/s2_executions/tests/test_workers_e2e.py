@@ -17,6 +17,8 @@ def test_claim_contention_with_real_worker_processes(tmp_path: Path) -> None:
     assert result["run_log_rows"] == 40
     assert result["workers_exit_codes"] == [0, 0]
     assert sum(result["per_worker_jobs"].values()) == 40
+    assert result["reservations_after_cleanup"] == 0
+    assert result["heavy_after_cleanup"] == 0
 
 
 def test_claim_contention_replaces_one_task_workers_until_queue_is_empty(
