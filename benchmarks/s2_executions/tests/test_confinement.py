@@ -252,7 +252,7 @@ def test_windows_job_does_not_contain_unrelated_processes(tmp_path: Path) -> Non
     finally:
         container.close()
 
-@windows_only
+
 def test_windows_closed_or_unqueryable_job_reports_unknown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
