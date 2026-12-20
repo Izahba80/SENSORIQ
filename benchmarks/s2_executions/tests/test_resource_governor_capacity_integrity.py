@@ -117,9 +117,7 @@ def test_startup_rejects_reservations_over_configured_capacity_without_data_loss
     max_heavy: int,
 ) -> None:
     database = tmp_path / "over-capacity.db"
-    SQLiteResourceGovernor(
-        database, 10_000, budget_fraction=budget_fraction, max_heavy=max_heavy
-    )
+    SQLiteResourceGovernor(database, 10_000, budget_fraction=budget_fraction, max_heavy=max_heavy)
     connection = sqlite3.connect(database)
     try:
         connection.execute("PRAGMA ignore_check_constraints = ON")

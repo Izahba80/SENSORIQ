@@ -920,9 +920,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 ) from error
             raise
         if invalid_rows:
-            raise RuntimeError(
-                "réservations persistées incohérentes : valeurs ou types invalides"
-            )
+            raise RuntimeError("réservations persistées incohérentes : valeurs ou types invalides")
         return int(reserved_bytes), int(active_heavy)
 
     @staticmethod
