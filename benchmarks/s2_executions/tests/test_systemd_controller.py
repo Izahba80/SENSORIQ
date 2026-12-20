@@ -22,7 +22,7 @@ WORKER_CGROUP = "/user.slice/sensoriq-worker-g1-a1.service"
 MAIN_PID = 4321
 MEMORY_LIMIT = 64 * 1024 * 1024
 READINESS_INSTANCE = "attempt-controller-1"
-READINESS_TOKEN = "controller-readiness-test-secret"
+READINESS_TOKEN = "controller-readiness-test-secret"  # noqa: S105
 
 
 def supervisor_properties(
@@ -409,7 +409,8 @@ def test_controller_rejects_invalid_readiness_and_stops_unpublished_worker(
     prepare_cgroup(tmp_path)
     runner = FakeRunner()
     controller = make_controller(tmp_path, runner)
-    readiness_server = FakeReadinessServer(readiness_frame(token="wrong-readiness-secret"))
+    wrong_token = f"{READINESS_TOKEN}-wrong"
+    readiness_server = FakeReadinessServer(readiness_frame(token=wrong_token))
 
     with pytest.raises(SystemdCommandError, match="jeton readiness invalide"):
         controller.start_worker(
