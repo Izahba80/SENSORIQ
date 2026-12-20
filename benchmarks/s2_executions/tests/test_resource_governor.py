@@ -3,6 +3,7 @@
 
 import multiprocessing
 import os
+import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
@@ -1113,3 +1114,58 @@ def test_sqlite_release_remains_retryable_when_connection_close_fails(
 
     assert lease._released is True
     assert governor.snapshot()["reserved_bytes"] == 0
+
+
+
+def test_sqlite_governor_rejects_configuration_mutated_after_initialization(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "mutated-governor-config.db"
+    governor = SQLiteResourceGovernor(database, 10_000)
+    external = sqlite3.connect(database)
+    try:
+        external.execute(
+            "UPDATE resource_governor_config SET budget_bytes = budget_bytes - 1 "
+            "WHERE singleton = 1"
+        )
+        external.commit()
+    finally:
+        external.close()
+
+    with pytest.raises(RuntimeError, match="configuration persistée"):
+        governor.acquire(100, timeout=0)
+    with pytest.raises(RuntimeError, match="configuration persistée"):
+        governor.snapshot()
+
+
+def test_sqlite_release_is_safe_when_two_threads_release_same_lease(
+    tmp_path: Path,
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    governor = SQLiteResourceGovernor(tmp_path / "concurrent-release.db", 10_000)
+    lease = governor.acquire(1_000)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(lease.release) for _ in range(2)]
+        for future in futures:
+            future.result(timeout=5)
+    assert governor.snapshot()["reserved_bytes"] == 0  # noqa: S101
+
+
+def test_sqlite_context_manager_preserves_body_error_when_release_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    governor = SQLiteResourceGovernor(tmp_path / "context-release-failure.db", 10_000)
+    lease = governor.acquire(100)
+
+    def fail_release(_lease: object) -> None:
+        raise RuntimeError("injected SQLite release failure")
+
+    monkeypatch.setattr(governor, "_release", fail_release)
+    with pytest.raises(ValueError, match="body failure") as captured:
+        with lease:
+            raise ValueError("body failure")
+    assert any(
+        "injected SQLite release failure" in note
+        for note in getattr(captured.value, "__notes__", [])
+    )  # noqa: S101
