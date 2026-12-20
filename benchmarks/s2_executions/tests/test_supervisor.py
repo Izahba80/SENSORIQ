@@ -210,8 +210,6 @@ def test_unknown_containment_state_prevents_orphan_finalization(tmp_path: Path) 
     with pytest.raises(RuntimeError, match="a échoué"):
         supervisor.stop_monitor()
 
-
-
 def test_kill_does_not_signal_group_after_root_exit_when_containment_is_empty(
     tmp_path: Path,
 ) -> None:
