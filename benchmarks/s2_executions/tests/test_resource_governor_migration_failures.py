@@ -173,7 +173,6 @@ def test_owner_column_migration_preserves_original_error_when_rollback_fails(
         pytest.fail(f"owner column migration changed reservation data: {rows!r}")
 
 
-
 def test_migration_can_be_retried_after_transient_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
