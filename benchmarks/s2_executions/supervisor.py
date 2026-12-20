@@ -193,7 +193,20 @@ class Supervisor:
                 # Deuxième demande idempotente ; le backend doit toujours viser le conteneur.
                 handle.lifecycle.terminate()
                 handle.lifecycle.wait(timeout=5)
-            if not hand
+            if not handle.lifecycle.wait_for_empty(timeout=5):
+                raise TimeoutError("le confinement contient encore des processus après l'arrêt")
+        except Exception as exc:
+            handle.events.append(
+                {
+                    "event": "containment_cleanup_failed",
+                    "t": time.time(),
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            )
+            raise RuntimeError(
+                f"arrêt non confirmé pour le worker {handle.worker_id}"
+            ) from exc
+
     def wait_all(self, timeout: float) -> bool:
         """Attend la fin des processus racines ET la vidange de chaque confinement."""
         deadline = time.monotonic() + timeout
@@ -324,7 +337,9 @@ class Supervisor:
         except Exception as exc:
             if self._monitor is not None and self._monitor.is_alive():
                 # Ne pas libérer les backends pendant qu'un monitor peut encore les utiliser.
-                raise RuntimeError("fermeture suspendue : le thread de surveillance est actif") from exc
+                raise RuntimeError(
+                    "fermeture suspendue : le thread de surveillance est actif"
+                ) from exc
             errors.append(exc)
 
         for handle in self.handles:

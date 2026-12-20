@@ -140,6 +140,10 @@ class PopenWorkerLifecycle:
     def close(self) -> None:
         """Refuse de libérer le backend tant que le confinement n'est pas prouvé vide."""
         active = self.active_processes()
+        if type(active) is not int:
+            raise ContainmentStateError(
+                f"fermeture refusée : compteur invalide ({type(active).__name__})"
+            )
         if active < 0:
             raise ContainmentStateError("fermeture refusée : état du confinement inconnu")
         if active > 0:

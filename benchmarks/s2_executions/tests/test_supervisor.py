@@ -21,12 +21,14 @@ class FakeLifecycle:
         running: bool = False,
         active: int = 0,
         alive_error: Exception | None = None,
-        alive_gate: threading.Event | None = None,
+        alive_entered: threading.Event | None = None,
+        alive_release: threading.Event | None = None,
     ) -> None:
         self.running = running
         self.active = active
         self.alive_error = alive_error
-        self.alive_gate = alive_gate
+        self.alive_entered = alive_entered
+        self.alive_release = alive_release
         self.terminate_calls = 0
         self.close_calls = 0
         self.empty_wait_calls = 0
@@ -40,9 +42,9 @@ class FakeLifecycle:
         return None if self.running else 0
 
     def alive(self) -> bool:
-        if self.alive_gate is not None:
-            self.alive_gate.set()
-            self.alive_gate.wait()
+        if self.alive_entered is not None and self.alive_release is not None:
+            self.alive_entered.set()
+            self.alive_release.wait()
         if self.alive_error is not None:
             raise self.alive_error
         return self.running
@@ -134,22 +136,26 @@ def test_stop_monitor_reports_thread_that_does_not_exit(tmp_path: Path) -> None:
     release = threading.Event()
     supervisor = Supervisor(db, tmp_path / "work", sample_ms=1)
     supervisor.handles.append(
-        _handle(tmp_path, FakeLifecycle(running=True, active=1, alive_gate=release))
+        _handle(
+            tmp_path,
+            FakeLifecycle(
+                running=True,
+                active=1,
+                alive_entered=entered,
+                alive_release=release,
+            ),
+        )
     )
 
     supervisor.start_monitor()
-    assert _wait_until(entered.is_set) is False
-    # Le faux cycle de vie utilise son propre événement comme barrière d'entrée.
-    lifecycle = supervisor.handles[0].lifecycle
-    assert isinstance(lifecycle, FakeLifecycle)
-    assert _wait_until(lambda: lifecycle.alive_gate is not None and lifecycle.alive_gate.is_set())
+    assert entered.wait(1)
 
     with pytest.raises(RuntimeError, match="ne s'est pas arrêté"):
         supervisor.stop_monitor(timeout=0.01)
 
     release.set()
     assert _wait_until(lambda: supervisor._monitor is not None and not supervisor._monitor.is_alive())
-    supervisor.stop_monitor(timeout=0.1)
+    assert supervisor.monitor_error == "monitor_stop_timeout"
 
 
 def test_root_exit_cleans_remaining_contained_processes_before_finalization(
