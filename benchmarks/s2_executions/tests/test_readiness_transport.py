@@ -193,7 +193,11 @@ def test_server_rejects_peer_with_different_uid(monkeypatch: pytest.MonkeyPatch)
 
         thread = threading.Thread(target=receive)
         thread.start()
-        readiness_transport.send_readiness(server.socket_path, _payload(), timeout=2)
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            client.connect(str(server.socket_path))
+        finally:
+            client.close()
         thread.join(timeout=3)
         assert not thread.is_alive()
         assert len(failures) == 1

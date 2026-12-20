@@ -685,7 +685,7 @@ def memory_admission(run: Run) -> dict[str, Any]:
         try:
             with SQLiteResourceGovernor(
                 db, available_bytes, budget_fraction=0.60, max_heavy=2
-            ).acquire(estimate_bytes, heavy=True, timeout=5):
+            ).acquire(estimate_bytes, heavy=True, timeout=10):
                 third_wait_s.append(time.monotonic() - started)
                 third_entered.set()
                 third_release.wait(5)
@@ -698,11 +698,14 @@ def memory_admission(run: Run) -> dict[str, Any]:
     blocked_before_release = not third_entered.wait(0.15)
     before_release = governor.snapshot()
     first.release()
-    admitted_after_release = third_entered.wait(2)
+    admitted_after_release = third_entered.wait(5)
     after_release = governor.snapshot()
+    # Serialize the SQLite DELETE transactions performed by the two lease releases.
     third_release.set()
-    second.release()
     thread.join(timeout=5)
+    if thread.is_alive():
+        raise RuntimeError("la troisième admission n'a pas terminé après le signal de libération")
+    second.release()
     final_state = governor.snapshot()
 
     return {
