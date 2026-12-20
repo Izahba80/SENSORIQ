@@ -278,5 +278,5 @@ def test_windows_job_termination_failure_is_reported(
     monkeypatch.setattr(_win._kernel32, "TerminateJobObject", lambda *_args: False)
     monkeypatch.setattr(_win.ctypes, "get_last_error", lambda: 5)
 
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match=r"\[WinError 5\]"):
         container.kill_tree()
