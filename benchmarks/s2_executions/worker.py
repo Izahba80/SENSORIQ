@@ -23,6 +23,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import psutil
+
 from benchmarks.s2_executions import objects, platform_ops, store
 from benchmarks.s2_executions.resource_governor import (
     ResourceAdmissionCancelledError,
@@ -189,11 +191,20 @@ def _require_parent_death_protection(enabled: bool) -> None:
         raise RuntimeError("impossible d'installer PR_SET_PDEATHSIG pour ce worker")
 
 
+def _measure_worker_baseline_rss_bytes() -> int:
+    """Mesure le RSS du worker après ses préimports, avant toute réclamation de tâche."""
+    rss = psutil.Process().memory_info().rss
+    if type(rss) is not int or rss <= 0:
+        raise RuntimeError("mesure RSS de base du worker invalide")
+    return rss
+
+
 def run_claim(
     args: argparse.Namespace,
     conn: sqlite3.Connection,
     claim: store.Claim,
     governor: SQLiteResourceGovernor | None = None,
+    worker_baseline_bytes: int = 0,
 ) -> str:
     """Exécute une tâche après admission et renvoie son issue.
 
@@ -201,6 +212,8 @@ def run_claim(
     ici : le superviseur attend la mort du processus et la vidange du confinement avant
     d'appeler release_owner().
     """
+    if type(worker_baseline_bytes) is not int or worker_baseline_bytes < 0:
+        raise ValueError("worker_baseline_bytes doit être un entier positif ou nul")
     worker_id = args.worker_id
     scratch = objects.scratch_dir(Path(args.scratch_dir), claim.id, claim.attempt)
     scratch.mkdir(parents=True, exist_ok=True)
@@ -238,26 +251,35 @@ def run_claim(
             return "lost_ownership"
 
         try:
+            admission_rejected = False
             if governor is not None:
-                governor.acquire(
-                    claim.estimated_bytes,
-                    heavy=claim.heavy,
-                    timeout=args.admission_timeout_s,
-                    owner_id=worker_id,
-                    cancel_check=should_cancel,
-                )
+                try:
+                    governor.acquire(
+                        claim.estimated_bytes + worker_baseline_bytes,
+                        heavy=claim.heavy,
+                        timeout=args.admission_timeout_s,
+                        owner_id=worker_id,
+                        cancel_check=should_cancel,
+                    )
+                except ValueError as exc:
+                    state, error = "failed", {
+                        "code": "resource.admission_rejected",
+                        "type": type(exc).__name__,
+                    }
+                    admission_rejected = True
                 # L'objet lease est volontairement abandonné sans release() : le processus
                 # unique par tâche doit mourir avant la libération de la réservation durable.
 
-            if beat.lost_event.is_set():
-                state = "lost_ownership"
-            elif cancel_requested():
-                state, error = "cancelled", {"code": "cancelled.before_run"}
-            elif not store.record_run(conn, claim.id, claim.attempt, worker_id):
-                state, error = "failed", {"code": "double_run"}
-            else:
-                TASKS[claim.kind](claim.params, ctx)
-                state = "succeeded"
+            if not admission_rejected:
+                if beat.lost_event.is_set():
+                    state = "lost_ownership"
+                elif cancel_requested():
+                    state, error = "cancelled", {"code": "cancelled.before_run"}
+                elif not store.record_run(conn, claim.id, attempt=claim.attempt, worker_id=worker_id):
+                    state, error = "failed", {"code": "double_run"}
+                else:
+                    TASKS[claim.kind](claim.params, ctx)
+                    state = "succeeded"
         except ResourceAdmissionCancelledError:
             if beat.lost_event.is_set():
                 state = "lost_ownership"
@@ -362,6 +384,17 @@ def main(argv: list[str] | None = None) -> int:
             return 5
 
     conn = store.connect(args.db, synchronous=args.synchronous)
+    worker_baseline_bytes = 0
+    if governor is not None:
+        try:
+            worker_baseline_bytes = _measure_worker_baseline_rss_bytes()
+        except (psutil.Error, OSError, RuntimeError) as exc:
+            conn.close()
+            stats["exit"] = f"worker_baseline_measurement_failed: {type(exc).__name__}: {exc}"
+            stats["worker_baseline_rss_bytes"] = None
+            Path(args.stats_out).write_text(json.dumps(stats), encoding="utf-8")
+            return 6
+    stats["worker_baseline_rss_bytes"] = worker_baseline_bytes
     stats["ready_at"] = time.time()
     done = 0
     idle_since = time.monotonic()
@@ -382,7 +415,13 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(args.poll_ms / 1000)
                 continue
             stats["claim_ms"].append(round(elapsed_ms, 3))
-            outcome = run_claim(args, conn, claim, governor)
+            outcome = run_claim(
+                args,
+                conn,
+                claim,
+                governor,
+                worker_baseline_bytes=worker_baseline_bytes,
+            )
             stats["outcomes"][outcome] = stats["outcomes"].get(outcome, 0) + 1
             done += 1
             idle_since = time.monotonic()

@@ -43,7 +43,8 @@ def _make_run(tmp_path: Path, name: str) -> tuple[Run, Path, Path]:
     run = Run(
         tmp_path / name,
         QUICK,
-        submission_budget_bytes=2 * MB,
+        # Budget synthétique assez large pour le RSS de base des workers réels.
+        submission_budget_bytes=512 * MB,
     )
     db, workdir = run.fresh("queue")
     return run, db, workdir
@@ -183,7 +184,7 @@ def test_killing_an_admitted_worker_releases_owner_after_containment_is_empty(
             return (
                 row["state"] == "running"
                 and run_log_count == 1
-                and snapshot["reserved_bytes"] == MB
+                and snapshot["reserved_bytes"] > MB
                 and snapshot["active_heavy"] == 1
             )
 

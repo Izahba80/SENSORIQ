@@ -248,3 +248,71 @@ def test_admission_timeout_finalizes_failed_without_running_task(
     assert outcome == "failed"
     assert events == ["admit_wait", "finish:failed"]
     assert not task_called
+
+
+
+def test_worker_adds_measured_baseline_to_task_estimate_before_admission(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    events: list[str] = []
+    admitted_bytes: list[int] = []
+
+    class Governor:
+        def acquire(
+            self,
+            estimated_bytes: int,
+            *,
+            heavy: bool,
+            timeout: float,
+            owner_id: str,
+            cancel_check: Any,
+        ) -> None:
+            admitted_bytes.append(estimated_bytes)
+
+    _install_common_mocks(monkeypatch, events)
+    monkeypatch.setitem(
+        worker.TASKS,
+        "admission_test",
+        lambda _params, _ctx: events.append("task"),
+    )
+    conn = sqlite3.connect(":memory:")
+    try:
+        outcome = worker.run_claim(
+            _args(tmp_path),
+            conn,
+            _claim(),
+            cast(Any, Governor()),
+            worker_baseline_bytes=8_192,
+        )
+    finally:
+        conn.close()
+
+    assert outcome == "succeeded"
+    assert admitted_bytes == [4_096 + 8_192]
+    assert events == ["record_run", "task", "finish:succeeded"]
+
+
+def test_worker_baseline_measurement_returns_process_rss(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeProcess:
+        def memory_info(self) -> Any:
+            return SimpleNamespace(rss=12_345)
+
+    monkeypatch.setattr(worker.psutil, "Process", lambda: FakeProcess())
+
+    assert worker._measure_worker_baseline_rss_bytes() == 12_345
+
+
+def test_worker_baseline_measurement_rejects_invalid_rss(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeProcess:
+        def memory_info(self) -> Any:
+            return SimpleNamespace(rss=0)
+
+    monkeypatch.setattr(worker.psutil, "Process", lambda: FakeProcess())
+
+    with pytest.raises(RuntimeError, match="RSS de base"):
+        worker._measure_worker_baseline_rss_bytes()
