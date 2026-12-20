@@ -317,7 +317,6 @@ def test_worker_baseline_measurement_rejects_invalid_rss(
         worker._measure_worker_baseline_rss_bytes()
 
 
-
 def test_admission_rejects_task_when_worker_baseline_pushes_total_over_budget(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
