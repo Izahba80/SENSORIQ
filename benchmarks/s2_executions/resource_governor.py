@@ -265,9 +265,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
             return
 
-        columns = {
-            row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
-        }
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")}
         if "owner_id" not in columns:
             conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
 
@@ -372,7 +370,9 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 raise TimeoutError("verrou ou capacité SQLite indisponible avant le délai") from (
                     last_busy_error
                 )
-            wait_for = self.poll_interval if remaining is None else min(self.poll_interval, remaining)
+            wait_for = (
+                self.poll_interval if remaining is None else min(self.poll_interval, remaining)
+            )
             time.sleep(wait_for)
 
     def _release(self, lease: ResourceLease) -> None:

@@ -297,9 +297,7 @@ def test_zero_byte_heavy_lease_still_reserves_a_heavy_slot(
     memory_lease.release()
     assert memory_governor.snapshot()["active_heavy"] == 0
 
-    sqlite_governor = SQLiteResourceGovernor(
-        tmp_path / "zero-heavy.db", 10_000, max_heavy=1
-    )
+    sqlite_governor = SQLiteResourceGovernor(tmp_path / "zero-heavy.db", 10_000, max_heavy=1)
     sqlite_lease = sqlite_governor.acquire(0, heavy=True, owner_id="heavy-zero")
     with pytest.raises(TimeoutError):
         sqlite_governor.acquire(0, heavy=True, timeout=0)
