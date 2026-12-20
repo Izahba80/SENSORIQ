@@ -372,24 +372,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 """
             )
             self._migrate_reservations(conn)
-            conn.execute("BEGIN IMMEDIATE")
-            try:
-                reservation_columns = {
-                    row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")
-                }
-                if "owner_id" not in reservation_columns:
-                    conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
-                conn.execute("COMMIT")
-            except BaseException as migration_error:
-                if conn.in_transaction:
-                    try:
-                        conn.execute("ROLLBACK")
-                    except BaseException as rollback_error:
-                        migration_error.add_note(
-                            "Échec du rollback après l'erreur d'ajout de owner_id : "
-                            f"{rollback_error!r}"
-                        )
-                raise
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_governor_config (
@@ -850,6 +832,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
 
         needs_reconstruction = legacy_check is not None or declared_nullability["lease_id"] == 0
         if not needs_reconstruction:
+            if "owner_id" not in columns:
+                conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
             return
 
         reservation_references: list[str] = []
@@ -921,6 +905,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
         conn.execute("DROP TABLE resource_reservation")
         conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
+        if "owner_id" not in columns:
+            conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
 
     def _connect(self, *, timeout: float) -> sqlite3.Connection:
         conn = sqlite3.connect(
