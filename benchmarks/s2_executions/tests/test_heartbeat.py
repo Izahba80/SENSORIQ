@@ -8,17 +8,10 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from benchmarks.s2_executions import store, worker
-
-
-class FakeConnection:
-    def __init__(self) -> None:
-        self.closed = False
-
-    def close(self) -> None:
-        self.closed = True
 
 
 def _heartbeat(
@@ -27,14 +20,14 @@ def _heartbeat(
     *,
     interval: float = 0.01,
 ) -> worker.Heartbeat:
-    connection = FakeConnection()
+    connection = sqlite3.connect(":memory:", check_same_thread=False)
     monkeypatch.setattr(worker.store, "connect", lambda *_args, **_kwargs: connection)
     monkeypatch.setattr(worker.store, "heartbeat", callback)
     return worker.Heartbeat("queue.db", "execution-1", "worker-1", 1, interval, "NORMAL")
 
 
 def test_connection_failure_fails_startup_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail_connect(*_args: object, **_kwargs: object) -> FakeConnection:
+    def fail_connect(*_args: object, **_kwargs: object) -> sqlite3.Connection:
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr(worker.store, "connect", fail_connect)
@@ -174,11 +167,11 @@ def test_run_claim_does_not_start_task_without_heartbeat_readiness(
         def _fail(self, _reason: str) -> None:
             self.lost_event.set()
 
-    def task(_params: dict[str, object], _ctx: object) -> None:
+    def task(_params: dict[str, Any], _ctx: worker.TaskContext) -> None:
         nonlocal task_called
         task_called = True
 
-    monkeypatch.setattr(worker, "Heartbeat", FailedHeartbeat)
+    monkeypatch.setattr(worker, "Heartbeat", cast(Any, FailedHeartbeat))
     monkeypatch.setitem(worker.TASKS, "heartbeat_gate_test", task)
     args = SimpleNamespace(
         worker_id="worker-1",
@@ -206,3 +199,63 @@ def test_run_claim_does_not_start_task_without_heartbeat_readiness(
 
     assert outcome == "lost_ownership"
     assert not task_called
+
+
+def test_run_claim_aborts_worker_when_heartbeat_thread_cannot_stop(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    task_called = False
+
+    class StuckHeartbeat:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            self.lost_event = threading.Event()
+            self.paused = threading.Event()
+
+        def start(self) -> None:
+            return None
+
+        def wait_ready(self) -> bool:
+            return True
+
+        def stop(self, timeout: float = worker.HEARTBEAT_STOP_TIMEOUT_S) -> bool:
+            return False
+
+        def is_alive(self) -> bool:
+            return True
+
+        def _fail(self, _reason: str) -> None:
+            self.lost_event.set()
+
+    def task(_params: dict[str, Any], _ctx: worker.TaskContext) -> None:
+        nonlocal task_called
+        task_called = True
+
+    monkeypatch.setattr(worker, "Heartbeat", cast(Any, StuckHeartbeat))
+    monkeypatch.setattr(worker.store, "record_run", lambda *_args, **_kwargs: True)
+    monkeypatch.setitem(worker.TASKS, "heartbeat_stuck_test", task)
+    args = SimpleNamespace(
+        worker_id="worker-1",
+        db="unused.db",
+        scratch_dir=str(tmp_path / "scratch"),
+        objects_dir=str(tmp_path / "objects"),
+        heartbeat_s=0.01,
+        synchronous="NORMAL",
+        cancel_poll_ms=100,
+    )
+    claim = store.Claim(
+        id="execution-1",
+        kind="heartbeat_stuck_test",
+        params={},
+        attempt=1,
+        estimated_bytes=0,
+        heavy=False,
+    )
+    conn = sqlite3.connect(":memory:")
+
+    try:
+        with pytest.raises(RuntimeError, match="heartbeat thread did not stop"):
+            worker.run_claim(args, conn, claim)
+    finally:
+        conn.close()
+
+    assert task_called

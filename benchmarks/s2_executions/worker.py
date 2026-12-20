@@ -84,9 +84,7 @@ class Heartbeat(threading.Thread):
                 except sqlite3.OperationalError as exc:
                     consecutive_errors += 1
                     if consecutive_errors >= HEARTBEAT_MAX_CONSECUTIVE_ERRORS:
-                        self._fail(
-                            f"heartbeat_operational_error_limit:{type(exc).__name__}"
-                        )
+                        self._fail(f"heartbeat_operational_error_limit:{type(exc).__name__}")
                         return
                     continue
                 except sqlite3.Error as exc:
@@ -221,6 +219,10 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
         # Aucune tâche ne démarre tant que la connexion et le premier heartbeat ne sont
         # pas confirmés. En cas de doute, le worker abandonne sans publier ni finaliser.
         if not beat.wait_ready():
+            if beat.is_alive() and not beat.stop():
+                raise RuntimeError(
+                    "heartbeat thread did not stop after startup failure; worker must exit"
+                )
             return "lost_ownership"
 
         try:
@@ -240,6 +242,7 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
         finally:
             if not beat.stop():
                 beat._fail("heartbeat_thread_not_stopped")
+                raise RuntimeError("heartbeat thread did not stop; worker must exit")
 
         # Publication uniquement si le worker est (et reste) propriétaire.
         if state == "lost_ownership" or beat.lost_event.is_set():
@@ -258,8 +261,10 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
             return "lost_ownership"
         return str(store.get(conn, claim.id)["state"])
     finally:
-        if beat.is_alive() and not beat.stop():
-            beat._fail("heartbeat_thread_not_stopped")
+        if beat.is_alive():
+            # Réveiller sans bloquer une seconde fois ; l'erreur ci-dessus doit faire sortir
+            # le processus worker si son thread heartbeat ne s'arrête pas.
+            beat.stop(timeout=0)
         shutil.rmtree(scratch, ignore_errors=True)
         with contextlib.suppress(OSError):
             scratch.parent.rmdir()
