@@ -871,3 +871,10 @@ C1-A implémente l'alignement du contrat WorkerLifecycle côté systemd : wait_f
 Les tests ajoutés couvrent les états transitoires/inconnus, le cgroup absent alors que l'unité est active, le fichier cgroup.procs manquant, les sous-cgroups, la condition terminale requise pour wait_for_empty, le refus de fermeture active/non vide et le nettoyage partiel. À exécuter et confirmer par CI avant d'entamer C1-B.
 
 Limites conservées : les tests ici sont des contrats simulés ; C1-A ne prouve pas l'intégration du backend systemd dans le Supervisor de production. C1-B (readiness authentifiée avant publication du handle) et les étapes C1-C/C1-D restent ouvertes.
+
+
+### Statut C1-A après CI
+
+C1-A est validé au niveau du contrat simulé. Run 50647982197 sur le commit e13f8dd1a3d28221aa6346aa12b8790a682ffb12 : succès 4/4. Les tests systemd lifecycle/controller passent sous Windows et Ubuntu ; les suites complètes affichent respectivement 280 passed / 31 skipped et 307 passed / 4 skipped. PostgreSQL : 11 passed / 1 skipped / 3 deselected.
+
+La limite reste explicite : aucun de ces tests simulés ne prouve le chemin réel systemd dans Supervisor.spawn(). Prochain lot recommandé : C1-B, authentification readiness avant publication du handle. C1-C/C1-D, AUD-01 à AUD-06 et C9/C10 restent ouverts.

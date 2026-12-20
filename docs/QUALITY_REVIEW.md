@@ -803,3 +803,11 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 - L'inventaire couvre récursivement les sous-cgroups, remonte les erreurs de parcours et refuse les sous-répertoires symboliques. close() refuse une unité non terminale ou un cgroup encore peuplé et devient idempotent après fermeture sûre.
 - Le nettoyage d'un démarrage partiel attend l'état terminal puis vérifie la disparition ou la vacuité du cgroup observé. Aucun handle n'est publié en cas d'échec du nettoyage.
 - Périmètre inchangé : aucun raccordement à Supervisor.spawn(), aucun changement du backend Popen/Windows, aucune readiness applicative C1-B, aucune fermeture des gates C9/C10.
+
+
+### Validation C1-A — CI finale
+
+- Commit code et tests : e13f8dd1a3d28221aa6346aa12b8790a682ffb12.
+- Run GitHub Actions 50647982197 : succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death).
+- Suites : Windows 280 passed / 31 skipped ; Ubuntu 307 passed / 4 skipped ; PostgreSQL 11 passed / 1 skipped / 3 deselected.
+- Les nouveaux tests systemd lifecycle/controller passent sur Windows et Ubuntu. Leur runner est simulé : ce résultat valide le contrat logiciel, pas le démarrage d'un worker via le Supervisor de production ni les probes systemd utilisateur runtime.
