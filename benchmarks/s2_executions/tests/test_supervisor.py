@@ -154,7 +154,9 @@ def test_stop_monitor_reports_thread_that_does_not_exit(tmp_path: Path) -> None:
         supervisor.stop_monitor(timeout=0.01)
 
     release.set()
-    assert _wait_until(lambda: supervisor._monitor is not None and not supervisor._monitor.is_alive())
+    assert _wait_until(
+        lambda: supervisor._monitor is not None and not supervisor._monitor.is_alive()
+    )
     assert supervisor.monitor_error == "monitor_stop_timeout"
 
 

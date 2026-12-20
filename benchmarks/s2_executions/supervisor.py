@@ -203,9 +203,7 @@ class Supervisor:
                     "error": f"{type(exc).__name__}: {exc}",
                 }
             )
-            raise RuntimeError(
-                f"arrêt non confirmé pour le worker {handle.worker_id}"
-            ) from exc
+            raise RuntimeError(f"arrêt non confirmé pour le worker {handle.worker_id}") from exc
 
     def wait_all(self, timeout: float) -> bool:
         """Attend la fin des processus racines ET la vidange de chaque confinement."""
@@ -301,9 +299,7 @@ class Supervisor:
                 try:
                     conn.close()
                 except Exception as exc:
-                    self._monitor_error = self._monitor_error or (
-                        f"{type(exc).__name__}: {exc}"
-                    )
+                    self._monitor_error = self._monitor_error or (f"{type(exc).__name__}: {exc}")
 
     def _enforce_memory(self, conn: Any, handle: WorkerHandle, rss: float) -> None:
         detected_at = time.time()
