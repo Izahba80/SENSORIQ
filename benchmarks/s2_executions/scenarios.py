@@ -704,9 +704,7 @@ def memory_admission(run: Run) -> dict[str, Any]:
     third_release.set()
     thread.join(timeout=5)
     if thread.is_alive():
-        raise RuntimeError(
-            "la troisième admission n'a pas terminé après le signal de libération"
-        )
+        raise RuntimeError("la troisième admission n'a pas terminé après le signal de libération")
     second.release()
     final_state = governor.snapshot()
 
