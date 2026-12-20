@@ -926,3 +926,58 @@ def test_sqlite_migration_preserves_multiple_rows_without_legacy_owner_id(
 
     assert migrated_rows == expected_rows  # noqa: S101
     assert temporary_table is None  # noqa: S101
+
+
+
+def test_sqlite_migration_parser_handles_escaped_quotes_and_parentheses_in_check_literals(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "legacy-escaped-check-literal.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0 AND lease_id != 'x''(y)'), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
+    setup.commit()
+    before_sql = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+    ).fetchone()[0]
+    before_rows = setup.execute("SELECT * FROM resource_reservation").fetchall()
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="contrainte CHECK personnalisée"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after_sql = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()[0]
+        after_rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        verification.close()
+
+    assert after_sql == before_sql  # noqa: S101
+    assert after_rows == before_rows  # noqa: S101
+
+
+def test_sqlite_current_schema_requires_not_null_lease_id(tmp_path: Path) -> None:
+    database = tmp_path / "current-schema-nullable-lease-id.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "owner_id TEXT)"
+    )
+    setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 100, 0, NULL)")
+    setup.commit()
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="nullabilité de colonne"):
+        SQLiteResourceGovernor(database, 10_000)
