@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -205,7 +206,7 @@ def test_killing_an_admitted_worker_releases_owner_after_containment_is_empty(
         with store.connect(db) as conn:
             row = store.get(conn, execution_id)
         assert row["state"] == "failed"
-        assert row["error"]["code"] == "orphaned"
+        assert json.loads(row["error"])["code"] == "orphaned"
         assert row["result_sha256"] is None
         assert governor.snapshot()["reserved_bytes"] == 0
     finally:
