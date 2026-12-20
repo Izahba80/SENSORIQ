@@ -16,6 +16,7 @@ def test_claim_contention_with_real_worker_processes(tmp_path: Path) -> None:
     assert result["never_claimed"] == 0
     assert result["run_log_rows"] == 40
     assert result["workers_exit_codes"] == [0, 0]
+    assert sum(result["per_worker_jobs"].values()) == 40
 
 
 

@@ -62,13 +62,13 @@ def test_estimate_larger_than_budget_is_rejected_immediately() -> None:
 
 def test_heavy_admission_is_limited_to_two_and_resumes_after_release() -> None:
     governor = ResourceGovernor(available_memory_bytes=10_000)
-    first = governor.acquire(1_000, heavy=True, owner_id="worker-main")
-    second = governor.acquire(1_000, heavy=True, owner_id="worker-main")
+    first = governor.acquire(1_000, heavy=True)
+    second = governor.acquire(1_000, heavy=True)
     entered = threading.Event()
     finished = threading.Event()
 
     def third_heavy() -> None:
-        with governor.acquire(1_000, heavy=True, timeout=2, owner_id="worker-replacement"):
+        with governor.acquire(1_000, heavy=True, timeout=2):
             entered.set()
             finished.wait(2)
 
@@ -346,7 +346,7 @@ def test_sqlite_governor_migrates_positive_only_reservation_schema(
 
 def test_memory_governor_wait_is_interruptible() -> None:
     governor = ResourceGovernor(available_memory_bytes=10_000)
-    held = governor.acquire(6_000, owner_id="waiting-owner")
+    held = governor.acquire(6_000)
     cancel_event = threading.Event()
     entered_wait = threading.Event()
     finished = threading.Event()
@@ -358,7 +358,7 @@ def test_memory_governor_wait_is_interruptible() -> None:
 
     def waiter() -> None:
         try:
-            governor.acquire(1, owner_id="cancel-owner", cancel_check=cancel_check)
+            governor.acquire(1, cancel_check=cancel_check)
         except BaseException as exc:
             errors.append(exc)
         finally:
