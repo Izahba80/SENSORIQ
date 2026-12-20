@@ -315,3 +315,70 @@ def test_worker_baseline_measurement_rejects_invalid_rss(
 
     with pytest.raises(RuntimeError, match="RSS de base"):
         worker._measure_worker_baseline_rss_bytes()
+
+
+
+def test_admission_rejects_task_when_worker_baseline_pushes_total_over_budget(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    events: list[str] = []
+    finish_calls: list[tuple[str, dict[str, Any] | None]] = []
+    _install_common_mocks(monkeypatch, events)
+    monkeypatch.setattr(
+        worker.store,
+        "get",
+        lambda *_args, **_kwargs: {"state": "failed"},
+    )
+
+    def finish(
+        _conn: sqlite3.Connection,
+        _execution_id: str,
+        _worker_id: str,
+        _attempt: int,
+        state: str,
+        error: dict[str, Any] | None = None,
+        **_kwargs: object,
+    ) -> bool:
+        finish_calls.append((state, error))
+        events.append(f"finish:{state}")
+        return True
+
+    monkeypatch.setattr(worker.store, "finish", finish)
+
+    class Governor:
+        def acquire(
+            self,
+            estimated_bytes: int,
+            **_kwargs: object,
+        ) -> None:
+            assert estimated_bytes == 4_096 + 8_192
+            raise ValueError("estimation supérieure au budget mémoire global")
+
+    task_called = False
+
+    def task(_params: dict[str, Any], _ctx: worker.TaskContext) -> None:
+        nonlocal task_called
+        task_called = True
+
+    monkeypatch.setitem(worker.TASKS, "admission_test", task)
+    conn = sqlite3.connect(":memory:")
+    try:
+        outcome = worker.run_claim(
+            _args(tmp_path),
+            conn,
+            _claim(),
+            cast(Any, Governor()),
+            worker_baseline_bytes=8_192,
+        )
+    finally:
+        conn.close()
+
+    assert outcome == "failed"
+    assert events == ["finish:failed"]
+    assert finish_calls[0][0] == "failed"
+    assert finish_calls[0][1] == {
+        "code": "resource.admission_rejected",
+        "type": "ValueError",
+    }
+    assert not task_called
