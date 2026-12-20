@@ -899,3 +899,27 @@ Limite importante : l'intégration readiness du contrôleur prototype est testé
 Examiner le cycle de vie du superviseur, le modèle WorkerHandle, l'identité d'exécution et la capacité à attribuer de façon durable un service worker à une génération du vrai superviseur. Définir le contrat avant de modifier Supervisor.spawn(). Le backend Popen/Windows Job Object doit rester inchangé et testable. C1-D (watchdog memory.current, gates runtime) ainsi que C9/C10 restent ouverts.
 
 La PR #12 reste en brouillon, ouverte et non fusionnée. Aucun changement à main.
+
+
+## Passation — audit C1-C identité et propriété systemd
+
+Audit du 20 décembre 2026 réalisé en lecture du code et des contrats ADR-0010 / T008_SYSTEMD_BACKEND_CONTRACT.
+
+Constats vérifiés :
+- Supervisor n'a pas de generation_id ni de supervisor_unit ; WorkerHandle ne transporte pas unit_name/generation_id/MainPID/ControlGroup.
+- Les UUID worker sont uniques, mais la génération du pool est un compteur par slot en mémoire, non persisté et non utilisé pour nommer les unités.
+- La readiness lie instance/token/PID/unité, mais pas explicitement generation_id.
+- SystemdWorkerController reçoit supervisor_unit de l'appelant. Son contrôle vérifie état et cgroup, mais pas que MainPID est le processus Python qui exécute le moteur Supervisor ni que son propre cgroup correspond à celui du service.
+- Les probes systemd testent des processus synthétiques ; elles n'instancient pas le vrai Supervisor sous une unité propriétaire systemd.
+
+Blocage d'architecture : les scénarios construisent Supervisor comme objet in-process. Un service systemd propriétaire par génération nécessite que le moteur Supervisor soit réellement le MainPID de ce service. Une unité transitoire séparée sans IPC, ou un nom d'unité passé sans vérification PID/cgroup, ne suffit pas et serait une fausse preuve de propriété.
+
+Modèle recommandé pour respecter ADR-0010 : processus Supervisor autonome par génération, MainPID d'une unité utilisateur persistante/transitoire à durée de vie contrôlée, avec canal IPC local authentifié pour les commandes venant du processus client. Avant le backend, définir SupervisorIdentity immuable (generation_id, unit_name, MainPID, ControlGroup, UID, heure de démarrage PID), le nommage unit generation+worker UUID, puis étendre WorkerHandle et readiness avec generation_id. L'alternative d'un processus applicatif déjà MainPID d'un service existant ne permet pas naturellement une unité propriétaire indépendante par objet Supervisor ; elle devrait être explicitement choisie et documentée si retenue.
+
+Aucun code C1-C n'a été modifié dans cet audit, car l'ajout isolé d'un UUID ou d'un nom systemd ne créerait pas la relation de propriété exigée. Prochaine séquence :
+1. définir le contrat de l'hôte/daemon et de son IPC ;
+2. implémenter et tester SupervisorIdentity + vérification MainPID/cgroup/starttime ;
+3. relier génération et worker UUID aux handles, noms d'unités et readiness ;
+4. seulement ensuite, intégrer le backend systemd dans le point de création des workers, en conservant Windows Popen/Job Object inchangé.
+
+C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du dernier commit sera vérifiée séparément. PR #12 reste brouillon et non fusionnée ; main demeure intacte.

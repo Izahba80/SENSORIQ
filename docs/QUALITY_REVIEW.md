@@ -837,3 +837,53 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 ### Suite autorisée après C1-B
 
 C1-C doit d'abord définir et tester l'identité/génération du superviseur et la propriété des unités, sans fusionner vers main. L'adaptation de Supervisor.spawn() ne doit intervenir qu'après un contrat de backend explicite et une stratégie de conservation du backend Windows Job Object.
+
+
+## C1-C — audit identité, génération et propriété du service superviseur
+
+### Constat C1-C-01 — l'identité de superviseur n'existe pas encore dans le code
+
+- Supervisor.__init__ ne crée ni generation_id, ni unité superviseur attendue, ni identité propriétaire systemd.
+- WorkerHandle contient worker_id, label, lifecycle, dates et chemins d'artefacts, mais pas generation_id, unit_name, MainPID ni ControlGroup.
+- Supervisor.spawn() génère un UUID technique par worker, mais ne le relie pas à une génération de superviseur.
+- _pool_generations ne compte que les remplacements par slot en mémoire dans un objet Supervisor. La valeur est perdue à la destruction/recréation de l'objet et n'est pas utilisée pour nommer les unités systemd.
+- Le message readiness actuel transporte instance_id, token, PID et unité worker ; il n'a pas de champ generation_id explicite.
+
+### Constat C1-C-02 — le contrôleur ne prouve pas que l'unité superviseur est son propriétaire réel
+
+- SystemdWorkerController.start_worker() reçoit supervisor_unit comme argument fourni par l'appelant.
+- _supervisor_cgroup() vérifie uniquement ActiveState, SubState et ControlGroup. Il ne lit pas MainPID, n'identifie pas le PID du processus Supervisor courant et ne compare pas /proc/<pid>/cgroup à l'unité propriétaire.
+- Le worker est lié à ce nom par BindsTo et After, mais un service actif quelconque peut être passé tant qu'il satisfait les contrôles actuels. La validation du nom d'unité et du cgroup distinct ne suffit pas à prouver la relation de propriété.
+- Le nom worker est validé syntaxiquement, mais le contrôleur ne le dérive pas d'un generation_id et d'un worker UUID. La règle de nommage normative de l'ADR n'est donc pas encore imposée par le code.
+
+### Constat C1-C-03 — la topologie d'exécution actuelle est incompatible avec une unité par objet Supervisor
+
+Les scénarios et le rapport créent les objets Supervisor directement dans le processus Python appelant. Un même processus peut créer successivement plusieurs objets Supervisor. Aucun code de production ne crée une unité service persistante dont le MainPID serait précisément le processus qui exécute le Supervisor concerné.
+
+Il serait incorrect de lancer une unité système indépendante, de lui donner un nom de génération, puis de la traiter comme propriétaire sans prouver que son MainPID et son cgroup correspondent au processus qui prend réellement les décisions. Cela créerait un lien BindsTo nominal, mais pas une preuve de propriété.
+
+### Constat C1-C-04 — les probes valident le comportement systemd, pas l'identité du Supervisor produit
+
+- systemd_supervisor_dependency_probe.py crée un processus superviseur synthétique et un worker synthétique, puis vérifie BindsTo/After et l'arrêt sur perte du service.
+- systemd_service_owner_probe.py vérifie KillMode=control-group pour un MainPID launcher et ses descendants.
+- Ces probes ne lancent pas la classe Supervisor réelle dans son chemin spawn/monitor/pool et ne prouvent pas que le propriétaire systemd correspond à un WorkerHandle de production.
+- test_supervisor_identity.py prouve l'unicité UUID des workers et des artefacts entre deux objets Supervisor ; il ne prouve pas une identité de génération ni la propriété systemd.
+
+### Décision de périmètre — pas de raccordement prématuré
+
+C1-C ne doit pas modifier Supervisor.spawn() tant que la topologie de propriété n'est pas codée et testée. Deux modèles sont techniquement possibles :
+1. Un processus Supervisor autonome, lancé comme MainPID d'une unité service dédiée par génération ; le contrôle externe exige alors un canal IPC explicite vers ce processus.
+2. Un processus applicatif déjà exécuté comme MainPID d'un service systemd, dont l'identité propriétaire est inspectée et passée explicitement ; ce modèle impose une seule identité de service pour tous les superviseurs logiques hébergés par ce processus.
+
+Le modèle retenu par l'ADR est le service dédié par génération. Pour le respecter, le travail doit d'abord spécifier le processus hôte et son mode de contrôle, puis créer une identité immutable qui lie generation_id, nom d'unité, MainPID et ControlGroup. Si le Supervisor reste un objet directement appelé dans le processus parent, une architecture client/daemon avec IPC sera nécessaire. Aucun service fictif ou PID d'un autre processus ne sera accepté comme propriétaire.
+
+### Contrat technique requis avant C1-C implémentation
+
+- SupervisorIdentity immutable : generation_id aléatoire, unit_name, MainPID, ControlGroup, UID et heure de démarrage du processus (pour détecter une réutilisation de PID).
+- Le processus qui exécute le moteur Supervisor doit être MainPID de l'unité propriétaire, et /proc/<MainPID>/cgroup doit correspondre exactement au ControlGroup systemd ; les états non actifs échouent fermés.
+- Génération et UUID worker doivent construire le nom d'unité. Le libellé humain ne doit jamais participer à l'identité de sécurité.
+- WorkerHandle doit exposer génération, unité exacte et identité du worker sans imposer Popen au backend systemd ; les champs backend Windows restent compatibles.
+- Le protocole readiness doit lier explicitement generation_id et worker UUID au token, à l'unité, au PID du pair et au cgroup.
+- Tests requis : propriétaire MainPID correct/incorrect, cgroup du processus hôte incorrect, PID réutilisé, noms génération/worker distincts, même label dans deux générations, deux workers d'une génération et arrêt d'une génération sans affecter l'autre.
+
+Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont partiellement réduits par C1-A/B, mais la preuve d'intégration dans Supervisor reste ouverte. C1-D, C9 et C10 restent ouverts.

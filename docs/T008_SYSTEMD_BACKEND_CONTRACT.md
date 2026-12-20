@@ -128,3 +128,14 @@ Aucun merge vers `main` avant intégration production démontrée, CI verte sur 
 - `Supervisor.spawn()`, `WorkerHandle`, `confine.py` et watchdog : inchangés.
 - Backend Windows Job Object : à préserver.
 - AUD-01 à AUD-06 et C9/C10 production : ouverts.
+
+
+## Revue C1-C — propriété effective du processus superviseur
+
+L'implémentation de C1-A/B ne réalise pas encore les sections 2 à 4 du contrat de production. Le contrôleur worker reçoit encore un nom supervisor_unit externe et vérifie seulement que l'unité est active et possède un ControlGroup valide. Il ne vérifie pas que le MainPID de l'unité est le processus qui exécute Supervisor, ni que le cgroup du processus courant correspond exactement au ControlGroup. Les objets Supervisor actuels sont créés in-process ; ils ne possèdent pas d'unité persistante dédiée.
+
+Avant le raccordement, l'hôte qui exécute le moteur Supervisor doit être défini. Le modèle recommandé est un processus moteur autonome, propriétaire du MainPID d'une unité systemd par génération, contrôlé par un canal IPC local authentifié. Une simple unité créée en parallèle depuis le processus appelant ne satisfait pas ce contrat.
+
+L'identité doit être immutable et inclure au minimum generation_id, unit_name, MainPID, ControlGroup, UID et heure de démarrage du PID. Le WorkerHandle et la readiness doivent transporter la génération et l'UUID worker, tandis que les noms d'unité doivent être construits depuis ces identifiants et jamais depuis le libellé utilisateur.
+
+Le contrôleur systemd reste un prototype autonome jusqu'à ce que cette relation de propriété soit prouvée. Windows Popen/Job Object n'est pas affecté. C1-C reste ouvert ; aucun raccordement de Supervisor.spawn() n'est autorisé par cette revue.

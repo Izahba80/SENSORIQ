@@ -64,3 +64,14 @@ Le prototype `systemd_scope_bootstrap.py` et les expériences `.scope` restent d
 Aucun changement du chemin Windows n'est autorisé dans cette migration. Le profil POSIX par PGID, s'il est conservé, doit être clairement identifié comme solution de compatibilité et ne pas revendiquer l'équivalence cgroup.
 
 **État :** abstraction `WorkerLifecycle` et parseur de propriétés ajoutés; backend systemd de production non implémenté. AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+
+
+## Revue d'implémentation — C1-A/B/C (20 décembre 2026)
+
+C1-A (contrat de lifecycle) et C1-B (readiness authentifiée avant publication du handle du contrôleur) sont implémentés dans le prototype et validés par le run CI 50649940752 sur le commit 102bcad6a626e3d99bf7ef0d8546cd81d1bee919, succès 4/4. Cela ne démontre pas l'intégration de production dans Supervisor.spawn().
+
+L'audit C1-C a identifié le dernier blocage d'identité à traiter avant le backend : l'unité superviseur donnée au contrôleur n'est pas encore liée au MainPID et au cgroup du processus qui exécute réellement Supervisor. Supervisor ne possède pas encore d'identifiant de génération durable ; WorkerHandle ne transporte pas generation_id/unit_name ; le readiness payload ne transporte pas explicitement la génération. Les probes actuelles utilisent des processus superviseurs de démonstration.
+
+Le contrat reste : le processus moteur Supervisor doit être le MainPID d'une unité propriétaire stable par génération, ou être contrôlé par une architecture hôte/IPC explicitement conçue. Le modèle recommandé est un daemon Supervisor autonome par génération avec IPC local authentifié. C1-C doit d'abord implémenter cette topologie et son identité vérifiable ; le branchement de Supervisor.spawn() reste interdit jusque-là.
+
+Le backend Windows Popen/Job Object demeure inchangé. C1-D, C9 et C10 restent ouverts.
