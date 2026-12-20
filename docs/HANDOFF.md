@@ -862,3 +862,12 @@ Cette décision ne change pas la priorité de la séance : poursuivre l'audit T-
 6. Préserver intégralement le chemin Windows Job Object.
 
 Aucun raccordement ni merge vers `main` engagé par cette passation.
+
+
+## Passation — C1-A cycle de vie systemd
+
+C1-A implémente l'alignement du contrat WorkerLifecycle côté systemd : wait_for_empty, états transitoires cohérents, attente réellement non bornée quand wait(None) est demandé, détection fail-closed des cgroups manquants/incomplets, inventaire récursif des sous-cgroups et garde de close(). Le contrôleur vérifie maintenant que le cgroup d'un démarrage partiel est détruit ou vide avant de considérer le nettoyage réussi.
+
+Les tests ajoutés couvrent les états transitoires/inconnus, le cgroup absent alors que l'unité est active, le fichier cgroup.procs manquant, les sous-cgroups, la condition terminale requise pour wait_for_empty, le refus de fermeture active/non vide et le nettoyage partiel. À exécuter et confirmer par CI avant d'entamer C1-B.
+
+Limites conservées : les tests ici sont des contrats simulés ; C1-A ne prouve pas l'intégration du backend systemd dans le Supervisor de production. C1-B (readiness authentifiée avant publication du handle) et les étapes C1-C/C1-D restent ouvertes.

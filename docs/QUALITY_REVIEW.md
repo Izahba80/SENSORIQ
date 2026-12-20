@@ -793,3 +793,13 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 7. Ne fermer AUD-01 à AUD-06 ou C9/C10 qu'après preuve du chemin réel de production.
 
 **Décision :** audit C1 réalisé; aucun raccordement systemd n'est autorisé par cette revue. Backend actif Popen/Windows Job Object inchangé. Aucun merge vers `main`.
+
+
+## C1-A — conformité du cycle de vie systemd
+
+- L'adaptateur systemd implémente maintenant wait_for_empty(timeout) et ne confirme la vidange qu'après un état systemd terminal (inactive/failed) ET un inventaire de cgroup vide.
+- Les états activating, active et deactivating restent non terminaux ; un état ActiveState inconnu échoue fermé. wait(timeout=None) n'est plus artificiellement limité au délai d'une commande systemctl.
+- Un cgroup absent n'est accepté comme vide qu'après état terminal. Un répertoire présent sans fichier cgroup.procs, un inventaire invalide ou une lecture impossible restent des états inconnus.
+- L'inventaire couvre récursivement les sous-cgroups, remonte les erreurs de parcours et refuse les sous-répertoires symboliques. close() refuse une unité non terminale ou un cgroup encore peuplé et devient idempotent après fermeture sûre.
+- Le nettoyage d'un démarrage partiel attend l'état terminal puis vérifie la disparition ou la vacuité du cgroup observé. Aucun handle n'est publié en cas d'échec du nettoyage.
+- Périmètre inchangé : aucun raccordement à Supervisor.spawn(), aucun changement du backend Popen/Windows, aucune readiness applicative C1-B, aucune fermeture des gates C9/C10.

@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from benchmarks.s2_executions.systemd_lifecycle import (
+    count_cgroup_processes,
     SystemdCommandError,
     SystemdCommandRunner,
     SystemdServiceWorkerLifecycle,
@@ -197,25 +198,56 @@ class SystemdWorkerController:
         if actual_cgroup != control_group:
             raise SystemdCommandError("MainPID absent du ControlGroup déclaré par systemd")
 
-    def _wait_for_terminal(self, unit_name: str) -> None:
+    def _wait_for_terminal(self, unit_name: str) -> str:
         deadline = self._monotonic() + self.cleanup_timeout
         while True:
-            values = self._show(unit_name, ("ActiveState",))
-            if values["ActiveState"] in {"inactive", "failed"}:
-                return
+            values = self._show(unit_name, ("ActiveState", "ControlGroup"))
+            active_state = values["ActiveState"]
+            if active_state not in {"active", "activating", "deactivating", "inactive", "failed"}:
+                raise SystemdCommandError(
+                    f"ActiveState inconnu pendant le nettoyage de {unit_name}: {active_state!r}"
+                )
+            if active_state in {"inactive", "failed"}:
+                return values["ControlGroup"]
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise SystemdCommandError(f"expiration en attendant l'arrêt de {unit_name}")
             self._sleep(min(self.poll_interval, remaining))
 
-    def _cleanup_failed_start(self, unit_name: str) -> None:
+    def _verify_cgroup_empty(self, control_group: str) -> None:
+        if not control_group.startswith("/") or ".." in control_group.split("/"):
+            raise SystemdCommandError("ControlGroup invalide pendant le nettoyage")
+        cgroup_dir = self.cgroup_root / control_group.lstrip("/")
+        active = count_cgroup_processes(cgroup_dir)
+        if active is not None and active > 0:
+            raise SystemdCommandError(
+                f"cgroup {control_group} contient encore {active} processus après l'arrêt"
+            )
+
+    def _cleanup_failed_start(
+        self,
+        unit_name: str,
+        *,
+        expected_control_group: str | None = None,
+    ) -> None:
         try:
             self._run([self.systemctl, "--user", "stop", unit_name])
         except SystemdCommandError:
             values = self._show(unit_name, ("ActiveState",))
             if values["ActiveState"] not in {"inactive", "failed"}:
                 raise
-        self._wait_for_terminal(unit_name)
+        final_control_group = self._wait_for_terminal(unit_name)
+        if (
+            expected_control_group
+            and final_control_group
+            and expected_control_group != final_control_group
+        ):
+            raise SystemdCommandError(
+                "ControlGroup modifié pendant le nettoyage du démarrage partiel"
+            )
+        for control_group in (expected_control_group, final_control_group):
+            if control_group:
+                self._verify_cgroup_empty(control_group)
 
     def start_worker(
         self,
@@ -254,10 +286,13 @@ class SystemdWorkerController:
         ]
         self._run(args)
 
+        observed_control_group: str | None = None
         try:
             deadline = self._monotonic() + self.startup_timeout
             while True:
                 properties = self._worker_properties(unit_name)
+                if properties.control_group:
+                    observed_control_group = properties.control_group
                 if properties.active_state == "active" and properties.sub_state in {
                     "running",
                     "start",
@@ -298,7 +333,9 @@ class SystemdWorkerController:
                 self._sleep(min(self.poll_interval, remaining))
         except Exception as error:
             try:
-                self._cleanup_failed_start(unit_name)
+                self._cleanup_failed_start(
+                    unit_name, expected_control_group=observed_control_group
+                )
             except Exception as cleanup_error:
                 raise SystemdCommandError(
                     f"échec du démarrage de {unit_name}: {error}; "

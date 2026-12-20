@@ -7,12 +7,16 @@ remain deterministic and do not require a live systemd manager.
 
 from __future__ import annotations
 
+import math
+import os
+import stat
 import subprocess
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
+from benchmarks.s2_executions.lifecycle import ContainmentNotEmptyError
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
     SystemdUnitProperties,
@@ -41,6 +45,80 @@ class SubprocessSystemdRunner:
             check=False,
             timeout=timeout,
         )
+
+
+_TERMINAL_STATES = frozenset({"inactive", "failed"})
+_NONTERMINAL_STATES = frozenset({"active", "activating", "deactivating"})
+_KNOWN_STATES = _TERMINAL_STATES | _NONTERMINAL_STATES
+
+
+def count_cgroup_processes(cgroup_dir: Path) -> int | None:
+    """Count processes in this cgroup and all nested cgroups.
+
+    None means the cgroup directory has disappeared. A present directory
+    without its root cgroup.procs file is an unknown state, not zero.
+    """
+    try:
+        mode = cgroup_dir.stat().st_mode
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise SystemdCommandError(
+            f"inspection du cgroup impossible: {cgroup_dir}: {error}"
+        ) from error
+    if not stat.S_ISDIR(mode):
+        raise SystemdCommandError(f"le chemin cgroup n'est pas un répertoire: {cgroup_dir}")
+
+    process_files: list[Path] = []
+    walk_errors: list[OSError] = []
+    for directory, subdirectories, filenames in os.walk(
+        cgroup_dir, topdown=True, followlinks=False, onerror=walk_errors.append
+    ):
+        current = Path(directory)
+        if "cgroup.procs" not in filenames:
+            raise SystemdCommandError(
+                f"fichier cgroup.procs absent: {current / 'cgroup.procs'}"
+            )
+        if any((current / name).is_symlink() for name in subdirectories):
+            raise SystemdCommandError(f"sous-répertoire symbolique dans le cgroup: {current}")
+        process_files.append(current / "cgroup.procs")
+    if walk_errors:
+        try:
+            cgroup_dir.stat()
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise SystemdCommandError(
+                f"inventaire du cgroup impossible: {cgroup_dir}: {error}"
+            ) from error
+        raise SystemdCommandError(
+            f"inventaire du cgroup impossible: {cgroup_dir}: {walk_errors[0]}"
+        ) from walk_errors[0]
+
+    total = 0
+    for process_file in process_files:
+        try:
+            values = process_file.read_text(encoding="ascii").splitlines()
+        except OSError as error:
+            raise SystemdCommandError(
+                f"lecture cgroup.procs impossible: {process_file}: {error}"
+            ) from error
+        for value in values:
+            value = value.strip()
+            if not value:
+                continue
+            try:
+                pid = int(value, 10)
+            except ValueError as error:
+                raise SystemdCommandError(
+                    f"cgroup.procs invalide: {process_file}"
+                ) from error
+            if pid <= 0:
+                raise SystemdCommandError(
+                    f"PID non positif dans cgroup.procs: {process_file}"
+                )
+            total += 1
+    return total
 
 
 class SystemdServiceWorkerLifecycle:
@@ -96,8 +174,14 @@ class SystemdServiceWorkerLifecycle:
         self.poll_interval = poll_interval
         self._monotonic = monotonic
         self._sleep = sleep
+        self._closed = False
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise SystemdCommandError(f"adaptateur déjà fermé pour {self.unit_name}")
 
     def _run(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        self._ensure_open()
         result = self.runner.run(args, timeout=self.command_timeout)
         if result.returncode != 0:
             detail = result.stderr.strip() or result.stdout.strip() or "erreur systemctl"
@@ -115,14 +199,15 @@ class SystemdServiceWorkerLifecycle:
         ]
         try:
             properties = parse_unit_properties(self._run(args).stdout)
+            if properties.active_state not in _KNOWN_STATES:
+                raise SystemdPropertyError(
+                    f"ActiveState systemd inconnu: {properties.active_state!r}"
+                )
             if properties.control_group and properties.control_group != self.control_group:
                 raise SystemdPropertyError(
                     "ControlGroup retourné par systemd différent du cgroup configuré"
                 )
-            if properties.active_state == "active" and properties.sub_state in {
-                "running",
-                "start",
-            }:
+            if properties.active_state == "active":
                 validate_worker_properties(
                     properties,
                     expected_supervisor_unit=self.expected_supervisor_unit,
@@ -135,6 +220,10 @@ class SystemdServiceWorkerLifecycle:
                 f"propriétés invalides pour {self.unit_name}: {error}"
             ) from error
 
+    @staticmethod
+    def _is_terminal(properties: SystemdUnitProperties) -> bool:
+        return properties.active_state in _TERMINAL_STATES
+
     @property
     def pid(self) -> int:
         return self._properties().main_pid
@@ -142,43 +231,55 @@ class SystemdServiceWorkerLifecycle:
     @property
     def returncode(self) -> int | None:
         properties = self._properties()
-        if properties.active_state in {"active", "activating", "deactivating"}:
+        if not self._is_terminal(properties):
             return None
         return properties.exec_main_status
 
     def alive(self) -> bool:
         properties = self._properties()
-        return properties.active_state == "active" and properties.sub_state in {"running", "start"}
+        return not self._is_terminal(properties)
 
     def wait(self, timeout: float | None = None) -> int:
-        deadline = self._monotonic() + (
-            self.command_timeout if timeout is None else max(timeout, 0.0)
-        )
+        if timeout is not None and (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout < 0
+        ):
+            raise ValueError("timeout doit être un nombre fini positif ou nul")
+        deadline = None if timeout is None else self._monotonic() + timeout
         while True:
             properties = self._properties()
-            if properties.active_state in {"inactive", "failed"}:
+            if self._is_terminal(properties):
                 return properties.exec_main_status
-            remaining = deadline - self._monotonic()
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired(self.unit_name, timeout)
-            self._sleep(min(self.poll_interval, remaining))
+            if deadline is not None:
+                remaining = deadline - self._monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(self.unit_name, timeout)
+                self._sleep(min(self.poll_interval, remaining))
+            else:
+                self._sleep(self.poll_interval)
 
     def terminate(self) -> None:
         try:
             self._run(["systemctl", "--user", "stop", self.unit_name])
         except SystemdCommandError:
-            # Stop is idempotent for an already inactive unit; preserve all other errors.
             properties = self._properties()
-            if properties.active_state not in {"inactive", "failed"}:
+            if not self._is_terminal(properties):
                 raise
 
     def contains(self, pid: int) -> bool:
+        self._ensure_open()
         if pid <= 0:
             return False
         try:
             lines = (self.proc_root / str(pid) / "cgroup").read_text(encoding="utf-8").splitlines()
-        except (FileNotFoundError, PermissionError):
+        except FileNotFoundError:
             return False
+        except OSError as error:
+            raise SystemdCommandError(
+                f"lecture du cgroup du PID {pid} impossible: {error}"
+            ) from error
         for line in lines:
             hierarchy, separator, path = line.partition("::")
             if separator and hierarchy == "0":
@@ -188,18 +289,42 @@ class SystemdServiceWorkerLifecycle:
                 )
         return False
 
+    def _process_count(self, properties: SystemdUnitProperties) -> int:
+        cgroup_dir = self.cgroup_root / self.control_group.lstrip("/")
+        count = count_cgroup_processes(cgroup_dir)
+        if count is None:
+            if self._is_terminal(properties):
+                return 0
+            raise SystemdCommandError(
+                f"cgroup absent alors que l'unité {self.unit_name} n'est pas terminale"
+            )
+        return count
+
     def active_processes(self) -> int:
-        path = self.cgroup_root / self.control_group.lstrip("/") / "cgroup.procs"
-        try:
-            values = path.read_text(encoding="ascii").splitlines()
-        except FileNotFoundError:
-            return 0
-        try:
-            return sum(1 for value in values if int(value) > 0)
-        except ValueError as error:
-            raise SystemdCommandError(f"cgroup.procs invalide: {path}") from error
+        properties = self._properties()
+        return self._process_count(properties)
+
+    def wait_for_empty(self, timeout: float) -> bool:
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout < 0
+        ):
+            raise ValueError("timeout doit être un nombre fini positif ou nul")
+        deadline = self._monotonic() + timeout
+        while True:
+            properties = self._properties()
+            active = self._process_count(properties)
+            if self._is_terminal(properties) and active == 0:
+                return True
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                return False
+            self._sleep(min(self.poll_interval, remaining))
 
     def memory_usage_mb(self) -> float:
+        self._ensure_open()
         path = self.cgroup_root / self.control_group.lstrip("/") / "memory.current"
         try:
             current_bytes = int(path.read_text(encoding="ascii").strip())
@@ -210,4 +335,18 @@ class SystemdServiceWorkerLifecycle:
         return current_bytes / (1024 * 1024)
 
     def close(self) -> None:
-        """No local handles exist; intentionally does not stop or forget the unit."""
+        """Close only after a terminal unit and an empty (or destroyed) cgroup are proven."""
+        if self._closed:
+            return
+        properties = self._properties()
+        if not self._is_terminal(properties):
+            raise ContainmentNotEmptyError(
+                f"fermeture refusée : unité {self.unit_name} encore "
+                f"{properties.active_state}/{properties.sub_state}"
+            )
+        active = self._process_count(properties)
+        if active > 0:
+            raise ContainmentNotEmptyError(
+                f"fermeture refusée : {active} processus encore actifs dans {self.control_group}"
+            )
+        self._closed = True

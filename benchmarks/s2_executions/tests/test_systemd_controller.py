@@ -280,3 +280,45 @@ def test_controller_rejects_unsafe_unit_names_before_system_calls(
         )
 
     assert runner.calls == []
+
+
+def test_controller_failed_start_cleanup_rejects_populated_cgroup(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="contient encore 1 processus"):
+        controller._cleanup_failed_start(
+            WORKER, expected_control_group=WORKER_CGROUP
+        )
+
+
+def test_controller_failed_start_cleanup_accepts_destroyed_cgroup(
+    tmp_path: Path,
+) -> None:
+    import shutil
+
+    prepare_cgroup(tmp_path)
+    shutil.rmtree(tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/"))
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    controller._cleanup_failed_start(
+        WORKER, expected_control_group=WORKER_CGROUP
+    )
+
+
+def test_controller_failed_start_cleanup_rejects_missing_procs_file(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+        controller._cleanup_failed_start(
+            WORKER, expected_control_group=WORKER_CGROUP
+        )

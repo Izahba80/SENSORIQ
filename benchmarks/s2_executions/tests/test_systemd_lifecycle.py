@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+from benchmarks.s2_executions.lifecycle import ContainmentNotEmptyError
 from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
     SystemdServiceWorkerLifecycle,
@@ -216,3 +217,148 @@ def test_systemd_lifecycle_rejects_invalid_memory_counter(tmp_path: Path) -> Non
 
     with pytest.raises(SystemdCommandError, match=r"memory.current impossible"):
         lifecycle.memory_usage_mb()
+
+
+@pytest.mark.parametrize(
+    ("active_state", "sub_state"),
+    [("activating", "start"), ("deactivating", "stop-sigterm")],
+)
+def test_systemd_lifecycle_treats_transitional_states_as_alive(
+    tmp_path: Path, active_state: str, sub_state: str
+) -> None:
+    lifecycle = make_lifecycle(
+        tmp_path, FakeRunner([properties(active_state=active_state, sub_state=sub_state)])
+    )
+
+    assert lifecycle.alive()
+    assert lifecycle.returncode is None
+
+
+def test_systemd_lifecycle_rejects_unknown_active_state(tmp_path: Path) -> None:
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([properties(active_state="mystery")]))
+
+    with pytest.raises(SystemdCommandError, match="ActiveState systemd inconnu"):
+        lifecycle.alive()
+
+
+def test_systemd_lifecycle_missing_cgroup_is_unknown_while_unit_is_active(
+    tmp_path: Path,
+) -> None:
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup absent"):
+        lifecycle.active_processes()
+
+
+def test_systemd_lifecycle_missing_cgroup_is_empty_only_after_terminal_state(
+    tmp_path: Path,
+) -> None:
+    terminal = properties(
+        active_state="inactive", sub_state="dead", exec_status="0"
+    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([terminal]))
+
+    assert lifecycle.active_processes() == 0
+    assert lifecycle.wait_for_empty(timeout=0)
+
+
+def test_systemd_lifecycle_rejects_missing_procs_file_in_existing_cgroup(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
+        lifecycle.active_processes()
+
+
+def test_systemd_lifecycle_counts_nested_cgroup_processes(tmp_path: Path) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    nested = cgroup_dir / "child"
+    nested.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("4123\n", encoding="ascii")
+    (nested / "cgroup.procs").write_text("4124\n", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    assert lifecycle.active_processes() == 2
+
+
+def test_systemd_lifecycle_wait_for_empty_requires_terminal_and_empty_cgroup(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
+    terminal = properties(
+        active_state="inactive", sub_state="dead", exec_status="0"
+    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([properties(), terminal]))
+
+    assert lifecycle.wait_for_empty(timeout=1)
+
+
+def test_systemd_lifecycle_wait_for_empty_does_not_accept_active_empty_cgroup(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    assert not lifecycle.wait_for_empty(timeout=0)
+
+
+def test_systemd_lifecycle_close_refuses_active_unit_even_with_empty_cgroup(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    with pytest.raises(ContainmentNotEmptyError, match="unité .* encore active"):
+        lifecycle.close()
+
+
+def test_systemd_lifecycle_close_refuses_nonempty_terminal_cgroup(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("4124\n", encoding="ascii")
+    terminal = properties(
+        active_state="inactive", sub_state="dead", exec_status="0"
+    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([terminal]))
+
+    with pytest.raises(ContainmentNotEmptyError, match="1 processus encore actifs"):
+        lifecycle.close()
+
+
+def test_systemd_lifecycle_close_is_idempotent_after_terminal_empty_state(
+    tmp_path: Path,
+) -> None:
+    terminal = properties(
+        active_state="inactive", sub_state="dead", exec_status="0"
+    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([terminal]))
+
+    lifecycle.close()
+    lifecycle.close()
+
+    with pytest.raises(SystemdCommandError, match="déjà fermé"):
+        lifecycle.alive()
+
+
+def test_systemd_lifecycle_wait_without_timeout_is_not_capped_by_command_timeout(
+    tmp_path: Path,
+) -> None:
+    terminal = properties(
+        active_state="inactive", sub_state="dead", exec_status="9"
+    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    runner = FakeRunner([properties(), terminal])
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    assert lifecycle.wait(timeout=None) == 9
+    assert len(runner.calls) == 2
