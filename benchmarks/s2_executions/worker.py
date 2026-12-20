@@ -27,11 +27,17 @@ from benchmarks.s2_executions import objects, platform_ops, store
 from benchmarks.s2_executions.tasks import TASKS, Cancelled, OwnershipLost, TaskContext
 
 
-class Heartbeat(threading.Thread):
-    """Renouvelle le battement de cœur dans un fil dédié, avec sa propre connexion SQLite.
+HEARTBEAT_MAX_CONSECUTIVE_ERRORS = 3
+HEARTBEAT_STARTUP_TIMEOUT_S = 10.0
+HEARTBEAT_STOP_TIMEOUT_S = 10.0
 
-    Si le battement est refusé (le worker n'est plus propriétaire), ``lost_event`` est levé et
-    le fil s'arrête : il ne tentera plus jamais de se faire passer pour le propriétaire.
+
+class Heartbeat(threading.Thread):
+    """Renouvelle le battement de cœur et signale toute perte de garantie de propriété.
+
+    Le premier heartbeat est envoyé avant de déclarer le thread prêt. Les erreurs SQLite
+    transitoires sont retentées, mais une série d'erreurs persistantes fait échouer fermé
+    l'exécution. Une tâche ne doit jamais démarrer sans readiness confirmée.
     """
 
     def __init__(
@@ -41,29 +47,76 @@ class Heartbeat(threading.Thread):
         self._args = (db, exec_id, worker_id, attempt, sync)
         self._interval = interval
         self._stop_event = threading.Event()
+        self.ready_event = threading.Event()
         self.paused = threading.Event()
         self.lost_event = threading.Event()
+        self.failure_reason: str | None = None
+
+    def _fail(self, reason: str) -> None:
+        if self.failure_reason is None:
+            self.failure_reason = reason
+        self.lost_event.set()
+
+    def wait_ready(self, timeout: float = HEARTBEAT_STARTUP_TIMEOUT_S) -> bool:
+        """Attend la connexion et le premier heartbeat ; False en cas d'échec ou de délai."""
+        if not self.ready_event.wait(timeout):
+            self._fail("heartbeat_startup_timeout")
+            return False
+        return not self.lost_event.is_set()
 
     def run(self) -> None:
         db, exec_id, worker_id, attempt, sync = self._args
-        conn = store.connect(db, synchronous=sync)
+        conn: sqlite3.Connection | None = None
         try:
+            conn = store.connect(db, synchronous=sync)
+            # Vérifier immédiatement la propriété : ne pas attendre le premier intervalle.
+            if not store.heartbeat(conn, exec_id, worker_id, attempt):
+                self._fail("ownership_lost_at_startup")
+                return
+            self.ready_event.set()
+
+            consecutive_errors = 0
             while not self._stop_event.wait(self._interval):
                 if self.paused.is_set():
                     continue
                 try:
-                    if not store.heartbeat(conn, exec_id, worker_id, attempt):
-                        self.lost_event.set()
+                    owned = store.heartbeat(conn, exec_id, worker_id, attempt)
+                except sqlite3.OperationalError as exc:
+                    consecutive_errors += 1
+                    if consecutive_errors >= HEARTBEAT_MAX_CONSECUTIVE_ERRORS:
+                        self._fail(
+                            f"heartbeat_operational_error_limit:{type(exc).__name__}"
+                        )
                         return
-                except sqlite3.OperationalError:
-                    continue  # verrou non obtenu : on réessaiera au prochain battement
+                    continue
+                except sqlite3.Error as exc:
+                    self._fail(f"heartbeat_sqlite_error:{type(exc).__name__}")
+                    return
+
+                if not owned:
+                    self._fail("ownership_lost")
+                    return
+                consecutive_errors = 0
+        except sqlite3.Error as exc:
+            self._fail(f"heartbeat_sqlite_error:{type(exc).__name__}")
+        except Exception as exc:
+            self._fail(f"heartbeat_unexpected_error:{type(exc).__name__}")
         finally:
-            conn.close()
+            self.ready_event.set()
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception as exc:
+                    self._fail(f"heartbeat_connection_close_failed:{type(exc).__name__}")
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = HEARTBEAT_STOP_TIMEOUT_S) -> bool:
+        """Demande l'arrêt et confirme que le thread a effectivement terminé."""
         self._stop_event.set()
-        self.join(timeout=5)
-
+        self.join(timeout=timeout)
+        stopped = not self.is_alive()
+        if not stopped:
+            self._fail("heartbeat_stop_timeout")
+        return stopped
 
 class CancelPoller:
     """Lit l'indicateur d'annulation en base, au plus une fois par ``interval`` secondes."""
@@ -134,7 +187,7 @@ def _require_parent_death_protection(enabled: bool) -> None:
 def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.Claim) -> str:
     """Exécute une exécution prise en charge. Renvoie l'issue (pour les statistiques).
 
-    Issues : ``succeeded``, ``failed``, ``cancelled``, ``lost_ownership``. Dans le dernier cas,
+    Issues : succeeded, failed, cancelled, lost_ownership. Dans le dernier cas,
     rien n'est publié et l'état de l'exécution n'est PAS touché.
     """
     worker_id = args.worker_id
@@ -148,7 +201,7 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
 
     def progress(value: float) -> None:
         if not store.set_progress(conn, claim.id, worker_id, claim.attempt, value):
-            beat.lost_event.set()
+            beat._fail("progress_write_rejected")
             raise OwnershipLost
 
     def should_cancel() -> bool:
@@ -165,6 +218,11 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
     state: str
     error: dict[str, Any] | None = None
     try:
+        # Aucune tâche ne démarre tant que la connexion et le premier heartbeat ne sont
+        # pas confirmés. En cas de doute, le worker abandonne sans publier ni finaliser.
+        if not beat.wait_ready():
+            return "lost_ownership"
+
         try:
             if not store.record_run(conn, claim.id, claim.attempt, worker_id):
                 state, error = "failed", {"code": "double_run"}
@@ -180,15 +238,16 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
         except Exception as exc:
             state, error = "failed", {"code": "task.exception", "type": type(exc).__name__}
         finally:
-            beat.stop()
+            if not beat.stop():
+                beat._fail("heartbeat_thread_not_stopped")
 
-        # --- publication : uniquement si le worker est (et reste) propriétaire -----------------
+        # Publication uniquement si le worker est (et reste) propriétaire.
         if state == "lost_ownership" or beat.lost_event.is_set():
             return "lost_ownership"
         result_sha: str | None = None
         if state == "succeeded":
             if not store.still_owner(conn, claim.id, worker_id, claim.attempt):
-                return "lost_ownership"  # contrôle avant publication : rien n'est promu
+                return "lost_ownership"
             if ctx.result_path.exists():
                 result_sha = objects.promote_file(Path(args.objects_dir), ctx.result_path)
         # L'instruction gardée enregistre l'état ET le pointeur de résultat d'un seul coup.
@@ -197,13 +256,13 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
         )
         if not accepted:
             return "lost_ownership"
-        # La finalisation SQL arbitre atomiquement une annulation arrivée au dernier instant.
         return str(store.get(conn, claim.id)["state"])
     finally:
+        if beat.is_alive() and not beat.stop():
+            beat._fail("heartbeat_thread_not_stopped")
         shutil.rmtree(scratch, ignore_errors=True)
         with contextlib.suppress(OSError):
             scratch.parent.rmdir()
-
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse(argv)
