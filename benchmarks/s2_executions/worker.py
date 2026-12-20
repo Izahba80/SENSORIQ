@@ -24,7 +24,6 @@ from pathlib import Path
 from typing import Any
 
 import psutil
-
 from benchmarks.s2_executions import objects, platform_ops, store
 from benchmarks.s2_executions.resource_governor import (
     ResourceAdmissionCancelledError,
