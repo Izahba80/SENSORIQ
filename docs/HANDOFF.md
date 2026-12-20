@@ -808,3 +808,34 @@ Cette décision ne change pas la priorité de la séance : poursuivre l'audit T-
 - Aucune tâche n'est déclarée reprenable. Le stale heartbeat reste fail-closed et n'autorise aucune relance implicite.
 - A2/A3 et la tranche E2E A4 sont validées dans le spike ; cela ne constitue pas une acceptation finale d'ADR-007 ni une autorisation de mise en production.
 - Aucun merge vers main sans accord explicite.
+
+
+## Passation — RSS de base worker intégré à l'admission mémoire — 20 décembre 2026
+
+### Référence validée
+- Branche : \`fix/t008-adr007-controlled-integration\`.
+- Commit code validé : \`9a8cd70cf3fa142da21d82ff28d9e6f051e988e1\`.
+- PR #12 : https://github.com/Izahba80/SENSORIQ/pull/12 ; brouillon, ouverte vers \`spike/t-008-s2-v2-review\`, non fusionnée.
+- CI run \`50643876347\` : succès 4/4 (Windows, Ubuntu, PostgreSQL integration, diagnostic Linux parent-death).
+
+### Socle mémoire désormais inclus dans la réservation
+- \`worker.py\` mesure \`psutil.Process().memory_info().rss\` après les préimports, l'initialisation du gouverneur et l'ouverture de la connexion SQLite, avant le premier claim.
+- La valeur est publiée dans les statistiques sous \`worker_baseline_rss_bytes\`.
+- \`run_claim()\` demande désormais \`claim.estimated_bytes + worker_baseline_bytes\` au gouverneur. Le processus gouverné ne traite qu'une tâche ; la réservation reste attachée à son \`owner_id\` jusqu'à la mort confirmée et au confinement vide.
+- Une mesure RSS invalide fait quitter le worker avant toute réclamation. Si le socle plus l'estimation dépasse le budget, l'admission est refusée avant \`run_log\` et avant l'appel de la tâche, avec le code \`resource.admission_rejected\`.
+- Les tests unitaires couvrent l'addition socle + estimation, une mesure valide, une mesure invalide et le refus avant exécution quand le total excède le budget.
+- Les tests multiprocessus utilisent un budget synthétique de 512 Mio pour laisser place aux RSS de base réels des trois workers tout en testant séparément le plafond de deux tâches lourdes.
+
+### Pool de workers : échec de démarrage borné
+- Un slot de pool ne peut plus respawn indéfiniment des workers qui échouent avant leur premier claim.
+- Après trois sorties consécutives sans tâche réclamée, \`wait_all()\` signale l'échec du slot. La tâche reste \`queued\` et son \`claim_count\` reste à zéro.
+- Le progrès est déterminé à partir de l'attribution SQL conservée dans \`execution\`, pas seulement à partir du fichier de statistiques du worker.
+- CI run \`50642776268\` : succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death).
+
+### Limites et précautions restantes
+- Le RSS est une mesure de processus propre à la plateforme, pas une preuve de consommation physique exacte. Les pages partagées peuvent être comptées dans le RSS de plusieurs workers ; le budget peut donc réserver de façon conservatrice. Les estimations de tâches restent des estimations, et non une garantie absolue de RAM.
+- Le budget applicatif ne remplace pas les limites OS (cgroups v2 sous Linux, Job Objects sous Windows).
+- La récupération des réservations après crash/redémarrage du superviseur exige toujours une identité OS durable et une preuve indépendante que le confinement est vide.
+- Le backend systemd n'est pas raccordé à \`Supervisor.spawn()\`. C1, AUD-01 à AUD-06 et les gates runtime C9/C10 restent ouverts.
+- Le heartbeat périmé ne prouve pas la mort du worker. Aucune tâche n'est déclarée reprenable et aucune reprise implicite n'est autorisée.
+- A2/A3 et la tranche E2E A4 sont validées dans ce spike ; cela ne constitue ni l'acceptation finale d'ADR-007 ni une autorisation de mise en production. Aucun merge vers \`main\` sans accord explicite.
