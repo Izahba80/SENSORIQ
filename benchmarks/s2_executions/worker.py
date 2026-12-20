@@ -24,8 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks.s2_executions import objects, platform_ops, store
-from benchmarks.s2_executions.tasks import Cancelled, OwnershipLost, TASKS, TaskContext
-
+from benchmarks.s2_executions.tasks import TASKS, Cancelled, OwnershipLost, TaskContext
 
 HEARTBEAT_MAX_CONSECUTIVE_ERRORS = 3
 HEARTBEAT_STARTUP_TIMEOUT_S = 10.0
