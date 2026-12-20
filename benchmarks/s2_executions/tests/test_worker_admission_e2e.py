@@ -27,9 +27,7 @@ def _running_and_admitted(db: Path) -> tuple[list[str], set[str]]:
         running = [
             row["id"] for row in conn.execute("SELECT id FROM execution WHERE state='running'")
         ]
-        admitted = {
-            row["execution_id"] for row in conn.execute("SELECT execution_id FROM run_log")
-        }
+        admitted = {row["execution_id"] for row in conn.execute("SELECT execution_id FROM run_log")}
     return running, admitted
 
 
@@ -136,7 +134,10 @@ def test_cancellation_of_third_real_worker_during_heavy_admission_releases_no_le
         assert supervisor.wait_all(timeout=30)
 
         with store.connect(db) as conn:
-            states = {execution_id: store.get(conn, execution_id)["state"] for execution_id in execution_ids}
+            states = {
+                execution_id: store.get(conn, execution_id)["state"]
+                for execution_id in execution_ids
+            }
             run_log_ids = {
                 row["execution_id"] for row in conn.execute("SELECT execution_id FROM run_log")
             }
