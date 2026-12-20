@@ -261,8 +261,10 @@ class ResourceGovernor:
             raise ValueError("poll_interval doit être strictement positif")
 
         self.available_memory_bytes = available_memory_bytes
-        fraction_numerator, fraction_denominator = budget_fraction.as_integer_ratio()
-        self.budget_bytes = available_memory_bytes * fraction_numerator // fraction_denominator
+        if budget_fraction == 1:
+            self.budget_bytes = available_memory_bytes
+        else:
+            self.budget_bytes = int(available_memory_bytes * budget_fraction)
         self.max_heavy = max_heavy
         self.poll_interval = float(poll_interval)
         self._reserved_bytes = 0

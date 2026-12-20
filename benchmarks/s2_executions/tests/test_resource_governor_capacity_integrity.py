@@ -29,6 +29,12 @@ def test_governor_accepts_maximum_sqlite_integer_capacity_without_float_rounding
     assert governor.budget_bytes == SQLITE_INTEGER_MAX
 
 
+def test_budget_fraction_preserves_existing_float_rounding() -> None:
+    governor = ResourceGovernor(10_000, budget_fraction=0.60)
+
+    assert governor.budget_bytes == 6_000
+
+
 def test_governors_reject_heavy_limit_outside_sqlite_integer_range(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="représentable par SQLite"):
         ResourceGovernor(10_000, max_heavy=SQLITE_INTEGER_MAX + 1)
