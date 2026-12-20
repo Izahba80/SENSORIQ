@@ -1116,7 +1116,6 @@ def test_sqlite_release_remains_retryable_when_connection_close_fails(
     assert governor.snapshot()["reserved_bytes"] == 0
 
 
-
 def test_sqlite_governor_rejects_configuration_mutated_after_initialization(
     tmp_path: Path,
 ) -> None:
@@ -1169,7 +1168,6 @@ def test_sqlite_context_manager_preserves_body_error_when_release_fails(
         "injected SQLite release failure" in note
         for note in getattr(captured.value, "__notes__", [])
     )  # noqa: S101
-
 
 
 def test_implicit_owner_ids_are_unique_across_governor_instances(
