@@ -34,11 +34,7 @@ def _running_and_admitted(db: Path) -> tuple[list[str], set[str]]:
 
 def _three_workers_claimed_two_admitted(db: Path, governor: Any) -> bool:
     running, admitted = _running_and_admitted(db)
-    return (
-        len(running) == 3
-        and len(admitted) == 2
-        and governor.snapshot()["active_heavy"] == 2
-    )
+    return len(running) == 3 and len(admitted) == 2 and governor.snapshot()["active_heavy"] == 2
 
 
 def _make_run(tmp_path: Path, name: str) -> tuple[Run, Path, Path]:
