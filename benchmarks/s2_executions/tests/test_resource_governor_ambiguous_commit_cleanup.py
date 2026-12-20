@@ -90,3 +90,10 @@ def test_ambiguous_locked_commit_surfaces_cleanup_failure_instead_of_retrying(
 
     if rows != [(1_000, 0)]:
         pytest.fail(f"expected the uncleaned committed reservation, got {rows!r}")
+
+    # owner_id implicite est récupérable même lorsque acquire() a échoué.
+    monkeypatch.setattr(governor, "_connect", original_connect)
+    if governor.release_owner(governor.owner_id) != 1:
+        pytest.fail("implicit owner recovery did not remove the orphan reservation")
+    if governor.snapshot()["reserved_bytes"] != 0:
+        pytest.fail("orphan reservation remained after owner recovery")
