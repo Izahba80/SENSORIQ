@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Self
 
 CancellationCheck = Callable[[], bool]
+_SQLITE_INTEGER_MAX = (1 << 63) - 1
 
 
 def _mask_sql_comments(sql: str) -> str:
@@ -163,8 +164,14 @@ class AdmissionCancelledError(Exception):
 
 
 def _validate_request(estimated_bytes: int, heavy: bool, timeout: float | None) -> None:
-    if type(estimated_bytes) is not int or estimated_bytes < 0:
-        raise ValueError("estimated_bytes doit être un entier positif ou nul")
+    if (
+        type(estimated_bytes) is not int
+        or estimated_bytes < 0
+        or estimated_bytes > _SQLITE_INTEGER_MAX
+    ):
+        raise ValueError(
+            "estimated_bytes doit être un entier positif ou nul représentable par SQLite"
+        )
     if type(heavy) is not bool:
         raise ValueError("heavy doit être un booléen")
     if timeout is not None and (
@@ -226,8 +233,14 @@ class ResourceGovernor:
         max_heavy: int = 2,
         poll_interval: float = 0.02,
     ) -> None:
-        if type(available_memory_bytes) is not int or available_memory_bytes <= 0:
-            raise ValueError("available_memory_bytes doit être un entier positif")
+        if (
+            type(available_memory_bytes) is not int
+            or available_memory_bytes <= 0
+            or available_memory_bytes > _SQLITE_INTEGER_MAX
+        ):
+            raise ValueError(
+                "available_memory_bytes doit être un entier positif représentable par SQLite"
+            )
         if (
             isinstance(budget_fraction, bool)
             or not isinstance(budget_fraction, (int, float))
@@ -235,8 +248,10 @@ class ResourceGovernor:
             or not 0 < budget_fraction <= 1
         ):
             raise ValueError("budget_fraction doit être dans ]0, 1]")
-        if type(max_heavy) is not int or max_heavy < 0:
-            raise ValueError("max_heavy doit être un entier positif ou nul")
+        if type(max_heavy) is not int or not 0 <= max_heavy <= _SQLITE_INTEGER_MAX:
+            raise ValueError(
+                "max_heavy doit être un entier positif ou nul représentable par SQLite"
+            )
         if (
             isinstance(poll_interval, bool)
             or not isinstance(poll_interval, (int, float))
@@ -246,7 +261,8 @@ class ResourceGovernor:
             raise ValueError("poll_interval doit être strictement positif")
 
         self.available_memory_bytes = available_memory_bytes
-        self.budget_bytes = int(available_memory_bytes * budget_fraction)
+        fraction_numerator, fraction_denominator = budget_fraction.as_integer_ratio()
+        self.budget_bytes = available_memory_bytes * fraction_numerator // fraction_denominator
         self.max_heavy = max_heavy
         self.poll_interval = float(poll_interval)
         self._reserved_bytes = 0
@@ -442,6 +458,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 elif tuple(config) != expected:
                     raise ValueError(
                         "configuration du gouverneur différente de celle du superviseur"
+                    )
+                reserved_bytes, active_heavy = self._read_reservation_totals(conn)
+                if reserved_bytes > self.budget_bytes or active_heavy > self.max_heavy:
+                    raise RuntimeError(
+                        "réservations persistées incohérentes : les limites mémoire "
+                        "ou de tâches lourdes sont dépassées"
                     )
                 conn.execute("COMMIT")
             except BaseException as configuration_error:
@@ -770,24 +792,25 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if "owner_id" in columns:
             invalid_storage = conn.execute(
                 "SELECT 1 FROM resource_reservation WHERE "
-                "typeof(lease_id) != 'text' "
-                "OR typeof(estimated_bytes) != 'integer' "
-                "OR typeof(heavy) != 'integer' "
-                "OR (owner_id IS NOT NULL AND typeof(owner_id) != 'text') "
+                "typeof(lease_id) != 'text' OR lease_id = '' "
+                "OR typeof(estimated_bytes) != 'integer' OR estimated_bytes < 0 "
+                "OR typeof(heavy) != 'integer' OR heavy NOT IN (0, 1) "
+                "OR (owner_id IS NOT NULL AND "
+                "(typeof(owner_id) != 'text' OR owner_id = '')) "
                 "LIMIT 1"
             ).fetchone()
         else:
             invalid_storage = conn.execute(
                 "SELECT 1 FROM resource_reservation WHERE "
-                "typeof(lease_id) != 'text' "
-                "OR typeof(estimated_bytes) != 'integer' "
-                "OR typeof(heavy) != 'integer' "
+                "typeof(lease_id) != 'text' OR lease_id = '' "
+                "OR typeof(estimated_bytes) != 'integer' OR estimated_bytes < 0 "
+                "OR typeof(heavy) != 'integer' OR heavy NOT IN (0, 1) "
                 "LIMIT 1"
             ).fetchone()
         if invalid_storage is not None:
             raise RuntimeError(
                 "schéma resource_reservation non pris en charge : "
-                "types de stockage des réservations invalides"
+                "valeurs ou types de stockage des réservations invalides"
             )
 
         if legacy_check is None:
@@ -873,6 +896,34 @@ class SQLiteResourceGovernor(ResourceGovernor):
         return conn
 
     @staticmethod
+    def _read_reservation_totals(conn: sqlite3.Connection) -> tuple[int, int]:
+        """Lit des compteurs cohérents et refuse toute réservation persistée invalide."""
+        try:
+            reserved_bytes, active_heavy, invalid_rows = conn.execute(
+                "SELECT COALESCE(SUM(estimated_bytes), 0), "
+                "COALESCE(SUM(heavy), 0), "
+                "COALESCE(SUM(CASE WHEN "
+                "typeof(lease_id) != 'text' OR lease_id = '' "
+                "OR typeof(estimated_bytes) != 'integer' OR estimated_bytes < 0 "
+                "OR typeof(heavy) != 'integer' OR heavy NOT IN (0, 1) "
+                "OR (owner_id IS NOT NULL AND "
+                "(typeof(owner_id) != 'text' OR owner_id = '')) "
+                "THEN 1 ELSE 0 END), 0) "
+                "FROM resource_reservation"
+            ).fetchone()
+        except sqlite3.OperationalError as error:
+            if "integer overflow" in str(error).casefold():
+                raise RuntimeError(
+                    "réservations persistées incohérentes : dépassement des compteurs SQLite"
+                ) from error
+            raise
+        if invalid_rows:
+            raise RuntimeError(
+                "réservations persistées incohérentes : valeurs ou types invalides"
+            )
+        return int(reserved_bytes), int(active_heavy)
+
+    @staticmethod
     def _is_locked_error(error: sqlite3.OperationalError) -> bool:
         message = str(error).lower()
         return "locked" in message or "busy" in message
@@ -929,10 +980,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 check_deadline()
-                reserved, active_heavy = conn.execute(
-                    "SELECT COALESCE(SUM(estimated_bytes), 0), "
-                    "COALESCE(SUM(heavy), 0) FROM resource_reservation"
-                ).fetchone()
+                reserved, active_heavy = self._read_reservation_totals(conn)
+                if reserved > self.budget_bytes or active_heavy > self.max_heavy:
+                    raise RuntimeError(
+                        "réservations persistées incohérentes : les limites mémoire "
+                        "ou de tâches lourdes sont dépassées"
+                    )
                 check_deadline()
                 if reserved + estimated_bytes <= self.budget_bytes and (
                     not heavy or active_heavy < self.max_heavy
@@ -1098,10 +1151,12 @@ class SQLiteResourceGovernor(ResourceGovernor):
     def snapshot(self) -> dict[str, int]:
         conn = self._connect(timeout=10.0)
         try:
-            reserved, active_heavy = conn.execute(
-                "SELECT COALESCE(SUM(estimated_bytes), 0), "
-                "COALESCE(SUM(heavy), 0) FROM resource_reservation"
-            ).fetchone()
+            reserved, active_heavy = self._read_reservation_totals(conn)
+            if reserved > self.budget_bytes or active_heavy > self.max_heavy:
+                raise RuntimeError(
+                    "réservations persistées incohérentes : les limites mémoire "
+                    "ou de tâches lourdes sont dépassées"
+                )
         finally:
             active_error = sys.exception()
             try:
