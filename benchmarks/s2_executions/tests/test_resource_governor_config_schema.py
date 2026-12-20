@@ -111,7 +111,6 @@ def test_configuration_initialization_rejects_custom_trigger_without_data_loss(
         pytest.fail("custom configuration trigger or its data was modified")
 
 
-
 def test_configuration_initialization_rejects_defaulted_column_without_data_loss(
     tmp_path: Path,
 ) -> None:
