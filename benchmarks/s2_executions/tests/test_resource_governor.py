@@ -1148,7 +1148,7 @@ def test_sqlite_release_is_safe_when_two_threads_release_same_lease(
         futures = [executor.submit(lease.release) for _ in range(2)]
         for future in futures:
             future.result(timeout=5)
-    assert governor.snapshot()["reserved_bytes"] == 0  # noqa: S101
+    assert governor.snapshot()["reserved_bytes"] == 0
 
 
 def test_sqlite_context_manager_preserves_body_error_when_release_fails(
@@ -1161,13 +1161,12 @@ def test_sqlite_context_manager_preserves_body_error_when_release_fails(
         raise RuntimeError("injected SQLite release failure")
 
     monkeypatch.setattr(governor, "_release", fail_release)
-    with pytest.raises(ValueError, match="body failure") as captured:
-        with lease:
-            raise ValueError("body failure")
+    with pytest.raises(ValueError, match="body failure") as captured, lease:
+        raise ValueError("body failure")
     assert any(
         "injected SQLite release failure" in note
         for note in getattr(captured.value, "__notes__", [])
-    )  # noqa: S101
+    )
 
 
 def test_implicit_owner_ids_are_unique_across_governor_instances(
@@ -1179,8 +1178,8 @@ def test_implicit_owner_ids_are_unique_across_governor_instances(
     first.acquire(1_000)
     second.acquire(2_000)
 
-    assert first.owner_id != second.owner_id  # noqa: S101
-    assert first.release_owner(first.owner_id) == 1  # noqa: S101
-    assert second.snapshot()["reserved_bytes"] == 2_000  # noqa: S101
-    assert second.release_owner(second.owner_id) == 1  # noqa: S101
-    assert second.snapshot()["reserved_bytes"] == 0  # noqa: S101
+    assert first.owner_id != second.owner_id
+    assert first.release_owner(first.owner_id) == 1
+    assert second.snapshot()["reserved_bytes"] == 2_000
+    assert second.release_owner(second.owner_id) == 1
+    assert second.snapshot()["reserved_bytes"] == 0
