@@ -147,7 +147,6 @@ def _state_is(db: Path, execution_id: str, expected: str) -> bool:
         return store.get(conn, execution_id)["state"] == expected
 
 
-
 def test_killing_an_admitted_worker_releases_owner_after_containment_is_empty(
     tmp_path: Path,
 ) -> None:
