@@ -224,3 +224,60 @@ def test_kill_does_not_signal_group_after_root_exit_when_containment_is_empty(
     assert lifecycle.empty_wait_calls == 0
     assert handle.killed
     assert handle.events[-1]["already_empty"] is True
+
+
+
+def test_kill_releases_owner_only_after_root_exit_and_empty_containment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import benchmarks.s2_executions.supervisor as supervisor_module
+
+    lifecycle = FakeLifecycle(running=True, active=1)
+    handle = _handle(tmp_path, lifecycle)
+    released: list[str] = []
+
+    class FakeGovernor:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def release_owner(self, owner_id: str) -> int:
+            assert not lifecycle.running
+            assert lifecycle.active == 0
+            released.append(owner_id)
+            return 1
+
+    monkeypatch.setattr(supervisor_module, "SQLiteResourceGovernor", FakeGovernor)
+    supervisor = Supervisor(
+        tmp_path / "unused.db",
+        tmp_path / "work",
+        memory_budget_bytes=10_000,
+    )
+    supervisor.handles.append(handle)
+
+    supervisor.kill(handle, reason="test")
+
+    assert released == [handle.worker_id]
+    assert handle.reservations_released
+    assert lifecycle.terminate_calls == 1
+
+
+def test_governed_worker_rejects_more_than_one_job_per_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import benchmarks.s2_executions.supervisor as supervisor_module
+
+    class FakeGovernor:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+    monkeypatch.setattr(supervisor_module, "SQLiteResourceGovernor", FakeGovernor)
+    supervisor = Supervisor(
+        tmp_path / "unused.db",
+        tmp_path / "work",
+        memory_budget_bytes=10_000,
+    )
+
+    with pytest.raises(ValueError, match="une tâche par processus"):
+        supervisor.spawn("invalid-worker", max_jobs=2)
+
+    assert supervisor.handles == []

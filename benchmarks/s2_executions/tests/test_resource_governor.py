@@ -18,7 +18,7 @@ from benchmarks.s2_executions.resource_governor import (
 
 def _hold_sqlite_lease(database: str, ready: Any, release: Any) -> None:
     governor = SQLiteResourceGovernor(database, 10_000)
-    lease = governor.acquire(1_000, heavy=True, timeout=5)
+    lease = governor.acquire(1_000, heavy=True, timeout=5, owner_id="worker-child")
     ready.set()
     release.wait(5)
     lease.release()
@@ -62,13 +62,13 @@ def test_estimate_larger_than_budget_is_rejected_immediately() -> None:
 
 def test_heavy_admission_is_limited_to_two_and_resumes_after_release() -> None:
     governor = ResourceGovernor(available_memory_bytes=10_000)
-    first = governor.acquire(1_000, heavy=True)
-    second = governor.acquire(1_000, heavy=True)
+    first = governor.acquire(1_000, heavy=True, owner_id="worker-main")
+    second = governor.acquire(1_000, heavy=True, owner_id="worker-main")
     entered = threading.Event()
     finished = threading.Event()
 
     def third_heavy() -> None:
-        with governor.acquire(1_000, heavy=True, timeout=2):
+        with governor.acquire(1_000, heavy=True, timeout=2, owner_id="worker-replacement"):
             entered.set()
             finished.wait(2)
 
@@ -128,13 +128,13 @@ def test_sqlite_governor_shares_heavy_limit_between_independent_clients(tmp_path
     database = tmp_path / "governor.db"
     first_client = SQLiteResourceGovernor(database, 10_000)
     second_client = SQLiteResourceGovernor(database, 10_000)
-    first = first_client.acquire(1_000, heavy=True)
-    second = second_client.acquire(1_000, heavy=True)
+    first = first_client.acquire(1_000, heavy=True, owner_id="worker-a")
+    second = second_client.acquire(1_000, heavy=True, owner_id="worker-b")
     entered = threading.Event()
     release_third = threading.Event()
 
     def third_client() -> None:
-        with SQLiteResourceGovernor(database, 10_000).acquire(1_000, heavy=True, timeout=2):
+        with SQLiteResourceGovernor(database, 10_000).acquire(1_000, heavy=True, timeout=2, owner_id="worker-c"):
             entered.set()
             release_third.wait(2)
 
@@ -160,10 +160,10 @@ def test_sqlite_governor_enforces_memory_budget_across_clients(tmp_path) -> None
     database = tmp_path / "budget.db"
     first_client = SQLiteResourceGovernor(database, 10_000)
     second_client = SQLiteResourceGovernor(database, 10_000)
-    first = first_client.acquire(4_000)
+    first = first_client.acquire(4_000, owner_id="worker-a")
 
     with pytest.raises(TimeoutError):
-        second_client.acquire(2_001, timeout=0)
+        second_client.acquire(2_001, timeout=0, owner_id="worker-b")
 
     assert second_client.snapshot()["reserved_bytes"] == 4_000
     first.release()
@@ -173,7 +173,7 @@ def test_sqlite_governor_enforces_memory_budget_across_clients(tmp_path) -> None
 def test_sqlite_governor_shares_reservations_across_processes(tmp_path: Path) -> None:
     database = tmp_path / "process-shared.db"
     governor = SQLiteResourceGovernor(database, 10_000)
-    first = governor.acquire(1_000, heavy=True)
+    first = governor.acquire(1_000, heavy=True, owner_id="worker-main")
     context = multiprocessing.get_context("spawn")
     ready = context.Event()
     release_child = context.Event()
@@ -185,9 +185,9 @@ def test_sqlite_governor_shares_reservations_across_processes(tmp_path: Path) ->
     try:
         assert ready.wait(5)
         with pytest.raises(TimeoutError):
-            governor.acquire(1_000, heavy=True, timeout=0.1)
+            governor.acquire(1_000, heavy=True, timeout=0.1, owner_id="worker-waiter")
         first.release()
-        third = governor.acquire(1_000, heavy=True, timeout=2)
+        third = governor.acquire(1_000, heavy=True, timeout=2, owner_id="worker-replacement")
         third.release()
     finally:
         release_child.set()
@@ -229,11 +229,12 @@ def test_release_owner_only_releases_that_workers_reservations(tmp_path: Path) -
     governor.acquire(1_000, heavy=True, owner_id="worker-a")
     governor.acquire(2_000, owner_id="worker-a")
     governor.acquire(3_000, heavy=True, owner_id="worker-b")
-    governor.acquire(500, owner_id=None)
+    with pytest.raises(ValueError, match="owner_id"):
+        governor.acquire(500, owner_id=None)
 
     assert governor.release_owner("worker-a") == 2
     state = governor.snapshot()
-    assert state["reserved_bytes"] == 3_500
+    assert state["reserved_bytes"] == 3_000
     assert state["active_heavy"] == 1
     assert governor.release_owner("worker-a") == 0
 
@@ -300,7 +301,7 @@ def test_zero_byte_heavy_lease_still_reserves_a_heavy_slot(
     sqlite_governor = SQLiteResourceGovernor(tmp_path / "zero-heavy.db", 10_000, max_heavy=1)
     sqlite_lease = sqlite_governor.acquire(0, heavy=True, owner_id="heavy-zero")
     with pytest.raises(TimeoutError):
-        sqlite_governor.acquire(0, heavy=True, timeout=0)
+        sqlite_governor.acquire(0, heavy=True, timeout=0, owner_id="heavy-waiter")
     sqlite_lease.release()
     assert sqlite_governor.snapshot()["active_heavy"] == 0
 
@@ -345,7 +346,7 @@ def test_sqlite_governor_migrates_positive_only_reservation_schema(
 
 def test_memory_governor_wait_is_interruptible() -> None:
     governor = ResourceGovernor(available_memory_bytes=10_000)
-    held = governor.acquire(6_000)
+    held = governor.acquire(6_000, owner_id="waiting-owner")
     cancel_event = threading.Event()
     entered_wait = threading.Event()
     finished = threading.Event()
@@ -357,7 +358,7 @@ def test_memory_governor_wait_is_interruptible() -> None:
 
     def waiter() -> None:
         try:
-            governor.acquire(1, cancel_check=cancel_check)
+            governor.acquire(1, owner_id="cancel-owner", cancel_check=cancel_check)
         except BaseException as exc:
             errors.append(exc)
         finally:
@@ -383,7 +384,7 @@ def test_sqlite_governor_wait_is_interruptible_when_capacity_is_unavailable(
     tmp_path: Path,
 ) -> None:
     governor = SQLiteResourceGovernor(tmp_path / "cancel-capacity.db", 10_000)
-    held = governor.acquire(6_000)
+    held = governor.acquire(6_000, owner_id="waiting-owner")
     cancel_event = threading.Event()
     entered_wait = threading.Event()
     finished = threading.Event()
@@ -395,7 +396,7 @@ def test_sqlite_governor_wait_is_interruptible_when_capacity_is_unavailable(
 
     def waiter() -> None:
         try:
-            governor.acquire(1, cancel_check=cancel_check)
+            governor.acquire(1, owner_id="cancel-owner", cancel_check=cancel_check)
         except BaseException as exc:
             errors.append(exc)
         finally:
@@ -433,7 +434,7 @@ def test_sqlite_busy_lock_respects_acquire_timeout(tmp_path: Path) -> None:
         locker.execute("BEGIN IMMEDIATE")
         started = time.monotonic()
         with pytest.raises(TimeoutError):
-            governor.acquire(1, timeout=0.08)
+            governor.acquire(1, timeout=0.08, owner_id="busy-owner")
         elapsed = time.monotonic() - started
         assert elapsed < 0.5
     finally:
@@ -471,7 +472,7 @@ def test_sqlite_busy_lock_is_interruptible(tmp_path: Path) -> None:
     try:
         locker.execute("BEGIN IMMEDIATE")
         with pytest.raises(ResourceAdmissionCancelledError):
-            governor.acquire(1, timeout=2, cancel_check=cancel_check)
+            governor.acquire(1, timeout=2, owner_id="busy-cancel-owner", cancel_check=cancel_check)
     finally:
         if locker.in_transaction:
             locker.execute("ROLLBACK")

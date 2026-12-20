@@ -309,7 +309,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         *,
         heavy: bool = False,
         timeout: float | None = None,
-        owner_id: str | None = None,
+        owner_id: str,
         cancel_check: Callable[[], bool] | None = None,
     ) -> ResourceLease:
         _validate_acquire_arguments(estimated_bytes, heavy, timeout)
@@ -317,8 +317,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
             raise ValueError("estimation supérieure au budget mémoire global")
         if heavy and self.max_heavy == 0:
             raise ValueError("aucune exécution lourde n'est autorisée")
-        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id.strip()):
-            raise ValueError("owner_id doit être une chaîne non vide lorsqu'il est fourni")
+        if not isinstance(owner_id, str) or not owner_id.strip():
+            raise ValueError("owner_id doit être une chaîne non vide")
 
         deadline = None if timeout is None else time.monotonic() + timeout
         lease_id = uuid.uuid4().hex

@@ -24,6 +24,10 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks.s2_executions import objects, platform_ops, store
+from benchmarks.s2_executions.resource_governor import (
+    ResourceAdmissionCancelledError,
+    SQLiteResourceGovernor,
+)
 from benchmarks.s2_executions.tasks import TASKS, Cancelled, OwnershipLost, TaskContext
 
 HEARTBEAT_MAX_CONSECUTIVE_ERRORS = 3
@@ -141,7 +145,10 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--objects-dir", required=True)
     p.add_argument("--scratch-dir", required=True)
     p.add_argument("--stats-out", required=True)
-    p.add_argument("--max-jobs", type=int, default=0, help="0 = illimité")
+    p.add_argument("--max-jobs", type=int, default=0, help="0 = illimité hors admission mémoire")
+    p.add_argument("--memory-budget-bytes", type=int, default=0)
+    p.add_argument("--memory-max-heavy", type=int, default=2)
+    p.add_argument("--admission-timeout-s", type=float, default=300.0)
     p.add_argument("--idle-exit", type=float, default=2.0, help="quitter après N s sans travail")
     p.add_argument("--poll-ms", type=int, default=20)
     p.add_argument("--heartbeat-s", type=float, default=0.5)
@@ -182,11 +189,17 @@ def _require_parent_death_protection(enabled: bool) -> None:
         raise RuntimeError("impossible d'installer PR_SET_PDEATHSIG pour ce worker")
 
 
-def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.Claim) -> str:
-    """Exécute une exécution prise en charge. Renvoie l'issue (pour les statistiques).
+def run_claim(
+    args: argparse.Namespace,
+    conn: sqlite3.Connection,
+    claim: store.Claim,
+    governor: SQLiteResourceGovernor | None = None,
+) -> str:
+    """Exécute une tâche après admission et renvoie son issue.
 
-    Issues : succeeded, failed, cancelled, lost_ownership. Dans le dernier cas,
-    rien n'est publié et l'état de l'exécution n'est PAS touché.
+    Une réservation SQLite reste attachée à l'instance du worker. Elle n'est jamais libérée
+    ici : le superviseur attend la mort du processus et la vidange du confinement avant
+    d'appeler release_owner().
     """
     worker_id = args.worker_id
     scratch = objects.scratch_dir(Path(args.scratch_dir), claim.id, claim.attempt)
@@ -216,8 +229,7 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
     state: str
     error: dict[str, Any] | None = None
     try:
-        # Aucune tâche ne démarre tant que la connexion et le premier heartbeat ne sont
-        # pas confirmés. En cas de doute, le worker abandonne sans publier ni finaliser.
+        # Aucune admission ni tâche ne commence avant la confirmation du heartbeat.
         if not beat.wait_ready():
             if beat.is_alive() and not beat.stop():
                 raise RuntimeError(
@@ -226,17 +238,47 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
             return "lost_ownership"
 
         try:
-            if not store.record_run(conn, claim.id, claim.attempt, worker_id):
+            if governor is not None:
+                governor.acquire(
+                    claim.estimated_bytes,
+                    heavy=claim.heavy,
+                    timeout=args.admission_timeout_s,
+                    owner_id=worker_id,
+                    cancel_check=should_cancel,
+                )
+                # L'objet lease est volontairement abandonné sans release() : le processus
+                # unique par tâche doit mourir avant la libération de la réservation durable.
+
+            if beat.lost_event.is_set():
+                state = "lost_ownership"
+            elif cancel_requested():
+                state, error = "cancelled", {"code": "cancelled.before_run"}
+            elif not store.record_run(conn, claim.id, claim.attempt, worker_id):
                 state, error = "failed", {"code": "double_run"}
             else:
                 TASKS[claim.kind](claim.params, ctx)
                 state = "succeeded"
+        except ResourceAdmissionCancelledError:
+            if beat.lost_event.is_set():
+                state = "lost_ownership"
+            else:
+                state, error = "cancelled", {"code": "cancelled.during_admission"}
         except OwnershipLost:
             state = "lost_ownership"
         except Cancelled:
             state = "lost_ownership" if beat.lost_event.is_set() else "cancelled"
+        except TimeoutError as exc:
+            state, error = "failed", {
+                "code": "resource.admission_timeout",
+                "type": type(exc).__name__,
+            }
         except MemoryError:
             state, error = "failed", {"code": "resource.memory_exceeded", "source": "memory_error"}
+        except sqlite3.Error as exc:
+            state, error = "failed", {
+                "code": "resource.admission_error",
+                "type": type(exc).__name__,
+            }
         except Exception as exc:
             state, error = "failed", {"code": "task.exception", "type": type(exc).__name__}
         finally:
@@ -253,7 +295,6 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
                 return "lost_ownership"
             if ctx.result_path.exists():
                 result_sha = objects.promote_file(Path(args.objects_dir), ctx.result_path)
-        # L'instruction gardée enregistre l'état ET le pointeur de résultat d'un seul coup.
         accepted = store.finish(
             conn, claim.id, worker_id, claim.attempt, state, error, result_sha256=result_sha
         )
@@ -262,8 +303,6 @@ def run_claim(args: argparse.Namespace, conn: sqlite3.Connection, claim: store.C
         return str(store.get(conn, claim.id)["state"])
     finally:
         if beat.is_alive():
-            # Réveiller sans bloquer une seconde fois ; l'erreur ci-dessus doit faire sortir
-            # le processus worker si son thread heartbeat ne s'arrête pas.
             beat.stop(timeout=0)
         shutil.rmtree(scratch, ignore_errors=True)
         with contextlib.suppress(OSError):
@@ -296,6 +335,26 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.stats_out).write_text(json.dumps(stats), encoding="utf-8")
         return 3
 
+    if args.memory_budget_bytes < 0 or args.memory_max_heavy < 0 or args.admission_timeout_s < 0:
+        raise ValueError("configuration d'admission mémoire invalide")
+    governor: SQLiteResourceGovernor | None = None
+    if args.memory_budget_bytes:
+        if args.max_jobs != 1:
+            stats["exit"] = "memory_admission_requires_one_job_per_worker"
+            Path(args.stats_out).write_text(json.dumps(stats), encoding="utf-8")
+            return 4
+        try:
+            governor = SQLiteResourceGovernor(
+                args.db,
+                args.memory_budget_bytes,
+                budget_fraction=1.0,
+                max_heavy=args.memory_max_heavy,
+            )
+        except Exception as exc:
+            stats["exit"] = f"resource_governor_failed: {type(exc).__name__}: {exc}"
+            Path(args.stats_out).write_text(json.dumps(stats), encoding="utf-8")
+            return 5
+
     conn = store.connect(args.db, synchronous=args.synchronous)
     stats["ready_at"] = time.time()
     done = 0
@@ -317,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(args.poll_ms / 1000)
                 continue
             stats["claim_ms"].append(round(elapsed_ms, 3))
-            outcome = run_claim(args, conn, claim)
+            outcome = run_claim(args, conn, claim, governor)
             stats["outcomes"][outcome] = stats["outcomes"].get(outcome, 0) + 1
             done += 1
             idle_since = time.monotonic()

@@ -14,6 +14,7 @@ from typing import Any
 
 import psutil
 from benchmarks.s2_executions import confine, lifecycle, platform_ops, store
+from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -31,6 +32,8 @@ class WorkerHandle:
     peak_rss_mb: float = 0.0
     killed: bool = False
     handled_death: bool = False
+    reservations_released: bool = False
+    pool_slot: int | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
 
     def alive(self) -> bool:
@@ -64,6 +67,8 @@ class Supervisor:
         mem_limit_mb: int | None = None,
         watch_deaths: bool = False,
         synchronous: str = "NORMAL",
+        memory_budget_bytes: int | None = None,
+        memory_max_heavy: int = 2,
     ) -> None:
         self.db = db
         self.workdir = workdir
@@ -76,7 +81,31 @@ class Supervisor:
         self.mem_limit_mb = mem_limit_mb
         self.watch_deaths = watch_deaths
         self.synchronous = synchronous
+        if memory_budget_bytes is not None and (
+            type(memory_budget_bytes) is not int or memory_budget_bytes <= 0
+        ):
+            raise ValueError("memory_budget_bytes doit être un entier strictement positif")
+        self.memory_budget_bytes = memory_budget_bytes
+        self.memory_max_heavy = memory_max_heavy
+        if type(memory_max_heavy) is not int or memory_max_heavy < 0:
+            raise ValueError("memory_max_heavy doit être un entier positif ou nul")
+        self.resource_governor = (
+            SQLiteResourceGovernor(
+                db,
+                memory_budget_bytes,
+                budget_fraction=1.0,
+                max_heavy=memory_max_heavy,
+            )
+            if memory_budget_bytes is not None
+            else None
+        )
         self.handles: list[WorkerHandle] = []
+        self._pool_size = 0
+        self._pool_prefix = ""
+        self._pool_spawn_kwargs: dict[str, Any] = {}
+        self._pool_slots: dict[int, WorkerHandle | None] = {}
+        self._pool_generations: dict[int, int] = {}
+        self._pool_drained_since: float | None = None
         self._stop = threading.Event()
         self._monitor: threading.Thread | None = None
         self._monitor_ready = threading.Event()
@@ -86,8 +115,9 @@ class Supervisor:
         self,
         worker_id: str,
         *,
-        max_jobs: int = 0,
+        max_jobs: int = 1,
         idle_exit: float = 2.0,
+        admission_timeout_s: float = 300.0,
         heartbeat_s: float = 0.5,
         cancel_poll_ms: int = 100,
         poll_ms: int = 20,
@@ -103,6 +133,12 @@ class Supervisor:
         L'identifiant interne UUID évite les collisions entre superviseurs, même si deux appels
         réutilisent le même libellé ou le même répertoire de travail.
         """
+        if self.memory_budget_bytes is not None and max_jobs != 1:
+            raise ValueError("l'admission mémoire exige exactement une tâche par processus worker")
+        if max_jobs < 0:
+            raise ValueError("max_jobs doit être positif ou nul")
+        if admission_timeout_s < 0:
+            raise ValueError("admission_timeout_s doit être positif ou nul")
         if (
             die_with_parent
             and sys.platform.startswith("linux")
@@ -152,6 +188,15 @@ class Supervisor:
             "--preimport",
             preimport,
         ]
+        if self.memory_budget_bytes is not None:
+            cmd += [
+                "--memory-budget-bytes",
+                str(self.memory_budget_bytes),
+                "--memory-max-heavy",
+                str(self.memory_max_heavy),
+                "--admission-timeout-s",
+                str(admission_timeout_s),
+            ]
         if die_with_parent:
             cmd.append("--die-with-parent")
         if spawn_child_first is not None:
@@ -181,6 +226,38 @@ class Supervisor:
         self.handles.append(handle)
         return handle
 
+    def _release_reservations_after_death(self, handle: WorkerHandle) -> None:
+        """Libère les réservations uniquement après mort du root et confinement vide."""
+        if handle.reservations_released:
+            return
+        if handle.lifecycle.alive():
+            raise RuntimeError("impossible de libérer les réservations d'un worker vivant")
+        active = handle.lifecycle.active_processes()
+        if type(active) is not int or active != 0:
+            if active < 0:
+                raise lifecycle.ContainmentStateError(
+                    f"état du confinement inconnu pour {handle.worker_id}"
+                )
+            raise lifecycle.ContainmentNotEmptyError(
+                f"{active} processus encore actifs pour {handle.worker_id}"
+            )
+        if self.resource_governor is not None:
+            released = self.resource_governor.release_owner(handle.worker_id)
+            handle.events.append(
+                {"event": "reservations_released", "t": time.time(), "leases": released}
+            )
+        handle.reservations_released = True
+
+    def _fail_unfinished_jobs(self, handle: WorkerHandle, code: str) -> list[str]:
+        """Finalise les seules exécutions encore running après mort confirmée du worker."""
+        with store.connect(self.db, synchronous=self.synchronous) as conn:
+            return store.force_finish_for_worker(
+                conn,
+                handle.worker_id,
+                "failed",
+                {"code": code, "detected_by": "supervisor"},
+            )
+
     def kill(self, handle: WorkerHandle, reason: str = "supervisor") -> None:
         """Arrête le worker puis exige la preuve que son confinement est vide."""
         if not handle.alive():
@@ -195,6 +272,7 @@ class Supervisor:
                 handle.events.append(
                     {"event": "kill", "reason": reason, "t": time.time(), "already_empty": True}
                 )
+                self._release_reservations_after_death(handle)
                 return
         handle.killed = True
         handle.events.append({"event": "kill", "reason": reason, "t": time.time()})
@@ -203,11 +281,11 @@ class Supervisor:
             try:
                 handle.lifecycle.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                # Deuxième demande idempotente ; le backend doit toujours viser le conteneur.
                 handle.lifecycle.terminate()
                 handle.lifecycle.wait(timeout=5)
             if not handle.lifecycle.wait_for_empty(timeout=5):
                 raise TimeoutError("le confinement contient encore des processus après l'arrêt")
+            self._release_reservations_after_death(handle)
         except Exception as exc:
             handle.events.append(
                 {
@@ -218,8 +296,113 @@ class Supervisor:
             )
             raise RuntimeError(f"arrêt non confirmé pour le worker {handle.worker_id}") from exc
 
+    def start_pool(
+        self,
+        worker_count: int,
+        *,
+        worker_prefix: str = "pool",
+        **spawn_kwargs: Any,
+    ) -> list[WorkerHandle]:
+        """Démarre un pool de workers ponctuels ; wait_all() remplace les processus terminés.
+
+        L'appelant doit avoir terminé ses soumissions avant wait_all(). Les remplacements sont
+        créés par le thread appelant (jamais par le monitor), pour respecter PDEATHSIG Linux.
+        """
+        if type(worker_count) is not int or worker_count <= 0:
+            raise ValueError("worker_count doit être un entier strictement positif")
+        if self._pool_size:
+            raise RuntimeError("un pool est déjà configuré")
+        if not worker_prefix.strip():
+            raise ValueError("worker_prefix doit être non vide")
+        requested_max_jobs = spawn_kwargs.pop("max_jobs", 1)
+        if requested_max_jobs != 1:
+            raise ValueError("un pool d'admission mémoire exige une tâche par processus")
+        self._pool_size = worker_count
+        self._pool_prefix = worker_prefix
+        self._pool_spawn_kwargs = dict(spawn_kwargs)
+        self._pool_slots = {slot: None for slot in range(worker_count)}
+        initial: list[WorkerHandle] = []
+        for slot in range(worker_count):
+            initial.append(self._spawn_pool_worker(slot))
+        return initial
+
+    def _spawn_pool_worker(self, slot: int) -> WorkerHandle:
+        generation = self._pool_generations.get(slot, 0) + 1
+        self._pool_generations[slot] = generation
+        handle = self.spawn(
+            f"{self._pool_prefix}-{slot}-g{generation}",
+            max_jobs=1,
+            **self._pool_spawn_kwargs,
+        )
+        handle.pool_slot = slot
+        self._pool_slots[slot] = handle
+        return handle
+
+    def _reap_pool_worker(self, handle: WorkerHandle) -> None:
+        """Nettoie un worker mort, échoue tout reste running, puis libère son propriétaire."""
+        if handle.lifecycle.alive():
+            raise RuntimeError("récolte impossible : worker encore vivant")
+        active = handle.lifecycle.active_processes()
+        if type(active) is not int or active < 0:
+            raise lifecycle.ContainmentStateError(
+                f"état du confinement inconnu pour {handle.worker_id}"
+            )
+        if active > 0:
+            self.kill(handle, reason="pool_worker_exit_cleanup")
+        else:
+            self._release_reservations_after_death(handle)
+        failed = self._fail_unfinished_jobs(handle, "orphaned")
+        handle.handled_death = True
+        if failed:
+            handle.events.append(
+                {"event": "worker_died", "t": time.time(), "jobs_failed": len(failed)}
+            )
+
+    def _wait_pool(self, timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        drain_grace = max(1.0, float(self._pool_spawn_kwargs.get("idle_exit", 2.0)) + 0.5)
+        while True:
+            for slot, handle in list(self._pool_slots.items()):
+                if handle is not None and not handle.lifecycle.alive():
+                    self._reap_pool_worker(handle)
+                    self._pool_slots[slot] = None
+
+            with store.connect(self.db, synchronous=self.synchronous) as conn:
+                counts = store.counts(conn)
+            queued = counts.get("queued", 0)
+            running = counts.get("running", 0)
+
+            if queued > 0:
+                self._pool_drained_since = None
+                for slot, handle in list(self._pool_slots.items()):
+                    if handle is None:
+                        self._spawn_pool_worker(slot)
+            elif running == 0:
+                active_handles = [
+                    handle for handle in self._pool_slots.values() if handle is not None
+                ]
+                if not active_handles:
+                    return True
+                if self._pool_drained_since is None:
+                    self._pool_drained_since = time.monotonic()
+                if time.monotonic() - self._pool_drained_since >= drain_grace:
+                    for slot, handle in list(self._pool_slots.items()):
+                        if handle is None:
+                            continue
+                        if handle.lifecycle.alive():
+                            self.kill(handle, reason="pool_drained")
+                        self._reap_pool_worker(handle)
+                        self._pool_slots[slot] = None
+                    return True
+
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.02)
+
     def wait_all(self, timeout: float) -> bool:
-        """Attend la fin des processus racines ET la vidange de chaque confinement."""
+        """Attend les workers et confirme la vidange/libération de leurs ressources."""
+        if self._pool_size:
+            return self._wait_pool(timeout)
         deadline = time.monotonic() + timeout
         for handle in self.handles:
             remaining = max(0.0, deadline - time.monotonic())
@@ -230,6 +413,8 @@ class Supervisor:
             remaining = max(0.0, deadline - time.monotonic())
             if not handle.lifecycle.wait_for_empty(timeout=remaining):
                 return False
+            self._release_reservations_after_death(handle)
+            self._fail_unfinished_jobs(handle, "orphaned")
         return True
 
     def stats(self, handle: WorkerHandle) -> dict[str, Any]:
@@ -294,6 +479,7 @@ class Supervisor:
                             # Le root est déjà mort : ne finaliser qu'après le nettoyage
                             # des membres encore présents dans le conteneur.
                             self.kill(handle, reason="root_exit_containment_cleanup")
+                        self._release_reservations_after_death(handle)
                         failed = store.force_finish_for_worker(
                             conn,
                             handle.worker_id,
@@ -363,6 +549,9 @@ class Supervisor:
                         )
                     if active > 0:
                         self.kill(handle, reason="cleanup_after_root_exit")
+                    else:
+                        self._release_reservations_after_death(handle)
+                self._fail_unfinished_jobs(handle, "worker_stopped")
                 active = handle.lifecycle.active_processes()
                 if active != 0:
                     if active < 0:
