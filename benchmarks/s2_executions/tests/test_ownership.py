@@ -29,7 +29,6 @@ def _args(tmp_path: Path, worker_id: str, heartbeat_s: float = 0.05) -> argparse
 def _takeover(tmp_path: Path, job: str) -> store.Claim:
     """Un autre « nœud » balaie l'exécution, la remet en file et la reprend (tentative 2)."""
     with closing(store.connect(tmp_path / "queue.db")) as other:
-        now = time.time()
         cur = other.execute(
             "UPDATE execution SET state='queued', worker_id=NULL, heartbeat_at=NULL,"
             " started_at=NULL, result_sha256=NULL, error=?"
