@@ -282,7 +282,6 @@ def test_governed_worker_rejects_more_than_one_job_per_process(
     assert supervisor.handles == []
 
 
-
 def test_pool_stops_after_repeated_worker_startup_failures_without_claiming_work(
     tmp_path: Path,
 ) -> None:
