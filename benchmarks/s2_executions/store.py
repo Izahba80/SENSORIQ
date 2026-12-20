@@ -303,9 +303,7 @@ def force_finish_for_worker(
     return [r["id"] for r in rows]
 
 
-def sweep_orphans(
-    conn: sqlite3.Connection, *, stale_before: float, now: float
-) -> list[str]:
+def sweep_orphans(conn: sqlite3.Connection, *, stale_before: float, now: float) -> list[str]:
     """Échoue les exécutions au heartbeat périmé sans les remettre en file.
 
     Un heartbeat périmé ne prouve pas la mort du worker ni la fin de son confinement.

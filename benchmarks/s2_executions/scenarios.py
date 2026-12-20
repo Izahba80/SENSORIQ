@@ -334,9 +334,7 @@ def orphans(run: Run) -> dict[str, Any]:
             deadline = time.time() + sz.orphan_after_s + 10
             while time.time() < deadline:
                 now = time.time()
-                swept = store.sweep_orphans(
-                    conn, stale_before=now - sz.orphan_after_s, now=now
-                )
+                swept = store.sweep_orphans(conn, stale_before=now - sz.orphan_after_s, now=now)
                 if job in swept:
                     detected = time.time() - killed_at
                     break
@@ -798,9 +796,7 @@ def parent_death(run: Run) -> dict[str, Any]:
             )
             workers_gone = workers_gone_after_s is not None
             descendants_gone = descendants_gone_after_s is not None
-            stale = store.sweep_orphans(
-                conn, stale_before=time.time() + 1, now=time.time()
-            )
+            stale = store.sweep_orphans(conn, stale_before=time.time() + 1, now=time.time())
         return {
             "workers": len(workers),
             "descendants": len(descendants),

@@ -20,9 +20,7 @@ def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
         yield connection
 
 
-def _simulate_unsafe_takeover_for_fencing_test(
-    conn: sqlite3.Connection, job: str
-) -> None:
+def _simulate_unsafe_takeover_for_fencing_test(conn: sqlite3.Connection, job: str) -> None:
     """Simule un takeover interdit en production pour tester uniquement le fencing."""
     cur = conn.execute(
         "UPDATE execution SET state='queued', worker_id=NULL, heartbeat_at=NULL,"
