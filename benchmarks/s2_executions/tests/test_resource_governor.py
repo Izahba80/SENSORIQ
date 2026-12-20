@@ -1169,3 +1169,20 @@ def test_sqlite_context_manager_preserves_body_error_when_release_fails(
         "injected SQLite release failure" in note
         for note in getattr(captured.value, "__notes__", [])
     )  # noqa: S101
+
+
+
+def test_implicit_owner_ids_are_unique_across_governor_instances(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "independent-owner-scopes.db"
+    first = SQLiteResourceGovernor(database, 10_000)
+    second = SQLiteResourceGovernor(database, 10_000)
+    first.acquire(1_000)
+    second.acquire(2_000)
+
+    assert first.owner_id != second.owner_id  # noqa: S101
+    assert first.release_owner(first.owner_id) == 1  # noqa: S101
+    assert second.snapshot()["reserved_bytes"] == 2_000  # noqa: S101
+    assert second.release_owner(second.owner_id) == 1  # noqa: S101
+    assert second.snapshot()["reserved_bytes"] == 0  # noqa: S101
