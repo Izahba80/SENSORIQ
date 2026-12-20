@@ -848,9 +848,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "valeurs ou types de stockage des réservations invalides"
             )
 
-        needs_reconstruction = (
-            legacy_check is not None or declared_nullability["lease_id"] == 0
-        )
+        needs_reconstruction = legacy_check is not None or declared_nullability["lease_id"] == 0
         if not needs_reconstruction:
             return
 
