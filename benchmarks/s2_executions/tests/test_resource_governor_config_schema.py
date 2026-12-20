@@ -109,3 +109,77 @@ def test_configuration_initialization_rejects_custom_trigger_without_data_loss(
 
     if after_schema != before_schema or after_trigger != before_trigger or rows:
         pytest.fail("custom configuration trigger or its data was modified")
+
+
+
+def test_configuration_initialization_rejects_defaulted_column_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "config-default-column.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT NOT NULL PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), owner_id TEXT)"
+    )
+    setup.execute(
+        "CREATE TABLE resource_governor_config ("
+        "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), "
+        "available_memory_bytes INTEGER NOT NULL DEFAULT 10000, "
+        "budget_bytes INTEGER NOT NULL, max_heavy INTEGER NOT NULL)"
+    )
+    setup.commit()
+    before = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
+    ).fetchone()[0]
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="schéma de configuration"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
+        ).fetchone()[0]
+    finally:
+        verification.close()
+    assert after == before  # noqa: S101
+
+
+def test_configuration_initialization_rejects_extra_check_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "config-extra-check.db"
+    setup = sqlite3.connect(database)
+    setup.execute(
+        "CREATE TABLE resource_reservation ("
+        "lease_id TEXT NOT NULL PRIMARY KEY, "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), owner_id TEXT)"
+    )
+    setup.execute(
+        "CREATE TABLE resource_governor_config ("
+        "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), "
+        "available_memory_bytes INTEGER NOT NULL, "
+        "budget_bytes INTEGER NOT NULL CHECK (budget_bytes > 0), "
+        "max_heavy INTEGER NOT NULL)"
+    )
+    setup.commit()
+    before = setup.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
+    ).fetchone()[0]
+    setup.close()
+
+    with pytest.raises(RuntimeError, match="schéma de configuration"):
+        SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        after = verification.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_governor_config'"
+        ).fetchone()[0]
+    finally:
+        verification.close()
+    assert after == before  # noqa: S101
