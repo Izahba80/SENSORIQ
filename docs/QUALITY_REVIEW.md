@@ -736,3 +736,60 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 
 - Le contrôleur systemd reste un prototype isolé. `Supervisor.spawn()` utilise toujours le chemin Popen/containment actuel; aucun branchement systemd de production n'est attesté.
 - AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main` ni intégration production n'est autorisé par cette preuve seule.
+
+
+## Audit C1 — backend systemd / readiness / cgroup — 20 décembre 2026
+
+### Référence auditée
+- Branche : `fix/t008-adr007-controlled-integration`.
+- HEAD examiné : `2b4f036a2d6acf2e0a5cd2c76f6d841396b963b7`.
+- Revue en lecture seule ; aucun code d'exécution ou de confinement modifié.
+- CI de ce HEAD : run `50644220017`, succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death). Cette CI ne lance pas les probes runtime systemd utilisateur.
+
+### Composants présents
+- `systemd_controller.py` : création d'un service worker transient `.service` via `systemd-run --user`, propriétés vérifiées par nom, MainPID/ControlGroup contrôlés, MemoryMax et MemorySwapMax validés, arrêt sur démarrage partiel.
+- `systemd_lifecycle.py` : adaptateur de cycle de vie basé sur systemd et lecture de `memory.current`.
+- `systemd_properties.py` : parseur strict des propriétés systemd.
+- `readiness.py`, `readiness_transport.py`, `readiness_systemd.py` : trame bornée, SO_PEERCRED et vérification du PID, de l'unité et du cgroup.
+- Tests unitaires avec runner systemd simulé et chemins cgroup/proc temporaires.
+
+### Preuves runtime WSL2 documentées — prototype seulement
+- `systemd_supervisor_dependency_probe.py` : résultat utilisateur `status=AVAILABLE`; arrêt normal, SIGKILL du MainPID superviseur et SIGKILL du worker ont supprimé les workers/enfants détachés. Limite : un worker par superviseur de test.
+- `systemd_controller_runtime_probe.py` : résultat utilisateur `status=AVAILABLE`; deux workers dans des ControlGroup distincts, arrêt indépendant de A laissant B actif, puis SIGKILL du superviseur supprimant B et son enfant; `memory.current` observé.
+- `systemd_readiness_runtime_probe.py` : résultat utilisateur `status=AVAILABLE`, `readiness_authenticated=true`; SO_PEERCRED, MainPID systemd, PID déclaré, unité et cgroup concordants.
+- `systemd_worker_sigkill_runtime_probe.py` : résultat utilisateur `status=AVAILABLE`; arrêt isolé de A, survie de B, générations/cgroups distincts et arrêt normal du superviseur de test.
+- `systemd_memory_max_runtime_probe.py` : résultat utilisateur `status=AVAILABLE`; MemoryMax 64 MiB, MemorySwapMax 0 et allocation de 128 MiB interrompue avec `Result=oom-kill`. Les compteurs memory.events ne persistent pas dans le rapport final car le cgroup a été supprimé.
+- Ces résultats sont des expériences runtime WSL2 indépendantes. Aucun ne traverse le vrai `Supervisor.spawn()`, `WorkerHandle` ni le watchdog de production.
+
+### Constats C1 restant ouverts
+
+| Réf. | Constat vérifié | Conséquence |
+|---|---|---|
+| C1-01 / AUD-01 | `WorkerHandle` ne porte pas encore la génération systemd ni le nom d'unité; `Supervisor` n'alloue pas d'identifiant de génération durable. Le controller reçoit `supervisor_unit` et `unit_name` de son appelant. | Identité superviseur/génération/worker et persistance des unités non intégrées. |
+| C1-02 / AUD-02 | `Supervisor.spawn()` construit encore une commande Popen et utilise `confine.launch_confined()`; aucun service superviseur persistant n'est créé par le produit. | Le controller systemd ne peut pas être activé par le chemin de production. |
+| C1-03 / AUD-03 | `SystemdServiceWorkerLifecycle.memory_usage_mb()` lit `memory.current`, mais le watchdog actif utilise toujours le backend Popen/psutil. | Pas de surveillance cgroup dans le chemin actif. |
+| C1-04 / AUD-04 | Les tests du controller et du lifecycle utilisent FakeRunner et un faux système de fichiers cgroup/proc. Les probes WSL2 prouvent des contrats système isolés, pas la chaîne de production. | Les tests simulés et les probes ne ferment pas l'acceptation end-to-end production. |
+| C1-05 / AUD-05 | Le prototype BindsTo/After est validé, mais aucune unité systemd persistante ne représente le vrai superviseur SensorIQ; les liens de propriété et générations ne sont pas gérés par `Supervisor`. | C9/C10 de production restent bloquants. |
+| C1-06 / AUD-06 | `confine.launch_confined()` exige Popen → attach → contains → resume; le controller systemd lance une unité et ne retourne pas le Popen client comme worker. | Il faut une stratégie backend distincte, pas adapter artificiellement le PID systemd-run. |
+
+### Défauts de contrat à corriger avant tout raccordement
+
+1. `WorkerLifecycle` exige `wait_for_empty(timeout)`, appelé par `Supervisor.kill()`, `wait_all()` et `close()`. `SystemdServiceWorkerLifecycle` ne l'implémente pas : il ne satisfait donc pas le protocole utilisé par le superviseur.
+2. `SystemdServiceWorkerLifecycle.alive()` ne retourne vrai que pour ActiveState=active et SubState running/start, alors que `returncode` considère aussi activating/deactivating comme non terminaux. Ces états doivent avoir une sémantique cohérente avant la récupération des réservations.
+3. `active_processes()` retourne zéro si `cgroup.procs` est absent; il faut lier ce résultat à l'état terminal systemd et à la preuve de destruction du cgroup afin de ne pas assimiler une erreur/absence inattendue à une vidange prouvée.
+4. `close()` est actuellement un no-op sans garde d'état. Il doit être défini par rapport au contrat : ne pas oublier une unité active, et ne libérer les ressources locales qu'après confirmation du terminal/empty.
+5. `SystemdWorkerController._cleanup_failed_start()` attend ActiveState inactive/failed mais ne vérifie pas explicitement que le cgroup worker est vide après un échec post-création.
+6. `SystemdWorkerController.start_worker()` retourne après validation des propriétés systemd et du cgroup. Il n'appelle pas `authenticate_systemd_readiness()`; le readiness applicatif authentifié existe, mais reste hors du démarrage controller.
+7. `SystemdServiceWorkerLifecycle.wait(timeout=None)` applique un délai par défaut de `command_timeout`, contrairement à l'attente sans borne du backend Popen. La sémantique doit être unifiée ou explicitement documentée/testée.
+8. Le workflow CI parent-death n'exécute pas les probes runtime systemd utilisateur controller/readiness/dependency/MemoryMax; il exécute le cgroup probe et le scénario parent_death. L'étape KillMode utilise un service `sudo` avec `continue-on-error: true`, et n'est pas une gate systemd --user équivalente.
+
+### Ordre de traitement recommandé
+1. Aligner `SystemdServiceWorkerLifecycle` sur le protocole `WorkerLifecycle`: wait_for_empty, états actifs/transitoires/terminaux, empty fail-closed et close protégé; tests de contrat commun.
+2. Vérifier le nettoyage post-échec du controller, y compris terminal systemd ET cgroup vide.
+3. Intégrer l'authentification readiness après vérification systemd/cgroup et avant publication du handle.
+4. Définir le gestionnaire durable de l'unité superviseur par génération et les noms d'unités worker uniques.
+5. Ajouter un choix backend à `Supervisor` sans changer le chemin Windows Job Object; faire utiliser au watchdog la source mémoire du lifecycle.
+6. Ajouter les probes runtime et gates CI sur un hôte réellement admissible; couvrir gestionnaire utilisateur/session, plusieurs générations concurrentes et échecs partiels.
+7. Ne fermer AUD-01 à AUD-06 ou C9/C10 qu'après preuve du chemin réel de production.
+
+**Décision :** audit C1 réalisé; aucun raccordement systemd n'est autorisé par cette revue. Backend actif Popen/Windows Job Object inchangé. Aucun merge vers `main`.

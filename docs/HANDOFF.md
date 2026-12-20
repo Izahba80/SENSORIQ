@@ -839,3 +839,26 @@ Cette décision ne change pas la priorité de la séance : poursuivre l'audit T-
 - Le backend systemd n'est pas raccordé à \`Supervisor.spawn()\`. C1, AUD-01 à AUD-06 et les gates runtime C9/C10 restent ouverts.
 - Le heartbeat périmé ne prouve pas la mort du worker. Aucune tâche n'est déclarée reprenable et aucune reprise implicite n'est autorisée.
 - A2/A3 et la tranche E2E A4 sont validées dans ce spike ; cela ne constitue ni l'acceptation finale d'ADR-007 ni une autorisation de mise en production. Aucun merge vers \`main\` sans accord explicite.
+
+
+## Passation — audit C1 systemd après validation A2/A3 — 20 décembre 2026
+
+- Branche auditée : `fix/t008-adr007-controlled-integration`; HEAD : `2b4f036a2d6acf2e0a5cd2c76f6d841396b963b7`.
+- PR #12 reste ouverte en brouillon vers `spike/t-008-s2-v2-review`; aucun merge vers `main`.
+- L'audit C1 est effectué en lecture seule. Aucun code de lancement, confinement, readiness ou watchdog n'a été modifié.
+- Composants existants : contrôleur service transient, lifecycle adapter, parseur de propriétés, readiness SO_PEERCRED/cgroup et probes runtime WSL2. Les probes WSL2 documentées ont fourni des preuves de prototype (2 workers isolés, arrêt individuel, SIGKILL superviseur, readiness authentifiée et enforcement MemoryMax).
+- Le backend systemd demeure non raccordé à `Supervisor.spawn()`. Le chemin actif reste Popen + `confine.launch_confined()`; Windows conserve son Job Object.
+- Blocage technique immédiat : `SystemdServiceWorkerLifecycle` n'implémente pas `WorkerLifecycle.wait_for_empty()`, pourtant appelé par `Supervisor.kill()`, `wait_all()` et `close()`. Le controller retourne par ailleurs un handle après validation systemd/cgroup, sans appeler le bridge readiness authentifié.
+- Autres gaps : pas de service superviseur persistant/génération gérée; watchdog non branché à `memory.current`; cleanup post-échec controller ne vérifie que l'état terminal; sémantique `alive()/wait()/close()` à aligner; runtime probes WSL2 non exécutés dans la CI principale.
+- AUD-01 à AUD-06 restent ouverts ou partiellement réduits par les preuves de prototype; C9/C10 de production restent bloquants.
+- CI du HEAD examiné : run `50644220017`, succès 4/4. Cette CI ne valide pas les probes runtime systemd utilisateur ni l'intégration de production.
+
+### Prochain lot C1
+1. Corriger et tester la conformité du lifecycle systemd au protocole commun, notamment `wait_for_empty()` et l'état terminal.
+2. Prouver que le cleanup d'échec de démarrage laisse un cgroup vide.
+3. Raccorder readiness authentifiée au contrôleur avant publication du handle.
+4. Concevoir la propriété durable de l'unité superviseur par génération, puis seulement adapter `Supervisor.spawn()`.
+5. Brancher le watchdog cgroup et ajouter les gates runtime nécessaires.
+6. Préserver intégralement le chemin Windows Job Object.
+
+Aucun raccordement ni merge vers `main` engagé par cette passation.
