@@ -333,9 +333,7 @@ class SystemdWorkerController:
                 self._sleep(min(self.poll_interval, remaining))
         except Exception as error:
             try:
-                self._cleanup_failed_start(
-                    unit_name, expected_control_group=observed_control_group
-                )
+                self._cleanup_failed_start(unit_name, expected_control_group=observed_control_group)
             except Exception as cleanup_error:
                 raise SystemdCommandError(
                     f"échec du démarrage de {unit_name}: {error}; "

@@ -76,9 +76,7 @@ def count_cgroup_processes(cgroup_dir: Path) -> int | None:
     ):
         current = Path(directory)
         if "cgroup.procs" not in filenames:
-            raise SystemdCommandError(
-                f"fichier cgroup.procs absent: {current / 'cgroup.procs'}"
-            )
+            raise SystemdCommandError(f"fichier cgroup.procs absent: {current / 'cgroup.procs'}")
         if any((current / name).is_symlink() for name in subdirectories):
             raise SystemdCommandError(f"sous-répertoire symbolique dans le cgroup: {current}")
         process_files.append(current / "cgroup.procs")
@@ -110,13 +108,9 @@ def count_cgroup_processes(cgroup_dir: Path) -> int | None:
             try:
                 pid = int(value, 10)
             except ValueError as error:
-                raise SystemdCommandError(
-                    f"cgroup.procs invalide: {process_file}"
-                ) from error
+                raise SystemdCommandError(f"cgroup.procs invalide: {process_file}") from error
             if pid <= 0:
-                raise SystemdCommandError(
-                    f"PID non positif dans cgroup.procs: {process_file}"
-                )
+                raise SystemdCommandError(f"PID non positif dans cgroup.procs: {process_file}")
             total += 1
     return total
 

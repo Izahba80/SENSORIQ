@@ -290,9 +290,7 @@ def test_controller_failed_start_cleanup_rejects_populated_cgroup(
     controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="contient encore 1 processus"):
-        controller._cleanup_failed_start(
-            WORKER, expected_control_group=WORKER_CGROUP
-        )
+        controller._cleanup_failed_start(WORKER, expected_control_group=WORKER_CGROUP)
 
 
 def test_controller_failed_start_cleanup_accepts_destroyed_cgroup(
@@ -305,9 +303,7 @@ def test_controller_failed_start_cleanup_accepts_destroyed_cgroup(
     runner = FakeRunner()
     controller = make_controller(tmp_path, runner)
 
-    controller._cleanup_failed_start(
-        WORKER, expected_control_group=WORKER_CGROUP
-    )
+    controller._cleanup_failed_start(WORKER, expected_control_group=WORKER_CGROUP)
 
 
 def test_controller_failed_start_cleanup_rejects_missing_procs_file(
@@ -319,6 +315,4 @@ def test_controller_failed_start_cleanup_rejects_missing_procs_file(
     controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="cgroup.procs absent"):
-        controller._cleanup_failed_start(
-            WORKER, expected_control_group=WORKER_CGROUP
-        )
+        controller._cleanup_failed_start(WORKER, expected_control_group=WORKER_CGROUP)

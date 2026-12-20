@@ -253,9 +253,9 @@ def test_systemd_lifecycle_missing_cgroup_is_unknown_while_unit_is_active(
 def test_systemd_lifecycle_missing_cgroup_is_empty_only_after_terminal_state(
     tmp_path: Path,
 ) -> None:
-    terminal = properties(
-        active_state="inactive", sub_state="dead", exec_status="0"
-    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    terminal = properties(active_state="inactive", sub_state="dead", exec_status="0").replace(
+        f"ControlGroup={CGROUP}", "ControlGroup="
+    )
     lifecycle = make_lifecycle(tmp_path, FakeRunner([terminal]))
 
     assert lifecycle.active_processes() == 0
@@ -290,9 +290,9 @@ def test_systemd_lifecycle_wait_for_empty_requires_terminal_and_empty_cgroup(
     cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
     cgroup_dir.mkdir(parents=True)
     (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
-    terminal = properties(
-        active_state="inactive", sub_state="dead", exec_status="0"
-    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    terminal = properties(active_state="inactive", sub_state="dead", exec_status="0").replace(
+        f"ControlGroup={CGROUP}", "ControlGroup="
+    )
     lifecycle = make_lifecycle(tmp_path, FakeRunner([properties(), terminal]))
 
     assert lifecycle.wait_for_empty(timeout=1)
@@ -327,9 +327,9 @@ def test_systemd_lifecycle_close_refuses_nonempty_terminal_cgroup(
     cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
     cgroup_dir.mkdir(parents=True)
     (cgroup_dir / "cgroup.procs").write_text("4124\n", encoding="ascii")
-    terminal = properties(
-        active_state="inactive", sub_state="dead", exec_status="0"
-    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    terminal = properties(active_state="inactive", sub_state="dead", exec_status="0").replace(
+        f"ControlGroup={CGROUP}", "ControlGroup="
+    )
     lifecycle = make_lifecycle(tmp_path, FakeRunner([terminal]))
 
     with pytest.raises(ContainmentNotEmptyError, match="1 processus encore actifs"):
@@ -339,9 +339,9 @@ def test_systemd_lifecycle_close_refuses_nonempty_terminal_cgroup(
 def test_systemd_lifecycle_close_is_idempotent_after_terminal_empty_state(
     tmp_path: Path,
 ) -> None:
-    terminal = properties(
-        active_state="inactive", sub_state="dead", exec_status="0"
-    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    terminal = properties(active_state="inactive", sub_state="dead", exec_status="0").replace(
+        f"ControlGroup={CGROUP}", "ControlGroup="
+    )
     lifecycle = make_lifecycle(tmp_path, FakeRunner([terminal]))
 
     lifecycle.close()
@@ -354,9 +354,9 @@ def test_systemd_lifecycle_close_is_idempotent_after_terminal_empty_state(
 def test_systemd_lifecycle_wait_without_timeout_is_not_capped_by_command_timeout(
     tmp_path: Path,
 ) -> None:
-    terminal = properties(
-        active_state="inactive", sub_state="dead", exec_status="9"
-    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+    terminal = properties(active_state="inactive", sub_state="dead", exec_status="9").replace(
+        f"ControlGroup={CGROUP}", "ControlGroup="
+    )
     runner = FakeRunner([properties(), terminal])
     lifecycle = make_lifecycle(tmp_path, runner)
 
