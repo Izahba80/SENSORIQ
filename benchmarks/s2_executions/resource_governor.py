@@ -362,7 +362,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS resource_reservation (
-                    lease_id TEXT PRIMARY KEY,
+                    lease_id TEXT NOT NULL PRIMARY KEY,
                     estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
                     heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
                     owner_id TEXT
@@ -408,7 +408,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                         "configuration du gouverneur invalide : plusieurs lignes singleton"
                     )
                 config_columns = conn.execute(
-                    "PRAGMA table_info(resource_governor_config)"
+                    "PRAGMA table_xinfo(resource_governor_config)"
                 ).fetchall()
                 actual_config_schema = [
                     (row[1], row[2].upper(), row[3], row[5]) for row in config_columns
@@ -435,14 +435,25 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     "WHERE type='table' AND name='resource_governor_config'"
                 ).fetchone()
                 config_sql = "" if config_sql_row is None else (config_sql_row[0] or "")
-                if (
-                    re.search(
-                        r"\bCHECK\s*\(\s*singleton\s*=\s*1\s*\)",
-                        _mask_sql_comments(config_sql),
-                        flags=re.IGNORECASE,
-                    )
-                    is None
+                if any(row[4] is not None or row[6] != 0 for row in config_columns):
+                    raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+                config_table_options = conn.execute(
+                    "PRAGMA table_list(resource_governor_config)"
+                ).fetchone()
+                if config_table_options is not None and (
+                    config_table_options[4] or config_table_options[5]
                 ):
+                    raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+                config_sql_unquoted = _mask_sql_quoted_regions(_mask_sql_comments(config_sql))
+                config_checks = list(
+                    re.finditer(r"\bCHECK\s*\(", config_sql_unquoted, flags=re.IGNORECASE)
+                )
+                canonical_config_check = re.search(
+                    r"\bCHECK\s*\(\s*\(*\s*singleton\s*=\s*1\s*\)*\s*\)",
+                    config_sql_unquoted,
+                    flags=re.IGNORECASE,
+                )
+                if len(config_checks) != 1 or canonical_config_check is None:
                     raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
                 configurations = conn.execute(
                     "SELECT available_memory_bytes, budget_bytes, max_heavy "
@@ -624,19 +635,28 @@ class SQLiteResourceGovernor(ResourceGovernor):
             depth = 0
             quote: str | None = None
             expression_end: int | None = None
-            for position in range(opening, len(sql_without_comments)):
+            position = opening
+            while position < len(sql_without_comments):
                 char = sql_without_comments[position]
                 if quote is not None:
                     if char == quote:
-                        if position + 1 < len(sql) and sql[position + 1] == quote:
+                        if (
+                            quote != "]"
+                            and position + 1 < len(sql_without_comments)
+                            and sql_without_comments[position + 1] == quote
+                        ):
+                            position += 2
                             continue
                         quote = None
+                    position += 1
                     continue
                 if char in {"'", '"', "`"}:
                     quote = char
+                    position += 1
                     continue
                 if char == "[":
                     quote = "]"
+                    position += 1
                     continue
                 if char == "(":
                     depth += 1
@@ -645,6 +665,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                     if depth == 0:
                         expression_end = position
                         break
+                position += 1
             if expression_end is None:
                 raise RuntimeError(
                     "migration resource_reservation refusée : contrainte CHECK illisible"
@@ -746,7 +767,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
 
         expected_nullability = {
-            "lease_id": 0,
+            "lease_id": 0 if legacy_check is not None else 1,
             "estimated_bytes": 1,
             "heavy": 1,
             "owner_id": 0,
