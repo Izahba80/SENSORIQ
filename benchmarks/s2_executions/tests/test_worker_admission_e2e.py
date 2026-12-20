@@ -1,3 +1,4 @@
+# ruff: noqa: S101
 """Tests de bout en bout de l'admission mémoire entre vrais processus workers."""
 
 from __future__ import annotations
