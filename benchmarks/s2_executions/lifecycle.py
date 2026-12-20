@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
 import psutil
+
+
+class ContainmentStateError(RuntimeError):
+    """Le backend ne peut pas établir de manière fiable l'état du confinement."""
+
+
+class ContainmentNotEmptyError(RuntimeError):
+    """Le confinement contient encore au moins un processus actif."""
 
 
 class WorkerLifecycle(Protocol):
@@ -30,13 +39,16 @@ class WorkerLifecycle(Protocol):
         """Indique si le PID appartient au périmètre géré."""
 
     def active_processes(self) -> int:
-        """Nombre de processus actifs dans le périmètre géré."""
+        """Nombre d'actifs ; -1 signifie que le backend ne peut pas le déterminer."""
+
+    def wait_for_empty(self, timeout: float) -> bool:
+        """Attend que le confinement soit vide ; False signifie délai dépassé."""
 
     def memory_usage_mb(self) -> float:
         """Retourne la mémoire résidente du périmètre géré, en Mio."""
 
     def close(self) -> None:
-        """Libère les ressources backend après l'arrêt du worker."""
+        """Libère les ressources backend uniquement après confirmation du confinement vide."""
 
 
 class WorkerContainment(Protocol):
@@ -87,6 +99,28 @@ class PopenWorkerLifecycle:
     def active_processes(self) -> int:
         return self.containment.active_processes()
 
+    def wait_for_empty(self, timeout: float, poll_interval: float = 0.05) -> bool:
+        """Attend un décompte fiable de zéro ; un état inconnu échoue immédiatement."""
+        if timeout < 0:
+            raise ValueError("timeout doit être positif ou nul")
+        if poll_interval <= 0:
+            raise ValueError("poll_interval doit être strictement positif")
+        deadline = time.monotonic() + timeout
+        while True:
+            active = self.active_processes()
+            if type(active) is not int:
+                raise ContainmentStateError(
+                    f"compteur de confinement invalide : {type(active).__name__}"
+                )
+            if active < 0:
+                raise ContainmentStateError("état du confinement inconnu")
+            if active == 0:
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            time.sleep(min(poll_interval, remaining))
+
     def memory_usage_mb(self) -> float:
         """Mesure RSS de l'arbre pour le backend Popen actuel."""
         if self.memory_reader is not None:
@@ -104,10 +138,15 @@ class PopenWorkerLifecycle:
         return total / (1024 * 1024)
 
     def close(self) -> None:
-        """Libère le confinement et les flux Popen; ne décide pas seul de tuer le worker."""
-        try:
-            self.containment.close()
-        finally:
-            for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
-                if stream is not None and not stream.closed:
-                    stream.close()
+        """Refuse de libérer le backend tant que le confinement n'est pas prouvé vide."""
+        active = self.active_processes()
+        if active < 0:
+            raise ContainmentStateError("fermeture refusée : état du confinement inconnu")
+        if active > 0:
+            raise ContainmentNotEmptyError(
+                f"fermeture refusée : {active} processus encore actifs dans le confinement"
+            )
+        self.containment.close()
+        for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
+            if stream is not None and not stream.closed:
+                stream.close()

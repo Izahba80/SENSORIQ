@@ -206,7 +206,7 @@ class Containment:
     def active_processes(self) -> int:
         """Nombre de processus encore actifs dans le job (-1 si la requête échoue)."""
         if not self._job:
-            return 0
+            return -1
         info = JobBasicAccountingInformation()
         ok = _kernel32.QueryInformationJobObject(
             self._job,
@@ -218,12 +218,13 @@ class Containment:
         return int(info.ActiveProcesses) if ok else -1
 
     def kill_tree(self) -> None:
-        if self._job:
-            _kernel32.TerminateJobObject(self._job, 1)
+        if self._job and not _kernel32.TerminateJobObject(self._job, 1):
+            raise ctypes.WinError(ctypes.get_last_error())
 
     def close(self) -> None:
         if self._job:
-            _kernel32.CloseHandle(self._job)
+            if not _kernel32.CloseHandle(self._job):
+                raise ctypes.WinError(ctypes.get_last_error())
             self._job = None
 
 

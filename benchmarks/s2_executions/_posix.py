@@ -62,17 +62,34 @@ class Containment:
             return False
 
     def active_processes(self) -> int:
-        """Nombre de processus vivants (hors zombies) restant dans le groupe."""
+        """Compte le groupe ; renvoie -1 si l'inventaire ou les permissions sont incertains."""
         if self._pgid is None:
-            return 0
+            return -1
         count = 0
-        for proc in psutil.process_iter(["pid", "status"]):
-            try:
-                alive = proc.info["status"] != psutil.STATUS_ZOMBIE
-                if alive and os.getpgid(proc.info["pid"]) == self._pgid:
-                    count += 1
-            except (ProcessLookupError, PermissionError):
-                continue
+        try:
+            processes = psutil.process_iter(["pid", "status"], ad_value=None)
+            for proc in processes:
+                try:
+                    pid = proc.info["pid"]
+                    status = proc.info["status"]
+                    if pid is None or status is None:
+                        return -1
+                    if status == psutil.STATUS_ZOMBIE:
+                        continue
+                    try:
+                        process_group = os.getpgid(pid)
+                    except ProcessLookupError:
+                        continue
+                    except PermissionError:
+                        return -1
+                    if process_group == self._pgid:
+                        count += 1
+                except psutil.NoSuchProcess:
+                    continue
+                except (psutil.AccessDenied, PermissionError):
+                    return -1
+        except (psutil.Error, OSError):
+            return -1
         return count
 
     def kill_tree(self) -> None:

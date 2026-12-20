@@ -79,6 +79,8 @@ class Supervisor:
         self.handles: list[WorkerHandle] = []
         self._stop = threading.Event()
         self._monitor: threading.Thread | None = None
+        self._monitor_ready = threading.Event()
+        self._monitor_error: str | None = None
 
     def spawn(
         self,
@@ -180,26 +182,29 @@ class Supervisor:
         return handle
 
     def kill(self, handle: WorkerHandle, reason: str = "supervisor") -> None:
-        """Arrêt brutal de tout l'arbre de processus du worker."""
+        """Arrête le worker puis exige la preuve que son confinement est vide."""
         handle.killed = True
         handle.events.append({"event": "kill", "reason": reason, "t": time.time()})
         try:
             handle.lifecycle.terminate()
-            handle.lifecycle.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            # Un backend doit déjà avoir demandé l'arrêt du périmètre complet.
-            # Une seconde demande est idempotente et permet de retenter le nettoyage.
-            handle.lifecycle.terminate()
-            handle.lifecycle.wait(timeout=5)
-
+            try:
+                handle.lifecycle.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                # Deuxième demande idempotente ; le backend doit toujours viser le conteneur.
+                handle.lifecycle.terminate()
+                handle.lifecycle.wait(timeout=5)
+            if not hand
     def wait_all(self, timeout: float) -> bool:
-        """Attend la fin de tous les workers ; ``False`` si le délai est dépassé."""
+        """Attend la fin des processus racines ET la vidange de chaque confinement."""
         deadline = time.monotonic() + timeout
         for handle in self.handles:
-            remaining = deadline - time.monotonic()
+            remaining = max(0.0, deadline - time.monotonic())
             try:
-                handle.lifecycle.wait(timeout=max(remaining, 0.01))
+                handle.lifecycle.wait(timeout=remaining)
             except subprocess.TimeoutExpired:
+                return False
+            remaining = max(0.0, deadline - time.monotonic())
+            if not handle.lifecycle.wait_for_empty(timeout=remaining):
                 return False
         return True
 
@@ -213,19 +218,41 @@ class Supervisor:
         return {}
 
     # --- surveillance -------------------------------------------------------------
+    @property
+    def monitor_error(self) -> str | None:
+        """Dernière erreur du thread de surveillance, exposée au superviseur appelant."""
+        return self._monitor_error
+
     def start_monitor(self) -> None:
+        if self._monitor is not None and self._monitor.is_alive():
+            raise RuntimeError("le thread de surveillance est déjà actif")
         self._stop.clear()
+        self._monitor_ready.clear()
+        self._monitor_error = None
         self._monitor = threading.Thread(target=self._loop, daemon=True)
         self._monitor.start()
+        if not self._monitor_ready.wait(timeout=10):
+            self._stop.set()
+            self._monitor.join(timeout=5)
+            raise RuntimeError("le thread de surveillance n'a pas confirmé son démarrage")
+        if self._monitor_error is not None:
+            raise RuntimeError(f"échec du démarrage de la surveillance : {self._monitor_error}")
 
-    def stop_monitor(self) -> None:
+    def stop_monitor(self, timeout: float = 5) -> None:
         self._stop.set()
         if self._monitor is not None:
-            self._monitor.join(timeout=5)
+            self._monitor.join(timeout=timeout)
+            if self._monitor.is_alive():
+                self._monitor_error = self._monitor_error or "monitor_stop_timeout"
+                raise RuntimeError("le thread de surveillance ne s'est pas arrêté")
+        if self._monitor_error is not None:
+            raise RuntimeError(f"le thread de surveillance a échoué : {self._monitor_error}")
 
     def _loop(self) -> None:
-        conn = store.connect(self.db, synchronous=self.synchronous)
+        conn = None
         try:
+            conn = store.connect(self.db, synchronous=self.synchronous)
+            self._monitor_ready.set()
             while not self._stop.wait(self.sample_ms / 1000):
                 for handle in list(self.handles):
                     if handle.alive():
@@ -234,18 +261,36 @@ class Supervisor:
                         if self.mem_limit_mb and rss > self.mem_limit_mb and not handle.killed:
                             self._enforce_memory(conn, handle, rss)
                     elif self.watch_deaths and not handle.handled_death:
-                        handle.handled_death = True
+                        active = handle.lifecycle.active_processes()
+                        if type(active) is not int or active < 0:
+                            raise lifecycle.ContainmentStateError(
+                                f"état du confinement inconnu pour {handle.worker_id}"
+                            )
+                        if active > 0:
+                            # Le root est déjà mort : ne finaliser qu'après le nettoyage
+                            # des membres encore présents dans le conteneur.
+                            self.kill(handle, reason="root_exit_containment_cleanup")
                         failed = store.force_finish_for_worker(
                             conn,
                             handle.worker_id,
                             "failed",
                             {"code": "orphaned", "detected_by": "process_exit"},
                         )
+                        handle.handled_death = True
                         handle.events.append(
                             {"event": "worker_died", "t": time.time(), "jobs_failed": len(failed)}
                         )
+        except Exception as exc:
+            self._monitor_error = f"{type(exc).__name__}: {exc}"
         finally:
-            conn.close()
+            self._monitor_ready.set()
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception as exc:
+                    self._monitor_error = self._monitor_error or (
+                        f"{type(exc).__name__}: {exc}"
+                    )
 
     def _enforce_memory(self, conn: Any, handle: WorkerHandle, rss: float) -> None:
         detected_at = time.time()
@@ -272,9 +317,49 @@ class Supervisor:
         )
 
     def close(self) -> None:
-        """Arrête la surveillance et tout worker encore vivant."""
-        self.stop_monitor()
+        """Arrête la surveillance et libère uniquement les backends prouvés vides."""
+        errors: list[Exception] = []
+        try:
+            self.stop_monitor()
+        except Exception as exc:
+            if self._monitor is not None and self._monitor.is_alive():
+                # Ne pas libérer les backends pendant qu'un monitor peut encore les utiliser.
+                raise RuntimeError("fermeture suspendue : le thread de surveillance est actif") from exc
+            errors.append(exc)
+
         for handle in self.handles:
-            if handle.alive():
-                self.kill(handle, reason="cleanup")
-            handle.lifecycle.close()
+            try:
+                if handle.alive():
+                    self.kill(handle, reason="cleanup")
+                else:
+                    active = handle.lifecycle.active_processes()
+                    if type(active) is not int or active < 0:
+                        raise lifecycle.ContainmentStateError(
+                            f"état du confinement inconnu pour {handle.worker_id}"
+                        )
+                    if active > 0:
+                        self.kill(handle, reason="cleanup_after_root_exit")
+                active = handle.lifecycle.active_processes()
+                if active != 0:
+                    if active < 0:
+                        raise lifecycle.ContainmentStateError(
+                            f"état du confinement inconnu pour {handle.worker_id}"
+                        )
+                    raise lifecycle.ContainmentNotEmptyError(
+                        f"{active} processus encore actifs pour {handle.worker_id}"
+                    )
+                handle.lifecycle.close()
+            except Exception as exc:
+                handle.events.append(
+                    {
+                        "event": "close_failed",
+                        "t": time.time(),
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+                errors.append(exc)
+
+        if errors:
+            raise RuntimeError(
+                f"fermeture incomplète du superviseur : {len(errors)} erreur(s)"
+            ) from errors[0]

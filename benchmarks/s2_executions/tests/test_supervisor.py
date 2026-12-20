@@ -1,0 +1,201 @@
+# ruff: noqa: S101
+"""Contrats de santé et de nettoyage du thread de surveillance."""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from benchmarks.s2_executions import store
+from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
+
+
+class FakeLifecycle:
+    def __init__(
+        self,
+        *,
+        running: bool = False,
+        active: int = 0,
+        alive_error: Exception | None = None,
+        alive_gate: threading.Event | None = None,
+    ) -> None:
+        self.running = running
+        self.active = active
+        self.alive_error = alive_error
+        self.alive_gate = alive_gate
+        self.terminate_calls = 0
+        self.close_calls = 0
+        self.empty_wait_calls = 0
+
+    @property
+    def pid(self) -> int:
+        return 4242
+
+    @property
+    def returncode(self) -> int | None:
+        return None if self.running else 0
+
+    def alive(self) -> bool:
+        if self.alive_gate is not None:
+            self.alive_gate.set()
+            self.alive_gate.wait()
+        if self.alive_error is not None:
+            raise self.alive_error
+        return self.running
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.running = False
+        return 0
+
+    def terminate(self) -> None:
+        self.terminate_calls += 1
+        self.running = False
+        self.active = 0
+
+    def contains(self, pid: int) -> bool:
+        return pid == 4242
+
+    def active_processes(self) -> int:
+        return self.active
+
+    def wait_for_empty(self, timeout: float) -> bool:
+        self.empty_wait_calls += 1
+        return self.active == 0
+
+    def memory_usage_mb(self) -> float:
+        return 0.0
+
+    def close(self) -> None:
+        if self.active != 0:
+            raise RuntimeError("backend fermé avant vidange")
+        self.close_calls += 1
+
+
+def _handle(tmp_path: Path, lifecycle: FakeLifecycle) -> WorkerHandle:
+    return WorkerHandle(
+        worker_id="worker-instance",
+        worker_label="worker",
+        lifecycle=lifecycle,  # type: ignore[arg-type]
+        spawned_at=0.0,
+        stats_path=tmp_path / "worker.stats.json",
+        log_path=tmp_path / "worker.log",
+    )
+
+
+def _wait_until(predicate: Any, timeout: float = 2.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return bool(predicate())
+
+
+def test_monitor_startup_connection_failure_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import benchmarks.s2_executions.supervisor as supervisor_module
+
+    supervisor = Supervisor(tmp_path / "queue.db", tmp_path / "work")
+
+    def fail_connect(*_args: object, **_kwargs: object) -> sqlite3.Connection:
+        raise sqlite3.OperationalError("database unavailable")
+
+    monkeypatch.setattr(supervisor_module.store, "connect", fail_connect)
+
+    with pytest.raises(RuntimeError, match="démarrage"):
+        supervisor.start_monitor()
+
+    assert supervisor.monitor_error is not None
+    assert "database unavailable" in supervisor.monitor_error
+
+
+def test_monitor_loop_exception_is_exposed_to_caller(tmp_path: Path) -> None:
+    db = tmp_path / "queue.db"
+    store.init_db(db)
+    supervisor = Supervisor(db, tmp_path / "work", sample_ms=1, watch_deaths=False)
+    supervisor.handles.append(_handle(tmp_path, FakeLifecycle(alive_error=RuntimeError("probe"))))
+
+    supervisor.start_monitor()
+
+    assert _wait_until(lambda: supervisor.monitor_error is not None)
+    with pytest.raises(RuntimeError, match="a échoué"):
+        supervisor.stop_monitor()
+
+
+def test_stop_monitor_reports_thread_that_does_not_exit(tmp_path: Path) -> None:
+    db = tmp_path / "queue.db"
+    store.init_db(db)
+    entered = threading.Event()
+    release = threading.Event()
+    supervisor = Supervisor(db, tmp_path / "work", sample_ms=1)
+    supervisor.handles.append(
+        _handle(tmp_path, FakeLifecycle(running=True, active=1, alive_gate=release))
+    )
+
+    supervisor.start_monitor()
+    assert _wait_until(entered.is_set) is False
+    # Le faux cycle de vie utilise son propre événement comme barrière d'entrée.
+    lifecycle = supervisor.handles[0].lifecycle
+    assert isinstance(lifecycle, FakeLifecycle)
+    assert _wait_until(lambda: lifecycle.alive_gate is not None and lifecycle.alive_gate.is_set())
+
+    with pytest.raises(RuntimeError, match="ne s'est pas arrêté"):
+        supervisor.stop_monitor(timeout=0.01)
+
+    release.set()
+    assert _wait_until(lambda: supervisor._monitor is not None and not supervisor._monitor.is_alive())
+    supervisor.stop_monitor(timeout=0.1)
+
+
+def test_root_exit_cleans_remaining_contained_processes_before_finalization(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "queue.db"
+    store.init_db(db)
+    with store.connect(db) as conn:
+        execution_id = store.enqueue(conn, "noop")
+        claim = store.claim(conn, "worker-instance")
+        assert claim is not None and claim.id == execution_id
+
+    supervisor = Supervisor(db, tmp_path / "work", sample_ms=1, watch_deaths=True)
+    lifecycle = FakeLifecycle(running=False, active=1)
+    handle = _handle(tmp_path, lifecycle)
+    supervisor.handles.append(handle)
+    supervisor.start_monitor()
+
+    assert _wait_until(lambda: handle.handled_death)
+    supervisor.stop_monitor()
+
+    with store.connect(db) as conn:
+        assert store.get(conn, execution_id)["state"] == "failed"
+    assert lifecycle.terminate_calls == 1
+    assert lifecycle.empty_wait_calls == 1
+    supervisor.close()
+    assert lifecycle.close_calls == 1
+
+
+def test_unknown_containment_state_prevents_orphan_finalization(tmp_path: Path) -> None:
+    db = tmp_path / "queue.db"
+    store.init_db(db)
+    with store.connect(db) as conn:
+        execution_id = store.enqueue(conn, "noop")
+        claim = store.claim(conn, "worker-instance")
+        assert claim is not None and claim.id == execution_id
+
+    supervisor = Supervisor(db, tmp_path / "work", sample_ms=1, watch_deaths=True)
+    lifecycle = FakeLifecycle(running=False, active=-1)
+    supervisor.handles.append(_handle(tmp_path, lifecycle))
+    supervisor.start_monitor()
+
+    assert _wait_until(lambda: supervisor.monitor_error is not None)
+    with store.connect(db) as conn:
+        assert store.get(conn, execution_id)["state"] == "running"
+    assert lifecycle.terminate_calls == 0
+    assert lifecycle.close_calls == 0
+    with pytest.raises(RuntimeError, match="a échoué"):
+        supervisor.stop_monitor()
