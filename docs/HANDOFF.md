@@ -768,3 +768,43 @@ Cette décision ne change pas la priorité de la séance : poursuivre l'audit T-
 - Limite de l'incrément : le précontrôle A1 compare une estimation individuelle au budget total. Il ne réserve pas encore la somme des ressources concurrentes et n'est pas encore branché à `run_claim()` / `Supervisor`. A2/A3 restent nécessaires. Le traitement de la mémoire persistante des imports NumPy/DuckDB reste ouvert.
 - Aucun merge effectué. `main`, PR #5/#6/#7 et la branche d'audit de base n'ont pas été modifiés par cette implémentation.
 - Étape suivante : audit A2 de `benchmarks/s2_executions/resource_governor.py` (zéro octet, annulation interruptible, délais de verrouillage bornés), puis tests ciblés avant l'intégration A3.
+
+
+## Passation — T-008 S2 A2/A3 et tranche E2E A4 validées — 20 décembre 2026
+
+### Référence de branche et PR
+- Branche isolée : fix/t008-adr007-controlled-integration.
+- HEAD code validé : 9283976aa31151b4d16f137f119a4a3d903d0598.
+- PR #12 : https://github.com/Izahba80/SENSORIQ/pull/12 ; brouillon, ouverte vers spike/t-008-s2-v2-review, non fusionnée.
+- main reste inchangée.
+
+### A2 — contrat du gouverneur mémoire
+- resource_governor.py accepte les réservations de zéro octet, conserve le créneau heavy indépendamment de la taille, rend l'attente interruptible et borne les tentatives de verrou SQLite au délai restant.
+- owner_id est obligatoire pour SQLiteResourceGovernor.acquire() afin que chaque réservation durable soit récupérable par propriétaire.
+- La migration de l'ancien schéma estimated_bytes > 0 conserve les réservations existantes tout en autorisant zéro.
+- Exception d'annulation : ResourceAdmissionCancelledError.
+- CI run 50636571322 : succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death).
+
+### A3 — intégration worker/superviseur
+- Le worker attend la readiness heartbeat, puis acquiert la réservation avant record_run() et avant l'appel de la tâche.
+- L'annulation utilisateur durant l'attente est distinguée de la perte de propriété ; aucune tâche n'est lancée avant l'admission.
+- En mode admission mémoire, un processus worker ne traite qu'une tâche. Supervisor.start_pool() et son réconciliateur remplacent les workers ponctuels lorsque des lignes restent en file.
+- Le budget mémoire figé par Run est transmis au superviseur et aux workers.
+- La réservation n'est pas libérée au retour de la fonction de tâche : le superviseur doit prouver que le processus racine est mort et que le confinement est vide, puis appeler release_owner().
+- Le scénario E2E de contention vérifie que les réservations et créneaux heavy reviennent à zéro après vidange du pool.
+- CI runs 50639638683 (HEAD d2424ee) et 50640089884 (HEAD 330bb50) : succès 4/4.
+
+### A4 — couverture multiprocessus ajoutée
+- test_three_real_workers_serialize_heavy_admission_and_release_after_completion : trois vrais workers, deux admissions lourdes simultanées ; la troisième demande attend, est ensuite admise et finit avec succès.
+- test_cancellation_of_third_real_worker_during_heavy_admission_releases_no_lease : la troisième demande est annulée durant l'attente ; elle n'obtient ni réservation ni ligne run_log, et les deux autres tâches finissent.
+- test_killing_an_admitted_worker_releases_owner_after_containment_is_empty : tue un worker après admission réelle, vérifie la mort du processus et le confinement vide avant la libération de l'owner ; l'exécution inachevée est ensuite finalisée orphaned sans SHA de résultat.
+- Les trois scénarios vérifient l'absence de réservation persistante après nettoyage.
+- CI run 50641643503 sur le HEAD 9283976aa31151b4d16f137f119a4a3d903d0598 : success, 4/4 jobs (Windows, Ubuntu, PostgreSQL integration, diagnostic Linux parent-death). Les suites de tests du prototype T-008 S2 ont réussi sur les deux OS.
+
+### Limites et suites encore ouvertes
+- Les estimations de tâches excluent la mémoire résidente permanente du worker et des imports (ex. NumPy/DuckDB). Le budget A2/A3 ne représente donc pas encore toute la consommation RSS du processus ; il faut mesurer/traiter cette base mémoire avant d'affirmer une garantie globale de RAM.
+- La libération release_owner() est prouvée dans le cas où le superviseur reste vivant et confirme la fin du worker. La récupération après crash/redémarrage du superviseur nécessite toujours une identité OS durable et une preuve indépendante de confinement vide.
+- Le backend systemd n'est toujours pas raccordé à Supervisor.spawn() ; le chemin Popen/Windows Job Object reste actif. C1, AUD-01 à AUD-06 et les gates runtime C9/C10 restent ouverts.
+- Aucune tâche n'est déclarée reprenable. Le stale heartbeat reste fail-closed et n'autorise aucune relance implicite.
+- A2/A3 et la tranche E2E A4 sont validées dans le spike ; cela ne constitue pas une acceptation finale d'ADR-007 ni une autorisation de mise en production.
+- Aucun merge vers main sans accord explicite.
