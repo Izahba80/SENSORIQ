@@ -72,7 +72,6 @@ def test_connect_preserves_busy_timeout_error_when_connection_close_also_fails(
         pytest.fail("connection close failure masked or was not attached to setup error")
 
 
-
 def test_initialization_reports_close_failure_after_committed_configuration(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
