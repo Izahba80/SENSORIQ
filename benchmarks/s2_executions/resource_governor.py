@@ -780,11 +780,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             "owner_id": 0,
         }
         declared_nullability = {item[1]: item[3] for item in table_info}
-        invalid_lease_nullability = (
-            declared_nullability["lease_id"] not in {0, 1}
-            if legacy_check is not None
-            else declared_nullability["lease_id"] != 1
-        )
+        invalid_lease_nullability = declared_nullability["lease_id"] not in {0, 1}
         if invalid_lease_nullability or any(
             declared_nullability[name] != expected_nullability[name]
             for name in columns
@@ -852,7 +848,10 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "valeurs ou types de stockage des réservations invalides"
             )
 
-        if legacy_check is None:
+        needs_reconstruction = (
+            legacy_check is not None or declared_nullability["lease_id"] == 0
+        )
+        if not needs_reconstruction:
             return
 
         reservation_references: list[str] = []
@@ -890,17 +889,17 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "migration resource_reservation refusée : resource_reservation_v2 existe déjà"
             )
 
-        conn.execute(
-            """
-            CREATE TABLE resource_reservation_v2 (
-                lease_id TEXT NOT NULL PRIMARY KEY,
-                estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
-                heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
-                owner_id TEXT
-            )
-            """
-        )
         if "owner_id" in columns:
+            conn.execute(
+                """
+                CREATE TABLE resource_reservation_v2 (
+                    lease_id TEXT NOT NULL PRIMARY KEY,
+                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
+                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
+                    owner_id TEXT
+                )
+                """
+            )
             conn.execute(
                 "INSERT INTO resource_reservation_v2 "
                 "(lease_id, estimated_bytes, heavy, owner_id) "
@@ -909,10 +908,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
         else:
             conn.execute(
+                """
+                CREATE TABLE resource_reservation_v2 (
+                    lease_id TEXT NOT NULL PRIMARY KEY,
+                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
+                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1))
+                )
+                """
+            )
+            conn.execute(
                 "INSERT INTO resource_reservation_v2 "
-                "(lease_id, estimated_bytes, heavy, owner_id) "
-                "SELECT lease_id, estimated_bytes, heavy, NULL "
-                "FROM resource_reservation"
+                "(lease_id, estimated_bytes, heavy) "
+                "SELECT lease_id, estimated_bytes, heavy FROM resource_reservation"
             )
         conn.execute("DROP TABLE resource_reservation")
         conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
