@@ -86,9 +86,7 @@ def test_startup_rejects_invalid_persisted_reservations_without_data_loss(
             "lease_id": "UPDATE resource_reservation SET lease_id = ? WHERE lease_id = ?",
             "owner_id": "UPDATE resource_reservation SET owner_id = ? WHERE lease_id = ?",
         }
-        connection.execute(
-            update_queries[column], (invalid_value, "lease-invalid")
-        )
+        connection.execute(update_queries[column], (invalid_value, "lease-invalid"))
         connection.commit()
         before = connection.execute(
             "SELECT lease_id, estimated_bytes, heavy, owner_id FROM resource_reservation"
