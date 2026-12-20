@@ -878,3 +878,24 @@ Limites conservées : les tests ici sont des contrats simulés ; C1-A ne prouve 
 C1-A est validé au niveau du contrat simulé. Run 50647982197 sur le commit e13f8dd1a3d28221aa6346aa12b8790a682ffb12 : succès 4/4. Les tests systemd lifecycle/controller passent sous Windows et Ubuntu ; les suites complètes affichent respectivement 280 passed / 31 skipped et 307 passed / 4 skipped. PostgreSQL : 11 passed / 1 skipped / 3 deselected.
 
 La limite reste explicite : aucun de ces tests simulés ne prouve le chemin réel systemd dans Supervisor.spawn(). Prochain lot recommandé : C1-B, authentification readiness avant publication du handle. C1-C/C1-D, AUD-01 à AUD-06 et C9/C10 restent ouverts.
+
+
+## Passation — C1-B readiness authentifiée
+
+C1-B est implémenté sur la branche fix/t008-adr007-controlled-integration. SystemdWorkerController.start_worker() ne retourne plus de handle après la seule validation systemd/cgroup : il exige une trame readiness authentifiée avant la publication du handle. Le contrôle lie le jeton et l'instance à l'unité attendue, au PID kernel SO_PEERCRED, au MainPID systemd et à l'appartenance cgroup ; un contrôle final vivant/PID/cgroup est réalisé avant retour. Si l'authentification échoue ou dépasse le délai, aucun handle n'est rendu et le nettoyage d'échec est appelé.
+
+Les quatre probes qui démarrent via SystemdWorkerController ont reçu les paramètres de readiness et utilisent un socket Unix à usage unique, avec jeton et instance propres à chaque tentative.
+
+Validation CI du code C1-B : run 50649940752 sur le commit 102bcad6a626e3d99bf7ef0d8546cd81d1bee919, succès 4/4 :
+- Windows : 285 passed / 32 skipped.
+- Ubuntu : 313 passed / 4 skipped.
+- PostgreSQL : 11 passed / 1 skipped / 3 deselected.
+- Diagnostic Linux parent-death : success.
+
+Limite importante : l'intégration readiness du contrôleur prototype est testée, mais le backend systemd n'est toujours pas intégré dans Supervisor.spawn(). Les tests du controller utilisent un receiver simulé ; la vraie socket SO_PEERCRED est testée sur Linux et les probes systemd runtime ne sont pas toutes exécutées par la CI standard. Ce résultat ne clôt donc pas C1 de production.
+
+### Prochain audit : C1-C — identité et propriété systemd par génération
+
+Examiner le cycle de vie du superviseur, le modèle WorkerHandle, l'identité d'exécution et la capacité à attribuer de façon durable un service worker à une génération du vrai superviseur. Définir le contrat avant de modifier Supervisor.spawn(). Le backend Popen/Windows Job Object doit rester inchangé et testable. C1-D (watchdog memory.current, gates runtime) ainsi que C9/C10 restent ouverts.
+
+La PR #12 reste en brouillon, ouverte et non fusionnée. Aucun changement à main.

@@ -811,3 +811,29 @@ Le diagnostic WSL2 du probe MemoryMax a confirmé que le worker allouait et touc
 - Run GitHub Actions 50647982197 : succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death).
 - Suites : Windows 280 passed / 31 skipped ; Ubuntu 307 passed / 4 skipped ; PostgreSQL 11 passed / 1 skipped / 3 deselected.
 - Les nouveaux tests systemd lifecycle/controller passent sur Windows et Ubuntu. Leur runner est simulé : ce résultat valide le contrat logiciel, pas le démarrage d'un worker via le Supervisor de production ni les probes systemd utilisateur runtime.
+
+
+## C1-B — readiness authentifiée avant publication du handle
+
+- SystemdWorkerController.start_worker() exige maintenant un canal readiness, un identifiant d'instance et un jeton attendus. Les valeurs d'identité sont bornées et rejetées si elles sont vides ou contiennent des caractères de contrôle.
+- Après validation des propriétés systemd et du cgroup, le contrôleur reçoit une seule trame avec le temps restant du démarrage et appelle authenticate_systemd_readiness() avant de retourner le lifecycle handle.
+- L'authentification lie le jeton et l'instance à l'unité worker attendue, au PID de SO_PEERCRED, au MainPID systemd et à l'appartenance au cgroup. Une seconde vérification vivant/PID/cgroup est faite juste avant la publication du handle.
+- Timeout, trame invalide ou identité incohérente : aucun handle n'est remis ; le chemin de nettoyage partiel est exécuté. Le transport UnixReadinessServer.receive() accepte un timeout d'appel qui ne peut qu'écourter le délai configuré du serveur.
+- Les quatre probes runtime qui appellent start_worker() (controller multi-worker, readiness, MemoryMax et worker SIGKILL) ont été adaptées pour utiliser un socket Unix par tentative et des identifiants/jetons uniques.
+- Validation : run CI 50649940752, commit 102bcad6a626e3d99bf7ef0d8546cd81d1bee919, succès 4/4. Windows : 285 passed / 32 skipped ; Ubuntu : 313 passed / 4 skipped ; PostgreSQL : 11 passed / 1 skipped / 3 deselected ; diagnostic Linux parent-death : succès.
+- Les tests C1-B d'authentification et de rejet d'identité passent sur Windows et Ubuntu. Le test réel de timeout socket Unix passe sous Ubuntu et est ignoré sous Windows, où SO_PEERCRED n'est pas disponible.
+- Limite : le test du contrôleur emploie un receiver simulé ; les probes runtime emploient UnixReadinessServer, mais ne sont pas toutes exécutées comme gates dans la CI standard. Le contrôleur systemd n'est toujours pas branché à Supervisor.spawn(). La readiness de ce contrôleur est donc un gate validé dans le prototype, pas encore la readiness du chemin de production SensorIQ.
+
+### État actualisé des constats C1
+
+- C1-01/AUD-01 identité durable et génération du superviseur : ouvert.
+- C1-02/AUD-02 lancement du vrai superviseur par une unité systemd persistante : ouvert ; Supervisor.spawn() conserve son chemin Popen.
+- C1-03/AUD-03 watchdog alimenté par memory.current : ouvert ; le chemin actif utilise encore la mesure mémoire existante.
+- C1-04/AUD-04 preuves d'intégration : réduit par les contrats simulés et probes disponibles, mais ouvert pour la chaîne complète de production et les gates runtime CI.
+- C1-05/AUD-05 propriété des unités, liens BindsTo/After et générations gérés par le vrai superviseur : ouvert.
+- C1-06/AUD-06 séparation backend systemd/Popen : le controller autonome et son gate readiness existent ; l'intégration comme backend réel dans Supervisor reste ouverte.
+- C9/C10 ne sont pas clos.
+
+### Suite autorisée après C1-B
+
+C1-C doit d'abord définir et tester l'identité/génération du superviseur et la propriété des unités, sans fusionner vers main. L'adaptation de Supervisor.spawn() ne doit intervenir qu'après un contrat de backend explicite et une stratégie de conservation du backend Windows Job Object.
