@@ -909,7 +909,8 @@ def test_sqlite_migration_preserves_multiple_rows_without_legacy_owner_id(
     setup.commit()
     setup.close()
 
-    SQLiteResourceGovernor(database, 10_000)
+    # 6,272 octets sont conservés : choisir un budget supérieur sans modifier les lignes.
+    SQLiteResourceGovernor(database, 12_000)
 
     verification = sqlite3.connect(database)
     try:
