@@ -5,7 +5,6 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-import pytest
 from benchmarks.s2_executions import store
 from benchmarks.s2_executions.scenarios import QUICK, Run
 
