@@ -9,9 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
-import pytest
-
 from benchmarks.s2_executions import store, worker
+from benchmarks.s2_executions.resource_governor import ResourceAdmissionCancelledError
+
+import pytest
 from benchmarks.s2_executions.resource_governor import ResourceAdmissionCancelledError
 
 
