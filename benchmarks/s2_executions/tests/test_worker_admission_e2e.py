@@ -171,6 +171,7 @@ def test_killing_an_admitted_worker_releases_owner_after_containment_is_empty(
     )
 
     try:
+
         def admitted_and_running() -> bool:
             snapshot = governor.snapshot()
             with store.connect(db) as conn:
