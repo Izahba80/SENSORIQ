@@ -937,8 +937,8 @@ def test_sqlite_migration_parser_handles_escaped_quotes_and_parentheses_in_check
     setup.execute(
         "CREATE TABLE resource_reservation ("
         "lease_id TEXT PRIMARY KEY, "
-        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0 AND lease_id != 'x''(y)'), "
-        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)), "
+        "estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes > 0), "
+        "heavy INTEGER NOT NULL CHECK (heavy IN (0, 1) AND lease_id != 'x''(y)'), "
         "owner_id TEXT)"
     )
     setup.execute("INSERT INTO resource_reservation VALUES ('keep-me', 654, 1, 'worker')")
