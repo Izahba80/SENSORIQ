@@ -985,7 +985,8 @@ def test_sqlite_current_schema_upgrades_nullable_lease_id_without_data_loss(
     verification = sqlite3.connect(database)
     try:
         lease_id_info = next(
-            row for row in verification.execute("PRAGMA table_info(resource_reservation)")
+            row
+            for row in verification.execute("PRAGMA table_info(resource_reservation)")
             if row[1] == "lease_id"
         )
         rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
