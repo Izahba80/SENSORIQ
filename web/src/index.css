@@ -13,10 +13,11 @@
   --surface: #ffffff;
   --surface-soft: #f8fafb;
   --text: #172c35;
-  --muted: #6a7d85;
+  --muted: #62747d;
   --border: #e2e9eb;
-  --accent: #087f82;
+  --accent: #067477;
   --accent-soft: #e4f4f2;
+  --focus: #005fcc;
   --shadow: 0 12px 32px rgb(22 49 58 / 6%);
 }
 
@@ -30,6 +31,7 @@
   --muted: #a0b2b8;
   --border: #2b3c44;
   --accent: #51c2b2;
+  --focus: #8ab4ff;
   --accent-soft: #203d3d;
   --shadow: 0 12px 32px rgb(0 0 0 / 18%);
 }
@@ -53,8 +55,13 @@ a {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid #e8a84a;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
+}
+
+main:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
 }
 
 button {

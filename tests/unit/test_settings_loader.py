@@ -26,6 +26,7 @@ def test_settings_sources_follow_documented_priority(tmp_path: Path) -> None:
         environ={
             "SENSORIQ_DATA_ROOT": "from-environment",
             "SENSORIQ_LOG_LEVEL": "DEBUG",
+            "SENSORIQ_SESSION_IDLE_TIMEOUT_SECONDS": "900",
         },
         config_path=config_path,
     )
@@ -33,10 +34,14 @@ def test_settings_sources_follow_documented_priority(tmp_path: Path) -> None:
     assert loaded.settings.data_root == Path("from-cli")
     assert loaded.settings.log_level == "ERROR"
     assert loaded.settings.log_format == "console"
+    assert loaded.settings.session_idle_timeout_seconds == 900
+    assert loaded.settings.session_absolute_timeout_seconds == 43200
     assert loaded.sources == {
         "data_root": "ligne de commande",
         "log_level": "ligne de commande",
         "log_format": "fichier",
+        "session_idle_timeout_seconds": "environnement",
+        "session_absolute_timeout_seconds": "défaut",
     }
 
 
@@ -48,6 +53,8 @@ def test_default_values_and_environment_source(tmp_path: Path) -> None:
 
     assert loaded.settings.log_level == "WARNING"
     assert loaded.settings.log_format == "json"
+    assert loaded.settings.session_idle_timeout_seconds == 1800
+    assert loaded.settings.session_absolute_timeout_seconds == 43200
     assert loaded.sources["log_level"] == "environnement"
     assert loaded.sources["log_format"] == "défaut"
 
@@ -158,3 +165,65 @@ def test_default_config_path_uses_platformdirs(
     monkeypatch.setattr(settings_loader, "user_config_path", fake_user_config_path)
 
     assert default_config_path() == Path("user-config") / "config.toml"
+
+
+def test_unreadable_config_file_has_stable_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_path = tmp_path / "config.toml"
+
+    def deny_read(_path: Path, *, encoding: str | None = None) -> str:
+        del encoding
+        raise PermissionError("access denied")
+
+    monkeypatch.setattr(Path, "read_text", deny_read)
+
+    with pytest.raises(settings_loader.SettingsLoadError) as exc_info:
+        load_settings(config_path=config_path)
+
+    assert exc_info.value.code == "settings.config_unreadable"
+    assert exc_info.value.parameters == {
+        "path": str(config_path),
+        "error_type": "PermissionError",
+    }
+
+
+def test_invalid_environment_value_reports_environment_source(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(SettingsInvalidValueError) as exc_info:
+        load_settings(
+            environ={"SENSORIQ_LOG_LEVEL": "TRACE"},
+            config_path=tmp_path / "absent.toml",
+        )
+
+    assert exc_info.value.code == "settings.invalid_value"
+    assert exc_info.value.parameters == {
+        "fields": [
+            {
+                "field": "log_level",
+                "source": "environnement",
+                "reason": "literal_error",
+            }
+        ]
+    }
+
+
+def test_unknown_cli_override_is_not_silently_ignored(tmp_path: Path) -> None:
+    with pytest.raises(SettingsInvalidValueError) as exc_info:
+        load_settings(
+            {"loglevel": "ERROR"},
+            config_path=tmp_path / "absent.toml",
+        )
+
+    assert exc_info.value.code == "settings.invalid_value"
+    assert exc_info.value.parameters == {
+        "fields": [
+            {
+                "field": "loglevel",
+                "source": "ligne de commande",
+                "reason": "extra_forbidden",
+            }
+        ]
+    }

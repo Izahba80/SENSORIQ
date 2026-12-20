@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from uuid import UUID
 
@@ -40,13 +41,15 @@ def test_serve_runs_migrations_before_starting_loopback_server(
     assert app.openapi_url == "/openapi.json"
     assert server_options["host"] == "127.0.0.1"
     assert server_options["port"] == 8000
-    first_token = app.state.launch_token
-    expected_bootstrap_url = (
-        f"http://127.0.0.1:8000/#launch={first_token}" if app.state.web_available else None
-    )
-    assert bootstrap_url == expected_bootstrap_url
+    first_token_digest = app.state.local_session_manager._launch_token_digest
+    assert isinstance(first_token_digest, str)
+    if app.state.web_available:
+        assert bootstrap_url is not None
+        bootstrap_token = bootstrap_url.rsplit("=", 1)[1]
+        assert hashlib.sha256(bootstrap_token.encode("ascii")).hexdigest() == first_token_digest
+    else:
+        assert bootstrap_url is None
     local_owner_id = app.state.local_owner_id
-    assert isinstance(first_token, str)
     assert isinstance(local_owner_id, UUID)
 
     database_url = URL.create(
@@ -74,5 +77,5 @@ def test_serve_runs_migrations_before_starting_loopback_server(
 
     assert main(["serve", "--data-root", str(data_root)]) == 0
     second_app, _, _ = server_calls[1]
-    assert second_app.state.launch_token != first_token
+    assert second_app.state.local_session_manager._launch_token_digest != first_token_digest
     assert second_app.state.local_owner_id == local_owner_id
