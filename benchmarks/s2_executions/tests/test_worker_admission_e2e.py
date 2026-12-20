@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import Any
 
 from benchmarks.s2_executions import store
 from benchmarks.s2_executions.scenarios import QUICK, Run
@@ -31,6 +32,15 @@ def _running_and_admitted(db: Path) -> tuple[list[str], set[str]]:
     return running, admitted
 
 
+def _three_workers_claimed_two_admitted(db: Path, governor: Any) -> bool:
+    running, admitted = _running_and_admitted(db)
+    return (
+        len(running) == 3
+        and len(admitted) == 2
+        and governor.snapshot()["active_heavy"] == 2
+    )
+
+
 def _make_run(tmp_path: Path, name: str) -> tuple[Run, Path, Path]:
     run = Run(
         tmp_path / name,
@@ -43,10 +53,7 @@ def _make_run(tmp_path: Path, name: str) -> tuple[Run, Path, Path]:
 
 def _submit_three_heavy(run: Run, db: Path) -> list[str]:
     with store.connect(db) as conn:
-        return [
-            run.submit(conn, "mem_hog", TASK_PARAMS.copy())
-            for _ in range(WORKER_COUNT)
-        ]
+        return [run.submit(conn, "mem_hog", TASK_PARAMS.copy()) for _ in range(WORKER_COUNT)]
 
 
 def _start_three_workers(run: Run, db: Path, workdir: Path):
@@ -73,14 +80,7 @@ def test_three_real_workers_serialize_heavy_admission_and_release_after_completi
 
     try:
         # Tous les workers ont claimé ; deux seulement ont franchi l'admission.
-        assert _wait_until(
-            lambda: (
-                (lambda state: len(state[0]) == 3 and len(state[1]) == 2)(
-                    _running_and_admitted(db)
-                )
-                and governor.snapshot()["active_heavy"] == 2
-            )
-        )
+        assert _wait_until(lambda: _three_workers_claimed_two_admitted(db, governor))
         waiting_ids = set(execution_ids) - _running_and_admitted(db)[1]
         assert len(waiting_ids) == 1
         waiting_id = waiting_ids.pop()
@@ -111,14 +111,7 @@ def test_cancellation_of_third_real_worker_during_heavy_admission_releases_no_le
     assert governor is not None
 
     try:
-        assert _wait_until(
-            lambda: (
-                (lambda state: len(state[0]) == 3 and len(state[1]) == 2)(
-                    _running_and_admitted(db)
-                )
-                and governor.snapshot()["active_heavy"] == 2
-            )
-        )
+        assert _wait_until(lambda: _three_workers_claimed_two_admitted(db, governor))
         admitted_ids = _running_and_admitted(db)[1]
         waiting_ids = set(execution_ids) - admitted_ids
         assert len(waiting_ids) == 1
