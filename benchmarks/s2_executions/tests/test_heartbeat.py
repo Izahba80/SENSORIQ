@@ -232,6 +232,7 @@ def test_run_claim_aborts_worker_when_heartbeat_thread_cannot_stop(
 
     monkeypatch.setattr(worker, "Heartbeat", cast(Any, StuckHeartbeat))
     monkeypatch.setattr(worker.store, "record_run", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(worker.store, "is_cancel_requested", lambda *_args: False)
     monkeypatch.setitem(worker.TASKS, "heartbeat_stuck_test", task)
     args = SimpleNamespace(
         worker_id="worker-1",

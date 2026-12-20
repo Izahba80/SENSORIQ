@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from benchmarks.s2_executions import store
 from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
 
 
@@ -86,7 +87,9 @@ def test_supervisor_kill_delegates_full_stop_and_wait_to_lifecycle(tmp_path: Pat
 
 def test_supervisor_close_stops_active_worker_before_releasing_handle(tmp_path: Path) -> None:
     lifecycle = FakeLifecycle(running=True)
-    supervisor = Supervisor(tmp_path / "unused.db", tmp_path / "work")
+    database = tmp_path / "queue.db"
+    store.init_db(database)
+    supervisor = Supervisor(database, tmp_path / "work")
     handle = _handle(tmp_path, lifecycle)
     supervisor.handles.append(handle)
 
