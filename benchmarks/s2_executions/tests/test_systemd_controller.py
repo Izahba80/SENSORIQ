@@ -7,8 +7,11 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
+from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
+from benchmarks.s2_executions.readiness_transport import PeerCredentials, ReadinessFrame
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 from benchmarks.s2_executions.systemd_lifecycle import SystemdCommandError
 
@@ -18,6 +21,8 @@ SUPERVISOR_CGROUP = "/user.slice/sensoriq-supervisor-g1.service"
 WORKER_CGROUP = "/user.slice/sensoriq-worker-g1-a1.service"
 MAIN_PID = 4321
 MEMORY_LIMIT = 64 * 1024 * 1024
+READINESS_INSTANCE = "attempt-controller-1"
+READINESS_TOKEN = "controller-readiness-test-secret"
 
 
 def supervisor_properties(
@@ -63,6 +68,54 @@ def worker_properties(
             f"ExecMainStatus={exit_status}",
         )
     )
+
+
+def readiness_frame(
+    *,
+    peer_pid: int = MAIN_PID,
+    message_pid: int = MAIN_PID,
+    token: str = READINESS_TOKEN,
+) -> ReadinessFrame:
+    payload = encode_message(
+        ReadinessMessage(
+            instance_id=READINESS_INSTANCE,
+            token=token,
+            worker_pid=message_pid,
+            worker_unit=WORKER,
+        )
+    )
+    return ReadinessFrame(
+        payload,
+        PeerCredentials(pid=peer_pid, uid=1000, gid=1000),
+    )
+
+
+class FakeReadinessServer:
+    def __init__(self, frame: ReadinessFrame | None = None) -> None:
+        self.frame = frame or readiness_frame()
+        self.timeouts: list[float | None] = []
+        self.receive_calls = 0
+
+    def receive(self, *, timeout: float | None = None) -> ReadinessFrame:
+        self.receive_calls += 1
+        self.timeouts.append(timeout)
+        return self.frame
+
+
+class ReadinessKwargs(TypedDict):
+    readiness_server: FakeReadinessServer
+    expected_instance_id: str
+    expected_token: str
+
+
+def readiness_kwargs(
+    server: FakeReadinessServer | None = None,
+) -> ReadinessKwargs:
+    return {
+        "readiness_server": server or FakeReadinessServer(),
+        "expected_instance_id": READINESS_INSTANCE,
+        "expected_token": READINESS_TOKEN,
+    }
 
 
 class FakeRunner:
@@ -151,6 +204,8 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
         supervisor_unit=SUPERVISOR,
         command=("python", "-m", "benchmarks.s2_executions.worker"),
         memory_max_bytes=MEMORY_LIMIT,
+
+        **readiness_kwargs(),
     )
 
     assert lifecycle.pid == MAIN_PID
@@ -185,6 +240,8 @@ def test_controller_stops_unit_when_worker_properties_are_unsafe(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+
+            **readiness_kwargs(),
         )
 
     assert [call[2] for call in runner.calls if call[0] == "systemctl"][-1] == "show"
@@ -204,6 +261,8 @@ def test_controller_rejects_worker_when_swap_limit_is_not_zero(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+
+            **readiness_kwargs(),
         )
 
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls
@@ -222,6 +281,8 @@ def test_controller_rejects_main_pid_outside_worker_cgroup(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+
+            **readiness_kwargs(),
         )
 
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls
@@ -241,6 +302,8 @@ def test_controller_rejects_inactive_supervisor_before_starting_worker(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+
+            **readiness_kwargs(),
         )
 
     assert not any(call[0] == "systemd-run" for call in runner.calls)
@@ -258,6 +321,8 @@ def test_controller_does_not_cleanup_when_systemd_run_rejects_creation(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+
+            **readiness_kwargs(),
         )
 
     assert not any(call[2] == "stop" for call in runner.calls if call[0] == "systemctl")
@@ -277,6 +342,8 @@ def test_controller_rejects_unsafe_unit_names_before_system_calls(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+
+            **readiness_kwargs(),
         )
 
     assert runner.calls == []
@@ -316,3 +383,104 @@ def test_controller_failed_start_cleanup_rejects_missing_procs_file(
 
     with pytest.raises(SystemdCommandError, match=r"cgroup\.procs absent"):
         controller._cleanup_failed_start(WORKER, expected_control_group=WORKER_CGROUP)
+
+
+def test_controller_authenticates_readiness_before_returning_handle(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+    readiness_server = FakeReadinessServer()
+
+    lifecycle = controller.start_worker(
+        unit_name=WORKER,
+        supervisor_unit=SUPERVISOR,
+        command=("python", "-m", "benchmarks.s2_executions.worker"),
+        memory_max_bytes=MEMORY_LIMIT,
+        readiness_server=readiness_server,
+        expected_instance_id=READINESS_INSTANCE,
+        expected_token=READINESS_TOKEN,
+    )
+
+    assert lifecycle.pid == MAIN_PID
+    assert readiness_server.receive_calls == 1
+    received_timeout = readiness_server.timeouts[0]
+    assert received_timeout is not None
+    assert 0 < received_timeout <= 15
+
+
+def test_controller_rejects_invalid_readiness_and_stops_unpublished_worker(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+    readiness_server = FakeReadinessServer(
+        readiness_frame(token="wrong-readiness-secret")
+    )
+
+    with pytest.raises(SystemdCommandError, match="jeton readiness invalide"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "benchmarks.s2_executions.worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            readiness_server=readiness_server,
+            expected_instance_id=READINESS_INSTANCE,
+            expected_token=READINESS_TOKEN,
+        )
+
+    assert readiness_server.receive_calls == 1
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+@pytest.mark.parametrize(
+    ("peer_pid", "message_pid"),
+    [(MAIN_PID + 1, MAIN_PID + 1), (MAIN_PID, MAIN_PID + 1)],
+)
+def test_controller_rejects_readiness_peer_or_declared_pid_mismatch(
+    tmp_path: Path,
+    peer_pid: int,
+    message_pid: int,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+    readiness_server = FakeReadinessServer(
+        readiness_frame(peer_pid=peer_pid, message_pid=message_pid)
+    )
+
+    with pytest.raises(SystemdCommandError):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "benchmarks.s2_executions.worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            readiness_server=readiness_server,
+            expected_instance_id=READINESS_INSTANCE,
+            expected_token=READINESS_TOKEN,
+        )
+
+    assert readiness_server.receive_calls == 1
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_rejects_empty_readiness_expectation_before_start(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(ValueError, match="instance_id readiness invalide"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            readiness_server=FakeReadinessServer(),
+            expected_instance_id="",
+            expected_token=READINESS_TOKEN,
+        )
+
+    assert runner.calls == []

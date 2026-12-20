@@ -17,6 +17,7 @@ import textwrap
 import time
 import uuid
 
+from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
@@ -109,6 +110,7 @@ def main() -> int:
         "manager": "user",
         "supervisor_started": False,
         "worker_started": False,
+        "readiness_authenticated": False,
         "memory_max_verified": False,
         "memory_swap_max_verified": False,
         "oom_event_observed": False,
@@ -140,6 +142,7 @@ def main() -> int:
     supervisor_script = root / "supervisor.py"
     supervisor_marker = root / "supervisor.pid"
     worker_script = root / "worker.py"
+    worker_config = root / "worker.json"
     worker_marker = root / "worker-state"
     active_units: list[str] = []
     preserve_diagnostics = True
@@ -162,12 +165,28 @@ def main() -> int:
     worker_script.write_text(
         textwrap.dedent(
             f"""
+            import json
             import sys
             import time
             from pathlib import Path
 
-            marker = Path(sys.argv[1])
+            config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+            sys.path.insert(0, config["project_root"])
+
+            from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
+            from benchmarks.s2_executions.readiness_transport import send_readiness
+
+            marker = Path(config["marker"])
             allocation_trigger = Path(sys.argv[2])
+            payload = encode_message(
+                ReadinessMessage(
+                    instance_id=config["instance_id"],
+                    token=config["token"],
+                    worker_pid=__import__("os").getpid(),
+                    worker_unit=config["worker_unit"],
+                )
+            )
+            send_readiness(config["socket_path"], payload, timeout=10)
             marker.write_text("ready", encoding="utf-8")
             while not allocation_trigger.exists():
                 time.sleep(0.01)
@@ -213,19 +232,39 @@ def main() -> int:
         report["supervisor_pid"] = int(supervisor_marker.read_text(encoding="utf-8"))
 
         controller = SystemdWorkerController()
-        worker = controller.start_worker(
-            unit_name=worker_unit,
-            supervisor_unit=supervisor_unit,
-            command=(
-                sys.executable,
-                str(worker_script),
-                str(worker_marker),
-                str(root / "allocation.trigger"),
-            ),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+        instance_id = f"memory-attempt-{suffix}"
+        readiness_token = uuid.uuid4().hex
+        with UnixReadinessServer(timeout=10) as readiness_server:
+            worker_config.write_text(
+                json.dumps(
+                    {
+                        "project_root": str(pathlib.Path.cwd()),
+                        "instance_id": instance_id,
+                        "token": readiness_token,
+                        "worker_unit": worker_unit,
+                        "socket_path": str(readiness_server.socket_path),
+                        "marker": str(worker_marker),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            worker = controller.start_worker(
+                unit_name=worker_unit,
+                supervisor_unit=supervisor_unit,
+                command=(
+                    sys.executable,
+                    str(worker_script),
+                    str(worker_config),
+                    str(root / "allocation.trigger"),
+                ),
+                memory_max_bytes=MEMORY_LIMIT_BYTES,
+                readiness_server=readiness_server,
+                expected_instance_id=instance_id,
+                expected_token=readiness_token,
+            )
         active_units.append(worker_unit)
         report["worker_started"] = True
+        report["readiness_authenticated"] = True
         report["worker_unit"] = worker_unit
         report["worker_pid"] = worker.pid
         report["worker_control_group"] = worker.control_group

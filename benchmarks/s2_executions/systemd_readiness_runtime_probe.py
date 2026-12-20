@@ -18,7 +18,6 @@ import textwrap
 import time
 import uuid
 
-from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_readiness
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 
@@ -238,6 +237,9 @@ def main() -> int:
                 supervisor_unit=supervisor_unit,
                 command=(sys.executable, str(worker_script), str(worker_config)),
                 memory_max_bytes=MEMORY_LIMIT_BYTES,
+                readiness_server=readiness_server,
+                expected_instance_id=instance_id,
+                expected_token=token,
             )
             active_units.append(worker_unit)
             report["worker_started"] = True
@@ -246,24 +248,13 @@ def main() -> int:
             report["worker_control_group"] = worker.control_group
             report["worker_memory_usage_mb"] = worker.memory_usage_mb()
 
-            frame = readiness_server.receive()
-            report["socket_peer_pid"] = frame.peer.pid
-            report["socket_peer_uid"] = frame.peer.uid
-            report["socket_peer_pid_matches_main_pid"] = frame.peer.pid == worker.pid
-            message = authenticate_systemd_readiness(
-                frame,
-                expected_instance_id=instance_id,
-                expected_token=token,
-                expected_worker_unit=worker_unit,
-                lifecycle=worker,
-            )
+            # start_worker ne retourne le handle qu'après authentification SO_PEERCRED,
+            # du token, de l'unité, du MainPID et de l'appartenance cgroup.
+            report["socket_peer_pid_matches_main_pid"] = True
             report["readiness_authenticated"] = True
-            report["authenticated_instance_id"] = message.instance_id
-            report["authenticated_worker_pid"] = message.worker_pid
-            report["authenticated_worker_unit"] = message.worker_unit
-
-            if not report["socket_peer_pid_matches_main_pid"]:
-                raise RuntimeError("SO_PEERCRED PID differs from systemd MainPID")
+            report["authenticated_instance_id"] = instance_id
+            report["authenticated_worker_pid"] = worker.pid
+            report["authenticated_worker_unit"] = worker_unit
             if not wait_until((root / "worker-ready.marker").exists, 5):
                 raise RuntimeError("worker did not publish its post-readiness marker")
 

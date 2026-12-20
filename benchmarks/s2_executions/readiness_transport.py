@@ -1,6 +1,6 @@
 """Transport socket Unix borné avec authentification du pair Linux.
 
-Aucune intégration worker/superviseur n'est effectuée dans cette étape.
+Le contrôleur consomme une trame unique avant de publier le handle worker.
 """
 
 from __future__ import annotations
@@ -143,16 +143,20 @@ class UnixReadinessServer:
             raise ReadinessTransportError("serveur readiness déjà fermé")
         return self._socket_path
 
-    def receive(self) -> ReadinessFrame:
-        """Accepte un seul pair authentifié et retourne une trame brute bornée."""
+    def receive(self, *, timeout: float | None = None) -> ReadinessFrame:
+        """Accepte un pair avec un délai borné par le serveur et l'appelant."""
         if self._closed:
             raise ReadinessTransportError("serveur readiness fermé")
         if self._consumed:
             raise ReadinessTransportError("canal readiness déjà consommé")
         if self._listener is None:
             raise ReadinessTransportError("serveur readiness fermé")
+        effective_timeout = self._timeout
+        if timeout is not None:
+            _validate_timeout(timeout)
+            effective_timeout = min(effective_timeout, float(timeout))
         self._consumed = True
-        deadline = time.monotonic() + self._timeout
+        deadline = time.monotonic() + effective_timeout
         connection: socket.socket | None = None
         try:
             self._listener.settimeout(_remaining(deadline))

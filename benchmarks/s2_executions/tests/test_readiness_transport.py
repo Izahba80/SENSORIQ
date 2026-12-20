@@ -247,3 +247,11 @@ def test_client_rejects_invalid_payload(payload: object, tmp_path: Path) -> None
             payload,
             timeout=1,  # type: ignore[arg-type]
         )
+
+
+def test_server_call_timeout_can_shorten_configured_server_timeout() -> None:
+    with readiness_transport.UnixReadinessServer(timeout=2) as server:
+        started = time.monotonic()
+        with pytest.raises(readiness_transport.ReadinessTransportError, match="expiration"):
+            server.receive(timeout=0.05)
+        assert time.monotonic() - started < 1

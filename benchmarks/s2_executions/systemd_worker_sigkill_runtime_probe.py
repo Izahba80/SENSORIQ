@@ -18,6 +18,7 @@ import textwrap
 import time
 import uuid
 
+from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
@@ -90,6 +91,9 @@ def main() -> int:
         "supervisor_started": False,
         "worker_a_started": False,
         "worker_b_started": False,
+        "worker_a_readiness_authenticated": False,
+        "worker_b_readiness_authenticated": False,
+        "generation_two_readiness_authenticated": False,
         "worker_a_sigkill_sent": False,
         "worker_a_unit_inactive": False,
         "worker_a_child_gone": False,
@@ -129,6 +133,9 @@ def main() -> int:
     marker_a = root / "worker-a.json"
     marker_b = root / "worker-b.json"
     marker_a2 = root / "worker-a2.json"
+    config_a = root / "worker-a.config.json"
+    config_b = root / "worker-b.config.json"
+    config_a2 = root / "worker-a2.config.json"
     active_units: list[str] = []
     preserve_diagnostics = True
 
@@ -157,11 +164,26 @@ def main() -> int:
             import time
             from pathlib import Path
 
+            config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+            sys.path.insert(0, config["project_root"])
+
+            from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
+            from benchmarks.s2_executions.readiness_transport import send_readiness
+
             child = subprocess.Popen(
                 [sys.executable, "-c", "import time; time.sleep(300)"],
                 start_new_session=True,
             )
-            Path(sys.argv[1]).write_text(
+            payload = encode_message(
+                ReadinessMessage(
+                    instance_id=config["instance_id"],
+                    token=config["token"],
+                    worker_pid=os.getpid(),
+                    worker_unit=config["worker_unit"],
+                )
+            )
+            send_readiness(config["socket_path"], payload, timeout=10)
+            Path(config["marker"]).write_text(
                 json.dumps({"worker_pid": os.getpid(), "child_pid": child.pid}),
                 encoding="utf-8",
             )
@@ -202,22 +224,46 @@ def main() -> int:
         report["supervisor_pid"] = supervisor_pid
 
         controller = SystemdWorkerController()
-        worker_a = controller.start_worker(
-            unit_name=worker_a_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_script), str(marker_a)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+
+        def start_probe_worker(
+            unit_name: str,
+            config_path: pathlib.Path,
+            marker_path: pathlib.Path,
+        ):
+            instance_id = f"attempt-{unit_name}-{uuid.uuid4().hex}"
+            readiness_token = uuid.uuid4().hex
+            with UnixReadinessServer(timeout=10) as readiness_server:
+                config_path.write_text(
+                    json.dumps(
+                        {
+                            "project_root": str(pathlib.Path.cwd()),
+                            "instance_id": instance_id,
+                            "token": readiness_token,
+                            "worker_unit": unit_name,
+                            "socket_path": str(readiness_server.socket_path),
+                            "marker": str(marker_path),
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                return controller.start_worker(
+                    unit_name=unit_name,
+                    supervisor_unit=supervisor_unit,
+                    command=(sys.executable, str(worker_script), str(config_path)),
+                    memory_max_bytes=MEMORY_LIMIT_BYTES,
+                    readiness_server=readiness_server,
+                    expected_instance_id=instance_id,
+                    expected_token=readiness_token,
+                )
+
+        worker_a = start_probe_worker(worker_a_unit, config_a, marker_a)
         active_units.append(worker_a_unit)
         report["worker_a_started"] = True
-        worker_b = controller.start_worker(
-            unit_name=worker_b_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_script), str(marker_b)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+        report["worker_a_readiness_authenticated"] = True
+        worker_b = start_probe_worker(worker_b_unit, config_b, marker_b)
         active_units.append(worker_b_unit)
         report["worker_b_started"] = True
+        report["worker_b_readiness_authenticated"] = True
 
         if not wait_until(lambda: marker_a.exists() and marker_b.exists(), 15):
             raise RuntimeError("workers did not publish their PID markers")
@@ -262,14 +308,10 @@ def main() -> int:
         ):
             raise RuntimeError("worker SIGKILL did not preserve isolation")
 
-        generation_two = controller.start_worker(
-            unit_name=worker_a2_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_script), str(marker_a2)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+        generation_two = start_probe_worker(worker_a2_unit, config_a2, marker_a2)
         active_units.append(worker_a2_unit)
         report["generation_two_started"] = True
+        report["generation_two_readiness_authenticated"] = True
         report["generation_two_has_distinct_cgroup"] = (
             generation_two.control_group != worker_a.control_group
             and generation_two.control_group != worker_b.control_group
@@ -321,6 +363,9 @@ def main() -> int:
             "supervisor_started",
             "worker_a_started",
             "worker_b_started",
+            "worker_a_readiness_authenticated",
+            "worker_b_readiness_authenticated",
+            "generation_two_readiness_authenticated",
             "worker_a_sigkill_sent",
             "worker_a_unit_inactive",
             "worker_a_gone",

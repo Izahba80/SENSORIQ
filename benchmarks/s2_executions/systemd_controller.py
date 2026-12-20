@@ -1,8 +1,8 @@
 """Fail-closed controller for transient systemd worker services.
 
 This controller is deliberately not wired into Supervisor.spawn(). It starts
-one uniquely named worker service, verifies systemd and cgroup state, and only
-then returns a SystemdServiceWorkerLifecycle handle.
+one uniquely named worker service, verifies systemd and cgroup state, then
+requires authenticated readiness before returning a lifecycle handle.
 """
 
 from __future__ import annotations
@@ -12,7 +12,10 @@ import subprocess
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Protocol
 
+from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_readiness
+from benchmarks.s2_executions.readiness_transport import ReadinessFrame
 from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
     SystemdCommandRunner,
@@ -24,6 +27,12 @@ from benchmarks.s2_executions.systemd_properties import (
     parse_unit_properties,
     validate_worker_properties,
 )
+
+
+class ReadinessReceiver(Protocol):
+    """Bounded single-frame channel; production must use UnixReadinessServer."""
+
+    def receive(self, *, timeout: float | None = None) -> ReadinessFrame: ...
 
 
 class SystemdWorkerController:
@@ -123,6 +132,16 @@ class SystemdWorkerController:
                 f"propriétés systemctl absentes pour {unit_name}: {', '.join(missing)}"
             )
         return values
+
+    @staticmethod
+    def _validate_readiness_value(value: str, field: str, *, maximum: int) -> None:
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value) > maximum
+            or any(ord(character) < 32 for character in value)
+        ):
+            raise ValueError(f"{field} readiness invalide")
 
     def _supervisor_cgroup(self, supervisor_unit: str) -> str:
         values = self._show(
@@ -256,8 +275,11 @@ class SystemdWorkerController:
         supervisor_unit: str,
         command: Sequence[str],
         memory_max_bytes: int,
+        readiness_server: ReadinessReceiver,
+        expected_instance_id: str,
+        expected_token: str,
     ) -> SystemdServiceWorkerLifecycle:
-        """Start a worker and return a handle only after all readiness gates pass."""
+        """Start a worker and return a handle only after authenticated readiness."""
         self._validate_unit_name(unit_name)
         self._validate_unit_name(supervisor_unit)
         if unit_name == supervisor_unit:
@@ -266,6 +288,8 @@ class SystemdWorkerController:
             raise ValueError("memory_max_bytes doit être strictement positif")
         if not command or any(not part or "\x00" in part for part in command):
             raise ValueError("command doit contenir des arguments non vides et sans NUL")
+        self._validate_readiness_value(expected_instance_id, "instance_id", maximum=256)
+        self._validate_readiness_value(expected_token, "token", maximum=512)
 
         supervisor_cgroup = self._supervisor_cgroup(supervisor_unit)
         args = [
@@ -308,7 +332,7 @@ class SystemdWorkerController:
                         supervisor_cgroup=supervisor_cgroup,
                         expected_memory_max_bytes=memory_max_bytes,
                     )
-                    return SystemdServiceWorkerLifecycle(
+                    worker_lifecycle = SystemdServiceWorkerLifecycle(
                         unit_name,
                         properties.control_group,
                         expected_supervisor_unit=supervisor_unit,
@@ -321,6 +345,34 @@ class SystemdWorkerController:
                         monotonic=self._monotonic,
                         sleep=self._sleep,
                     )
+                    remaining = deadline - self._monotonic()
+                    if remaining <= 0:
+                        raise SystemdCommandError(
+                            f"expiration readiness au démarrage du worker {unit_name}"
+                        )
+                    frame = readiness_server.receive(timeout=remaining)
+                    message = authenticate_systemd_readiness(
+                        frame,
+                        expected_instance_id=expected_instance_id,
+                        expected_token=expected_token,
+                        expected_worker_unit=unit_name,
+                        lifecycle=worker_lifecycle,
+                    )
+                    if self._monotonic() >= deadline:
+                        raise SystemdCommandError(
+                            f"expiration après authentification readiness du worker {unit_name}"
+                        )
+                    # Revalidate just before publishing the handle to narrow the
+                    # process-exit race after the peer-authentication checks.
+                    if (
+                        not worker_lifecycle.alive()
+                        or worker_lifecycle.pid != message.worker_pid
+                        or not worker_lifecycle.contains(message.worker_pid)
+                    ):
+                        raise SystemdCommandError(
+                            "identité worker modifiée après authentification readiness"
+                        )
+                    return worker_lifecycle
                 if properties.active_state in {"inactive", "failed"}:
                     raise SystemdCommandError(
                         f"worker {unit_name} n'a pas démarré: "
@@ -333,7 +385,9 @@ class SystemdWorkerController:
                 self._sleep(min(self.poll_interval, remaining))
         except Exception as error:
             try:
-                self._cleanup_failed_start(unit_name, expected_control_group=observed_control_group)
+                self._cleanup_failed_start(
+                    unit_name, expected_control_group=observed_control_group
+                )
             except Exception as cleanup_error:
                 raise SystemdCommandError(
                     f"échec du démarrage de {unit_name}: {error}; "
