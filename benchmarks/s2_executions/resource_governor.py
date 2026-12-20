@@ -291,9 +291,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 "SELECT lease_id, estimated_bytes, heavy, owner_id FROM resource_reservation"
             )
             conn.execute("DROP TABLE resource_reservation")
-            conn.execute(
-                "ALTER TABLE resource_reservation_next RENAME TO resource_reservation"
-            )
+            conn.execute("ALTER TABLE resource_reservation_next RENAME TO resource_reservation")
 
     def _connect(self, *, busy_timeout_s: float | None = None) -> sqlite3.Connection:
         timeout = self.sqlite_busy_timeout_s if busy_timeout_s is None else busy_timeout_s
