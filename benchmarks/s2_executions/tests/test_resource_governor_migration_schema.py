@@ -928,7 +928,6 @@ def test_sqlite_migration_preserves_multiple_rows_without_legacy_owner_id(
     assert temporary_table is None  # noqa: S101
 
 
-
 def test_sqlite_migration_parser_handles_escaped_quotes_and_parentheses_in_check_literals(
     tmp_path: Path,
 ) -> None:
