@@ -204,7 +204,6 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
         supervisor_unit=SUPERVISOR,
         command=("python", "-m", "benchmarks.s2_executions.worker"),
         memory_max_bytes=MEMORY_LIMIT,
-
         **readiness_kwargs(),
     )
 
@@ -240,7 +239,6 @@ def test_controller_stops_unit_when_worker_properties_are_unsafe(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
-
             **readiness_kwargs(),
         )
 
@@ -261,7 +259,6 @@ def test_controller_rejects_worker_when_swap_limit_is_not_zero(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
-
             **readiness_kwargs(),
         )
 
@@ -281,7 +278,6 @@ def test_controller_rejects_main_pid_outside_worker_cgroup(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
-
             **readiness_kwargs(),
         )
 
@@ -302,7 +298,6 @@ def test_controller_rejects_inactive_supervisor_before_starting_worker(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
-
             **readiness_kwargs(),
         )
 
@@ -321,7 +316,6 @@ def test_controller_does_not_cleanup_when_systemd_run_rejects_creation(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
-
             **readiness_kwargs(),
         )
 
@@ -342,7 +336,6 @@ def test_controller_rejects_unsafe_unit_names_before_system_calls(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
-
             **readiness_kwargs(),
         )
 
@@ -416,9 +409,7 @@ def test_controller_rejects_invalid_readiness_and_stops_unpublished_worker(
     prepare_cgroup(tmp_path)
     runner = FakeRunner()
     controller = make_controller(tmp_path, runner)
-    readiness_server = FakeReadinessServer(
-        readiness_frame(token="wrong-readiness-secret")
-    )
+    readiness_server = FakeReadinessServer(readiness_frame(token="wrong-readiness-secret"))
 
     with pytest.raises(SystemdCommandError, match="jeton readiness invalide"):
         controller.start_worker(
