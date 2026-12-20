@@ -964,7 +964,9 @@ def test_sqlite_migration_parser_handles_escaped_quotes_and_parentheses_in_check
     assert after_rows == before_rows  # noqa: S101
 
 
-def test_sqlite_current_schema_requires_not_null_lease_id(tmp_path: Path) -> None:
+def test_sqlite_current_schema_upgrades_nullable_lease_id_without_data_loss(
+    tmp_path: Path,
+) -> None:
     database = tmp_path / "current-schema-nullable-lease-id.db"
     setup = sqlite3.connect(database)
     setup.execute(
@@ -978,5 +980,17 @@ def test_sqlite_current_schema_requires_not_null_lease_id(tmp_path: Path) -> Non
     setup.commit()
     setup.close()
 
-    with pytest.raises(RuntimeError, match="nullabilité de colonne"):
-        SQLiteResourceGovernor(database, 10_000)
+    SQLiteResourceGovernor(database, 10_000)
+
+    verification = sqlite3.connect(database)
+    try:
+        lease_id_info = next(
+            row for row in verification.execute("PRAGMA table_info(resource_reservation)")
+            if row[1] == "lease_id"
+        )
+        rows = verification.execute("SELECT * FROM resource_reservation").fetchall()
+    finally:
+        verification.close()
+
+    assert lease_id_info[3] == 1  # noqa: S101
+    assert rows == [("keep-me", 100, 0, None)]  # noqa: S101
