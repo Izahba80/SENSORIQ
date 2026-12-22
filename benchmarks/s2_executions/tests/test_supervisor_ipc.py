@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import socket
 import stat
@@ -39,9 +40,11 @@ REQUEST_ID = "b" * 32
 
 
 def _private_runtime_root(path: Path) -> Path:
-    path.mkdir(mode=0o700, exist_ok=True)
-    path.chmod(0o700)
-    return path
+    token = hashlib.sha256(os.fsencode(path)).hexdigest()[:8]
+    runtime_root = path.parent.parent / f"r-{token}"
+    runtime_root.mkdir(mode=0o700, exist_ok=True)
+    runtime_root.chmod(0o700)
+    return runtime_root
 
 
 def _identity(*, main_pid: int | None = None, uid: int | None = None) -> SupervisorIdentity:
@@ -264,8 +267,11 @@ def test_server_timeout_is_bounded(tmp_path: Path) -> None:
 
 def test_server_refuses_symlink_at_socket_path(tmp_path: Path) -> None:
     runtime_root = _private_runtime_root(tmp_path / "runtime")
-    generation_directory = runtime_root / "sensoriq" / GENERATION_ID
-    generation_directory.mkdir(parents=True, mode=0o700)
+    app_directory = runtime_root / "sensoriq"
+    app_directory.mkdir(mode=0o700)
+    app_directory.chmod(0o700)
+    generation_directory = app_directory / GENERATION_ID
+    generation_directory.mkdir(mode=0o700)
     generation_directory.chmod(0o700)
     target = tmp_path / "target"
     target.write_text("keep", encoding="utf-8")
