@@ -124,9 +124,7 @@ def _validate_number(
 ) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise SupervisorRpcProtocolError(f"champ {field} doit être numérique")
-    if value < minimum or value > maximum or (
-        type(value) is float and not math.isfinite(value)
-    ):
+    if value < minimum or value > maximum or (type(value) is float and not math.isfinite(value)):
         raise SupervisorRpcProtocolError(f"champ {field} doit être fini et borné")
     return value
 
@@ -214,9 +212,7 @@ def _validate_arguments(operation: object, value: object) -> dict[str, JsonValue
             "worker_uuid": _validate_identifier(arguments["worker_uuid"], "worker_uuid")
         }
         if "reason" in arguments:
-            kill_arguments["reason"] = _validate_text(
-                arguments["reason"], "reason", maximum=64
-            )
+            kill_arguments["reason"] = _validate_text(arguments["reason"], "reason", maximum=64)
         return kill_arguments
 
     if operation == "wait_all":
@@ -231,9 +227,7 @@ def _validate_arguments(operation: object, value: object) -> dict[str, JsonValue
     if operation == "stats":
         if set(arguments) != {"worker_uuid"}:
             raise SupervisorRpcProtocolError("schéma stats invalide")
-        return {
-            "worker_uuid": _validate_identifier(arguments["worker_uuid"], "worker_uuid")
-        }
+        return {"worker_uuid": _validate_identifier(arguments["worker_uuid"], "worker_uuid")}
 
     raise SupervisorRpcProtocolError("opération RPC non prise en charge")
 
@@ -266,10 +260,7 @@ def _validate_json_value(
     if type(value) is list:
         if len(value) > MAX_JSON_ITEMS:
             raise SupervisorRpcProtocolError("liste de résultat RPC trop volumineuse")
-        return [
-            _validate_json_value(item, depth=depth + 1, budget=budget)
-            for item in value
-        ]
+        return [_validate_json_value(item, depth=depth + 1, budget=budget) for item in value]
     if type(value) is dict:
         if len(value) > MAX_JSON_ITEMS:
             raise SupervisorRpcProtocolError("objet de résultat RPC trop volumineux")
