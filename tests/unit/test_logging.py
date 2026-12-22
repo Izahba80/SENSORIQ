@@ -8,7 +8,7 @@ from io import StringIO
 import pytest
 import structlog
 
-from sensoriq.adapters.logging import configure_logging
+from sensoriq.adapters.logging import _redact, configure_logging
 
 
 @pytest.fixture(autouse=True)
@@ -265,3 +265,35 @@ def test_pem_private_key_blocks_are_redacted_from_multiline_messages() -> None:
     assert "BEGIN ENCRYPTED PRIVATE KEY" not in event
     assert "***" in event
     assert "startup context remains visible" in event
+
+
+
+def test_database_urls_and_exception_messages_are_redacted() -> None:
+    stream = StringIO()
+    configure_logging("INFO", "json", stream=stream)
+    database_url = "postgresql://sensor_user:db-secret@db.internal:5432/sensoriq"
+    error = RuntimeError(
+        f"connection failed for {database_url}; access_token=exception-token"
+    )
+
+    structlog.get_logger().error(
+        f"unable to open {database_url}",
+        connection_string=database_url,
+        database_url=database_url,
+        exception=error,
+    )
+
+    record = json.loads(stream.getvalue())
+    serialized = json.dumps(record)
+    assert "sensor_user" not in serialized
+    assert "db-secret" not in serialized
+    assert "exception-token" not in serialized
+    assert record["event"] == "unable to open postgresql://***@db.internal:5432/sensoriq"
+    assert record["connection_string"] == "***"
+    assert record["database_url"] == "***"
+    assert record["exception"] == (
+        "connection failed for postgresql://***@db.internal:5432/sensoriq; access_token=***"
+    )
+    assert _redact(error) == (
+        "connection failed for postgresql://***@db.internal:5432/sensoriq; access_token=***"
+    )

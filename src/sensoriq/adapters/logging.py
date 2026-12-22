@@ -26,6 +26,8 @@ SECRET_KEY_PARTS = (
     "credential",
     "passwd",
     "passphrase",
+    "connection_string",
+    "database_url",
 )
 INLINE_SECRET_PATTERN = re.compile(
     r"""(?i)(?<![A-Za-z0-9_])(["']?)([A-Za-z0-9_-]*(?:password|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|authorization|cookie|passwd|passphrase)[A-Za-z0-9_-]*)\1(\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)"""
@@ -36,6 +38,7 @@ PEM_PRIVATE_KEY_PATTERN = re.compile(
     r".*?-----END \1-----",
     re.IGNORECASE | re.DOTALL,
 )
+URL_USERINFO_PATTERN = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@]+@")
 HTTP_AUTH_HEADER_PATTERN = re.compile(
     r"(?im)(?<![A-Za-z0-9_-])((?:proxy-)?authorization\s*[:=]\s*)[^\r\n]*"
 )
@@ -49,12 +52,15 @@ LOG_LEVELS = {
 
 def _redact_text(value: str) -> str:
     value = PEM_PRIVATE_KEY_PATTERN.sub("***", value)
+    value = URL_USERINFO_PATTERN.sub(r"\1***@", value)
     value = HTTP_AUTH_HEADER_PATTERN.sub(r"\1***", value)
     value = BEARER_PATTERN.sub("Bearer ***", value)
     return INLINE_SECRET_PATTERN.sub(r"\1\2\1\3***", value)
 
 
 def _redact(value: object) -> object:
+    if isinstance(value, BaseException):
+        return _redact_text(str(value))
     if isinstance(value, str):
         return _redact_text(value)
     if isinstance(value, Mapping):
