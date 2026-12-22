@@ -637,4 +637,3 @@ def test_controller_uses_one_deadline_for_timeout_cleanup(
     ]
     assert [call[2] for call, _ in cleanup_calls] == ["show", "stop", "show"]
     assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
-
