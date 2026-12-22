@@ -433,9 +433,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             raise RuntimeError("configuration du gouverneur invalide : plusieurs lignes singleton")
 
         config_columns = conn.execute("PRAGMA table_xinfo(resource_governor_config)").fetchall()
-        actual_schema = [
-            (row[1], row[2].upper(), row[3], row[5]) for row in config_columns
-        ]
+        actual_schema = [(row[1], row[2].upper(), row[3], row[5]) for row in config_columns]
         expected_schema = [
             ("singleton", "INTEGER", 0, 1),
             ("available_memory_bytes", "INTEGER", 1, 0),
@@ -452,9 +450,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if table_options is not None and (table_options[4] or table_options[5]):
             raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
-        if conn.execute(
-            "PRAGMA foreign_key_list(resource_governor_config)"
-        ).fetchall():
+        if conn.execute("PRAGMA foreign_key_list(resource_governor_config)").fetchall():
             raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
         indexes = conn.execute("PRAGMA index_list(resource_governor_config)").fetchall()
@@ -464,19 +460,15 @@ class SQLiteResourceGovernor(ResourceGovernor):
             if index[3] != "pk":
                 continue
             quoted_name = index[1].replace('"', '""')
-            index_columns = conn.execute(
-                f'PRAGMA index_xinfo("{quoted_name}")'
-            ).fetchall()
+            index_columns = conn.execute(f'PRAGMA index_xinfo("{quoted_name}")').fetchall()
             if any(
-                item[5] == 1
-                and (item[3] != 0 or (item[4] or "").upper() != "BINARY")
+                item[5] == 1 and (item[3] != 0 or (item[4] or "").upper() != "BINARY")
                 for item in index_columns
             ):
                 raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
         triggers = conn.execute(
-            "SELECT name FROM sqlite_master "
-            "WHERE type = 'trigger' AND tbl_name = ?",
+            "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?",
             ("resource_governor_config",),
         ).fetchall()
         if triggers:
@@ -491,9 +483,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
         normalized_sql = _mask_sql_quoted_regions(_mask_sql_comments(config_sql))
-        checks = list(
-            re.finditer(r"\bCHECK\s*\(", normalized_sql, flags=re.IGNORECASE)
-        )
+        checks = list(re.finditer(r"\bCHECK\s*\(", normalized_sql, flags=re.IGNORECASE))
         canonical_check = re.search(
             r"\bCHECK\s*\(\s*\(*\s*singleton\s*=\s*1\s*\)*\s*\)",
             normalized_sql,
