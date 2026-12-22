@@ -228,7 +228,6 @@ def capture_current_supervisor_identity(
     )
 
 
-
 def verify_supervisor_process_identity(
     identity: SupervisorIdentity,
     *,
@@ -310,9 +309,7 @@ def inspect_supervisor_identity(
         raise SupervisorIdentityError("ControlGroup systemd absent ou invalide")
     before = _read_process_snapshot(proc_root, main_pid)
     if before[1] != control_group:
-        raise SupervisorIdentityError(
-            "ControlGroup systemd différent du cgroup du MainPID"
-        )
+        raise SupervisorIdentityError("ControlGroup systemd différent du cgroup du MainPID")
 
     try:
         confirmation_result = active_runner.run(
@@ -320,16 +317,12 @@ def inspect_supervisor_identity(
             timeout=float(command_timeout_s),
         )
     except (OSError, subprocess.SubprocessError) as error:
-        raise SupervisorIdentityError(
-            "revalidation de l'unité superviseur impossible"
-        ) from error
+        raise SupervisorIdentityError("revalidation de l'unité superviseur impossible") from error
     if confirmation_result.returncode != 0 or not isinstance(confirmation_result.stdout, str):
         raise SupervisorIdentityError("systemd n'a pas confirmé l'identité du superviseur")
     confirmation = _parse_systemd_properties(confirmation_result.stdout)
     if confirmation != values:
-        raise SupervisorIdentityError(
-            "propriétés systemd modifiées pendant l'inspection"
-        )
+        raise SupervisorIdentityError("propriétés systemd modifiées pendant l'inspection")
 
     after = _read_process_snapshot(proc_root, main_pid)
     if after != before:
