@@ -294,7 +294,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Compte utilisateur désactivé ou verrouillé */
+            /** @description Compte utilisateur désactivé ou verrouillé. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -415,7 +415,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Corps de requête trop volumineux */
+            /** @description Corps de requête trop volumineux. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -459,7 +459,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Le stockage est temporairement indisponible */
+            /** @description Le stockage est temporairement indisponible. */
             503: {
                 headers: {
                     [name: string]: unknown;
