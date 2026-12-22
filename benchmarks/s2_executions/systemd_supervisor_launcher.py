@@ -10,7 +10,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from benchmarks.s2_executions.supervisor_identity import (
     SupervisorIdentity,
@@ -137,7 +137,12 @@ class SystemdSupervisorLauncher:
     process and its control socket.
     """
 
-    _STOP_PROPERTIES = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
+    _STOP_PROPERTIES: ClassVar[set[str]] = {
+        "ActiveState",
+        "SubState",
+        "MainPID",
+        "ControlGroup",
+    }
 
     def __init__(
         self,
@@ -430,7 +435,7 @@ class SystemdSupervisorLauncher:
                 remaining = deadline - self._monotonic()
                 if remaining > 0:
                     self._sleep(min(self.poll_interval_s, remaining))
-            except Exception as error:
+            except Exception:
                 try:
                     self._stop_unit_and_wait(
                         unit_name,

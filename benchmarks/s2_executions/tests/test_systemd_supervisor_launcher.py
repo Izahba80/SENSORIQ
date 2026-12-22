@@ -14,7 +14,6 @@ import pytest
 from benchmarks.s2_executions import systemd_supervisor_launcher
 from benchmarks.s2_executions.supervisor_identity import (
     SupervisorIdentity,
-    SupervisorIdentityError,
     supervisor_unit_name,
 )
 from benchmarks.s2_executions.supervisor_ipc import SupervisorIpcError
@@ -292,8 +291,7 @@ def test_stop_verifies_inactive_unit_and_empty_cgroup(
 )
 def test_launcher_rejects_invalid_timeout(tmp_path: Path, timeout_field: str) -> None:
     runner = FakeRunner()
-    client = FakeClient(GENERATION_ID)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="doit être fini et strictement positif"):
         systemd_supervisor_launcher.SystemdSupervisorLauncher(
             runner=runner,
             working_directory=tmp_path,
