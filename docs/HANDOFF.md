@@ -107,3 +107,16 @@
 - PR #14 : brouillon, fusionnable, non fusionnée. `main` inchangée.
 - Findings à poursuivre : A3-126 (icônes) et A3-127 (persistance des préférences).
 - Détail du registre : `docs/QUALITY_REVIEW.md`, section 21.
+
+
+## Lot interface — icônes et préférences persistantes
+
+- Baseline avant lot : `83ef58df6aaaa58b2a5c191928c3fb97df98a9b4`.
+- HEAD code validé : `296052463469663b70288b5399e6e97e4c222bcc`.
+- Findings corrigés : A3-126 (bibliothèque d'icônes) et A3-127 (persistance thème/langue).
+- Dépendance runtime ajoutée : `lucide-react@1.77.0`, verrouillée dans `web/package-lock.json). Les icônes UI fonctionnelles utilisent Lucide ; le logo de marque reste un SVG dédié.
+- Préférences enregistrées dans `localStorage` : `sensoriq.theme` et `sensoriq.language`, avec repli système/navigateur et gestion des erreurs de stockage.
+- E2E Chromium : 13 tests réussis, dont le test de persistance après rechargement.
+- CI run `51161254909` : **4/4 jobs réussis** ; Windows/Ubuntu 118 tests réussis, 4 ignorés, couverture 97,98 % ; npm audit 0 vulnérabilité.
+- PR #14 : brouillon, fusionnable, non fusionnée ; `main` inchangée.
+- Détail : `docs/QUALITY_REVIEW.md`, section 22.

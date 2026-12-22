@@ -1221,3 +1221,45 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun conflit de fusion signalé. PR #14 fusionnable, toujours en brouillon et non fusionnée ; `main` inchangée.
 - **Findings restant ouverts :** A3-126 (bibliothèque d'icônes), A3-127 (persistance thème/langue), ainsi que les autres findings déjà consignés dans le registre.
 - Ce lot ne change pas l'état d'acceptation de production de T-008.
+
+
+## 22. PR #14 — icônes Lucide et persistance des préférences (22 décembre 2026)
+
+### Registre de correction — état avant / après
+
+- **Branche / rôle :** `integration/pr2-pr3-stabilization`, intégration des PR #2 et #3.
+- **PR :** #14, base `main` ; SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
+- **SHA de baseline avant ce lot :** `83ef58df6aaaa58b2a5c191928c3fb97df98a9b4`.
+- **SHA post-correction validé par CI :** `296052463469663b70288b5399e6e97e4c222bcc`.
+- **Commits propres au lot :** `e5667a69e13ec6d6a247e88c70165c169d975614` (icônes, préférences et tests) ; `3d29402c8b60d68e0d4b8d64160e0f256e7e9fb0` (dépendance runtime Lucide déclarée) ; `059e5bf001478c5a49ee75caa8924638c4b626ff` (première correction du sélecteur de langue E2E) ; `296052463469663b70288b5399e6e97e4c222bcc` (sélecteur localisé final).
+- **Fichiers modifiés :** `web/src/App.tsx`, `web/src/App.css`, `web/src/i18n.ts`, `web/src/api/session-notice.mjs`, `web/src/preferences.mjs`, `web/src/preferences.d.mts`, `web/src/preferences.test.mjs`, `web/package.json`, `web/package-lock.json`, `web/e2e/session.spec.ts`.
+
+### Findings confirmés avant correction
+
+- **A3-126 — P2 :** les icônes fonctionnelles de navigation, de thème, de déconnexion, d'espaces de travail et de notification étaient dessinées à la main en SVG ; aucune bibliothèque d'icônes n'était déclarée.
+- **A3-127 — P2 :** le thème suivait uniquement la préférence système et la langue le navigateur ; les choix effectués dans l'interface n'étaient pas persistés entre deux chargements.
+
+### Corrections appliquées
+
+- **A3-126 :** ajout de `lucide-react@1.77.0` comme dépendance runtime, verrouillée dans `package-lock.json`. Les icônes fonctionnelles utilisent désormais Lucide : `LayoutGrid`, `LogOut`, `Moon`, `Sun`, `FolderOpen` et `AlertCircle`. Le SVG de marque reste un élément d'identité visuelle, pas une icône d'interface générique.
+- **A3-127 :** ajout d'un module de préférences isolé et testable. Les valeurs sont stockées dans `localStorage` sous `sensoriq.theme` et `sensoriq.language`. Le système et la langue du navigateur ne servent que de valeurs initiales en l'absence de préférence enregistrée. Les erreurs d'accès au stockage sont interceptées et ne bloquent pas l'application.
+- Les tests unitaires couvrent les valeurs enregistrées, les valeurs invalides, les replis système/navigateur et les erreurs de stockage.
+- Le test E2E vérifie le changement vers anglais et thème sombre, le rechargement de la page, puis la conservation de `lang`, `data-theme` et des deux clés de stockage.
+
+### Tests et preuves CI
+
+- Tests de préférences : exécutés dans le job d'interface Ubuntu et Windows.
+- E2E Chromium : **13 tests réussis**, dont `theme and language preferences persist across a page reload`.
+- Ubuntu et Windows : **118 passed, 4 skipped**, couverture **97,98 %** ; seuil `--cov-fail-under=95` respecté.
+- `npm audit` : **0 vulnérabilité** sur les deux plateformes.
+- PostgreSQL Integration : réussi.
+- **CI run `51161254909`**, SHA `296052463469663b70288b5399e6e97e4c222bcc` : **completed / success, 4/4 jobs** (Windows, Ubuntu, Browser E2E Chromium, PostgreSQL Integration).
+- Lien CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51161254909.
+
+### Anomalies, conflits et statut
+
+- **A3-126 et A3-127 : corrigés et validés par CI** sur le SHA post-correction indiqué.
+- Le premier run E2E de ce lot a révélé un sélecteur de langue utilisant le libellé anglais alors que l'interface initiale était en français ; le test a été corrigé pour cliquer sur `Anglais`, puis vérifier le libellé anglais après changement. Le run final passe.
+- Aucun conflit de fusion signalé. PR #14 fusionnable, toujours en brouillon et non fusionnée ; `main` inchangée.
+- Les findings A3-112, A3-101, TEST-01, A3-119, A3-120, A3-121, A3-122 et A3-125 sont également corrigés et consignés dans les sections précédentes.
+- Ce lot ne clôt pas les risques T-008 d'intégration systemd/runtime ni les autres findings du registre global.
