@@ -40,9 +40,7 @@ def _require_current_owner_identity(
     except ValueError as error:
         raise SupervisorIdentityError("generation_id du daemon invalide") from error
     if identity.generation_id != generation_id or identity.unit_name != expected_unit:
-        raise SupervisorIdentityError(
-            "l'identité systemd appartient à une autre génération"
-        )
+        raise SupervisorIdentityError("l'identité systemd appartient à une autre génération")
     if identity.main_pid != os.getpid():
         raise SupervisorIdentityError(
             "le processus daemon n'est pas le MainPID de son unité systemd"
@@ -78,9 +76,7 @@ class SupervisorDaemon:
         rpc_timeout: float = 5.0,
     ) -> None:
         if not sys.platform.startswith("linux"):
-            raise RuntimeError(
-                "SupervisorDaemon systemd est disponible uniquement sous Linux"
-            )
+            raise RuntimeError("SupervisorDaemon systemd est disponible uniquement sous Linux")
 
         identity = capture_current_supervisor_identity(generation_id)
         _require_current_owner_identity(identity, generation_id)
