@@ -1224,3 +1224,43 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - **Encore ouvert avant intégration systemd worker :** unité de lancement/activation du daemon réelle, backend `.service` par worker dans `Supervisor.spawn()`, `SystemdWorkerHandle` génération-aware, handshake readiness v3 du vrai `worker.py`, probes runtime WSL2.
 - Le chemin Windows Popen/Job Object n'a pas été remplacé ni modifié par cette tranche.
 - **Aucun merge vers `main`. C9/C10 restent ouverts.** Ce lot ne vaut ni acceptation production d'ADR-007 ni autorisation de mise en production.
+
+## C1-G — launcher systemd du daemon Supervisor (22 décembre 2026)
+
+### Registre de correction — baseline / après
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, intégration contrôlée T-008 / ADR-0010.
+- **PR :** #12, base `spike/t-008-s2-v2-review`, ouverte, brouillon, non fusionnée.
+- **Baseline avant launcher :** `692323b480a6e51b010d3dc9e45e76759e9019b3` (daemon/dispatcher déjà implémentés, pas de launcher systemd).
+- **SHA final code/tests validé :** `af892d5d22ce7ef4e1d5713597c5276f08ac8193`.
+- **Commits de code :** `612a79fdc9632d594f55d54151b1a116ec0218d0` (launcher + tests), `6109e2ededa34858c4b3da89cc7bcb058de3f738`, `9b70ba36549d8a973ca82736aaddd22b1087139d`, `820ac3dc4238f0193c90a22deb71983156f7a5da`, `64e7cebad422382e85f5dc08dd3cc8365c64ef64`, `da5f3da3109baf8f83298ec41fe4c3db6a7423a2`, `af892d5d22ce7ef4e1d5713597c5276f08ac8193` (format, static checks, test fixes).
+- **Fichiers runtime :** `benchmarks/s2_executions/systemd_supervisor_launcher.py` (nouveau), `benchmarks/s2_executions/supervisor_daemon.py` (utilisé comme ExecStart foreground), `benchmarks/s2_executions/supervisor_identity.py`, `benchmarks/s2_executions/supervisor_ipc.py`.
+- **Tests :** `benchmarks/s2_executions/tests/test_systemd_supervisor_launcher.py`.
+
+### Correction appliquée
+
+- **C1-G-01 — P1, démarrage manuel/absence de client launcher :** ajout de `SystemdSupervisorLauncher.start()`. Il crée une génération UUID, dérive le nom de service canonique, exécute `systemd-run --user` avec une liste d'arguments sans shell, `Type=exec`, `Restart=no`, `KillMode=control-group`, `TimeoutStartSec`, `TimeoutStopSec` et `WorkingDirectory`, puis lance `python -m benchmarks.s2_executions.supervisor_daemon` au premier plan.
+- Le launcher attend `inspect_supervisor_identity(generation_id)`, vérifie la génération/unité, construit le client Unix IPC avec l'identité découverte et attend un `ping` dont la réponse doit correspondre exactement à `{'ok': True, 'generation_id': ...}` avant de publier le handle `SystemdSupervisorHandle`.
+- `SystemdSupervisorHandle.call()` expose les appels RPC et `stop()` demande `shutdown`, exécute `systemctl --user stop`, puis vérifie `ActiveState` terminal, `MainPID=0` et cgroup vide.
+- Si `systemd-run` échoue ou expire après soumission possible, le launcher tente un arrêt et une vérification. Si le nettoyage ne peut pas être confirmé, il l'indique explicitement plutôt que de masquer le risque d'unité orpheline.
+- Le contrôle `XDG_RUNTIME_DIR` utilise `lstat` et refuse symlink, mauvais owner ou permissions trop ouvertes. Le test correspondant est indépendant de Linux et s'exécute également sous Windows.
+
+### Tests et preuve CI
+
+- Tests : argv sans shell et propriétés systemd ; attente d'identité + ping ; rejet d'identité d'une autre génération ; expiration de ping avec nettoyage ; arrêt et vérification cgroup/MainPID ; `systemd-run` non-zéro et timeout avec nettoyage vérifié ; erreur si nettoyage non confirmé ; runtime-dir symlink et timeouts invalides.
+- **GitHub Actions run `51195914694`**, SHA `af892d5d22ce7ef4e1d5713597c5276f08ac8193` : **completed / success, 4/4 jobs**.
+- Windows : suite générale **54 passed / 2 skipped** ; T-008 S2 **421 passed / 63 skipped**.
+- Ubuntu : suite générale **54 passed / 2 skipped** ; T-008 S2 **480 passed / 4 skipped**.
+- PostgreSQL integration : **11 passed / 1 skipped / 3 deselected**.
+- Diagnostic Linux parent-death : succès. Ruff Format/Check, typage, compilation et contrats d'architecture réussis sur les deux plateformes.
+- Les 63 skips Windows incluent les tests qui exigent réellement Linux/systemd ; le contrôle de symlink du runtime dir reste testé sous Windows.
+- **Preuve CI finale :** https://github.com/Izahba80/SENSORIQ/actions/runs/51195914694.
+
+### Limites et suite
+
+- **Validé au niveau code/CI :** API launcher, construction argv, attente d'identité + RPC ping, arrêt et vérification de fin cgroup simulés.
+- **Limite majeure :** les tests utilisent un runner systemd simulé et un client RPC simulé. Aucun véritable `systemd-run --user`, service `.service`, MainPID et socket daemon n'a été exercé par ce CI sous WSL2. Le diagnostic Linux parent-death séparé ne prouve pas le launcher en runtime.
+- **Le backend worker reste Popen :** `Supervisor.spawn()` utilise toujours `confine.launch_confined()` et `PopenWorkerLifecycle`. Les workers ne sont pas encore des services `.service` distincts liés à l'unité Supervisor via `BindsTo`/`After`.
+- Le vrai `worker.py` n'envoie pas encore la readiness v3. Le launcher valide seulement le daemon et son RPC ping ; il ne valide pas l'identité MainPID/cgroup d'un worker réel.
+- **Prochaine tranche :** exécuter les probes runtime WSL2 avec le vrai launcher (start/ping/stop, timeout, SIGTERM/SIGKILL, cgroup vide et isolation de générations). Après preuve réelle, ajouter un backend systemd worker dédié + readiness v3 du vrai `worker.py`, en gardant Popen/Job Object sous Windows.
+- **Aucun merge vers `main`. C9/C10 restent ouverts ; aucune acceptation production ADR-007.**

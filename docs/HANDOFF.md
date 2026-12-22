@@ -1044,3 +1044,16 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51191744956.
 - Suite : créer le launcher systemd qui exécute le daemon dans l'unité propriétaire ; ensuite introduire un launcher worker injectable/SystemdWorkerHandle, readiness v3 du vrai worker, et probes runtime WSL2 SIGKILL/cgroup/multi-générations. Garder Popen/Job Object Windows comme backend par défaut.
 - `main` inchangée, PR #12 non fusionnée ; C9/C10 et l'acceptation production ADR-007 restent ouverts.
+
+## Passation — launcher systemd Supervisor validé par CI (22 décembre 2026)
+
+- Branche `fix/t008-adr007-controlled-integration`, PR #12 ouverte en brouillon vers `spike/t-008-s2-v2-review`.
+- Baseline : `692323b480a6e51b010d3dc9e45e76759e9019b3`. SHA final code/tests : `af892d5d22ce7ef4e1d5713597c5276f08ac8193`.
+- Nouveau module `systemd_supervisor_launcher.py` : `systemd-run --user` sans shell ; service Type=exec, Restart=no, KillMode=control-group ; propriétés timeout/WorkingDirectory ; daemon foreground ; attente identité + ping RPC avant retour du handle.
+- `SystemdSupervisorHandle` expose call/stop. Stop envoie RPC shutdown, arrête l'unité, puis attend MainPID 0 et cgroup vide. Démarrage incertain (non-zéro/timeout) déclenche arrêt/confirmation ou échec explicite.
+- Les répertoires runtime sont validés avec lstat ; les symlinks, owners incorrects et permissions ouvertes sont refusés.
+- CI `51195914694` : **success 4/4**. Windows général 54/2, T-008 S2 421/63 ; Ubuntu général 54/2, T-008 S2 480/4 ; PostgreSQL 11/1/3 deselected ; diagnostic Linux parent-death réussi.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51195914694.
+- **Limite :** tests launcher avec runner systemd/client IPC simulés. Pas de démarrage réel via systemd user sous WSL2 dans ce CI. Les unités worker individuelles ne sont pas encore raccordées ; `Supervisor.spawn()` reste Popen/containment et le worker réel ne publie pas readiness v3.
+- Suite : lancer le vrai daemon par launcher dans WSL2, prouver ping/stop/SIGKILL/cgroup vide et génération isolée ; puis intégrer worker `.service` et readiness v3 réelle.
+- `main` inchangée, PR #12 non fusionnée ; C9/C10 et acceptation production restent ouverts.

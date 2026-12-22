@@ -184,3 +184,16 @@ Le contrôleur systemd reste un prototype autonome jusqu'à ce que cette relatio
 - Le vrai `worker.py` n'émet pas encore readiness v3. Les probes synthétiques ne remplacent pas la preuve de handshake du worker réel.
 - Aucun launcher client/systemd ne crée encore l'unité propriétaire et ne découvre son endpoint ; le daemon doit être démarré par une unité fournie à l'extérieur.
 - Les tests runtime SIGKILL, BindsTo, cgroup/memory.max et isolation multi-générations sous systemd WSL2 restent bloquants.
+
+## C1-G — launcher systemd du daemon
+
+- Nouveau `systemd_supervisor_launcher.py` crée le service propriétaire `sensoriq-supervisor-<generation_id>.service` via `systemd-run --user`, sans shell, `Type=exec`, `Restart=no`, `KillMode=control-group`, timeouts bornés et `WorkingDirectory`.
+- Le launcher attend l'identité découverte par `inspect_supervisor_identity()` et l'authentification RPC `ping` avant de retourner `SystemdSupervisorHandle`.
+- `stop()` demande RPC shutdown, appelle systemctl stop et vérifie l'unité inactive/failed, MainPID 0 et cgroup vide. Les échecs ou timeouts de systemd-run déclenchent un nettoyage vérifié.
+- Runtime dir vérifié via lstat, owner et permissions ; symlink refusé.
+- CI `51195914694` sur SHA `af892d5d22ce7ef4e1d5713597c5276f08ac8193` : succès 4/4, Windows T-008 421/63, Ubuntu 480/4, PostgreSQL 11/1/3 deselected, diagnostic Linux parent-death réussi.
+
+### Limites encore ouvertes
+
+- CI launcher mocké : aucun service systemd utilisateur réel n'est démarré dans ce run WSL2. Il faut exécuter start/ping/stop, failure timeout, SIGTERM/SIGKILL et vérification du cgroup sur WSL2.
+- `Supervisor.spawn()` reste Popen ; pas de backend worker `.service` ni de readiness v3 du vrai worker.

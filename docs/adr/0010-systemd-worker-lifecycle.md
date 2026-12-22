@@ -121,3 +121,14 @@ La découverte distante d'identité est désormais implémentée au niveau compo
 - Le vrai `worker.py` n'émet pas encore readiness v3 ; l'adaptation du protocole et du transport au worker de production reste à faire.
 - Il faut créer et tester le launcher qui démarre le daemon sous l'unité propriétaire, puis exécuter des probes WSL2 réelles : MainPID, SIGKILL, BindsTo, cgroup vide, MemoryMax, workers descendants et isolation entre générations.
 - Aucune preuve runtime WSL2 réelle n'est revendiquée par le run CI standard. Le chemin Windows Popen/Job Object reste préservé.
+
+## Revue C1-G — launcher systemd du daemon Supervisor (22 décembre 2026)
+
+- `SystemdSupervisorLauncher.start()` génère une génération, lance `systemd-run --user` avec l'unité propriétaire canonique et propriétés Type=exec/Restart=no/KillMode=control-group/timeouts. Il attend l'identité MainPID/unité/UID et le `ping` RPC de cette génération avant de publier un handle.
+- `SystemdSupervisorHandle` donne accès aux commandes RPC ; `stop()` envoie shutdown puis demande l'arrêt systemd et vérifie MainPID 0 + cgroup vide.
+- Les démarrages ambigus (systemd-run non-zéro/timeout) exigent nettoyage confirmé ; le runtime directory est refusé s'il s'agit d'un symlink ou d'un chemin non privé.
+- CI `51195914694` sur SHA `af892d5d22ce7ef4e1d5713597c5276f08ac8193` : 4/4 succès, Windows T-008 421/63, Ubuntu 480/4, PostgreSQL 11/1/3 deselected, diagnostic Linux parent-death réussi.
+
+**Limites non levées :** le CI utilise un runner systemd et un client RPC simulés. Il ne prouve pas le lancement réel d'une unité systemd utilisateur/daemon sous WSL2. Le backend worker reste Popen/Job Object, pas d'unité `.service` par worker ; readiness v3 du worker réel non raccordée.
+
+**Suite :** preuve runtime WSL2 avec vrai `systemd-run` start/ping/stop/SIGKILL et cgroup vide ; ensuite implémenter le backend worker `.service` et raccorder le vrai worker au handshake readiness v3.
