@@ -199,7 +199,10 @@ class FakeRunner:
 
 
 def prepare_cgroup(
-    tmp_path: Path, *, main_pid: int = MAIN_PID, populated: int = 0
+    tmp_path: Path,
+    *,
+    main_pid: int = MAIN_PID,
+    populated: int = 0,
 ) -> None:
     cgroup_dir = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/")
     cgroup_dir.mkdir(parents=True)
@@ -534,6 +537,36 @@ def test_controller_cleans_up_when_systemd_run_times_out_after_unit_creation(
         call[0] == "systemctl" and "--property=LoadState" in call
         for call in runner.calls
     )
+
+
+def test_controller_waits_for_delayed_unit_before_timeout_cleanup(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path, populated=0)
+    runner = FakeRunner(
+        systemd_run_timeout=True,
+        worker_load_states=["not-found", "loaded"],
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            **readiness_kwargs(),
+        )
+
+    load_state_checks = [
+        call
+        for call in runner.calls
+        if call[0] == "systemctl"
+        and call[2] == "show"
+        and "--property=LoadState" in call
+    ]
+    assert len(load_state_checks) == 2
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
 
 
 def test_controller_fails_closed_if_timed_out_unit_never_appears(

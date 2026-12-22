@@ -120,6 +120,7 @@ def test_worker_validation_fails_closed(overrides: dict[str, str], expected_frag
             expected_memory_max_bytes=67108864,
         )
 
+
 def test_parser_rejects_missing_exec_main_code() -> None:
     output = "\n".join(
         line for line in show_output().splitlines() if not line.startswith("ExecMainCode=")

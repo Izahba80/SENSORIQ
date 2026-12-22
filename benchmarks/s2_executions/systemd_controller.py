@@ -20,6 +20,7 @@ from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
     SystemdCommandRunner,
     SystemdServiceWorkerLifecycle,
+    count_cgroup_processes,
 )
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
@@ -99,7 +100,7 @@ class SystemdWorkerController:
         command_timeout = self.command_timeout
         if timeout is not None:
             if timeout <= 0:
-                raise SystemdCommandError("délai de commande épuisé")
+                raise subprocess.TimeoutExpired(list(args), timeout)
             command_timeout = min(command_timeout, timeout)
         if self.runner is None:
             result = subprocess.run(  # noqa: S603
@@ -238,9 +239,18 @@ class SystemdWorkerController:
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise SystemdCommandError(f"expiration en attendant l'arrêt de {unit_name}")
-            values = self._show(unit_name, ("ActiveState",), timeout=remaining)
-            if values["ActiveState"] in {"inactive", "failed"}:
+            values = self._show(
+                unit_name,
+                ("ActiveState",),
+                timeout=remaining,
+            )
+            active_state = values["ActiveState"]
+            if active_state in {"inactive", "failed"}:
                 return
+            if active_state not in {"active", "activating", "deactivating"}:
+                raise SystemdCommandError(
+                    f"ActiveState inconnu pendant le nettoyage de {unit_name}: {active_state!r}"
+                )
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise SystemdCommandError(f"expiration en attendant l'arrêt de {unit_name}")
@@ -250,27 +260,11 @@ class SystemdWorkerController:
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise SystemdCommandError("ControlGroup invalide pendant le nettoyage")
         cgroup_dir = self.cgroup_root / control_group.lstrip("/")
-        events_path = cgroup_dir / "cgroup.events"
-        try:
-            events = events_path.read_text(encoding="ascii").splitlines()
-        except FileNotFoundError:
-            # Un cgroup absent ne peut plus contenir de processus.
-            if not cgroup_dir.exists():
-                return
-            raise SystemdCommandError(f"cgroup.events absent: {events_path}") from None
-        except OSError as error:
+        active = count_cgroup_processes(cgroup_dir)
+        if active is not None and active > 0:
             raise SystemdCommandError(
-                f"lecture de cgroup.events impossible: {events_path}: {error}"
-            ) from error
-
-        values: dict[str, str] = {}
-        for line in events:
-            name, separator, value = line.partition(" ")
-            if not separator or name in values or not value.strip():
-                raise SystemdCommandError(f"cgroup.events invalide: {events_path}")
-            values[name] = value.strip()
-        if values.get("populated") != "0":
-            raise SystemdCommandError(f"cgroup worker encore peuplé après arrêt: {control_group}")
+                f"cgroup {control_group} contient encore {active} processus après l'arrêt"
+            )
 
     def _cleanup_failed_start(
         self,
@@ -280,9 +274,8 @@ class SystemdWorkerController:
     ) -> None:
         deadline = self._monotonic() + self.cleanup_timeout
 
-        # A timed-out systemd-run may still have a start request in flight.
-        # Do not treat LoadState=not-found as proof of cleanup until the unit
-        # has appeared at least once: the delayed request could create it later.
+        # systemd-run peut expirer côté client après avoir soumis le démarrage.
+        # LoadState=not-found immédiat ne prouve donc pas que l'unité ne sera pas créée.
         while True:
             remaining = deadline - self._monotonic()
             if remaining <= 0:
@@ -297,11 +290,10 @@ class SystemdWorkerController:
             load_state = values["LoadState"]
             if load_state == "loaded":
                 break
-            if load_state == "not-found" and expected_control_group is not None:
-                self._verify_cgroup_empty(expected_control_group)
-                return
             if load_state != "not-found":
-                raise SystemdCommandError(f"LoadState inattendu pour {unit_name}: {load_state!r}")
+                raise SystemdCommandError(
+                    f"LoadState inattendu pour {unit_name}: {load_state!r}"
+                )
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise SystemdCommandError(
@@ -309,17 +301,19 @@ class SystemdWorkerController:
                 )
             self._sleep(min(self.poll_interval, remaining))
 
-        # Keep the cgroup path before stopping: systemd may clear ControlGroup
-        # after the transient unit becomes terminal and is unloaded.
         control_group = values["ControlGroup"]
-        if not control_group:
-            raise SystemdCommandError(f"ControlGroup indisponible avant nettoyage de {unit_name}")
         if not control_group.startswith("/") or ".." in control_group.split("/"):
-            raise SystemdCommandError("ControlGroup invalide avant nettoyage")
-        if expected_control_group and expected_control_group != control_group:
             raise SystemdCommandError(
-                "ControlGroup modifié pendant le nettoyage du démarrage partiel"
+                f"ControlGroup indisponible ou invalide avant nettoyage de {unit_name}"
             )
+        control_groups = {control_group}
+        if expected_control_group:
+            if (
+                not expected_control_group.startswith("/")
+                or ".." in expected_control_group.split("/")
+            ):
+                raise SystemdCommandError("ControlGroup observé au démarrage invalide")
+            control_groups.add(expected_control_group)
 
         remaining = deadline - self._monotonic()
         if remaining <= 0:
@@ -333,23 +327,23 @@ class SystemdWorkerController:
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise SystemdCommandError(f"expiration pendant l'arrêt de {unit_name}") from None
-            values = self._show(
+            terminal = self._show(
                 unit_name,
                 ("LoadState", "ActiveState"),
                 timeout=remaining,
             )
-            if values["LoadState"] == "loaded" and values["ActiveState"] in {
-                "inactive",
-                "failed",
-            }:
-                self._verify_cgroup_empty(control_group)
-                return
-            if values["LoadState"] == "not-found" and expected_control_group is not None:
-                self._verify_cgroup_empty(expected_control_group)
+            if (
+                terminal["LoadState"] == "loaded"
+                and terminal["ActiveState"] in {"inactive", "failed"}
+            ):
+                for path in control_groups:
+                    self._verify_cgroup_empty(path)
                 return
             raise
+
         self._wait_for_terminal(unit_name, deadline=deadline)
-        self._verify_cgroup_empty(control_group)
+        for path in control_groups:
+            self._verify_cgroup_empty(path)
 
     def start_worker(
         self,
@@ -397,6 +391,7 @@ class SystemdWorkerController:
         try:
             self._run(args)
         except subprocess.TimeoutExpired as error:
+            # systemd-run may have submitted the unit before its client timed out.
             try:
                 self._cleanup_failed_start(unit_name)
             except Exception as cleanup_error:

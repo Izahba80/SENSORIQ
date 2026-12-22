@@ -122,6 +122,7 @@ def test_close_rejects_nonempty_containment() -> None:
         lifecycle.wait(timeout=10)
         lifecycle.close()
 
+
 def test_popen_lifecycle_close_is_idempotent_after_containment_close() -> None:
     process = subprocess.Popen([sys.executable, "-c", "pass"])
     process.wait(timeout=10)

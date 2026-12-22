@@ -86,9 +86,12 @@ def test_systemd_lifecycle_waits_for_terminal_unit_state(tmp_path: Path) -> None
     runner = FakeRunner(
         [
             properties(active_state="active"),
-            properties(active_state="inactive", sub_state="dead", exec_code="1", exec_status="7").replace(
-                f"ControlGroup={CGROUP}", "ControlGroup="
-            ),
+            properties(
+                active_state="inactive",
+                sub_state="dead",
+                exec_code="1",
+                exec_status="7",
+            ).replace(f"ControlGroup={CGROUP}", "ControlGroup="),
         ]
     )
     lifecycle = make_lifecycle(tmp_path, runner)
