@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-
 from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
 from benchmarks.s2_executions.supervisor_dispatcher import SupervisorRpcDispatcher
 from benchmarks.s2_executions.supervisor_ipc import (
