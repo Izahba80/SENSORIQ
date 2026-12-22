@@ -300,8 +300,6 @@ def test_launcher_rejects_invalid_timeout(tmp_path: Path, timeout_field: str) ->
             **{timeout_field: 0},
         )
 
-
-
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"),
     reason="systemd launcher Linux uniquement",
@@ -326,14 +324,8 @@ def test_start_failure_always_attempts_verified_cleanup(
         )
 
     assert runner.commands[0][0] == "systemd-run"
-    assert any(
-        command[:3] == ["systemctl", "--user", "stop"]
-        for command in runner.commands
-    )
-    assert any(
-        command[:4] == ["systemctl", "--user", "show"]
-        for command in runner.commands
-    )
+    assert any(command[:3] == ["systemctl", "--user", "stop"] for command in runner.commands)
+    assert any(command[:4] == ["systemctl", "--user", "show"] for command in runner.commands)
 
 
 @pytest.mark.skipif(

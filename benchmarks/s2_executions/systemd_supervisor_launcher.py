@@ -85,9 +85,7 @@ def _validate_runtime_directory(path: Path) -> None:
     try:
         info = path.lstat()
     except OSError as error:
-        raise SystemdCommandError(
-            f"XDG_RUNTIME_DIR absent ou inaccessible : {path}"
-        ) from error
+        raise SystemdCommandError(f"XDG_RUNTIME_DIR absent ou inaccessible : {path}") from error
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
         raise SystemdCommandError("XDG_RUNTIME_DIR doit être un répertoire réel")
     get_effective_uid = getattr(os, "geteuid", None)
@@ -188,9 +186,9 @@ class SystemdSupervisorLauncher:
             Path(python_executable or sys.executable).expanduser().resolve()
         )
         default_working_directory = Path(__file__).resolve().parents[2]
-        self.working_directory = Path(
-            working_directory or default_working_directory
-        ).expanduser().resolve()
+        self.working_directory = (
+            Path(working_directory or default_working_directory).expanduser().resolve()
+        )
         self.cgroup_root = Path(cgroup_root)
         self.proc_root = Path(proc_root)
         self._monotonic = monotonic
@@ -235,9 +233,7 @@ class SystemdSupervisorLauncher:
         try:
             result = self.runner.run(arguments, timeout=command_timeout)
         except (OSError, subprocess.SubprocessError) as error:
-            raise SystemdCommandError(
-                f"commande systemd impossible ({arguments[0]})"
-            ) from error
+            raise SystemdCommandError(f"commande systemd impossible ({arguments[0]})") from error
         return result
 
     @staticmethod
@@ -247,9 +243,7 @@ class SystemdSupervisorLauncher:
     ) -> None:
         expected_unit = supervisor_unit_name(generation_id)
         if identity.generation_id != generation_id or identity.unit_name != expected_unit:
-            raise SystemdCommandError(
-                "l'identité découverte appartient à une autre génération"
-            )
+            raise SystemdCommandError("l'identité découverte appartient à une autre génération")
 
     def _build_start_arguments(
         self,
@@ -316,9 +310,7 @@ class SystemdSupervisorLauncher:
     ) -> None:
         if type(sample_ms) is not int or sample_ms < 1:
             raise ValueError("sample_ms doit être un entier strictement positif")
-        if mem_limit_mb is not None and (
-            type(mem_limit_mb) is not int or mem_limit_mb < 1
-        ):
+        if mem_limit_mb is not None and (type(mem_limit_mb) is not int or mem_limit_mb < 1):
             raise ValueError("mem_limit_mb doit être un entier strictement positif")
         if memory_budget_bytes is not None and (
             type(memory_budget_bytes) is not int or memory_budget_bytes < 1
@@ -352,9 +344,7 @@ class SystemdSupervisorLauncher:
             memory_max_heavy=memory_max_heavy,
         )
         runtime_value = (
-            runtime_dir
-            if runtime_dir is not None
-            else os.environ.get("XDG_RUNTIME_DIR")
+            runtime_dir if runtime_dir is not None else os.environ.get("XDG_RUNTIME_DIR")
         )
         if runtime_value is None or not str(runtime_value):
             raise SystemdCommandError("XDG_RUNTIME_DIR doit désigner le répertoire runtime privé")
@@ -406,9 +396,7 @@ class SystemdSupervisorLauncher:
                 raise SystemdCommandError(
                     "systemd-run n'a pas démarré ; nettoyage de l'unité non confirmé"
                 ) from cleanup_error
-            raise SystemdCommandError(
-                "systemd-run n'a pas démarré le daemon Supervisor"
-            )
+            raise SystemdCommandError("systemd-run n'a pas démarré le daemon Supervisor")
 
         deadline = self._monotonic() + self.startup_timeout_s
         last_error: Exception | None = None
@@ -433,9 +421,7 @@ class SystemdSupervisorLauncher:
                     "ok": True,
                     "generation_id": generation_id,
                 }:
-                    raise SystemdCommandError(
-                        "réponse ping du daemon Supervisor inattendue"
-                    )
+                    raise SystemdCommandError("réponse ping du daemon Supervisor inattendue")
                 return SystemdSupervisorHandle(
                     self,
                     generation_id,
@@ -453,9 +439,7 @@ class SystemdSupervisorLauncher:
                     self._stop_unit_and_wait(
                         unit_name,
                         expected_control_group=(
-                            last_identity.control_group
-                            if last_identity is not None
-                            else None
+                            last_identity.control_group if last_identity is not None else None
                         ),
                     )
                 except Exception as cleanup_error:
@@ -526,9 +510,7 @@ class SystemdSupervisorLauncher:
                         return
                     if not control_group.startswith("/") or ".." in control_group.split("/"):
                         raise SystemdCommandError("ControlGroup invalide pendant le nettoyage")
-                    count = count_cgroup_processes(
-                        self.cgroup_root / control_group.lstrip("/")
-                    )
+                    count = count_cgroup_processes(self.cgroup_root / control_group.lstrip("/"))
                     if count is None or count == 0:
                         return
             remaining = deadline - self._monotonic()
@@ -553,9 +535,7 @@ class SystemdSupervisorLauncher:
                 "accepted": True,
                 "generation_id": handle.generation_id,
             }:
-                rpc_error = SystemdCommandError(
-                    "réponse shutdown du daemon Supervisor inattendue"
-                )
+                rpc_error = SystemdCommandError("réponse shutdown du daemon Supervisor inattendue")
         except Exception as error:
             rpc_error = error
 
