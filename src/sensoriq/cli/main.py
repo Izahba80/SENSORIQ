@@ -95,6 +95,14 @@ def _info_payload(loaded: LoadedSettings) -> InfoPayload:
                 "value": settings.log_format,
                 "source": loaded.sources["log_format"],
             },
+            "session_idle_timeout_seconds": {
+                "value": str(settings.session_idle_timeout_seconds),
+                "source": loaded.sources["session_idle_timeout_seconds"],
+            },
+            "session_absolute_timeout_seconds": {
+                "value": str(settings.session_absolute_timeout_seconds),
+                "source": loaded.sources["session_absolute_timeout_seconds"],
+            },
         },
     }
 
@@ -146,13 +154,23 @@ async def _serve_until_stopped(
     while not server.started and not server_task.done():
         await asyncio.sleep(0.05)
     if server_task.done():
-        await server_task
+        try:
+            await server_task
+        except Exception:
+            return "server.startup_failed"
         return "server.startup_failed"
 
-    if bootstrap_url is not None and not webbrowser.open(bootstrap_url):
-        server.should_exit = True
-        await server_task
-        return "server.browser_open_failed"
+    if bootstrap_url is not None:
+        try:
+            browser_opened = webbrowser.open(bootstrap_url)
+        except Exception:
+            server.should_exit = True
+            await server_task
+            return "server.browser_open_failed"
+        if not browser_opened:
+            server.should_exit = True
+            await server_task
+            return "server.browser_open_failed"
 
     await server_task
     return None
@@ -219,6 +237,8 @@ def _serve(data_root: Path | None) -> int:
         metadata_store,
         launch_token=launch_token,
         local_owner_id=local_owner.id,
+        session_idle_timeout_seconds=loaded.settings.session_idle_timeout_seconds,
+        session_absolute_timeout_seconds=loaded.settings.session_absolute_timeout_seconds,
     )
     bootstrap_url = (
         f"http://127.0.0.1:8000/#launch={launch_token}" if app.state.web_available else None

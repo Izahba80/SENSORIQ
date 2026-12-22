@@ -41,6 +41,9 @@ dev = [
 [tool.hatch.version]
 path = "src/sensoriq/__init__.py"
 
+[tool.hatch.build.targets.sdist]
+artifacts = ["src/sensoriq/_web/**"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/sensoriq", "migrations"]
 artifacts = ["src/sensoriq/_web/**"]

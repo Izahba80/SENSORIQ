@@ -34,3 +34,37 @@
 - **Commandes** : `uv sync --locked` · `uv run ruff format --check` · `uv run ruff check`
   · `uv run mypy` · `uv run lint-imports` · `uv run pytest` · `cd web; npm ci; npm run lint;
   npm run build; npm audit`.
+
+## Réconciliation PR #2 + PR #3 — branche d'intégration
+
+- Branche de travail isolée : `integration/pr2-pr3-stabilization`, créée depuis `main`
+  au SHA `339f0598287432ad65ba05babea389a684a764b3`. Aucun merge dans `main`.
+- Base fonctionnelle PR #3 : `873f77782534c23a0c99a276445578c8ba6270b4`.
+  Base PostgreSQL PR #2 : `ea63382d1db1b91c4a6b3b84a9c721bb3d5fd083`.
+- Réconciliation prévue dans l'arbre : contrôles unitaires web, E2E Chromium, uv audit,
+  build et smoke test de la roue, couverture et cycle de migration PostgreSQL de PR #3;
+  validation `docker compose ... config --quiet` et fichiers `deploy/` de PR #2.
+- Vite `7.3.8` de `main` est conservé dans `web/package.json` et le lockfile,
+  avec les scripts Playwright de PR #3.
+- Cette branche est une proposition d'intégration. Les résultats CI et la revue du diff
+  restent requis avant toute décision de fusion.
+
+## Validation CI de la réconciliation — PR #14
+
+- PR #14 : https://github.com/Izahba80/SENSORIQ/pull/14 — brouillon, branche
+  `integration/pr2-pr3-stabilization` vers `main`. Aucune fusion effectuée.
+- SHA testé : `18594daad8e4bd086484b09118ba74f8786cd21d`.
+- Run GitHub Actions `51148955831` : **completed / success**, 22 décembre 2026.
+  Détail : https://github.com/Izahba80/SENSORIQ/actions/runs/51148955831.
+- Résultats des quatre jobs : `check (windows-latest)` réussi ;
+  `check (ubuntu-latest)` réussi ; `Browser E2E (Chromium)` réussi ;
+  `PostgreSQL integration` réussi.
+- Étapes vérifiées notamment : validation Compose sur Ubuntu, audits de dépendances,
+  analyse et tests web, build frontend, construction/installation et smoke test de la roue,
+  formatage, analyse statique, typage, contrats d'architecture, tests et couverture Python,
+  E2E navigateur multi-onglets, tests d'intégration et cycle de migration PostgreSQL.
+- **Conclusion** : la CI de la réconciliation PR #2 + PR #3 est verte sur ce SHA.
+  Cela valide les jobs automatisés exécutés par ce workflow, mais ne remplace ni la revue
+  finale du diff ni les validations runtime systemd de T-008.
+- **Statut** : CI validée ; PR #14 toujours en brouillon/non fusionnée ; `main` inchangée.
+  Ne pas fusionner sans autorisation explicite du propriétaire.
