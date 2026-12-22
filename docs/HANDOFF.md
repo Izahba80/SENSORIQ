@@ -942,3 +942,16 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - PR #12 reste ouverte, brouillon, non fusionnée ; `main` inchangée.
 - Les gates T-008 d'intégration système (C1-C, C9/C10, preuve runtime complète) restent ouvertes : A3-132 ne signifie pas acceptation production.
 - CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51167313123.
+
+
+## Passation — A3-83 et migration A3-132 (22 décembre 2026)
+
+- Branche : `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`.
+- Baseline : `781f36fd60439920b5c4e93876a53454e7e11a6c`.
+- SHA code validé : `3193f568cb750d85360df0e68ec47c989fec3b93`.
+- **A3-132 :** migration SQLite de `resource_reservation` fail-closed, contrôle des structures et dépendances, refus des tables temporaires préexistantes, reconstruction transactionnelle et rollback sûr. Le schéma `resource_governor_config` est également validé avant lecture.
+- Suites A2 migration schema/failures/atomicity portées et adaptées à A3 ; test additionnel de préservation de `resource_reservation_next`.
+- **A3-83 :** redaction des URL de connexion, champs `connection_string` / `database_url` et messages d'exception.
+- Fichiers : `benchmarks/s2_executions/resource_governor.py`, trois fichiers de tests migration, `test_resource_governor_config_schema.py`, `src/sensoriq/adapters/logging.py`, `tests/unit/test_logging.py`.
+- CI code `51167313123` : 4/4 ; Ubuntu 363/4, Windows 335/32, PostgreSQL et diagnostic Linux réussis. CI documentaire `51167999063` : 4/4.
+- La parité des tests A2 hors migration reste à traiter ; C1-C et C9/C10 restent ouverts. PR #12 non fusionnée, `main` inchangée.

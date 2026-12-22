@@ -927,3 +927,32 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - **A3-132 : corrigé et validé par CI** sur le SHA `3193f568cb750d85360df0e68ec47c989fec3b93`.
 - PR #12 reste brouillon et non fusionnée. Aucun changement à `main`.
 - Cette correction ne ferme pas les autres constats T-008 (identité/propriété du superviseur, raccordement systemd au vrai `Supervisor.spawn()`, watchdog cgroup, preuves C9/C10). Elle ne constitue donc pas une acceptation de production d'ADR-007.
+
+
+### Complément A3-132 — migration de `resource_reservation` fail-closed
+
+- **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`.
+- **Baseline auditée :** `781f36fd60439920b5c4e93876a53454e7e11a6c`.
+- **SHA code validé :** `3193f568cb750d85360df0e68ec47c989fec3b93`.
+- **Commits du lot :** `33331f95a3122c52cd4270b511abdcd6dca684e6`, `ab3423bcba19c633340bff062625f93f0ca0227c`, `41db70b9eb4bc1d75714c24c050fba02f1a0a83c`, `6a966e8d328175a7b3321ce5fae7c738c13535cc`, `5027010ce2069e75583ef72a50c75fd0883216bd`, `7d342022084f0c411cf61979f6e959e423e7a790`, `a1e7ed42493b2adaa979f58e27eb1b31906cbaf0`, `3193f568cb750d85360df0e68ec47c989fec3b93`.
+- **Fichiers :** `benchmarks/s2_executions/resource_governor.py`, les trois tests `test_resource_governor_migration_{schema,failures,atomicity}.py), et `test_resource_governor_config_schema.py`.
+- **Correction :** port sélectif des garde-fous A2/PR11. La migration contrôle les colonnes/types/nullabilité, PK/collation, CHECK, index, triggers, FK, options de table et dépendances externes ; refuse les schémas non canoniques et les tables temporaires préexistantes `resource_reservation_next` / `resource_reservation_v2` ; reconstruit et copie sous transaction ; préserve l'erreur initiale si le rollback échoue.
+- Le schéma `resource_governor_config` est également validé avant lecture : colonnes, valeurs par défaut, colonnes générées, contraintes, triggers, index, FK, collations et options de table.
+- Les suites A2 `migration_schema`, `migration_failures` et `migration_atomicity` sont réintroduites et adaptées à l'API A3. Un test vérifie qu'une table temporaire `resource_reservation_next` préexistante et ses données ne sont pas supprimées.
+- **CI run `51167313123`**, SHA code `3193f568...` : success, 4/4 jobs ; Ubuntu 363 passed/4 skipped, Windows 335 passed/32 skipped ; PostgreSQL et diagnostic Linux réussis.
+- **Limite explicite :** la correction ferme le défaut de perte de structures lors de la migration. Elle ne porte pas à elle seule tous les 18 modules de tests A2 ; les tests A2 non liés aux migrations (acquisition, libération, concurrence et autres échecs) restent à comparer/porter séparément.
+
+### A3-83 — redaction des secrets dans les journaux
+
+- **Finding :** la redaction des champs structurés ne couvrait pas l'userinfo des URL de connexion ni les messages d'exception.
+- **Correction :** masquage de `connection_string` et `database_url`, de l'userinfo des URL dans les messages libres, et du texte des objets `BaseException` ; le parcours récursif des mappings/listes/tuples est conservé.
+- **Fichiers :** `src/sensoriq/adapters/logging.py`, `tests/unit/test_logging.py`.
+- **Test :** URL PostgreSQL, champs de connexion et token dans un message d'exception.
+- **A3-83 corrigé** sur le même SHA code `3193f568cb750d85360df0e68ec47c989fec3b93` ; aucune nouvelle dépendance.
+
+### Preuves et statut après mise à jour documentaire
+
+- Run code `51167313123` : 4/4 jobs réussis sur le SHA code `3193f568...`.
+- Run documentaire `51167999063` : 4/4 jobs réussis sur le commit de documentation `c92a6ea9021520fc15a771828891d4800bee4c94`.
+- PR #12 reste brouillon, fusionnable et non fusionnée ; base `spike/t-008-s2-v2-review`. `main` inchangée.
+- Ces corrections ne ferment pas le blocage architectural C1-C ni les preuves runtime C9/C10 ; aucune acceptation production d'ADR-007 n'est déclarée.
