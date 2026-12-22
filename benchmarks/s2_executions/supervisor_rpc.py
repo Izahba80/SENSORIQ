@@ -7,7 +7,6 @@ import math
 import re
 import uuid
 from dataclasses import dataclass
-from typing import TypeAlias
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 64 * 1024
@@ -16,8 +15,8 @@ MAX_JSON_ITEMS = 2048
 _ID_RE = re.compile(r"[0-9a-f]{32}")
 _ERROR_CODE_RE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 
-JsonScalar: TypeAlias = None | bool | int | float | str
-JsonValue: TypeAlias = JsonScalar | list["JsonValue"] | dict[str, "JsonValue"]
+type JsonScalar = bool | int | float | str | None
+type JsonValue = JsonScalar | list[JsonValue] | dict[str, JsonValue]
 
 _OPERATIONS = frozenset(
     {
