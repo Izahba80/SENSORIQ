@@ -4,8 +4,8 @@
 
 import json
 
-from benchmarks.s2_executions import supervisor_rpc as rpc
 import pytest
+from benchmarks.s2_executions import supervisor_rpc as rpc
 
 GENERATION_ID = "a" * 32
 REQUEST_ID = "b" * 32
