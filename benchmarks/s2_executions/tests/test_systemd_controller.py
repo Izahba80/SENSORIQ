@@ -12,12 +12,12 @@ from typing import TypedDict
 import pytest
 from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
 from benchmarks.s2_executions.readiness_transport import PeerCredentials, ReadinessFrame
-from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
-from benchmarks.s2_executions.systemd_lifecycle import SystemdCommandError
 from benchmarks.s2_executions.supervisor_identity import (
     supervisor_unit_name,
     worker_unit_name,
 )
+from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.systemd_lifecycle import SystemdCommandError
 
 GENERATION_ID = "a" * 32
 WORKER_UUID = "b" * 32

@@ -7,7 +7,6 @@ creates uniquely named temporary units and never changes system-wide settings.
 from __future__ import annotations
 
 import json
-import os
 import pathlib
 import shutil
 import subprocess
@@ -18,11 +17,11 @@ import time
 import uuid
 
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
-from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 from benchmarks.s2_executions.supervisor_identity import (
     supervisor_unit_name,
     worker_unit_name,
 )
+from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 MEMORY_ALLOCATION_BYTES = 128 * 1024 * 1024

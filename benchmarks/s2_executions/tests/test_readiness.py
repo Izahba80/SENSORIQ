@@ -1,5 +1,7 @@
 """Tests unitaires du codec readiness systemd v3."""
 
+# ruff: noqa: S101, S105
+
 import json
 
 import pytest

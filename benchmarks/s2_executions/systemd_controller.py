@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Protocol
 
 from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_readiness
+from benchmarks.s2_executions.readiness_transport import ReadinessFrame
 from benchmarks.s2_executions.supervisor_identity import (
     supervisor_unit_name,
     worker_unit_name,
 )
-from benchmarks.s2_executions.readiness_transport import ReadinessFrame
 from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
     SystemdCommandRunner,
