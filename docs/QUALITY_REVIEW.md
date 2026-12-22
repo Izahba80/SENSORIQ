@@ -1303,3 +1303,19 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Les runs intermédiaires `51162557375` et `51162945242` ont signalé uniquement le formatage Ruff du nouveau test ; les lignes concernées ont été corrigées. Le run final `51163636440` est vert.
 - Aucun conflit de fusion signalé. PR #14 fusionnable, toujours en brouillon et non fusionnée ; `main` inchangée.
 - **A3-132 — P2 reste ouvert :** aucune modification de migration n'a été faite dans ce lot. Le chemin exact des protections SQLite A2 à comparer au code A3 doit être identifié dans les branches A2/PR11 avant toute modification, afin de ne pas introduire une migration destructive ou une hypothèse non vérifiée.
+
+
+## 24. T-008 / A3-132 — clôture du finding sur PR #12 (22 décembre 2026)
+
+A3-132 concernait la disparition, dans le chemin A3 du prototype T-008 S2, du contrôle strict du schéma SQLite `resource_governor_config` présent dans A2.
+
+- **État avant correction :** branche `fix/t008-adr007-controlled-integration`, SHA `41db70b9eb4bc1d75714c24c050fba02f1a0a83c`.
+- **État code validé :** SHA `3193f568cb750d85360df0e68ec47c989fec3b93`, PR #12 (base `spike/t-008-s2-v2-review`).
+- **Correctif :** `SQLiteResourceGovernor._validate_configuration_schema()` est appelé dans la transaction d'initialisation avant l'utilisation de la configuration. Il vérifie le contrat exact des colonnes, contraintes, PK/index, triggers, FK, options SQLite, valeurs par défaut/colonnes générées et collations ; tout schéma non canonique est refusé et la transaction est annulée.
+- **Tests :** six fonctions / sept cas dans `benchmarks/s2_executions/tests/test_resource_governor_config_schema.py`, couvrant PK/CHECK absents, trigger, DEFAULT, CHECK supplémentaire, FK et collation non standard, avec vérification de conservation de la base.
+- **Fichiers code/tests :** `benchmarks/s2_executions/resource_governor.py`, `benchmarks/s2_executions/tests/test_resource_governor_config_schema.py` ; formatage Ruff aussi appliqué à `benchmarks/s2_executions/tests/test_resource_governor_migration_schema.py`.
+- **CI code :** run `51167313123`, **completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL integration, T-008 Linux parent-death diagnostic). Ubuntu : 363 pass / 4 skip ; Windows : 335 pass / 32 skip ; PostgreSQL : 11 pass / 1 skip / 3 deselected. Les sept cas A3-132 passent sur Windows et Ubuntu.
+- **CI documentation de PR #12 :** run `51167999063`, sur le HEAD documentaire `c92a6ea9021520fc15a771828891d4800bee4c94`, **success 4/4**.
+- **Statut du finding :** A3-132 est **corrigé et validé sur PR #12**. Cela ne signifie pas que PR #12 est fusionnée ni que T-008 est accepté en production : C1-C, C9/C10 et l'intégration systemd dans le vrai `Supervisor.spawn()` restent des gates distinctes.
+- PR #14 reste brouillon et non fusionnée ; `main` inchangée.
+- CI code : https://github.com/Izahba80/SENSORIQ/actions/runs/51167313123. CI documentaire : https://github.com/Izahba80/SENSORIQ/actions/runs/51167999063.
