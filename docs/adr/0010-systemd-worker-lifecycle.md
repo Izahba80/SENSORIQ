@@ -75,3 +75,19 @@ L'audit C1-C a identifié le dernier blocage d'identité à traiter avant le bac
 Le contrat reste : le processus moteur Supervisor doit être le MainPID d'une unité propriétaire stable par génération, ou être contrôlé par une architecture hôte/IPC explicitement conçue. Le modèle recommandé est un daemon Supervisor autonome par génération avec IPC local authentifié. C1-C doit d'abord implémenter cette topologie et son identité vérifiable ; le branchement de Supervisor.spawn() reste interdit jusque-là.
 
 Le backend Windows Popen/Job Object demeure inchangé. C1-D, C9 et C10 restent ouverts.
+
+
+## Revue read-only C1-D — daemon propriétaire et IPC (22 décembre 2026)
+
+Cette revue confirme que le modèle ADR est retenu mais pas encore implémenté.
+
+- `Supervisor` s'exécute actuellement dans le processus appelant. `Supervisor.spawn()` lance directement un processus via `confine.launch_confined()` et construit `PopenWorkerLifecycle` ; il n'existe pas encore de `SupervisorDaemon` en tant que MainPID d'une unité propriétaire par génération.
+- `SystemdWorkerController.start_worker()` et `SystemdServiceWorkerLifecycle` sont autonomes. Le lifecycle systemd satisfait déjà structurellement le protocole `WorkerLifecycle`, mais `Supervisor.spawn()` ne permet pas encore d'injecter un launcher systemd.
+- Le worker réel `benchmarks.s2_executions.worker.main()` ne transmet pas readiness v3 : le `Heartbeat.ready_event` protège le démarrage d'une tâche après un claim et n'est pas le handshake readiness du système. Les probes systemd du spike lancent des workers synthétiques.
+- Le canal contrôleur retenu est une socket Unix par génération, sous `$XDG_RUNTIME_DIR/sensoriq/<generation_id>/`, permissions privées 0700/0600, framing JSON strict et borné, version + generation_id + request_id + opération/arguments typés. `SO_PEERCRED` valide les pairs ; côté client le PID du pair serveur doit correspondre au MainPID de l'unité. Limite de sécurité : les credentials Unix ne séparent pas deux processus du même UID.
+- Les appels distants ne transportent pas les instances `WorkerHandle`. Le protocole renvoie des DTO ; `spawn_worker` est idempotent via `request_id`; `kill_worker`, `wait_all`, `list_workers/stats` et `shutdown` sont les opérations initiales.
+- Le daemon possède le `Supervisor` réel ; son backend de lancement sera injectable. Popen reste le backend par défaut (Windows Job Object inchangé), et le backend systemd utilise `SystemdWorkerController`/`SystemdServiceWorkerLifecycle` avec handle lié à generation_id, worker_uuid et unit_name.
+- Le vrai `worker.py` devra envoyer une trame readiness v3 unique après préinitialisation/DB/gouverneur/mesure RSS et avant le premier `store.claim()`. Le token est transmis par fichier privé/canal sûr, pas en clair dans argv.
+- Tests bloquants : socket/auth/idempotence ; readiness du vrai worker ; WSL2 systemd réel pour MainPID, BindsTo, cgroup, mémoire, SIGKILL et isolation entre générations ; CI Windows pour préserver Job Object.
+
+**Décision de séquencement :** implémenter d'abord le daemon + IPC et prouver son identité propriétaire ; ensuite le launcher systemd + readiness du vrai worker ; enfin les probes/runtime WSL2. Aucun branchement direct de `Supervisor.spawn()` avant ces gates.

@@ -1079,3 +1079,46 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Les probes runtime système sont migrées dans le code et testées par CI multiplateforme ; cette CI ne lance pas les probes systemd utilisateur réelles sous WSL2. Aucun test runtime réel systemd, cgroup v2 ou IPC de production n'est revendiqué ici.
 - **Prochaine tranche :** concevoir et tester le daemon propriétaire de génération et son IPC authentifié, puis définir un `SystemdWorkerHandle` distinct intégrant génération/unité/MainPID/cgroup. Après cette preuve, seulement, envisager le raccordement à `Supervisor` en conservant Popen/Job Object sur Windows.
 - **Aucun merge vers `main`. C9/C10 restent ouverts.** Cette correction ne constitue ni une acceptation de production d'ADR-007 ni une autorisation de mise en production.
+
+## C1-D — revue read-only du daemon propriétaire et du raccordement worker systemd (22 décembre 2026)
+
+### Baseline et périmètre
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, revue d'architecture T-008 S2 / ADR-0010.
+- **PR :** #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
+- **SHA de baseline audité :** `72da1724db61b0f70610cc94561ea66307670a04`.
+- **Méthode :** lecture seule de `supervisor.py`, `lifecycle.py`, `worker.py`, `systemd_controller.py`, `systemd_lifecycle.py`, `readiness.py`, des probes runtime et d'ADR-0010. Aucun code produit n'a été modifié pendant cette revue.
+
+### Constatations confirmées
+
+- **C1-D-01 — P1, identité du propriétaire runtime manquante :** `benchmarks/s2_executions/supervisor.py`, `Supervisor.__init__()` et `Supervisor.spawn()` (lignes 58–135 et 115–225 à ce SHA) créent le superviseur dans le processus appelant ; `spawn()` lance directement `confine.launch_confined()` puis construit `PopenWorkerLifecycle`. Aucun service daemon propriétaire par génération n'héberge le vrai `Supervisor`.
+- **C1-D-02 — P1, contrôleur systemd non raccordé :** `SystemdWorkerController.start_worker()` (`systemd_controller.py`, vers les lignes 349–506) crée une unité worker et retourne `SystemdServiceWorkerLifecycle`, mais aucun call site dans `Supervisor.spawn()` n'appelle ce contrôleur. Il s'agit encore d'un contrôleur autonome du spike.
+- **C1-D-03 — P1, worker réel sans readiness systemd :** `benchmarks/s2_executions/worker.py`, `main()` (lignes 329–443), n'importe ni le codec readiness ni le transport Unix et n'a pas de paramètre socket/token. La « readiness » existante est le `Heartbeat.ready_event` interne à une exécution, attendu dans `run_claim()` ; elle ne publie pas une trame systemd v3. Les probes qui passent la readiness au contrôleur utilisent des programmes de worker synthétiques, pas l'entrypoint réel `python -m benchmarks.s2_executions.worker`.
+- **C1-D-04 — P2, aucun canal client/daemon :** l'arbre Python de `benchmarks/s2_executions/` ne contient pas de serveur RPC Supervisor, de client IPC, ni de point d'entrée daemon par génération. Un appelant local ne peut pas piloter un `Supervisor` hébergé sous une unité systemd en conservant l'objet dans le processus MainPID.
+- **C1-D-05 — P2, handle sans identité de génération/unité :** `WorkerHandle` (`supervisor.py`, lignes 20–35) garde `worker_id` (UUID technique), `worker_label`, un `WorkerLifecycle`, timestamps, stats/logs et état de supervision ; il ne porte pas `generation_id` ni le nom d'unité worker. Le UUID existant peut être réutilisé comme `worker_uuid`, mais cette liaison n'est pas encore matérialisée dans le handle.
+- **C1-D-06 — P2, identité du daemon non imposée :** `capture_current_supervisor_identity()` existe et la readiness v3 lie génération/worker, mais ni `Supervisor` ni le chemin `SystemdWorkerController` ne requièrent encore que le processus appelant soit le `MainPID` de l'unité propriétaire de cette génération.
+- **Précondition déjà disponible :** `SystemdServiceWorkerLifecycle` expose `pid`, `returncode`, `alive()`, `wait()`, `terminate()`, `contains()`, `active_processes()`, `wait_for_empty()`, `memory_usage_mb()` (`systemd_lifecycle.py`). Il satisfait structurellement `WorkerLifecycle` (`lifecycle.py`). `Supervisor._loop()` consomme `handle.lifecycle.memory_usage_mb()` et `close()/kill()/wait_all()` utilisent le contrat lifecycle. Le point de raccordement architectural restant est donc le lancement/injection d'un backend, pas une réécriture des méthodes de surveillance.
+
+### Architecture d'implémentation retenue pour la prochaine tranche
+
+1. **Processus propriétaire :** démarrer un `SupervisorDaemon` comme véritable `MainPID` d'une unité systemd utilisateur `sensoriq-supervisor-<generation_id>.service`. L'identité est créée une fois par génération, validée avec `capture_current_supervisor_identity()` avant d'ouvrir le canal de commande. Une génération redémarrée reçoit un nouvel UUID ; aucune reprise implicite d'anciens workers n'est permise.
+2. **IPC local :** socket Unix sous `$XDG_RUNTIME_DIR/sensoriq/<generation_id>/control.sock`, répertoire privé (0700), socket (0600), chemin canonique et contrôle anti-symlink/ownership. Trames JSON longueur-préfixée, taille maximale proposée 64 KiB, schéma strict avec version protocole, `generation_id`, `request_id` UUID, opération et arguments typés. Pas de shell ni de commande arbitraire dans les requêtes.
+3. **Authentification du pair :** utiliser `SO_PEERCRED`. Le daemon accepte uniquement l'UID propriétaire attendu ; le client vérifie que le PID du pair serveur correspond au `MainPID` systemd de l'unité canonique et que son UID/cgroup sont cohérents. Le modèle de sécurité doit reconnaître la limite Unix : SO_PEERCRED isole les autres UID, pas deux processus hostiles partageant le même UID.
+4. **Sémantique RPC :** opérations minimales `ping/status`, `spawn_worker`, `kill_worker`, `wait_all`, `list_workers/stats` et `shutdown`. Chaque réponse reprend `request_id` et `generation_id`. `spawn_worker` doit être idempotent via `request_id` : après une coupure client, consulter le résultat de la requête avant toute nouvelle création d'unité. Les objets `WorkerHandle` ne sont jamais sérialisés ; le client reçoit un DTO borné (worker UUID, unité, PID, état).
+5. **Backend du Supervisor :** introduire une interface de lancement injectable. Le backend Popen actuel reste le défaut et conserve Windows Job Object/POSIX containment. Le backend systemd utilise `SystemdWorkerController`, retourne le `SystemdServiceWorkerLifecycle` existant, et lie chaque handle à `generation_id`, `worker_uuid` et `unit_name`. La boucle de surveillance garde le contrat `WorkerLifecycle`; les mesures systemd utilisent `memory.current` du cgroup.
+6. **Worker réel et readiness :** ajouter à `worker.py` un canal readiness explicite (socket path + identité generation/worker + secret lu depuis un fichier privé 0600 ou canal équivalent, jamais un argument secret en clair). Le worker publie une seule trame readiness v3 après l'initialisation locale (préimports, DB, gouverneur et mesure RSS de base) et avant son premier `store.claim()`. La trame contient le PID réel et les identifiants canoniques ; le contrôleur vérifie MainPID, ControlGroup et credentials du pair avant de publier le handle.
+7. **Nettoyage et crash :** les unités workers conservent `BindsTo=<unité propriétaire>` et `After=<unité propriétaire>`, `KillMode=control-group`, `Restart=no`. Un arrêt normal arrête tous les workers et vérifie l'état terminal + cgroup vide avant sortie du daemon. La mort du daemon doit faire arrêter les unités liées. Aucune réservation n'est libérée avant preuve de mort/vidange. Après crash, une nouvelle génération ne reprend pas physiquement une ancienne tâche sans identité OS durable et preuve de confinement.
+
+### Tests bloquants avant intégration à Supervisor
+
+- Unit tests : schémas RPC stricts, framing borné, génération croisée, UID/PID pairs, réponse `request_id`, déduplication idempotente de `spawn_worker`, connexion concurrente, timeout, socket symlink/permissions et fermeture.
+- Tests du worker réel : readiness absente sur erreur de préinitialisation ; readiness v3 envoyée une seule fois après DB/gouverneur/RSS et avant claim ; rejet du mauvais token, PID, génération ou worker UUID.
+- Runtime WSL2/Linux réel : démarrer le daemon sous son unité ; prouver `MainPID == os.getpid()` ; démarrer le vrai `worker.py` sous service avec `BindsTo`; contrôler cgroup/memory.max/memory.swap.max ; SIGKILL daemon et vérifier arrêt + cgroups vides ; vérifier qu'une autre génération reste isolée.
+- Régression Windows : démontrer que le chemin Popen + Job Object et `close()` restent identiques et verts ; aucune dépendance systemd importée/activée sur Windows.
+- CI multiplaforme verte plus probes systemd utilisateur réellement exécutées. Les quatre jobs CI actuels n'exécutent pas à eux seuls les probes WSL2 systemd utilisateur.
+
+### Statut de l'audit
+
+- Les constats C1-D-01 à C1-D-06 sont confirmés, pas corrigés dans ce commit documentaire. Aucun fichier runtime n'a été modifié.
+- L'identité `SupervisorIdentity` et le protocole readiness v3 sont corrigés au niveau de leurs composants autonomes et validés par `51179205484` et `51182240129` ; ils ne suffisent pas encore à prouver la propriété du vrai moteur Supervisor.
+- **Aucun merge vers `main`.** La PR #12 reste brouillon. C9/C10 et l'acceptation production ADR-007 restent ouverts.

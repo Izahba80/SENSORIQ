@@ -1004,3 +1004,14 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - **Limites encore ouvertes :** l'identité du vrai processus moteur Supervisor n'est pas encore propriétaire d'une unité systemd durable ; aucun daemon/IPC authentifié ; pas de `SystemdWorkerHandle` branché à `Supervisor`; probes systemd utilisateur réelles WSL2 non exécutées par ce CI. Le backend Popen/Windows Job Object reste inchangé.
 - Suite retenue : conception du daemon Supervisor par génération + IPC authentifié ; définir un handle systemd dédié ; tests runtime Linux/WSL2 avant toute intégration au moteur.
 - PR #12 reste brouillon et non fusionnée ; `main` n'est pas modifiée. C9/C10 et l'acceptation production ADR-007 restent ouverts.
+
+## Passation — audit read-only du daemon/IPC systemd (22 décembre 2026)
+
+- Baseline audité : `72da1724db61b0f70610cc94561ea66307670a04`, branche `fix/t008-adr007-controlled-integration`, PR #12 brouillon vers `spike/t-008-s2-v2-review`.
+- Revue read-only : `Supervisor.spawn()` appelle directement `confine.launch_confined()` et construit `PopenWorkerLifecycle`; `Supervisor` vit dans le processus appelant. `SystemdWorkerController` n'est pas appelé par `Supervisor`.
+- `worker.py` n'envoie pas de readiness systemd v3. Le ready event du worker correspond au thread Heartbeat d'une tâche ; les probes systemd utilisent des workers synthétiques. Le lancement du vrai entrypoint worker n'est donc pas encore validé.
+- Aucun serveur/client IPC ni daemon propriétaire par génération n'existe à ce SHA. `WorkerHandle.worker_id` est déjà un UUID technique réutilisable comme worker_uuid, mais pas lié à generation_id ou unit_name.
+- Point positif : `SystemdServiceWorkerLifecycle` respecte structurellement `WorkerLifecycle`; les méthodes de monitoring/kill/wait de Supervisor consomment déjà cette abstraction. Il faut un launcher backend injectable, pas réécrire les invariants de vie.
+- Prochaine tranche retenue : daemon réel = MainPID de `sensoriq-supervisor-<generation_id>.service`; IPC Unix sous `$XDG_RUNTIME_DIR/sensoriq/<generation_id>/`, framing JSON strict, `SO_PEERCRED`, validation MainPID côté client, idempotency via request_id; backend systemd injecté et handle generation-aware; worker réel émet readiness v3 avant `store.claim()`.
+- Tests bloquants : IPC/peer credentials/dédoublonnage ; readiness du vrai worker ; probes WSL2 réelles pour démarrage/arrêt/SIGKILL/cgroup ; régression Windows Job Object. Aucun test WSL2 runtime n'est revendiqué par la CI actuelle.
+- Aucun changement runtime pendant cet audit. Aucun merge vers `main`. C9/C10 restent ouverts.
