@@ -11,13 +11,26 @@
   `npm audit` réussis ; roue Python vérifiée avec le bundle inclus.
 - **Validé en CI** : T-006, run 13, et T-007, run 14, verts sur Windows, Ubuntu et PostgreSQL.
 - **Publication** : T-007 est sur `main`, commit `831f44e`.
-- **Prochaine tâche** : T-008, spike S2 (file d'exécutions, annulation, orphelins et limites mémoire
-  Windows/Linux, ADR-007).
-- **Décisions/pièges** : React + TypeScript + Vite confirmé par le propriétaire ; Vite 7.3.7 est
-  verrouillé pour respecter la politique de licences et l'audit sécurité. Parquet + DuckDB sont
-  retenus pour les tables ; les temps S1 sont propres au poste mesuré et ne sont pas des garanties.
-  Le bundle compilé est dans `src/sensoriq/_web/` (ignoré par Git, inclus dans la roue). Dans
-  PowerShell, utiliser `npm.cmd`. Aucun serveur utilisateur n'a été arrêté.
+- **Correction Vite — terminée et fusionnée** : PR #13, branche `fix/main-vite-7.3.8`, mise à jour
+  de Vite `7.3.7` vers `7.3.8` dans `web/package.json` et `web/package-lock.json`.
+  CI run `51145007326` réussie sur Ubuntu, Windows et PostgreSQL. Fusionnée dans `main`
+  le 22 décembre 2026, méthode merge, commit `aa8cb656de514a53840af409def3ee1173b134bf`.
+  PR : https://github.com/Izahba80/SENSORIQ/pull/13.
+- **Prochaine étape de stabilisation** : réconcilier PR #2 (`chore/postgresql-test-environment`)
+  et PR #3 (`chore/stabilization-pass`) en préservant à la fois la validation de configuration
+  Docker Compose de PR #2 et les contrôles/tests ajoutés par PR #3. Ne pas fusionner aveuglément :
+  les deux branches modifient `.github/workflows/ci.yml`.
+- **T-008** : audit transversal terminé en lecture seule ; corrections à engager par lots contrôlés
+  après la réconciliation PR #2/#3. PR #12 reste un spike d'architecture non accepté pour la
+  production. Les limites d'intégration systemd dans `Supervisor.spawn()`, l'identité durable du
+  superviseur et les gates runtime C9/C10 restent ouvertes. Ne pas présenter la CI simulée comme
+  une validation systemd de production.
+- **Décisions/pièges** : React + TypeScript + Vite confirmé par le propriétaire. Vite `7.3.8`
+  est désormais la version corrigée et validée par `npm audit` dans la CI de PR #13.
+  Parquet + DuckDB sont retenus pour les tables ; les temps S1 sont propres au poste mesuré et ne
+  sont pas des garanties. Le bundle compilé est dans `src/sensoriq/_web/` (ignoré par Git,
+  inclus dans la roue). Dans PowerShell, utiliser `npm.cmd`. Aucun serveur utilisateur n'a été
+  arrêté.
 - **Commandes** : `uv sync --locked` · `uv run ruff format --check` · `uv run ruff check`
   · `uv run mypy` · `uv run lint-imports` · `uv run pytest` · `cd web; npm ci; npm run lint;
   npm run build; npm audit`.
