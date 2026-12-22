@@ -351,9 +351,8 @@ class SQLiteResourceGovernor(ResourceGovernor):
         self.poll_interval = float(poll_interval)
         self.sqlite_busy_timeout_s = float(sqlite_busy_timeout_s)
 
-        conn = self._connect()
+        conn = self._connect_for_initialization()
         try:
-            conn.execute("BEGIN IMMEDIATE")
             self._ensure_reservation_schema(conn)
             conn.execute(
                 """
@@ -909,6 +908,23 @@ class SQLiteResourceGovernor(ResourceGovernor):
         )
         conn.execute(f"PRAGMA busy_timeout={max(0, int(timeout * 1000))}")
         return conn
+
+    def _connect_for_initialization(self) -> sqlite3.Connection:
+        """Attend un verrou d'initialisation concurrent pendant une durée bornée."""
+        deadline = time.monotonic() + 5.0
+        while True:
+            connection = self._connect()
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                return connection
+            except sqlite3.OperationalError as error:
+                connection.close()
+                if not _is_sqlite_busy(error):
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise
+                time.sleep(min(self.poll_interval, remaining))
 
     def acquire(
         self,
