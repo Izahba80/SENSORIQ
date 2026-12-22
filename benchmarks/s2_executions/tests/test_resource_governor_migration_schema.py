@@ -1028,8 +1028,8 @@ def test_migration_refuses_preexisting_legacy_temp_table_without_data_loss(
         ).fetchone()[0]
         reservations = verification.execute("SELECT * FROM resource_reservation").fetchall()
         temp_schema = verification.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type='table' AND name='resource_reservation_next'"
+            "SELECT sql FROM sqlite_master WHERE type='table' "
+            "AND name='resource_reservation_next'"
         ).fetchone()[0]
         temp_rows = verification.execute(
             "SELECT * FROM resource_reservation_next"

@@ -160,8 +160,6 @@ def _has_nondefault_collation(sql: str) -> bool:
     return False
 
 
-
-
 class ResourceAdmissionCancelledError(RuntimeError):
     """L'admission a été interrompue par une demande d'annulation."""
 
