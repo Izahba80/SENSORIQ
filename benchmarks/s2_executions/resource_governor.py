@@ -7,7 +7,9 @@ Les attentes peuvent être limitées par délai et interrompues par le demandeur
 from __future__ import annotations
 
 import math
+import re
 import sqlite3
+import sys
 import threading
 import time
 import uuid
@@ -17,6 +19,147 @@ from pathlib import Path
 from typing import Self
 
 _WAIT_POLL_INTERVAL_S = 0.05
+
+
+def _mask_sql_comments(sql: str) -> str:
+    """Remplace les commentaires SQL par des espaces sans décaler les positions."""
+    characters = list(sql)
+    position = 0
+    quote: str | None = None
+
+    while position < len(sql):
+        char = sql[position]
+        if quote is not None:
+            if char == quote:
+                if quote != "]" and position + 1 < len(sql) and sql[position + 1] == quote:
+                    position += 2
+                    continue
+                quote = None
+            position += 1
+            continue
+
+        if char in {"'", '"', chr(96)}:
+            quote = char
+            position += 1
+            continue
+        if char == "[":
+            quote = "]"
+            position += 1
+            continue
+        if sql.startswith("--", position):
+            end = position
+            while end < len(sql) and sql[end] not in "\r\n":
+                end += 1
+        elif sql.startswith("/*", position):
+            comment_end = sql.find("*/", position + 2)
+            end = len(sql) if comment_end == -1 else comment_end + 2
+        else:
+            position += 1
+            continue
+
+        for index in range(position, end):
+            if characters[index] not in "\r\n":
+                characters[index] = " "
+        position = end
+
+    return "".join(characters)
+
+
+def _mask_sql_quoted_regions(sql: str) -> str:
+    """Masque les chaînes et identifiants cités sans modifier les positions."""
+    characters = list(sql)
+    position = 0
+    while position < len(sql):
+        opening = sql[position]
+        if opening not in {"'", '"', chr(96), "["}:
+            position += 1
+            continue
+        closing = "]" if opening == "[" else opening
+        start = position
+        position += 1
+        while position < len(sql):
+            if sql[position] == closing:
+                if opening != "[" and position + 1 < len(sql) and sql[position + 1] == closing:
+                    position += 2
+                    continue
+                position += 1
+                break
+            position += 1
+        for index in range(start, position):
+            if characters[index] not in "\r\n":
+                characters[index] = " "
+    return "".join(characters)
+
+
+def _read_sql_identifier(sql: str, position: int) -> tuple[str, int, bool] | None:
+    """Lit un identifiant SQL simple ou cité à une position donnée."""
+    if position >= len(sql):
+        return None
+
+    opening = sql[position]
+    if opening in {"'", '"', chr(96), "["}:
+        closing = "]" if opening == "[" else opening
+        value: list[str] = []
+        position += 1
+        while position < len(sql):
+            char = sql[position]
+            if char == closing:
+                if opening != "[" and position + 1 < len(sql) and sql[position + 1] == closing:
+                    value.append(closing)
+                    position += 2
+                    continue
+                return "".join(value), position + 1, True
+            value.append(char)
+            position += 1
+        return None
+
+    match = re.match(r"[^\W\d]\w*", sql[position:], flags=re.UNICODE)
+    if match is None:
+        return None
+    return match.group(0), position + len(match.group(0)), False
+
+
+def _has_nondefault_collation(sql: str) -> bool:
+    """Détecte les clauses COLLATE sans confondre mots-clés et identifiants cités."""
+    position = 0
+    while position < len(sql):
+        if sql[position].isspace():
+            position += 1
+            continue
+
+        if sql[position] == "'":
+            position += 1
+            while position < len(sql):
+                if sql[position] == "'":
+                    if position + 1 < len(sql) and sql[position + 1] == "'":
+                        position += 2
+                        continue
+                    position += 1
+                    break
+                position += 1
+            continue
+
+        identifier = _read_sql_identifier(sql, position)
+        if identifier is None:
+            position += 1
+            continue
+
+        value, end, quoted = identifier
+        if not quoted and value.upper() == "COLLATE":
+            next_position = end
+            while next_position < len(sql) and sql[next_position].isspace():
+                next_position += 1
+            collation = _read_sql_identifier(sql, next_position)
+            if collation is not None and collation[0].upper() != "BINARY":
+                return True
+            if collation is not None:
+                position = collation[1]
+                continue
+        position = end
+
+    return False
+
+
 
 
 class ResourceAdmissionCancelledError(RuntimeError):
@@ -239,16 +382,32 @@ class SQLiteResourceGovernor(ResourceGovernor):
             elif tuple(config) != expected:
                 raise ValueError("configuration du gouverneur différente de celle du superviseur")
             conn.execute("COMMIT")
-        except BaseException:
+        except BaseException as initialization_error:
             if conn.in_transaction:
-                with suppress(sqlite3.Error):
+                try:
                     conn.execute("ROLLBACK")
+                except BaseException as rollback_error:
+                    initialization_error.add_note(
+                        "Échec du rollback après l'erreur d'initialisation SQLite : "
+                        f"{rollback_error!r}"
+                    )
             raise
         finally:
-            conn.close()
+            active_error = sys.exception()
+            try:
+                conn.close()
+            except BaseException as close_error:
+                if active_error is not None:
+                    active_error.add_note(
+                        "Échec de fermeture de la connexion après l'erreur "
+                        f"d'initialisation SQLite : {close_error!r}"
+                    )
+                else:
+                    raise
 
     @staticmethod
     def _ensure_reservation_schema(conn: sqlite3.Connection) -> None:
+        """Crée le schéma neuf puis valide/migre toute table existante sans perte."""
         table = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
         ).fetchone()
@@ -256,29 +415,391 @@ class SQLiteResourceGovernor(ResourceGovernor):
             conn.execute(
                 """
                 CREATE TABLE resource_reservation (
-                    lease_id TEXT PRIMARY KEY,
+                    lease_id TEXT NOT NULL PRIMARY KEY,
                     estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
                     heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
                     owner_id TEXT
                 )
                 """
             )
+        SQLiteResourceGovernor._migrate_reservations_locked(conn)
+
+    @staticmethod
+    def _external_reservation_dependencies(conn: sqlite3.Connection) -> list[str]:
+        """Repère les vues et triggers externes qui dépendent de resource_reservation."""
+        dependencies: set[str] = set()
+
+        def authorize(
+            action: int,
+            argument_one: str | None,
+            argument_two: str | None,
+            database_name: str | None,
+            source_name: str | None,
+        ) -> int:
+            del argument_two, database_name
+            if (
+                source_name is not None
+                and argument_one is not None
+                and argument_one.casefold() == "resource_reservation"
+                and action
+                in {
+                    sqlite3.SQLITE_READ,
+                    sqlite3.SQLITE_INSERT,
+                    sqlite3.SQLITE_UPDATE,
+                    sqlite3.SQLITE_DELETE,
+                }
+            ):
+                dependencies.add(source_name)
+            return sqlite3.SQLITE_OK
+
+        def quoted(identifier: str) -> str:
+            return '"' + identifier.replace('"', '""') + '"'
+
+        conn.set_authorizer(authorize)
+        try:
+            views = conn.execute("SELECT name FROM sqlite_master WHERE type = 'view'").fetchall()
+            view_names = {name.casefold() for (name,) in views}
+            for (view_name,) in views:
+                try:
+                    # sqlite_master supplies the name; quoted() escapes it as an identifier.
+                    conn.execute(f"EXPLAIN SELECT * FROM {quoted(view_name)}").fetchall()  # noqa: S608
+                except sqlite3.Error as error:
+                    raise RuntimeError(
+                        "migration resource_reservation refusée : "
+                        f"vue impossible à vérifier ({view_name})"
+                    ) from error
+
+            trigger_tables = conn.execute(
+                "SELECT DISTINCT tbl_name FROM sqlite_master WHERE type = 'trigger'"
+            ).fetchall()
+            for (table_name,) in trigger_tables:
+                columns = conn.execute(f"PRAGMA table_xinfo({quoted(table_name)})").fetchall()
+                writable_columns = [row[1] for row in columns if row[6] == 0]
+                if not writable_columns:
+                    raise RuntimeError(
+                        "migration resource_reservation refusée : "
+                        f"table de trigger impossible à vérifier ({table_name})"
+                    )
+                assignments = ", ".join(
+                    f"{quoted(column)} = {quoted(column)}" for column in writable_columns
+                )
+                statements = (
+                    f"EXPLAIN INSERT INTO {quoted(table_name)} DEFAULT VALUES",
+                    f"EXPLAIN UPDATE {quoted(table_name)} SET {assignments} WHERE 0",  # noqa: S608
+                    f"EXPLAIN DELETE FROM {quoted(table_name)} WHERE 0",  # noqa: S608
+                )
+                for statement in statements:
+                    try:
+                        conn.execute(statement).fetchall()
+                    except sqlite3.Error as error:
+                        if (
+                            table_name.casefold() in view_names
+                            and "cannot modify" in str(error).casefold()
+                            and "because it is a view" in str(error).casefold()
+                        ):
+                            continue
+                        raise RuntimeError(
+                            "migration resource_reservation refusée : "
+                            f"trigger impossible à vérifier sur {table_name}"
+                        ) from error
+        finally:
+            conn.set_authorizer(None)
+
+        return sorted(dependencies)
+
+    @staticmethod
+    def _migrate_reservations_locked(conn: sqlite3.Connection) -> None:
+        """Effectue les contrôles et la migration pendant la transaction."""
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='resource_reservation'"
+        ).fetchone()
+        sql = "" if row is None else (row[0] or "")
+        sql_without_comments = _mask_sql_comments(sql)
+        if _has_nondefault_collation(sql_without_comments):
+            raise RuntimeError(
+                "schéma resource_reservation non pris en charge : "
+                "collation de colonne non prise en charge"
+            )
+        custom_triggers = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type='trigger' AND tbl_name='resource_reservation'"
+        ).fetchall()
+        indexes = conn.execute("PRAGMA index_list(resource_reservation)").fetchall()
+        non_primary_indexes = [item for item in indexes if item[3] != "pk"]
+        if non_primary_indexes or custom_triggers:
+            raise RuntimeError(
+                "schéma resource_reservation non pris en charge : "
+                "index, contrainte UNIQUE ou trigger personnalisé détecté"
+            )
+
+        # SQLite n'expose pas les contraintes CHECK via PRAGMA. Extraire leurs
+        # expressions pour s'assurer que la reconstruction ne supprime aucune
+        # règle personnalisée portée par l'ancienne table.
+        check_expressions: list[str] = []
+        for match in re.finditer(r"\bCHECK\s*\(", sql_without_comments, flags=re.IGNORECASE):
+            opening = match.end() - 1
+            depth = 0
+            quote: str | None = None
+            expression_end: int | None = None
+            position = opening
+            while position < len(sql_without_comments):
+                char = sql_without_comments[position]
+                if quote is not None:
+                    if char == quote:
+                        if (
+                            quote != "]"
+                            and position + 1 < len(sql_without_comments)
+                            and sql_without_comments[position + 1] == quote
+                        ):
+                            position += 2
+                            continue
+                        quote = None
+                    position += 1
+                    continue
+                if char in {"'", '"', "`"}:
+                    quote = char
+                    position += 1
+                    continue
+                if char == "[":
+                    quote = "]"
+                    position += 1
+                    continue
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    depth -= 1
+                    if depth == 0:
+                        expression_end = position
+                        break
+                position += 1
+            if expression_end is None:
+                raise RuntimeError(
+                    "migration resource_reservation refusée : contrainte CHECK illisible"
+                )
+            expression = sql_without_comments[opening + 1 : expression_end]
+            normalized = re.sub(r"""["`\[\]]""", "", expression)
+            normalized = re.sub(r"\s+", "", normalized).lower()
+            while normalized.startswith("(") and normalized.endswith(")"):
+                normalized = normalized[1:-1]
+            check_expressions.append(normalized)
+
+        legacy_check = re.search(
+            r"""CHECK\s*\(\s*\(*\s*["\x60\[]?estimated_bytes["\x60\]]?\s*>\s*0\s*\)*\s*\)""",
+            sql_without_comments,
+            flags=re.IGNORECASE,
+        )
+        if legacy_check is None:
+            expected_checks = {"estimated_bytes>=0", "heavyin(0,1)"}
+        else:
+            expected_checks = {"estimated_bytes>0", "heavyin(0,1)"}
+        if len(check_expressions) != 2 or set(check_expressions) != expected_checks:
+            if legacy_check is None:
+                raise RuntimeError(
+                    "schéma resource_reservation non pris en charge : contraintes CHECK invalides"
+                )
+            raise RuntimeError(
+                "migration resource_reservation refusée : contrainte CHECK personnalisée"
+            )
+
+        table_options = conn.execute("PRAGMA table_list(resource_reservation)").fetchone()
+        if table_options is not None and table_options[4]:
+            raise RuntimeError(
+                "migration resource_reservation refusée : option WITHOUT ROWID non prise en charge"
+            )
+        if table_options is not None and table_options[5]:
+            raise RuntimeError(
+                "migration resource_reservation refusée : option STRICT non prise en charge"
+            )
+
+        foreign_keys = conn.execute("PRAGMA foreign_key_list(resource_reservation)").fetchall()
+        if foreign_keys:
+            raise RuntimeError(
+                "migration resource_reservation refusée : clé étrangère non prise en charge"
+            )
+
+        sql_without_comments_or_quotes = _mask_sql_quoted_regions(sql_without_comments)
+        not_null_conflict = re.search(
+            r"\bNOT\s+NULL\s+ON\s+CONFLICT\s+"
+            r"(?:ROLLBACK|ABORT|FAIL|IGNORE|REPLACE)\b",
+            sql_without_comments_or_quotes,
+            flags=re.IGNORECASE,
+        )
+        if not_null_conflict is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "politique de conflit NOT NULL non prise en charge"
+            )
+
+        primary_key_conflict = re.search(
+            r"\bPRIMARY\s+KEY\b(?:\s*\([^)]*\))?(?:\s+(?:ASC|DESC))?"
+            r"\s+ON\s+CONFLICT\s+(?:ROLLBACK|FAIL|IGNORE|REPLACE)\b",
+            sql_without_comments_or_quotes,
+            flags=re.IGNORECASE,
+        )
+        if primary_key_conflict is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "politique de conflit de clé primaire non prise en charge"
+            )
+
+        table_info = conn.execute("PRAGMA table_info(resource_reservation)").fetchall()
+        table_xinfo = conn.execute("PRAGMA table_xinfo(resource_reservation)").fetchall()
+        if any(item[4] is not None for item in table_info) or any(
+            item[6] != 0 for item in table_xinfo
+        ):
+            raise RuntimeError(
+                "migration resource_reservation refusée : valeur par défaut "
+                "ou colonne générée non prise en charge"
+            )
+
+        columns = {item[1] for item in table_info}
+        required_columns = {"lease_id", "estimated_bytes", "heavy"}
+        allowed_columns = required_columns | {"owner_id"}
+        if not required_columns.issubset(columns) or not columns.issubset(allowed_columns):
+            raise RuntimeError(
+                "migration resource_reservation refusée : schéma de colonnes non pris en charge"
+            )
+
+        expected_types = {
+            "lease_id": "TEXT",
+            "estimated_bytes": "INTEGER",
+            "heavy": "INTEGER",
+            "owner_id": "TEXT",
+        }
+        declared_types = {item[1]: item[2].upper() for item in table_info}
+        if any(declared_types[name] != expected_types[name] for name in columns):
+            raise RuntimeError(
+                "migration resource_reservation refusée : type de colonne non pris en charge"
+            )
+
+        expected_nullability = {
+            "lease_id": 1,
+            "estimated_bytes": 1,
+            "heavy": 1,
+            "owner_id": 0,
+        }
+        declared_nullability = {item[1]: item[3] for item in table_info}
+        invalid_lease_nullability = declared_nullability["lease_id"] not in {0, 1}
+        if invalid_lease_nullability or any(
+            declared_nullability[name] != expected_nullability[name]
+            for name in columns
+            if name != "lease_id"
+        ):
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "nullabilité de colonne non prise en charge"
+            )
+
+        primary_key_columns = [item[1] for item in table_info if item[5] > 0]
+        if primary_key_columns != ["lease_id"]:
+            raise RuntimeError(
+                "migration resource_reservation refusée : clé primaire non prise en charge"
+            )
+
+        indexes = conn.execute("PRAGMA index_list(resource_reservation)").fetchall()
+        non_primary_indexes = [item for item in indexes if item[3] != "pk"]
+        primary_indexes = [item for item in indexes if item[3] == "pk"]
+        for index in primary_indexes:
+            index_name = index[1].replace('"', '""')
+            index_columns = conn.execute(f'PRAGMA index_xinfo("{index_name}")').fetchall()
+            if any(item[5] == 1 and item[3] != 0 for item in index_columns):
+                raise RuntimeError(
+                    "migration resource_reservation refusée : ordre de clé primaire "
+                    "non pris en charge"
+                )
+            if any(item[5] == 1 and (item[4] or "").upper() != "BINARY" for item in index_columns):
+                raise RuntimeError(
+                    "migration resource_reservation refusée : collation de clé primaire "
+                    "non prise en charge"
+                )
+
+        custom_triggers = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type='trigger' AND tbl_name='resource_reservation'"
+        ).fetchall()
+        if non_primary_indexes or custom_triggers:
+            raise RuntimeError(
+                "migration resource_reservation refusée : index, contrainte UNIQUE "
+                "ou trigger personnalisé détecté"
+            )
+
+        if "owner_id" in columns:
+            invalid_storage = conn.execute(
+                "SELECT 1 FROM resource_reservation WHERE "
+                "typeof(lease_id) != 'text' OR lease_id = '' "
+                "OR typeof(estimated_bytes) != 'integer' OR estimated_bytes < 0 "
+                "OR typeof(heavy) != 'integer' OR heavy NOT IN (0, 1) "
+                "OR (owner_id IS NOT NULL AND "
+                "(typeof(owner_id) != 'text' OR owner_id = '')) "
+                "LIMIT 1"
+            ).fetchone()
+        else:
+            invalid_storage = conn.execute(
+                "SELECT 1 FROM resource_reservation WHERE "
+                "typeof(lease_id) != 'text' OR lease_id = '' "
+                "OR typeof(estimated_bytes) != 'integer' OR estimated_bytes < 0 "
+                "OR typeof(heavy) != 'integer' OR heavy NOT IN (0, 1) "
+                "LIMIT 1"
+            ).fetchone()
+        if invalid_storage is not None:
+            raise RuntimeError(
+                "schéma resource_reservation non pris en charge : "
+                "valeurs ou types de stockage des réservations invalides"
+            )
+
+        needs_reconstruction = legacy_check is not None or declared_nullability["lease_id"] == 0
+        if not needs_reconstruction:
+            if "owner_id" not in columns:
+                conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
             return
 
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(resource_reservation)")}
-        if "owner_id" not in columns:
-            conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
+        reservation_references: list[str] = []
+        external_tables = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "AND name != 'resource_reservation'"
+        ).fetchall()
+        for (external_table_name,) in external_tables:
+            quoted_table = '"' + external_table_name.replace('"', '""') + '"'
+            foreign_keys = conn.execute(f"PRAGMA foreign_key_list({quoted_table})").fetchall()
+            if any(
+                str(foreign_key[2]).casefold() == "resource_reservation"
+                for foreign_key in foreign_keys
+            ):
+                reservation_references.append(external_table_name)
+        if reservation_references:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "clé étrangère entrante détectée dans " + ", ".join(sorted(reservation_references))
+            )
 
-        schema_sql = str(table[0] or "")
-        compact_sql = "".join(schema_sql.lower().split())
-        if "check(estimated_bytes>0)" in compact_sql:
-            # Migration atomique : conserver toutes les réservations actives en assouplissant
-            # uniquement la contrainte qui interdisait les estimations de zéro octet.
-            conn.execute("DROP TABLE IF EXISTS resource_reservation_next")
+        external_dependencies = SQLiteResourceGovernor._external_reservation_dependencies(conn)
+        if external_dependencies:
+            raise RuntimeError(
+                "migration resource_reservation refusée : "
+                "dépendance externe détectée dans " + ", ".join(external_dependencies)
+            )
+
+        legacy_temp_table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_next'"
+        ).fetchone()
+        if legacy_temp_table is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : resource_reservation_next existe déjà"
+            )
+        temp_table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='resource_reservation_v2'"
+        ).fetchone()
+        if temp_table is not None:
+            raise RuntimeError(
+                "migration resource_reservation refusée : resource_reservation_v2 existe déjà"
+            )
+
+        if "owner_id" in columns:
             conn.execute(
                 """
-                CREATE TABLE resource_reservation_next (
-                    lease_id TEXT PRIMARY KEY,
+                CREATE TABLE resource_reservation_v2 (
+                    lease_id TEXT NOT NULL PRIMARY KEY,
                     estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
                     heavy INTEGER NOT NULL CHECK (heavy IN (0, 1)),
                     owner_id TEXT
@@ -286,12 +807,30 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 """
             )
             conn.execute(
-                "INSERT INTO resource_reservation_next "
+                "INSERT INTO resource_reservation_v2 "
                 "(lease_id, estimated_bytes, heavy, owner_id) "
-                "SELECT lease_id, estimated_bytes, heavy, owner_id FROM resource_reservation"
+                "SELECT lease_id, estimated_bytes, heavy, owner_id "
+                "FROM resource_reservation"
             )
-            conn.execute("DROP TABLE resource_reservation")
-            conn.execute("ALTER TABLE resource_reservation_next RENAME TO resource_reservation")
+        else:
+            conn.execute(
+                """
+                CREATE TABLE resource_reservation_v2 (
+                    lease_id TEXT NOT NULL PRIMARY KEY,
+                    estimated_bytes INTEGER NOT NULL CHECK (estimated_bytes >= 0),
+                    heavy INTEGER NOT NULL CHECK (heavy IN (0, 1))
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO resource_reservation_v2 "
+                "(lease_id, estimated_bytes, heavy) "
+                "SELECT lease_id, estimated_bytes, heavy FROM resource_reservation"
+            )
+        conn.execute("DROP TABLE resource_reservation")
+        conn.execute("ALTER TABLE resource_reservation_v2 RENAME TO resource_reservation")
+        if "owner_id" not in columns:
+            conn.execute("ALTER TABLE resource_reservation ADD COLUMN owner_id TEXT")
 
     def _connect(self, *, busy_timeout_s: float | None = None) -> sqlite3.Connection:
         timeout = self.sqlite_busy_timeout_s if busy_timeout_s is None else busy_timeout_s
