@@ -534,10 +534,7 @@ def test_controller_cleans_up_when_systemd_run_times_out_after_unit_creation(
         )
 
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls
-    assert any(
-        call[0] == "systemctl" and "--property=LoadState" in call
-        for call in runner.calls
-    )
+    assert any(call[0] == "systemctl" and "--property=LoadState" in call for call in runner.calls)
 
 
 def test_controller_waits_for_delayed_unit_before_timeout_cleanup(

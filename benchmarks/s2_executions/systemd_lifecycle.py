@@ -229,9 +229,7 @@ class SystemdServiceWorkerLifecycle:
             return -properties.exec_main_status
         if properties.exec_main_code == 0:
             raise SystemdCommandError("ExecMainCode=0 : aucun code de terminaison disponible")
-        raise SystemdCommandError(
-            f"ExecMainCode non pris en charge: {properties.exec_main_code}"
-        )
+        raise SystemdCommandError(f"ExecMainCode non pris en charge: {properties.exec_main_code}")
 
     @property
     def pid(self) -> int:

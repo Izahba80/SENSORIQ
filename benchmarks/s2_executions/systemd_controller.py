@@ -302,14 +302,16 @@ class SystemdWorkerController:
         control_group = values["ControlGroup"]
         if not control_group.startswith("/") or ".." in control_group.split("/"):
             raise SystemdCommandError(
-                f"ControlGroup indisponible ou invalide avant nettoyage de {unit_name}"
+                f"ControlGroup indisponible ou invalide avant "
+                f"nettoyage de {unit_name}"
             )
         control_groups = {control_group}
         if expected_control_group:
-            if (
+            invalid_control_group = (
                 not expected_control_group.startswith("/")
                 or ".." in expected_control_group.split("/")
-            ):
+            )
+            if invalid_control_group:
                 raise SystemdCommandError("ControlGroup observé au démarrage invalide")
             control_groups.add(expected_control_group)
 
