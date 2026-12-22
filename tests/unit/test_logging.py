@@ -267,7 +267,6 @@ def test_pem_private_key_blocks_are_redacted_from_multiline_messages() -> None:
     assert "startup context remains visible" in event
 
 
-
 def test_database_urls_and_exception_messages_are_redacted() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
@@ -288,7 +287,9 @@ def test_database_urls_and_exception_messages_are_redacted() -> None:
     assert "sensor_user" not in serialized
     assert "db-secret" not in serialized
     assert "exception-token" not in serialized
-    assert record["event"] == "unable to open postgresql://***@db.internal:5432/sensoriq"
+    assert record["event"] == (
+        "unable to open postgresql://***@db.internal:5432/sensoriq"
+    )
     assert record["connection_string"] == "***"
     assert record["database_url"] == "***"
     assert record["exception"] == (
