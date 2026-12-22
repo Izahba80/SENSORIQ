@@ -1319,3 +1319,45 @@ A3-132 concernait la disparition, dans le chemin A3 du prototype T-008 S2, du co
 - **Statut du finding :** A3-132 est **corrigé et validé sur PR #12**. Cela ne signifie pas que PR #12 est fusionnée ni que T-008 est accepté en production : C1-C, C9/C10 et l'intégration systemd dans le vrai `Supervisor.spawn()` restent des gates distinctes.
 - PR #14 reste brouillon et non fusionnée ; `main` inchangée.
 - CI code : https://github.com/Izahba80/SENSORIQ/actions/runs/51167313123. CI documentaire : https://github.com/Izahba80/SENSORIQ/actions/runs/51167999063.
+
+
+## 25. T-008 / PR #12 — timeout systemd, code de sortie et verrou SQLite (22 décembre 2026)
+
+Ce lot a été développé **sur la branche T-008 distincte** `fix/t008-adr007-controlled-integration`, et non dans la branche d'intégration PR #14. Cette entrée centralise son statut sans déplacer ni fusionner le code.
+
+### Registre avant / après
+
+- **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, draft/non fusionnée.
+- **SHA baseline :** `f86da12ce899086eae54648fc0c4e79018f2f630`.
+- **SHA code final validé :** `4e8aa92dd02269bca97af94fb30af8a957fd22c3`.
+- **14 commits propres au lot :** `aeb0b505531087f74d632b0732609e7367b9eee7`, `a186ac8694f0e2d78c9b9aa3d200cc077fea6fb8`, `7ea3a9c02359455b2d956c4f6e9fb9416eb73cbd`, `d969ba7fc0904e1fc41c8f4d3a02f2d1725d778a`, `2cdf9767817fe6e41362c7c865d4277cf7c59996`, `1a0ee2df7073ce238f47fef64f31b48e73bcc013`, `cfefcc82b559a06f2f4685bba9f98e8bf7c665f4`, `91b85ea127af0c2536de4a0ff7552f6285f6043d`, `839d36e463a244a124cab027b32ad704f711f8e5`, `77b2d375f292f90b1c42e61bb0aa21fbcaec3cd2`, `f02c71e0b3ac3d3e5fed0df313910b3db369379a`, `a7b42efdd389fabeb9ea4c17bd1f7745c29b2336`, `88b0df442ea5ad86fb2b1f2ca9aa9e5b458b601b`, `4e8aa92dd02269bca97af94fb30af8a957fd22c3`.
+- **Fichiers :** modules lifecycle, controller, properties, resource governor, et quatre fichiers de tests T-008 concernés.
+
+### Corrections confirmées
+
+- **Timeout de `systemd-run` — P2 :** `TimeoutExpired` n'abandonne plus une unité qui pourrait être créée malgré l'expiration du client. Le contrôleur attend l'apparition de l'unité, récupère son ControlGroup, ordonne l'arrêt, attend un état terminal et vérifie le cgroup vide. Un délai global borne le nettoyage ; tout échec est explicite.
+- **`ExecMainCode` — P2 :** le code de terminaison systemd est parsé. `CLD_EXITED` est retourné comme code positif ; `CLD_KILLED` et `CLD_DUMPED` deviennent des codes négatifs de type Popen. Valeur inconnue/incohérente = échec fermé.
+- **Fermeture Popen/Job Object — P3 :** fermeture idempotente après destruction du containment, sans modification du backend Windows.
+- **Initialisation SQLite concurrente :** retry borné des erreurs de verrou à `BEGIN IMMEDIATE`, au plus cinq secondes ; la voie d'acquisition du gouverneur n'est pas ralentie.
+
+### Tests et validation
+
+- Timeouts : expiration ambiguë, unité apparaissant en retard, unité jamais apparue, échec de stop, deadline commune.
+- Exit code : retour normal, signal, core dump, metadata absente/inconnue/incohérente.
+- Cycle de vie : fermeture Popen/containment idempotente.
+- Concurrence : `test_concurrent_initialization_adds_owner_id_once` passe sur Windows et Ubuntu.
+- **CI run `51176665829`**, SHA `4e8aa92dd02269bca97af94fb30af8a957fd22c3` : **success 4/4 jobs**.
+  - Windows : général 54 pass / 2 skip ; T-008 S2 347 pass / 32 skip.
+  - Ubuntu : général 54 pass / 2 skip ; T-008 S2 375 pass / 4 skip.
+  - PostgreSQL : 11 pass / 1 skip / 3 deselected.
+  - Diagnostic Linux parent-death : success.
+  - Ruff Format/Check, typage et npm audit réussis ; 0 vulnérabilité npm sur les deux OS.
+- Lien CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51176665829.
+
+### Anomalies restantes et statut
+
+- Les trois constats de ce lot sont corrigés/validés sur PR #12, SHA code `4e8aa92...`.
+- **C1-C reste ouvert** : le contrôleur autonome n'est toujours pas utilisé par le véritable `Supervisor.spawn()`. Le contrat d'identité durable et de propriété systemd par génération doit être établi avant raccordement.
+- **C9/C10 restent ouverts** : l'exécution CI/probes ne prouve pas encore que la mort indépendante du vrai superviseur supprime l'unité systemd et tous ses descendants.
+- PR #12 reste draft/non fusionnée. PR #14 reste draft/non fusionnée. `main` inchangée.
+- Ce lot n'est pas une acceptation production T-008/ADR-007.
