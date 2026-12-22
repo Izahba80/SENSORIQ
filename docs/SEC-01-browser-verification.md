@@ -11,7 +11,7 @@ La branche d'intégration déclare Playwright dans `web/package.json`, verrouill
 - `web/e2e/session-expiry.spec.ts` : expiration idle/absolue et réponses tardives ;
 - `web/e2e/accessibility.spec.ts` : contrôles d'accessibilité du parcours navigateur.
 
-La CI de la branche d'intégration doit encore confirmer ces tests sur l'arbre réconcilié. Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels, mais ne doit plus être présenté comme l'unique couverture.
+La CI de la branche d'intégration a confirmé ces tests sur le SHA `692ce38326772c6f39bc0f4e39f71fdc73f2f12c` (run `51150953380`, quatre jobs réussis). Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels, mais ne doit plus être présenté comme l'unique couverture. Cette validation automatisée ne clôt pas à elle seule SEC-01 : la vérification manuelle multi-navigateurs reste à consigner.
 
 ## Préparation isolée
 

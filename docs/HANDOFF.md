@@ -16,10 +16,11 @@
   CI run `51145007326` réussie sur Ubuntu, Windows et PostgreSQL. Fusionnée dans `main`
   le 22 décembre 2026, méthode merge, commit `aa8cb656de514a53840af409def3ee1173b134bf`.
   PR : https://github.com/Izahba80/SENSORIQ/pull/13.
-- **Prochaine étape de stabilisation** : réconcilier PR #2 (`chore/postgresql-test-environment`)
-  et PR #3 (`chore/stabilization-pass`) en préservant à la fois la validation de configuration
-  Docker Compose de PR #2 et les contrôles/tests ajoutés par PR #3. Ne pas fusionner aveuglément :
-  les deux branches modifient `.github/workflows/ci.yml`.
+- **Stabilisation PR #2 + PR #3** : réconciliation effectuée sur la branche isolée
+  `integration/pr2-pr3-stabilization` (PR #14). La configuration Compose de PR #2 et les
+  contrôles/tests de PR #3 sont réunis dans un commit unique fondé sur `main`. La CI finale
+  est verte sur le SHA documenté ci-dessous ; la revue fonctionnelle et les findings ouverts
+  restent à traiter avant toute décision de fusion.
 - **T-008** : audit transversal terminé en lecture seule ; corrections à engager par lots contrôlés
   après la réconciliation PR #2/#3. PR #12 reste un spike d'architecture non accepté pour la
   production. Les limites d'intégration systemd dans `Supervisor.spawn()`, l'identité durable du
@@ -66,5 +67,15 @@
 - **Conclusion** : la CI de la réconciliation PR #2 + PR #3 est verte sur ce SHA.
   Cela valide les jobs automatisés exécutés par ce workflow, mais ne remplace ni la revue
   finale du diff ni les validations runtime systemd de T-008.
+- **Réécriture contrôlée de l'historique** : l'ancien head multi-parent a été remplacé par
+  un commit à parent unique depuis `main`. Ancien head : `3c0e8364e659902f732e7fbaa5d4e930ae9c173b`.
+  Nouveau commit : `692ce38326772c6f39bc0f4e39f71fdc73f2f12c`, parent unique
+  `339f0598287432ad65ba05babea389a684a764b3`. L'arbre de fichiers est inchangé ; le diff
+  reste de 61 fichiers et la branche est en avance d'un commit sur `main`.
+- **Validation CI finale après réécriture** : SHA `692ce38326772c6f39bc0f4e39f71fdc73f2f12c`.
+  Run `51150953380` : **completed / success**, avec les quatre jobs réussis
+  (Windows, Ubuntu, Browser E2E Chromium, PostgreSQL integration).
+  Détail : https://github.com/Izahba80/SENSORIQ/actions/runs/51150953380.
 - **Statut** : CI validée ; PR #14 toujours en brouillon/non fusionnée ; `main` inchangée.
-  Ne pas fusionner sans autorisation explicite du propriétaire.
+  La revue finale doit encore confirmer les corrections documentaires et traiter les findings
+  ouverts avant toute décision de fusion. Ne pas fusionner sans autorisation explicite du propriétaire.
