@@ -117,6 +117,7 @@ def test_server_returns_sanitized_command_errors(tmp_path: Path) -> None:
     runtime_root = _private_runtime_root(tmp_path / "runtime")
     server = UnixSupervisorRpcServer(GENERATION_ID, runtime_dir=runtime_root, timeout=2)
     try:
+
         def fail(_request, _peer):
             raise SupervisorRpcCommandError(
                 "worker.not_found",
