@@ -20,6 +20,10 @@ import uuid
 
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.supervisor_identity import (
+    supervisor_unit_name,
+    worker_unit_name,
+)
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
@@ -118,9 +122,11 @@ def main() -> int:
         return emit(report, 2)
 
     report["status"] = "FAILED"
-    suffix = f"{os.getpid()}-{uuid.uuid4().hex[:10]}"
-    supervisor_unit = f"sensoriq-readiness-supervisor-{suffix}.service"
-    worker_unit = f"sensoriq-readiness-worker-{suffix}.service"
+    generation_id = uuid.uuid4().hex
+    worker_uuid = uuid.uuid4().hex
+    supervisor_unit = supervisor_unit_name(generation_id)
+    worker_unit = worker_unit_name(generation_id, worker_uuid)
+    suffix = generation_id[:10]
     root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-readiness-probe-"))
     supervisor_script = root / "supervisor.py"
     supervisor_marker = root / "supervisor.pid"
@@ -160,6 +166,8 @@ def main() -> int:
 
             payload = encode_message(
                 ReadinessMessage(
+                    generation_id=config["generation_id"],
+                    worker_uuid=config["worker_uuid"],
                     instance_id=config["instance_id"],
                     token=config["token"],
                     worker_pid=__import__("os").getpid(),
@@ -222,6 +230,8 @@ def main() -> int:
                 json.dumps(
                     {
                         "project_root": str(pathlib.Path.cwd()),
+                        "generation_id": generation_id,
+                        "worker_uuid": worker_uuid,
                         "instance_id": instance_id,
                         "token": token,
                         "worker_unit": worker_unit,
@@ -238,6 +248,8 @@ def main() -> int:
                 command=(sys.executable, str(worker_script), str(worker_config)),
                 memory_max_bytes=MEMORY_LIMIT_BYTES,
                 readiness_server=readiness_server,
+                generation_id=generation_id,
+                worker_uuid=worker_uuid,
                 expected_instance_id=instance_id,
                 expected_token=token,
             )

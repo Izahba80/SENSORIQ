@@ -21,6 +21,10 @@ import uuid
 
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.supervisor_identity import (
+    supervisor_unit_name,
+    worker_unit_name,
+)
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
@@ -131,10 +135,12 @@ def main() -> int:
         return emit(report, 2)
 
     report["status"] = "FAILED"
-    token = f"{os.getpid()}-{uuid.uuid4().hex[:10]}"
-    supervisor_unit = f"sensoriq-controller-supervisor-{token}.service"
-    worker_a_unit = f"sensoriq-controller-worker-a-{token}.service"
-    worker_b_unit = f"sensoriq-controller-worker-b-{token}.service"
+    generation_id = uuid.uuid4().hex
+    worker_a_uuid = uuid.uuid4().hex
+    worker_b_uuid = uuid.uuid4().hex
+    supervisor_unit = supervisor_unit_name(generation_id)
+    worker_a_unit = worker_unit_name(generation_id, worker_a_uuid)
+    worker_b_unit = worker_unit_name(generation_id, worker_b_uuid)
     root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-controller-probe-"))
     supervisor_file = root / "supervisor.py"
     worker_file = root / "worker.py"
@@ -183,6 +189,8 @@ def main() -> int:
             )
             payload = encode_message(
                 ReadinessMessage(
+                    generation_id=config["generation_id"],
+                    worker_uuid=config["worker_uuid"],
                     instance_id=config["instance_id"],
                     token=config["token"],
                     worker_pid=os.getpid(),
@@ -250,6 +258,7 @@ def main() -> int:
             config_path: pathlib.Path,
             marker_path: pathlib.Path,
         ):
+            worker_uuid = worker_a_uuid if unit_name == worker_a_unit else worker_b_uuid
             instance_id = f"attempt-{unit_name}-{uuid.uuid4().hex}"
             readiness_token = uuid.uuid4().hex
             with UnixReadinessServer(timeout=10) as readiness_server:
@@ -257,6 +266,8 @@ def main() -> int:
                     json.dumps(
                         {
                             "project_root": str(pathlib.Path.cwd()),
+                            "generation_id": generation_id,
+                            "worker_uuid": worker_uuid,
                             "instance_id": instance_id,
                             "token": readiness_token,
                             "worker_unit": unit_name,
@@ -272,6 +283,8 @@ def main() -> int:
                     command=(sys.executable, str(worker_file), str(config_path)),
                     memory_max_bytes=MEMORY_LIMIT_BYTES,
                     readiness_server=readiness_server,
+                    generation_id=generation_id,
+                    worker_uuid=worker_uuid,
                     expected_instance_id=instance_id,
                     expected_token=readiness_token,
                 )

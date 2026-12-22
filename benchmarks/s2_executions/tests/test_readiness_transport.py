@@ -11,8 +11,12 @@ from pathlib import Path
 
 import pytest
 from benchmarks.s2_executions import readiness, readiness_transport
+from benchmarks.s2_executions.supervisor_identity import worker_unit_name
 
 _SAMPLE_CREDENTIAL = "test-token-value"
+_GENERATION_ID = "a" * 32
+_WORKER_UUID = "b" * 32
+_WORKER_UNIT = worker_unit_name(_GENERATION_ID, _WORKER_UUID)
 
 
 pytestmark = pytest.mark.skipif(
@@ -24,10 +28,12 @@ pytestmark = pytest.mark.skipif(
 def _payload(worker_pid: int | None = None) -> bytes:
     return readiness.encode_message(
         readiness.ReadinessMessage(
+            generation_id=_GENERATION_ID,
+            worker_uuid=_WORKER_UUID,
             instance_id="attempt-123",
             token=_SAMPLE_CREDENTIAL,
             worker_pid=worker_pid if worker_pid is not None else os.getpid(),
-            worker_unit="sensoriq-123.service",
+            worker_unit=_WORKER_UNIT,
         )
     )
 
@@ -36,9 +42,11 @@ def _decode_from_frame(frame: readiness_transport.ReadinessFrame) -> readiness.R
     return readiness.decode_message_from_peer(
         frame.payload,
         peer_pid=frame.peer.pid,
+        expected_generation_id=_GENERATION_ID,
+        expected_worker_uuid=_WORKER_UUID,
         expected_instance_id="attempt-123",
         expected_token=_SAMPLE_CREDENTIAL,
-        expected_worker_unit="sensoriq-123.service",
+        expected_worker_unit=_WORKER_UNIT,
     )
 
 
@@ -213,9 +221,11 @@ def test_protocol_rejects_claimed_pid_different_from_kernel_peer() -> None:
         readiness.decode_message_from_peer(
             payload,
             peer_pid=os.getpid(),
+            expected_generation_id=_GENERATION_ID,
+            expected_worker_uuid=_WORKER_UUID,
             expected_instance_id="attempt-123",
             expected_token=_SAMPLE_CREDENTIAL,
-            expected_worker_unit="sensoriq-123.service",
+            expected_worker_unit=_WORKER_UNIT,
         )
 
 
@@ -224,9 +234,11 @@ def test_protocol_rejects_invalid_peer_pid() -> None:
         readiness.decode_message_from_peer(
             _payload(),
             peer_pid=True,
+            expected_generation_id=_GENERATION_ID,
+            expected_worker_uuid=_WORKER_UUID,
             expected_instance_id="attempt-123",
             expected_token=_SAMPLE_CREDENTIAL,
-            expected_worker_unit="sensoriq-123.service",
+            expected_worker_unit=_WORKER_UNIT,
         )
 
 

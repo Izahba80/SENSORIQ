@@ -1,4 +1,4 @@
-"""Bridge between kernel-authenticated readiness frames and systemd cgroup ownership."""
+"""Bridge between generation-bound readiness frames and systemd cgroup ownership."""
 
 from __future__ import annotations
 
@@ -28,18 +28,22 @@ class SystemdReadinessLifecycle(Protocol):
 def authenticate_systemd_readiness(
     frame: ReadinessFrame,
     *,
+    expected_generation_id: str,
+    expected_worker_uuid: str,
     expected_instance_id: str,
     expected_token: str,
     expected_worker_unit: str,
     lifecycle: SystemdReadinessLifecycle,
 ) -> ReadinessMessage:
-    """Require token, kernel PID, systemd MainPID, unit and cgroup to agree.
+    """Require generation, worker UUID, token, kernel PID, unit and cgroup to agree.
 
     This is an explicit adapter; the production Supervisor does not call it yet.
     """
     message = decode_message_from_peer(
         frame.payload,
         peer_pid=frame.peer.pid,
+        expected_generation_id=expected_generation_id,
+        expected_worker_uuid=expected_worker_uuid,
         expected_instance_id=expected_instance_id,
         expected_token=expected_token,
         expected_worker_unit=expected_worker_unit,

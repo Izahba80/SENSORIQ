@@ -15,6 +15,10 @@ from pathlib import Path
 from typing import Protocol
 
 from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_readiness
+from benchmarks.s2_executions.supervisor_identity import (
+    supervisor_unit_name,
+    worker_unit_name,
+)
 from benchmarks.s2_executions.readiness_transport import ReadinessFrame
 from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
@@ -350,12 +354,23 @@ class SystemdWorkerController:
         command: Sequence[str],
         memory_max_bytes: int,
         readiness_server: ReadinessReceiver,
+        generation_id: str,
+        worker_uuid: str,
         expected_instance_id: str,
         expected_token: str,
     ) -> SystemdServiceWorkerLifecycle:
         """Start a worker and return a handle only after authenticated readiness."""
         self._validate_unit_name(unit_name)
         self._validate_unit_name(supervisor_unit)
+        try:
+            canonical_supervisor_unit = supervisor_unit_name(generation_id)
+            canonical_worker_unit = worker_unit_name(generation_id, worker_uuid)
+        except ValueError as error:
+            raise ValueError(f"identité de génération/worker invalide: {error}") from error
+        if supervisor_unit != canonical_supervisor_unit:
+            raise ValueError("l'unité superviseur ne correspond pas à generation_id")
+        if unit_name != canonical_worker_unit:
+            raise ValueError("l'unité worker ne correspond pas à generation_id et worker_uuid")
         if unit_name == supervisor_unit:
             raise ValueError("l'unité worker et l'unité superviseur doivent être distinctes")
         if memory_max_bytes <= 0:
@@ -444,6 +459,8 @@ class SystemdWorkerController:
                     frame = readiness_server.receive(timeout=remaining)
                     message = authenticate_systemd_readiness(
                         frame,
+                        expected_generation_id=generation_id,
+                        expected_worker_uuid=worker_uuid,
                         expected_instance_id=expected_instance_id,
                         expected_token=expected_token,
                         expected_worker_unit=unit_name,

@@ -14,11 +14,17 @@ from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
 from benchmarks.s2_executions.readiness_transport import PeerCredentials, ReadinessFrame
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 from benchmarks.s2_executions.systemd_lifecycle import SystemdCommandError
+from benchmarks.s2_executions.supervisor_identity import (
+    supervisor_unit_name,
+    worker_unit_name,
+)
 
-SUPERVISOR = "sensoriq-supervisor-g1.service"
-WORKER = "sensoriq-worker-g1-a1.service"
-SUPERVISOR_CGROUP = "/user.slice/sensoriq-supervisor-g1.service"
-WORKER_CGROUP = "/user.slice/sensoriq-worker-g1-a1.service"
+GENERATION_ID = "a" * 32
+WORKER_UUID = "b" * 32
+SUPERVISOR = supervisor_unit_name(GENERATION_ID)
+WORKER = worker_unit_name(GENERATION_ID, WORKER_UUID)
+SUPERVISOR_CGROUP = f"/user.slice/{SUPERVISOR}"
+WORKER_CGROUP = f"/user.slice/{WORKER}"
 MAIN_PID = 4321
 MEMORY_LIMIT = 64 * 1024 * 1024
 READINESS_INSTANCE = "attempt-controller-1"
@@ -77,13 +83,17 @@ def readiness_frame(
     peer_pid: int = MAIN_PID,
     message_pid: int = MAIN_PID,
     token: str = READINESS_TOKEN,
+    generation_id: str = GENERATION_ID,
+    worker_uuid: str = WORKER_UUID,
 ) -> ReadinessFrame:
     payload = encode_message(
         ReadinessMessage(
+            generation_id=generation_id,
+            worker_uuid=worker_uuid,
             instance_id=READINESS_INSTANCE,
             token=token,
             worker_pid=message_pid,
-            worker_unit=WORKER,
+            worker_unit=worker_unit_name(generation_id, worker_uuid),
         )
     )
     return ReadinessFrame(
@@ -106,6 +116,8 @@ class FakeReadinessServer:
 
 class ReadinessKwargs(TypedDict):
     readiness_server: FakeReadinessServer
+    generation_id: str
+    worker_uuid: str
     expected_instance_id: str
     expected_token: str
 
@@ -115,6 +127,8 @@ def readiness_kwargs(
 ) -> ReadinessKwargs:
     return {
         "readiness_server": server or FakeReadinessServer(),
+        "generation_id": GENERATION_ID,
+        "worker_uuid": WORKER_UUID,
         "expected_instance_id": READINESS_INSTANCE,
         "expected_token": READINESS_TOKEN,
     }
@@ -437,6 +451,8 @@ def test_controller_authenticates_readiness_before_returning_handle(
         command=("python", "-m", "benchmarks.s2_executions.worker"),
         memory_max_bytes=MEMORY_LIMIT,
         readiness_server=readiness_server,
+        generation_id=GENERATION_ID,
+        worker_uuid=WORKER_UUID,
         expected_instance_id=READINESS_INSTANCE,
         expected_token=READINESS_TOKEN,
     )
@@ -464,6 +480,8 @@ def test_controller_rejects_invalid_readiness_and_stops_unpublished_worker(
             command=("python", "-m", "benchmarks.s2_executions.worker"),
             memory_max_bytes=MEMORY_LIMIT,
             readiness_server=readiness_server,
+            generation_id=GENERATION_ID,
+            worker_uuid=WORKER_UUID,
             expected_instance_id=READINESS_INSTANCE,
             expected_token=READINESS_TOKEN,
         )
@@ -495,12 +513,60 @@ def test_controller_rejects_readiness_peer_or_declared_pid_mismatch(
             command=("python", "-m", "benchmarks.s2_executions.worker"),
             memory_max_bytes=MEMORY_LIMIT,
             readiness_server=readiness_server,
+            generation_id=GENERATION_ID,
+            worker_uuid=WORKER_UUID,
             expected_instance_id=READINESS_INSTANCE,
             expected_token=READINESS_TOKEN,
         )
 
     assert readiness_server.receive_calls == 1
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_rejects_readiness_from_another_generation_and_cleans_up(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+    foreign_frame = readiness_frame(generation_id="c" * 32, worker_uuid="d" * 32)
+
+    with pytest.raises(SystemdCommandError, match="génération readiness inattendue"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            readiness_server=FakeReadinessServer(foreign_frame),
+            generation_id=GENERATION_ID,
+            worker_uuid=WORKER_UUID,
+            expected_instance_id=READINESS_INSTANCE,
+            expected_token=READINESS_TOKEN,
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+def test_controller_rejects_supervisor_unit_not_bound_to_generation_before_system_calls(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner()
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(ValueError, match="unité superviseur ne correspond pas"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit="sensoriq-supervisor-other.service",
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            readiness_server=FakeReadinessServer(),
+            generation_id=GENERATION_ID,
+            worker_uuid=WORKER_UUID,
+            expected_instance_id=READINESS_INSTANCE,
+            expected_token=READINESS_TOKEN,
+        )
+
+    assert runner.calls == []
 
 
 def test_controller_rejects_empty_readiness_expectation_before_start(
@@ -516,6 +582,8 @@ def test_controller_rejects_empty_readiness_expectation_before_start(
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
             readiness_server=FakeReadinessServer(),
+            generation_id=GENERATION_ID,
+            worker_uuid=WORKER_UUID,
             expected_instance_id="",
             expected_token=READINESS_TOKEN,
         )
