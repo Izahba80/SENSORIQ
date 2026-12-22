@@ -1134,3 +1134,42 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Incohérence DOC-07 corrigée dans la fiche de la PR #1, commit `b3de79d44c003d3a294366f9db6edd2d69a487b7` : le tableau §2 parle désormais de **budget mémoire global applicatif** (60 % de la mémoire disponible), cohérent avec le protocole §4.3. La limite OS par worker reste un mécanisme distinct (§3.5 et §4.4).
 - La PR #1 reste ouverte/en brouillon/non fusionnée. Le commit documentaire T-008 n'a pas de run CI associé dans les résultats GitHub consultés ; ne pas lui attribuer la validation CI #376, qui porte exclusivement sur le HEAD de la PR #3.
 - DOC-05 est résolu par le choix de la référence canonique ; DOC-07 est corrigé dans le texte, sous réserve de validation/relecture du protocole avant le spike. Aucun prototype de production n'est autorisé par cette fiche.
+
+
+## 20. PR #14 — lot de corrections A3 / TEST-01 (22 décembre 2026)
+
+### Registre de correction — état avant / après
+
+- **Branche / rôle :** `integration/pr2-pr3-stabilization`, branche temporaire d'intégration PR #2 + PR #3.
+- **PR :** #14, base `main` ; SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
+- **SHA audité avant correction :** `8d143a0a9252c96c2bb031ac338d1068f3ad63b3`.
+- **SHA après correction :** `bcd6e5fe14b312895f057db8cb3dd8d7b95c9686`.
+- **Commits propres à ce lot :** `69fa10392b6bd22ad09ae5e55db1a1866b2f83f5` et `bcd6e5fe14b312895f057db8cb3dd8d7b95c9686`. Aucun commit commun ou cherry-pick d'une autre branche dans ce lot.
+- **Fichiers modifiés :** `pyproject.toml`, `src/sensoriq/application/metadata_store.py`, `src/sensoriq/adapters/metadata_store.py`, `src/sensoriq/api/dependencies.py`, `src/sensoriq/api/workspaces.py`, `src/sensoriq/application/workspaces.py`, `tests/integration/test_api.py`, `tests/integration/test_metadata_store.py`, `tests/security/test_api_identity.py`.
+
+### Findings confirmés avant correction
+
+- **A3-112 — P2, confirmé :** `get_current_owner_id()` validait la session locale et l'UUID du propriétaire, mais ne consultait pas l'état persistant de `app_user`. Les états `disabled` et `locked` n'empêchaient donc pas l'accès API avec une session déjà émise.
+- **A3-101 — P2, confirmé :** la route, le cas d'usage et le port de stockage autorisaient `limit=None`. Sans paramètre, l'adaptateur SQL omettait `LIMIT` et pouvait renvoyer toute la liste.
+- **TEST-01 — P2, confirmé comme absence de garde CI :** la couverture était mesurée mais aucun seuil minimal n'était imposé. La mesure de référence immédiatement avant ce lot était de 98 % sur le run `51151898204` (115 tests réussis, 4 ignorés dans le job Ubuntu).
+
+### Corrections appliquées
+
+- **A3-112 :** ajout de `MetadataStore.get_user_by_id()` et de son implémentation SQLAlchemy. Après authentification de la session, l'API exige un propriétaire présent et à l'état `active`. Un propriétaire absent, désactivé ou verrouillé reçoit une réponse 403 `auth.identity_inactive` ; la session concernée est révoquée immédiatement. La réponse 403 est déclarée dans OpenAPI.
+- **A3-101 :** taille de page par défaut centralisée à 50 dans le port, l'adaptateur et le cas d'usage. La route accepte explicitement de 1 à 100 éléments et conserve le paramètre `offset`. Le stockage applique désormais toujours `LIMIT`.
+- **TEST-01 :** ajout de `--cov-fail-under=95` aux options pytest. Le seuil conserve une marge par rapport aux 98 % observés avant correction ; il ne remplace pas l'analyse des branches et des scénarios critiques.
+- **Dépendances :** aucune nouvelle dépendance externe ; `pytest-cov` était déjà présent dans le groupe de développement verrouillé.
+
+### Tests et preuves CI
+
+- Tests ajoutés/étendus : recherche utilisateur par UUID et utilisateur absent ; refus des propriétaires `disabled` et `locked` ; révocation de la session après refus ; pagination par défaut limitée à 50 sur un jeu de 51 espaces ; requête explicite à 100 éléments.
+- **CI run `51155507440`**, SHA `bcd6e5fe14b312895f057db8cb3dd8d7b95c9686` : **completed / success, 4/4 jobs** — Windows, Ubuntu, Browser E2E Chromium, PostgreSQL Integration.
+- Ubuntu et Windows : **118 passed, 4 skipped**, couverture **97,98 %** ; le seuil de 95 % est effectivement appliqué et atteint. Les quatre tests ignorés dans ces jobs dépendent de l'URL PostgreSQL et sont exécutés dans le job PostgreSQL dédié.
+- Lien CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51155507440.
+
+### Anomalies, conflits et statut
+
+- **A3-112, A3-101 et TEST-01 : corrigés et validés par CI** sur le SHA post-correction indiqué.
+- Aucun doublon détecté dans ce lot ; aucun conflit de fusion signalé. La PR #14 est fusionnable, mais reste en brouillon et non fusionnée.
+- `main` est inchangée. Ce lot ne clôt pas les autres findings A3-119/120, A3-121/122, A3-125, A3-126 et A3-127, ni les risques T-008 déjà enregistrés.
+- **État de production :** cette validation CI ne vaut pas acceptation de production de T-008 et ne remplace pas les validations runtime systemd.

@@ -18,9 +18,9 @@
   PR : https://github.com/Izahba80/SENSORIQ/pull/13.
 - **Stabilisation PR #2 + PR #3** : réconciliation effectuée sur la branche isolée
   `integration/pr2-pr3-stabilization` (PR #14). La configuration Compose de PR #2 et les
-  contrôles/tests de PR #3 sont réunis dans un commit unique fondé sur `main`. La CI finale
-  est verte sur le SHA documenté ci-dessous ; la revue fonctionnelle et les findings ouverts
-  restent à traiter avant toute décision de fusion.
+  contrôles/tests de PR #3 sont réunis depuis `main`. Le lot A3-112 / A3-101 / TEST-01 est
+  corrigé et validé par CI sur le HEAD `bcd6e5fe14b312895f057db8cb3dd8d7b95c9686`.
+  PR #14 reste en brouillon/non fusionnée ; les autres findings consignés restent à traiter.
 - **T-008** : audit transversal terminé en lecture seule ; corrections à engager par lots contrôlés
   après la réconciliation PR #2/#3. PR #12 reste un spike d'architecture non accepté pour la
   production. Les limites d'intégration systemd dans `Supervisor.spawn()`, l'identité durable du
@@ -79,3 +79,16 @@
 - **Statut** : CI validée ; PR #14 toujours en brouillon/non fusionnée ; `main` inchangée.
   La revue finale doit encore confirmer les corrections documentaires et traiter les findings
   ouverts avant toute décision de fusion. Ne pas fusionner sans autorisation explicite du propriétaire.
+
+
+## Corrections PR #14 — A3-112, A3-101 et TEST-01
+
+- Baseline auditée avant correction : `8d143a0a9252c96c2bb031ac338d1068f3ad63b3`.
+- HEAD post-correction : `bcd6e5fe14b312895f057db8cb3dd8d7b95c9686`.
+- Commits : `69fa10392b6bd22ad09ae5e55db1a1866b2f83f5` (état utilisateur, pagination et seuil de couverture) ; `bcd6e5fe14b312895f057db8cb3dd8d7b95c9686` (révocation immédiate des sessions inactives).
+- A3-112 : seul un utilisateur persistant à l'état `active` peut continuer à utiliser sa session. Les états `disabled` et `locked` provoquent 403 et révocation.
+- A3-101 : la liste est limitée à 50 éléments par défaut ; le maximum explicite reste 100.
+- TEST-01 : seuil pytest-cov `--cov-fail-under=95`.
+- CI run `51155507440` : **4/4 jobs réussis** (Windows, Ubuntu, Browser E2E Chromium, PostgreSQL). Windows et Ubuntu : 118 tests réussis, 4 ignorés, couverture 97,98 %.
+- Détail : `docs/QUALITY_REVIEW.md`, section 20. PR #14 reste ouverte, brouillon et non fusionnée ; `main` n'a pas été modifiée.
+- Lien : https://github.com/Izahba80/SENSORIQ/actions/runs/51155507440.
