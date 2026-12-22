@@ -306,8 +306,7 @@ class SystemdWorkerController:
             )
         control_groups = {control_group}
         if expected_control_group and (
-            not expected_control_group.startswith("/")
-            or ".." in expected_control_group.split("/")
+            not expected_control_group.startswith("/") or ".." in expected_control_group.split("/")
         ):
             raise SystemdCommandError("ControlGroup observé au démarrage invalide")
         if expected_control_group:
