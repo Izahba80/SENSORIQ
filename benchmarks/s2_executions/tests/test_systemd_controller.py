@@ -559,11 +559,7 @@ def test_controller_waits_for_delayed_unit_before_timeout_cleanup(
     load_state_checks = [
         call
         for call in runner.calls
-        if (
-            call[0] == "systemctl"
-            and call[2] == "show"
-            and "--property=LoadState" in call
-        )
+        if call[0] == "systemctl" and call[2] == "show" and "--property=LoadState" in call
     ]
     assert len(load_state_checks) == 2
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls
