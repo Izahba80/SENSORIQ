@@ -329,10 +329,11 @@ class SystemdWorkerController:
                 ("LoadState", "ActiveState"),
                 timeout=remaining,
             )
-            if (
+            unit_is_terminal = (
                 terminal["LoadState"] == "loaded"
                 and terminal["ActiveState"] in {"inactive", "failed"}
-            ):
+            )
+            if unit_is_terminal:
                 for path in control_groups:
                     self._verify_cgroup_empty(path)
                 return
