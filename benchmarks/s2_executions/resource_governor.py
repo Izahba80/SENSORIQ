@@ -430,9 +430,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
             "SELECT COUNT(*) FROM resource_governor_config WHERE singleton = 1"
         ).fetchone()[0]
         if duplicate_singletons > 1:
-            raise RuntimeError(
-                "configuration du gouverneur invalide : plusieurs lignes singleton"
-            )
+            raise RuntimeError("configuration du gouverneur invalide : plusieurs lignes singleton")
 
         config_columns = conn.execute(
             "PRAGMA table_xinfo(resource_governor_config)"
