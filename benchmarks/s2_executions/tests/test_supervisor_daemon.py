@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import pytest
 from benchmarks.s2_executions import supervisor_daemon
@@ -39,7 +39,7 @@ def _identity(
 
 
 class FakeSupervisor:
-    instances: list[FakeSupervisor] = []
+    instances: ClassVar[list[FakeSupervisor]] = []
 
     def __init__(self, _db: Path, _workdir: Path, **_kwargs: Any) -> None:
         self.monitor_started = False
@@ -54,7 +54,7 @@ class FakeSupervisor:
 
 
 class FakeRpcServer:
-    instances: list[FakeRpcServer] = []
+    instances: ClassVar[list[FakeRpcServer]] = []
 
     def __init__(
         self,
@@ -72,7 +72,7 @@ class FakeRpcServer:
 
     @property
     def socket_path(self) -> Path:
-        return Path("/tmp") / "fake-supervisor-control.sock"
+        return Path("fake-supervisor-control.sock")
 
     def serve_once(self, handler: Any, *, timeout: float | None = None) -> None:
         self.calls += 1
