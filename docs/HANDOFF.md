@@ -120,3 +120,15 @@
 - CI run `51161254909` : **4/4 jobs réussis** ; Windows/Ubuntu 118 tests réussis, 4 ignorés, couverture 97,98 % ; npm audit 0 vulnérabilité.
 - PR #14 : brouillon, fusionnable, non fusionnée ; `main` inchangée.
 - Détail : `docs/QUALITY_REVIEW.md`, section 22.
+
+
+## Lot backend — redaction des secrets (A3-83)
+
+- Baseline avant correction sur la branche d'intégration : `38817cfffe7cc7037e25817649bd29c9176ed8f3`.
+- SHA validé : `165c1a5bf77624febd1a7aa4a778ec86334faecb`.
+- A3-83 corrigé : masquage des identifiants dans les URL de connexion, des champs `connection_string` / `database_url` et des secrets dans les messages d'exception.
+- Nouveau test unitaire couvre URL PostgreSQL, champs sensibles et exception.
+- CI run `51163636440` : **4/4 jobs réussis** ; 119 tests passés, 4 ignorés, couverture 97,99 %.
+- A3-132 reste ouvert ; comparer les protections de migration SQLite de l'A2/PR11 avec le chemin A3 avant correction.
+- PR #14 reste en brouillon et non fusionnée ; `main` inchangée.
+- Détail : `docs/QUALITY_REVIEW.md`, section 23.

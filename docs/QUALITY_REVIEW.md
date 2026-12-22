@@ -1263,3 +1263,43 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun conflit de fusion signalé. PR #14 fusionnable, toujours en brouillon et non fusionnée ; `main` inchangée.
 - Les findings A3-112, A3-101, TEST-01, A3-119, A3-120, A3-121, A3-122 et A3-125 sont également corrigés et consignés dans les sections précédentes.
 - Ce lot ne clôt pas les risques T-008 d'intégration systemd/runtime ni les autres findings du registre global.
+
+
+## 23. PR #14 — redaction des URL de connexion et des exceptions (A3-83, 22 décembre 2026)
+
+### Registre de correction — état avant / après
+
+- **Branche / rôle :** `integration/pr2-pr3-stabilization`, intégration des PR #2 et #3.
+- **PR :** #14, base `main` ; SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
+- **SHA de l'audit initial du finding :** `781f36fd60439920b5c4e93876a53454e7e11a6c`.
+- **SHA de baseline de cette branche avant correction :** `38817cfffe7cc7037e25817649bd29c9176ed8f3`.
+- **SHA post-correction validé par CI :** `165c1a5bf77624febd1a7aa4a778ec86334faecb`.
+- **Commits du lot :** `bde1009dc66938fe11d5b0a32262e3b928cecf6d` (correction fonctionnelle et test) ; `f4b5026140313f45fb421789cd1ef528597fbe0f`, `99648ac54117bf01b33b09b6e502afb4c1624643`, `165c1a5bf77624febd1a7aa4a778ec86334faecb` (ajustements de formatage Ruff révélés par CI).
+- **Fichiers modifiés :** `src/sensoriq/adapters/logging.py`, `tests/unit/test_logging.py`.
+
+### Finding confirmé avant correction
+
+- **A3-83 — P2 :** la redaction récursive masquait les valeurs dont le nom de champ était sensible et couvrait déjà certains secrets en texte libre (Bearer, en-têtes, tokens inline et blocs PEM). Elle ne masquait toutefois pas les identifiants dans l'userinfo d'une URL de connexion, les champs `connection_string` / `database_url`, ni le texte d'un objet exception passé comme valeur.
+
+### Correction appliquée
+
+- Ajout de `connection_string` et `database_url` à la liste des champs sensibles : leurs valeurs sont entièrement masquées.
+- Ajout de `URL_USERINFO_PATTERN` : l'userinfo d'une URL de type `postgresql://user:password@host/db` est remplacé par `***`, y compris dans les messages texte libres.
+- Les objets `BaseException` sont convertis en texte puis soumis au même pipeline de redaction ; les secrets inline du message d'exception sont donc masqués.
+- Les parcours existants des mappings, listes et tuples sont conservés.
+
+### Tests et preuves CI
+
+- Nouveau test unitaire : URL PostgreSQL dans le message, champs `connection_string` / `database_url` et message d'exception contenant un token.
+- Ubuntu et Windows : **119 passed, 4 skipped**, couverture **97,99 %** ; seuil de couverture de 95 % respecté.
+- Browser E2E Chromium : réussi ; PostgreSQL Integration : réussi.
+- `npm audit` : 0 vulnérabilité.
+- **CI run `51163636440`**, SHA `165c1a5bf77624febd1a7aa4a778ec86334faecb` : **completed / success, 4/4 jobs**.
+- Lien CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51163636440.
+
+### Anomalies, conflits et statut
+
+- **A3-83 : corrigé et validé par CI.**
+- Les runs intermédiaires `51162557375` et `51162945242` ont signalé uniquement le formatage Ruff du nouveau test ; les lignes concernées ont été corrigées. Le run final `51163636440` est vert.
+- Aucun conflit de fusion signalé. PR #14 fusionnable, toujours en brouillon et non fusionnée ; `main` inchangée.
+- **A3-132 — P2 reste ouvert :** aucune modification de migration n'a été faite dans ce lot. Le chemin exact des protections SQLite A2 à comparer au code A3 doit être identifié dans les branches A2/PR11 avant toute modification, afin de ne pas introduire une migration destructive ou une hypothèse non vérifiée.
