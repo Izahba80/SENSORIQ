@@ -222,7 +222,7 @@ test("theme and language preferences persist across a page reload", async ({ pag
   const launchToken = (payload as { token: string }).token;
 
   await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
-  await expect(page.getByRole("button", { name: "English" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Anglais" })).toBeVisible();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
 
