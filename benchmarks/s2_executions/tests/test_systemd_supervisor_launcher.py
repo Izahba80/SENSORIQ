@@ -54,7 +54,7 @@ class FakeRunner:
             )
         if command[:3] == ["systemctl", "--user", "stop"]:
             return subprocess.CompletedProcess(command, self.stop_returncode, "", "stop failed")
-        if command[:4] == ["systemctl", "--user", "show"]:
+        if command[:3] == ["systemctl", "--user", "show"]:
             return subprocess.CompletedProcess(
                 command,
                 0,
@@ -208,7 +208,7 @@ def test_start_builds_safe_systemd_run_argv_and_waits_for_authenticated_ping(
     handle.stop()
     assert client.calls == ["ping", "shutdown"]
     assert runner.commands[1][:3] == ["systemctl", "--user", "stop"]
-    assert runner.commands[2][:4] == ["systemctl", "--user", "show"]
+    assert runner.commands[2][:3] == ["systemctl", "--user", "show"]
 
 
 @pytest.mark.skipif(
@@ -324,7 +324,7 @@ def test_start_failure_always_attempts_verified_cleanup(
 
     assert runner.commands[0][0] == "systemd-run"
     assert any(command[:3] == ["systemctl", "--user", "stop"] for command in runner.commands)
-    assert any(command[:4] == ["systemctl", "--user", "show"] for command in runner.commands)
+    assert any(command[:3] == ["systemctl", "--user", "show"] for command in runner.commands)
 
 
 @pytest.mark.skipif(
