@@ -365,6 +365,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 )
                 """
             )
+            self._validate_configuration_schema(conn)
             config = conn.execute(
                 "SELECT available_memory_bytes, budget_bytes, max_heavy "
                 "FROM resource_governor_config WHERE singleton = 1"
@@ -421,6 +422,94 @@ class SQLiteResourceGovernor(ResourceGovernor):
                 """
             )
         SQLiteResourceGovernor._migrate_reservations_locked(conn)
+
+
+    @staticmethod
+    def _validate_configuration_schema(conn: sqlite3.Connection) -> None:
+        """Refuse les schémas SQLite de configuration non canoniques."""
+        duplicate_singletons = conn.execute(
+            "SELECT COUNT(*) FROM resource_governor_config WHERE singleton = 1"
+        ).fetchone()[0]
+        if duplicate_singletons > 1:
+            raise RuntimeError(
+                "configuration du gouverneur invalide : plusieurs lignes singleton"
+            )
+
+        config_columns = conn.execute(
+            "PRAGMA table_xinfo(resource_governor_config)"
+        ).fetchall()
+        actual_schema = [
+            (row[1], row[2].upper(), row[3], row[5]) for row in config_columns
+        ]
+        expected_schema = [
+            ("singleton", "INTEGER", 0, 1),
+            ("available_memory_bytes", "INTEGER", 1, 0),
+            ("budget_bytes", "INTEGER", 1, 0),
+            ("max_heavy", "INTEGER", 1, 0),
+        ]
+        if actual_schema != expected_schema:
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+
+        if any(row[4] is not None or row[6] != 0 for row in config_columns):
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+
+        table_options = conn.execute(
+            "PRAGMA table_list(resource_governor_config)"
+        ).fetchone()
+        if table_options is not None and (table_options[4] or table_options[5]):
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+
+        if conn.execute(
+            "PRAGMA foreign_key_list(resource_governor_config)"
+        ).fetchall():
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+
+        indexes = conn.execute(
+            "PRAGMA index_list(resource_governor_config)"
+        ).fetchall()
+        if any(index[3] != "pk" for index in indexes):
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+        for index in indexes:
+            if index[3] != "pk":
+                continue
+            quoted_name = index[1].replace('"', '""')
+            index_columns = conn.execute(
+                f'PRAGMA index_xinfo("{quoted_name}")'
+            ).fetchall()
+            if any(
+                item[5] == 1
+                and (item[3] != 0 or (item[4] or "").upper() != "BINARY")
+                for item in index_columns
+            ):
+                raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+
+        triggers = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'trigger' AND tbl_name = ?",
+            ("resource_governor_config",),
+        ).fetchall()
+        if triggers:
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+
+        config_sql_row = conn.execute(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type = 'table' AND name = 'resource_governor_config'"
+        ).fetchone()
+        config_sql = "" if config_sql_row is None else (config_sql_row[0] or "")
+        if _has_nondefault_collation(config_sql):
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
+
+        normalized_sql = _mask_sql_quoted_regions(_mask_sql_comments(config_sql))
+        checks = list(
+            re.finditer(r"\bCHECK\s*\(", normalized_sql, flags=re.IGNORECASE)
+        )
+        canonical_check = re.search(
+            r"\bCHECK\s*\(\s*\(*\s*singleton\s*=\s*1\s*\)*\s*\)",
+            normalized_sql,
+            flags=re.IGNORECASE,
+        )
+        if len(checks) != 1 or canonical_check is None:
+            raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
     @staticmethod
     def _external_reservation_dependencies(conn: sqlite3.Connection) -> list[str]:
