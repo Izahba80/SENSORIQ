@@ -69,15 +69,11 @@ def _parse_properties(output: str, required: set[str]) -> dict[str, str]:
             continue
         name, separator, value = line.partition("=")
         if not separator or not name or name in values:
-            raise SystemdCommandError(
-                f"sortie systemctl invalide à la ligne {line_number}"
-            )
+            raise SystemdCommandError(f"sortie systemctl invalide à la ligne {line_number}")
         values[name] = value.strip()
     missing = sorted(required - values.keys())
     if missing:
-        raise SystemdCommandError(
-            "propriétés systemctl absentes : " + ", ".join(missing)
-        )
+        raise SystemdCommandError("propriétés systemctl absentes : " + ", ".join(missing))
     return values
 
 

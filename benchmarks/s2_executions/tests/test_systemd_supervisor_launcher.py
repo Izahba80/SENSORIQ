@@ -171,7 +171,6 @@ def _launcher(
         client_factory=make_client,
     )
 
-
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"),
     reason="systemd launcher Linux uniquement",
