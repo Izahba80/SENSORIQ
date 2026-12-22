@@ -15,10 +15,14 @@ export interface paths {
         put?: never;
         /**
          * Exchange Launch Token
-         * @description Émet un cookie de session uniquement pour le jeton du processus courant.
+         * @description Échange le jeton de lancement à usage unique contre un cookie distinct.
          */
         post: operations["exchange_launch_token_api_v1_local_session_post"];
-        delete?: never;
+        /**
+         * Close Local Session
+         * @description Révoque la session courante et efface le cookie du navigateur.
+         */
+        delete: operations["close_local_session_api_v1_local_session_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -33,7 +37,7 @@ export interface paths {
         };
         /**
          * List Workspaces
-         * @description Liste les espaces du seul propriétaire authentifié.
+         * @description Liste les espaces du propriétaire authentifié, 50 éléments par défaut.
          */
         get: operations["list_workspaces_api_v1_workspaces_get"];
         put?: never;
@@ -196,7 +200,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Jeton de lancement absent ou invalide. */
+            /** @description Jeton de lancement absent, déjà consommé ou invalide. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -229,9 +233,30 @@ export interface operations {
             };
         };
     };
-    list_workspaces_api_v1_workspaces_get: {
+    close_local_session_api_v1_local_session_delete: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_workspaces_api_v1_workspaces_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -249,6 +274,28 @@ export interface operations {
             };
             /** @description Identité absente ou invalide. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Code */
+                        code: string;
+                        /** Parameters */
+                        parameters: {
+                            [key: string]: unknown;
+                        };
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /** Type */
+                        type: string;
+                    };
+                };
+            };
+            /** @description Compte utilisateur désactivé ou verrouillé */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -315,6 +362,28 @@ export interface operations {
                     };
                 };
             };
+            /** @description Compte utilisateur désactivé ou verrouillé */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Code */
+                        code: string;
+                        /** Parameters */
+                        parameters: {
+                            [key: string]: unknown;
+                        };
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /** Type */
+                        type: string;
+                    };
+                };
+            };
             /** @description Un espace porte déjà ce nom. */
             409: {
                 headers: {
@@ -337,8 +406,52 @@ export interface operations {
                     };
                 };
             };
+            /** @description Corps de requête trop volumineux */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Code */
+                        code: string;
+                        /** Parameters */
+                        parameters: {
+                            [key: string]: unknown;
+                        };
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /** Type */
+                        type: string;
+                    };
+                };
+            };
             /** @description Requête invalide. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Code */
+                        code: string;
+                        /** Parameters */
+                        parameters: {
+                            [key: string]: unknown;
+                        };
+                        /** Status */
+                        status: number;
+                        /** Title */
+                        title: string;
+                        /** Type */
+                        type: string;
+                    };
+                };
+            };
+            /** @description Le stockage est temporairement indisponible */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
