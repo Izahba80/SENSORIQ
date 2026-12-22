@@ -129,6 +129,19 @@
 - A3-83 corrigé : masquage des identifiants dans les URL de connexion, des champs `connection_string` / `database_url` et des secrets dans les messages d'exception.
 - Nouveau test unitaire couvre URL PostgreSQL, champs sensibles et exception.
 - CI run `51163636440` : **4/4 jobs réussis** ; 119 tests passés, 4 ignorés, couverture 97,99 %.
-- A3-132 reste ouvert ; comparer les protections de migration SQLite de l'A2/PR11 avec le chemin A3 avant correction.
+- A3-132 est corrigé et validé sur la branche T-008 PR #12 : SHA code `3193f568cb750d85360df0e68ec47c989fec3b93`, CI `51167313123` success 4/4. La validation stricte du schéma `resource_governor_config` A2 est restaurée dans le constructeur A3 ; sept cas de non-régression passent sur Windows et Ubuntu. Détail central : `docs/QUALITY_REVIEW.md`, section 24. PR #12 reste brouillon/non fusionnée ; les gates C1-C, C9/C10 et le raccordement réel de `Supervisor.spawn()` restent ouverts.
 - PR #14 reste en brouillon et non fusionnée ; `main` inchangée.
 - Détail : `docs/QUALITY_REVIEW.md`, section 23.
+
+
+## Mise à jour — A3-132 sur PR #12 (22 décembre 2026)
+
+- Finding A3-132 P2 : **corrigé et validé** sur `fix/t008-adr007-controlled-integration`.
+- Baseline avant correction : `41db70b9eb4bc1d75714c24c050fba02f1a0a83c`.
+- SHA code final : `3193f568cb750d85360df0e68ec47c989fec3b93`.
+- Validateur SQLite de `resource_governor_config` restauré avant lecture de la configuration ; les schémas personnalisés/non canoniques échouent fermés dans la transaction.
+- Tests dédiés : 7 cas effectifs, tous réussis sur Windows et Ubuntu.
+- CI code run `51167313123` : **4/4 jobs réussis**. Ubuntu 363 passed / 4 skipped ; Windows 335 passed / 32 skipped ; PostgreSQL 11 passed / 1 skipped / 3 deselected ; diagnostic Linux parent-death success.
+- CI docs run `51167999063` sur `c92a6ea9021520fc15a771828891d4800bee4c94` : success 4/4.
+- PR #12 reste brouillon et non fusionnée. PR #14 reste brouillon et non fusionnée. `main` inchangée.
+- Les gates T-008 C1-C, C9/C10 et le raccordement du backend systemd au vrai `Supervisor.spawn()` restent ouverts ; A3-132 ne vaut pas acceptation de production.
