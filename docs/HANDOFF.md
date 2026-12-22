@@ -923,3 +923,22 @@ Aucun code C1-C n'a été modifié dans cet audit, car l'ajout isolé d'un UUID 
 4. seulement ensuite, intégrer le backend systemd dans le point de création des workers, en conservant Windows Popen/Job Object inchangé.
 
 C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du dernier commit sera vérifiée séparément. PR #12 reste brouillon et non fusionnée ; main demeure intacte.
+
+
+## Passation — A3-132, garde-fous de schéma SQLite restaurés (22 décembre 2026)
+
+- Baseline avant correction : `41db70b9eb4bc1d75714c24c050fba02f1a0a83c`.
+- HEAD code validé : `3193f568cb750d85360df0e68ec47c989fec3b93`.
+- Finding corrigé : **A3-132 P2** — le constructeur A3 n'appliquait plus la validation stricte A2 sur la table `resource_governor_config`.
+- `SQLiteResourceGovernor._validate_configuration_schema()` vérifie désormais colonnes/types/nullabilité/PK, contraintes CHECK, déclencheurs, index, valeurs par défaut, colonnes générées, options de table, clés étrangères et collations avant la lecture de configuration. Échec fermé et rollback dans la transaction d'initialisation.
+- Tests nouveaux : six fonctions, sept cas effectifs couvrant schéma sans PK/CHECK, trigger, DEFAULT, CHECK supplémentaire, FK et collation non standard ; préservation de la base vérifiée.
+- Fichiers : `benchmarks/s2_executions/resource_governor.py`, `benchmarks/s2_executions/tests/test_resource_governor_config_schema.py`, `benchmarks/s2_executions/tests/test_resource_governor_migration_schema.py` (formatage).
+- CI run `51167313123` : **success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL integration, T-008 Linux parent-death diagnostic).
+  - Windows : suite générale 54 pass / 2 skip ; T-008 S2 335 pass / 32 skip.
+  - Ubuntu : suite générale 54 pass / 2 skip ; T-008 S2 363 pass / 4 skip.
+  - PostgreSQL : 11 pass / 1 skip / 3 deselected.
+  - Les 7 cas effectifs de `test_resource_governor_config_schema.py` passent sur Windows et Ubuntu.
+- Détail : `docs/QUALITY_REVIEW.md`, section A3-132.
+- PR #12 reste ouverte, brouillon, non fusionnée ; `main` inchangée.
+- Les gates T-008 d'intégration système (C1-C, C9/C10, preuve runtime complète) restent ouvertes : A3-132 ne signifie pas acceptation production.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51167313123.
