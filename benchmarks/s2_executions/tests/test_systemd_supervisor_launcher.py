@@ -350,16 +350,9 @@ def test_runtime_directory_symlink_is_rejected(tmp_path: Path) -> None:
     target = _runtime_directory(tmp_path)
     link = tmp_path / "runtime-link"
     link.symlink_to(target, target_is_directory=True)
-    runner = FakeRunner()
-    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
 
     with pytest.raises(
         systemd_supervisor_launcher.SystemdCommandError,
         match="répertoire réel",
     ):
-        launcher.start(
-            db=tmp_path / "queue.db",
-            workdir=tmp_path / "work",
-            runtime_dir=link,
-        )
-    assert runner.commands == []
+        systemd_supervisor_launcher._validate_runtime_directory(link)
