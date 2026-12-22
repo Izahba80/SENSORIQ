@@ -326,6 +326,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         max_heavy: int = 2,
         poll_interval: float = 0.02,
         sqlite_busy_timeout_s: float = 0.25,
+        sqlite_release_timeout_s: float = 5.0,
     ) -> None:
         super().__init__(
             available_memory_bytes,
@@ -346,10 +347,18 @@ class SQLiteResourceGovernor(ResourceGovernor):
             or sqlite_busy_timeout_s < 0
         ):
             raise ValueError("sqlite_busy_timeout_s doit être un nombre fini positif ou nul")
+        if (
+            isinstance(sqlite_release_timeout_s, bool)
+            or not isinstance(sqlite_release_timeout_s, (int, float))
+            or not math.isfinite(sqlite_release_timeout_s)
+            or sqlite_release_timeout_s <= 0
+        ):
+            raise ValueError("sqlite_release_timeout_s doit être fini et strictement positif")
 
         self.database_path = Path(database_path)
         self.poll_interval = float(poll_interval)
         self.sqlite_busy_timeout_s = float(sqlite_busy_timeout_s)
+        self.sqlite_release_timeout_s = float(sqlite_release_timeout_s)
 
         conn = self._connect_for_initialization()
         try:
@@ -996,31 +1005,61 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
             time.sleep(wait_for)
 
+    def _delete_with_busy_retry(
+        self,
+        statement: str,
+        parameters: tuple[str, ...],
+    ) -> int:
+        """Execute a reservation DELETE with bounded retries for transient SQLite locks."""
+        deadline = time.monotonic() + self.sqlite_release_timeout_s
+        last_busy_error: sqlite3.OperationalError | None = None
+
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                if last_busy_error is not None:
+                    raise last_busy_error
+                raise TimeoutError("expiration du nettoyage des réservations SQLite")
+
+            busy_timeout = min(self.sqlite_busy_timeout_s, self.poll_interval, remaining)
+            conn = self._connect(busy_timeout_s=busy_timeout)
+            try:
+                cursor = conn.execute(statement, parameters)
+                return cursor.rowcount
+            except sqlite3.OperationalError as error:
+                if not _is_sqlite_busy(error):
+                    raise
+                last_busy_error = error
+            finally:
+                conn.close()
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                if last_busy_error is not None:
+                    raise last_busy_error
+                raise TimeoutError("expiration du nettoyage des réservations SQLite")
+            time.sleep(min(self.poll_interval, remaining))
+
     def _release(self, lease: ResourceLease) -> None:
         if lease._released:
             return
         lease_id = getattr(lease, "_lease_id", None)
         if lease_id is None:
             return
-        conn = self._connect()
-        try:
-            conn.execute("DELETE FROM resource_reservation WHERE lease_id = ?", (lease_id,))
-        finally:
-            conn.close()
+        self._delete_with_busy_retry(
+            "DELETE FROM resource_reservation WHERE lease_id = ?",
+            (lease_id,),
+        )
         lease._released = True
 
     def release_owner(self, owner_id: str) -> int:
         """Libère les réservations d'un propriétaire après confirmation de sa mort."""
         if not isinstance(owner_id, str) or not owner_id.strip():
             raise ValueError("owner_id doit être une chaîne non vide")
-        conn = self._connect()
-        try:
-            cursor = conn.execute(
-                "DELETE FROM resource_reservation WHERE owner_id = ?", (owner_id,)
-            )
-            return cursor.rowcount
-        finally:
-            conn.close()
+        return self._delete_with_busy_retry(
+            "DELETE FROM resource_reservation WHERE owner_id = ?",
+            (owner_id,),
+        )
 
     def snapshot(self) -> dict[str, int]:
         conn = self._connect()

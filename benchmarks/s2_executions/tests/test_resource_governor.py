@@ -484,6 +484,95 @@ def test_sqlite_busy_lock_is_interruptible(tmp_path: Path) -> None:
     assert not thread.is_alive()
 
 
+@pytest.mark.parametrize("release_method", ["lease", "owner"])
+def test_sqlite_reservation_release_retries_transient_busy_lock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    release_method: str,
+) -> None:
+    import sqlite3
+
+    database = tmp_path / f"release-retry-{release_method}.db"
+    governor = SQLiteResourceGovernor(
+        database,
+        10_000,
+        poll_interval=0.005,
+        sqlite_busy_timeout_s=0.005,
+    )
+    lease = governor.acquire(1_000, owner_id="release-owner")
+    original_connect = sqlite3.connect
+    busy_failures = 0
+
+    class BusyOnceConnection(sqlite3.Connection):
+        def execute(
+            self,
+            statement: str,
+            parameters: tuple[object, ...] = (),
+            /,
+        ) -> sqlite3.Cursor:
+            nonlocal busy_failures
+            if statement.startswith("DELETE FROM resource_reservation") and busy_failures == 0:
+                busy_failures += 1
+                raise sqlite3.OperationalError("database is locked")
+            return super().execute(statement, parameters)
+
+    def connect_with_one_busy_failure(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        kwargs["factory"] = BusyOnceConnection
+        return original_connect(*args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", connect_with_one_busy_failure)
+
+    if release_method == "lease":
+        lease.release()
+        assert lease._released
+    else:
+        assert governor.release_owner("release-owner") == 1
+
+    assert busy_failures == 1
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_owner_release_lock_timeout_is_bounded_and_retryable(
+    tmp_path: Path,
+) -> None:
+    import sqlite3
+    import time
+
+    database = tmp_path / "release-owner-timeout.db"
+    governor = SQLiteResourceGovernor(
+        database,
+        10_000,
+        poll_interval=0.005,
+        sqlite_busy_timeout_s=0.005,
+        sqlite_release_timeout_s=0.06,
+    )
+    governor.acquire(1_000, owner_id="blocked-owner")
+    locker = sqlite3.connect(database, timeout=0, isolation_level=None)
+    try:
+        locker.execute("BEGIN IMMEDIATE")
+        started = time.monotonic()
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            governor.release_owner("blocked-owner")
+        assert time.monotonic() - started < 0.5
+    finally:
+        if locker.in_transaction:
+            locker.execute("ROLLBACK")
+        locker.close()
+
+    assert governor.release_owner("blocked-owner") == 1
+    assert governor.snapshot()["reserved_bytes"] == 0
+
+
+def test_sqlite_release_timeout_must_be_finite_and_positive(tmp_path: Path) -> None:
+    for invalid in (0, -0.01, float("inf"), float("nan"), True):
+        with pytest.raises(ValueError, match="sqlite_release_timeout_s"):
+            SQLiteResourceGovernor(
+                tmp_path / f"release-timeout-{invalid}.db",
+                10_000,
+                sqlite_release_timeout_s=invalid,
+            )
+
+
 def test_sqlite_poll_interval_must_be_positive(tmp_path: Path) -> None:
     for invalid in (0, -0.01):
         with pytest.raises(ValueError, match="poll_interval"):
