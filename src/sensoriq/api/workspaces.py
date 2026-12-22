@@ -13,8 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sensoriq.api.dependencies import get_current_owner_id, get_metadata_store
 from sensoriq.api.problems import ApiProblemError, problem_documentation
 from sensoriq.application.metadata_store import (
-    MetadataStore,
     DEFAULT_WORKSPACE_PAGE_SIZE,
+    MetadataStore,
     MetadataStoreUnavailableError,
     WorkspaceNameConflictError,
     WorkspaceOwnerNotFoundError,

@@ -438,9 +438,11 @@ def test_inactive_local_owner_cannot_use_an_authenticated_session(
                 json={"token": launch_token},
             )
             denied = client.get("/api/v1/workspaces")
+            revoked = client.get("/api/v1/workspaces")
 
         assert exchanged.status_code == 204
         assert denied.status_code == 403
+        assert revoked.status_code == 401
         assert denied.headers["content-type"] == "application/problem+json"
         assert denied.json()["code"] == "auth.identity_inactive"
     finally:
