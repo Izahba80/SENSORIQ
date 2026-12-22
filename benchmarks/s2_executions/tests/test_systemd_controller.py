@@ -130,6 +130,7 @@ class FakeRunner:
         systemd_run_timeout: bool = False,
         systemctl_stop_returncode: int = 0,
         worker_load_states: list[str] | None = None,
+        clear_cgroup_on_stop: bool = False,
     ) -> None:
         self.supervisor_output = supervisor_output or supervisor_properties()
         self.worker_outputs = list(worker_outputs or [worker_properties()])
@@ -137,6 +138,8 @@ class FakeRunner:
         self.systemd_run_timeout = systemd_run_timeout
         self.systemctl_stop_returncode = systemctl_stop_returncode
         self.worker_load_states = list(worker_load_states or ["loaded"])
+        self.clear_cgroup_on_stop = clear_cgroup_on_stop
+        self.cgroup_procs_path: Path | None = None
         self.stopped = False
         self.calls: list[list[str]] = []
         self.timeouts: list[float] = []
@@ -165,6 +168,8 @@ class FakeRunner:
                     command, self.systemctl_stop_returncode, "", "stop failed"
                 )
             self.stopped = True
+            if self.clear_cgroup_on_stop and self.cgroup_procs_path is not None:
+                self.cgroup_procs_path.write_text("", encoding="ascii")
             return subprocess.CompletedProcess(command, 0, "", "")
         unit_name = command[3]
         if unit_name == SUPERVISOR:
@@ -222,6 +227,9 @@ def make_controller(
     runner: FakeRunner,
     **kwargs: object,
 ) -> SystemdWorkerController:
+    runner.cgroup_procs_path = (
+        tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/") / "cgroup.procs"
+    )
     return SystemdWorkerController(
         runner=runner,
         cgroup_root=tmp_path / "cgroup",
@@ -521,7 +529,7 @@ def test_controller_cleans_up_when_systemd_run_times_out_after_unit_creation(
     tmp_path: Path,
 ) -> None:
     prepare_cgroup(tmp_path)
-    runner = FakeRunner(systemd_run_timeout=True)
+    runner = FakeRunner(systemd_run_timeout=True, clear_cgroup_on_stop=True)
     controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="arrêt et nettoyage"):
@@ -544,6 +552,7 @@ def test_controller_waits_for_delayed_unit_before_timeout_cleanup(
     runner = FakeRunner(
         systemd_run_timeout=True,
         worker_load_states=["not-found", "loaded"],
+        clear_cgroup_on_stop=True,
     )
     controller = make_controller(tmp_path, runner)
 
@@ -612,7 +621,7 @@ def test_controller_uses_one_deadline_for_timeout_cleanup(
     tmp_path: Path,
 ) -> None:
     prepare_cgroup(tmp_path)
-    runner = FakeRunner(systemd_run_timeout=True)
+    runner = FakeRunner(systemd_run_timeout=True, clear_cgroup_on_stop=True)
     controller = make_controller(
         tmp_path,
         runner,
