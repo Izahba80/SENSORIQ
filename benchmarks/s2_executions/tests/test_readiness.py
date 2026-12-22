@@ -27,10 +27,14 @@ def _message(**overrides: object) -> readiness.ReadinessMessage:
     if "worker_unit" not in overrides and (
         "generation_id" in overrides or "worker_uuid" in overrides
     ):
-        values["worker_unit"] = worker_unit_name(
-            str(values["generation_id"]),
-            str(values["worker_uuid"]),
-        )
+        try:
+            values["worker_unit"] = worker_unit_name(
+                str(values["generation_id"]),
+                str(values["worker_uuid"]),
+            )
+        except ValueError:
+            # Keep the valid baseline unit so encode_message rejects the bad ID itself.
+            pass
     return readiness.ReadinessMessage(**values)  # type: ignore[arg-type]
 
 
