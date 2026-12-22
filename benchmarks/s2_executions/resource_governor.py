@@ -432,9 +432,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if duplicate_singletons > 1:
             raise RuntimeError("configuration du gouverneur invalide : plusieurs lignes singleton")
 
-        config_columns = conn.execute(
-            "PRAGMA table_xinfo(resource_governor_config)"
-        ).fetchall()
+        config_columns = conn.execute("PRAGMA table_xinfo(resource_governor_config)").fetchall()
         actual_schema = [
             (row[1], row[2].upper(), row[3], row[5]) for row in config_columns
         ]
@@ -450,9 +448,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         if any(row[4] is not None or row[6] != 0 for row in config_columns):
             raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
-        table_options = conn.execute(
-            "PRAGMA table_list(resource_governor_config)"
-        ).fetchone()
+        table_options = conn.execute("PRAGMA table_list(resource_governor_config)").fetchone()
         if table_options is not None and (table_options[4] or table_options[5]):
             raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
@@ -461,9 +457,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         ).fetchall():
             raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
 
-        indexes = conn.execute(
-            "PRAGMA index_list(resource_governor_config)"
-        ).fetchall()
+        indexes = conn.execute("PRAGMA index_list(resource_governor_config)").fetchall()
         if any(index[3] != "pk" for index in indexes):
             raise RuntimeError("schéma de configuration du gouverneur non pris en charge")
         for index in indexes:
