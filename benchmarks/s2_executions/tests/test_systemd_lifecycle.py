@@ -371,7 +371,6 @@ def test_systemd_lifecycle_wait_without_timeout_is_not_capped_by_command_timeout
     assert len(runner.calls) == 2
 
 
-
 @pytest.mark.parametrize(("exec_code", "signal_number"), [("2", "9"), ("3", "11")])
 def test_systemd_lifecycle_maps_signal_termination_to_negative_returncode(
     tmp_path: Path, exec_code: str, signal_number: str

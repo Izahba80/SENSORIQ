@@ -291,9 +291,7 @@ class SystemdWorkerController:
             if load_state == "loaded":
                 break
             if load_state != "not-found":
-                raise SystemdCommandError(
-                    f"LoadState inattendu pour {unit_name}: {load_state!r}"
-                )
+                raise SystemdCommandError(f"LoadState inattendu pour {unit_name}: {load_state!r}")
             remaining = deadline - self._monotonic()
             if remaining <= 0:
                 raise SystemdCommandError(

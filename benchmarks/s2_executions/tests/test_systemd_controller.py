@@ -516,6 +516,7 @@ def test_controller_rejects_empty_readiness_expectation_before_start(
 
     assert runner.calls == []
 
+
 def test_controller_cleans_up_when_systemd_run_times_out_after_unit_creation(
     tmp_path: Path,
 ) -> None:
