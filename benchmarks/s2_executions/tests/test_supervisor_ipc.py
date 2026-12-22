@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import pytest
+from benchmarks.s2_executions import supervisor_ipc
 from benchmarks.s2_executions.supervisor_identity import (
     SupervisorIdentity,
     supervisor_unit_name,
@@ -147,6 +148,7 @@ def test_server_returns_sanitized_command_errors(tmp_path: Path) -> None:
 @pytest.mark.parametrize("mismatch", ["pid", "uid"])
 def test_client_rejects_wrong_server_peer_credentials(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     mismatch: str,
 ) -> None:
     server = UnixSupervisorRpcServer(
@@ -154,14 +156,33 @@ def test_client_rejects_wrong_server_peer_credentials(
         runtime_dir=_private_runtime_root(tmp_path / "runtime"),
         timeout=2,
     )
+    if mismatch == "pid":
+        expected_identity = _identity(main_pid=os.getpid() + 100_000)
+        expected_error = "MainPID"
+    else:
+        # Keep the real filesystem owner UID so path validation reaches SO_PEERCRED.
+        expected_identity = _identity()
+        expected_error = "UID"
+        original_peer_credentials = supervisor_ipc._peer_credentials
+
+        def wrong_server_uid(connection: socket.socket) -> supervisor_ipc.PeerCredentials:
+            credentials = original_peer_credentials(connection)
+            try:
+                peer_name = connection.getpeername()
+            except OSError:
+                return credentials
+            if peer_name == str(server.socket_path):
+                return supervisor_ipc.PeerCredentials(
+                    pid=credentials.pid,
+                    uid=credentials.uid + 1,
+                    gid=credentials.gid,
+                )
+            return credentials
+
+        monkeypatch.setattr(supervisor_ipc, "_peer_credentials", wrong_server_uid)
+
     thread, outcomes = _start_server(server, lambda _request, _peer: {"ok": True})
     try:
-        if mismatch == "pid":
-            expected_identity = _identity(main_pid=os.getpid() + 100_000)
-            expected_error = "MainPID"
-        else:
-            expected_identity = _identity(uid=os.geteuid() + 100_000)
-            expected_error = "UID"
         client = UnixSupervisorRpcClient(
             server.socket_path,
             supervisor_identity=expected_identity,
