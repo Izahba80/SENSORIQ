@@ -92,3 +92,18 @@
 - CI run `51155507440` : **4/4 jobs réussis** (Windows, Ubuntu, Browser E2E Chromium, PostgreSQL). Windows et Ubuntu : 118 tests réussis, 4 ignorés, couverture 97,98 %.
 - Détail : `docs/QUALITY_REVIEW.md`, section 20. PR #14 reste ouverte, brouillon et non fusionnée ; `main` n'a pas été modifiée.
 - Lien : https://github.com/Izahba80/SENSORIQ/actions/runs/51155507440.
+
+
+## Lot Web / session / OpenAPI — 22 décembre 2026
+
+- Baseline avant lot : `e986c3207cff0f11cd1a3189880ff1347ba745ec`.
+- HEAD code validé : `878835638efca0f8269796ad254d41600f300e2e`.
+- Findings corrigés : A3-119, A3-120, A3-121, A3-122 et A3-125.
+- Erreurs d'identité 401/403 désormais traduites et invalidantes côté client ; l'interface ferme la session et demande un redémarrage manuel de SensorIQ, sans boucle de reconnexion.
+- Échange du jeton de lancement : statut 204 exigé.
+- Build web : `api:check` régénère le schéma OpenAPI et échoue si `web/src/api/schema.d.ts` diverge du backend.
+- E2E Chromium : 12 tests réussis, dont les cas `auth.identity_invalid` et `auth.identity_inactive`.
+- CI run `51158645097` : **4/4 jobs réussis** ; Windows/Ubuntu 118 tests réussis, 4 ignorés, couverture 97,98 %.
+- PR #14 : brouillon, fusionnable, non fusionnée. `main` inchangée.
+- Findings à poursuivre : A3-126 (icônes) et A3-127 (persistance des préférences).
+- Détail du registre : `docs/QUALITY_REVIEW.md`, section 21.

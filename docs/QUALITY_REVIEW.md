@@ -1173,3 +1173,51 @@ Constats statiques actuels : `App.css` contraint encore le shell par `min-height
 - Aucun doublon détecté dans ce lot ; aucun conflit de fusion signalé. La PR #14 est fusionnable, mais reste en brouillon et non fusionnée.
 - `main` est inchangée. Ce lot ne clôt pas les autres findings A3-119/120, A3-121/122, A3-125, A3-126 et A3-127, ni les risques T-008 déjà enregistrés.
 - **État de production :** cette validation CI ne vaut pas acceptation de production de T-008 et ne remplace pas les validations runtime systemd.
+
+
+## 21. PR #14 — lot Web / session / contrat OpenAPI (22 décembre 2026)
+
+### Registre de correction — état avant / après
+
+- **Branche / rôle :** `integration/pr2-pr3-stabilization`, intégration des PR #2 et #3.
+- **PR :** #14, base `main` ; SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
+- **SHA de baseline avant ce lot :** `e986c3207cff0f11cd1a3189880ff1347ba745ec`.
+- **SHA post-correction validé par CI :** `878835638efca0f8269796ad254d41600f300e2e`.
+- **Commits propres au lot :**
+  - `6d8c1eb7918c1f0da05a9e44495977579eac9e3d` — gestion des erreurs/session, validation HTTP 204, tests E2E et garde de dérive OpenAPI.
+  - `e06602b9937b25cde2f787c525c0945135f61e96`, `4f1204422b7d0a7ec2e20e587451b15461d77018`, `84440f37b24046b1d97083d09bcb9cbfd1950814`, `a52364bb097eca37ca292dc6e5898b78f92a2abc`, `639bc2e26396885e1366f06451b43326f314c5b9`, `08f79a64eb94ac692fd58c32d7f7dcdb2608de29`, `878835638efca0f8269796ad254d41600f300e2e` — synchronisations successives du schéma généré, chacune motivée par le diff exact relevé dans CI. Seul le dernier blob `schema.d.ts` constitue l'état final ; les variantes intermédiaires ont été remplacées.
+- **Fichiers modifiés :** `web/src/api/client.ts`, `web/src/App.tsx`, `web/src/i18n.ts`, `web/src/api/bootstrap.ts`, `web/src/api/bootstrap-core.mjs`, `web/src/api/bootstrap-core.d.mts`, `web/src/api/bootstrap-core.test.mjs`, `web/package.json`, `web/e2e/session.spec.ts`, `web/src/api/schema.d.ts`.
+
+### Findings confirmés avant correction
+
+- **A3-119 — P2 :** les codes d'erreur API connus étaient trop largement ramenés au message générique de chargement ; la correspondance code-problème / message localisé n'était pas centralisée.
+- **A3-120 — P2 :** `auth.identity_invalid` ne déclenchait pas l'invalidation de session côté client et ne disposait pas d'un message métier distinct. Le code `auth.identity_inactive` introduit dans le lot précédent devait également fermer proprement la session côté navigateur.
+- **A3-121 — P2 :** l'échange du jeton de lancement vérifiait l'absence d'erreur, mais pas le statut HTTP exact `204` attendu par le contrat.
+- **A3-122 — P2 :** la fermeture de session devait être terminale et explicite après invalidation ; aucune tentative automatique de reconnexion ne doit créer une boucle avec un jeton à usage unique déjà consommé.
+- **A3-125 — P2 :** le build régénérait `web/src/api/schema.d.ts` sans vérifier que le fichier suivi par Git était synchronisé avec l'OpenAPI du backend.
+
+### Corrections appliquées
+
+- **A3-119 :** ajout d'une table de correspondance des codes API vers les clés i18n, avec repli générique pour les codes inconnus. Ajout des messages français/anglais pour indisponibilité du stockage et erreurs d'identité.
+- **A3-120 :** `client.ts` invalide la session pour `401 auth.required`, `401 auth.identity_invalid` et `403 auth.identity_inactive`. Un événement dédié transmet le code à l'interface après invalidation afin de préserver le message spécifique malgré l'annulation de la requête. Les erreurs d'identité ont un titre et un message distincts.
+- **A3-121 :** ajout de `assertLaunchTokenExchangeResponse()` ; tout statut autre que 204 provoque `auth.launch_invalid`. Tests unitaires des statuts 200, 201, 202, 400, 401 et 500.
+- **A3-122 :** l'invalidation ferme l'état React, efface les données protégées, n'affiche ni bouton de reconnexion ni bouton de déconnexion et n'émet pas de nouvelle requête. Le message demande de fermer puis relancer SensorIQ pour obtenir un nouveau jeton ; aucune relance automatique du processus local n'est simulée depuis le navigateur.
+- **A3-125 :** ajout de `api:check` (`api:generate` puis `git diff --exit-code -- src/api/schema.d.ts`) et intégration dans `npm run build`. Le schéma versionné a été régénéré/synchronisé avec les routes DELETE de session, paramètres de pagination, réponses 403/413/503 et validation 422 de la pagination.
+
+### Tests et preuves CI
+
+- Tests unitaires : statut HTTP 204 strict et refus des statuts alternatifs.
+- E2E Chromium : **12 tests réussis** ; cas `auth.identity_invalid` (401) et `auth.identity_inactive` (403) vérifient le message précis, la fermeture de session et l'absence de boucle de retry.
+- Ubuntu et Windows : **118 passed, 4 skipped**, couverture **97,98 %** ; seuil `--cov-fail-under=95` respecté.
+- Browser E2E Chromium : réussi ; PostgreSQL Integration : réussi.
+- **CI run `51158645097`**, SHA `878835638efca0f8269796ad254d41600f300e2e` : **completed / success, 4/4 jobs** (Windows, Ubuntu, Browser E2E Chromium, PostgreSQL Integration).
+- Le contrôle `api:check` a été exécuté dans le build final et a passé sans diff.
+- Lien CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51158645097.
+
+### Anomalies, conflits et statut
+
+- **A3-119, A3-120, A3-121, A3-122 et A3-125 : corrigés et validés par CI** sur le SHA post-correction indiqué.
+- Les premiers essais du garde `api:check` ont échoué parce que le schéma généré contenait des réponses 422 et des descriptions de réponses qui n'étaient pas encore synchronisées. Ces différences ont été corrigées ; le run final valide l'égalité du schéma.
+- Aucun conflit de fusion signalé. PR #14 fusionnable, toujours en brouillon et non fusionnée ; `main` inchangée.
+- **Findings restant ouverts :** A3-126 (bibliothèque d'icônes), A3-127 (persistance thème/langue), ainsi que les autres findings déjà consignés dans le registre.
+- Ce lot ne change pas l'état d'acceptation de production de T-008.
