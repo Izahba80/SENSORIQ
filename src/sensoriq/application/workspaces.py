@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sensoriq.application.identifiers import new_id
-from sensoriq.application.metadata_store import MetadataStore
+from sensoriq.application.metadata_store import DEFAULT_WORKSPACE_PAGE_SIZE, MetadataStore
 from sensoriq.domain.audit_event import AuditEvent
 from sensoriq.domain.workspace import Workspace
 
@@ -31,7 +31,7 @@ def list_owned_workspaces(
     store: MetadataStore,
     owner_id: UUID,
     *,
-    limit: int | None = None,
+    limit: int = DEFAULT_WORKSPACE_PAGE_SIZE,
     offset: int = 0,
 ) -> tuple[WorkspaceView, ...]:
     """Liste les espaces du propriétaire, avec pagination facultative."""

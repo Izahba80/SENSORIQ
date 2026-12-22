@@ -22,6 +22,9 @@ class UnusedMetadataStore:
     def create_user(self, user: User) -> None:
         raise AssertionError(f"Accès inattendu pour {user.username}.")
 
+    def get_user_by_id(self, user_id: UUID) -> User | None:
+        raise AssertionError(f"Accès inattendu pour {user_id}.")
+
     def get_user_by_username(self, username: str) -> User | None:
         raise AssertionError(f"Accès inattendu pour {username}.")
 

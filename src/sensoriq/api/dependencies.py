@@ -33,6 +33,10 @@ def get_current_owner_id(request: Request) -> UUID:
     session_status = manager.status(provided_token)
     if session_status is None:
         raise ApiProblemError(401, "auth.required")
+
+    owner = get_metadata_store(request).get_user_by_id(owner_id)
+    if owner is None or owner.state != "active":
+        raise ApiProblemError(403, "auth.identity_inactive")
     request.state.session_id = session_status.session_id
     request.state.session_idle_remaining_seconds = session_status.idle_remaining_seconds
     request.state.session_absolute_remaining_seconds = session_status.absolute_remaining_seconds

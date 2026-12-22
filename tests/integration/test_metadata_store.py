@@ -293,6 +293,12 @@ def test_sqlite_store_scopes_workspaces_and_audit_is_append_only(
     try:
         store.create_user(owner)
         store.create_user(other_owner)
+        assert store.get_user_by_id(owner.id) == replace(
+            owner,
+            created_at=FIXED_TIME,
+            updated_at=FIXED_TIME,
+        )
+        assert store.get_user_by_id(new_id()) is None
         assert store.get_user_by_username(owner.username) == replace(
             owner,
             created_at=FIXED_TIME,

@@ -23,7 +23,7 @@ from sensoriq.api.dependencies import get_current_owner_id
 from sensoriq.application.identifiers import new_id
 from sensoriq.application.metadata_store import MetadataStoreUnavailableError
 from sensoriq.domain.audit_event import AuditEvent
-from sensoriq.domain.user import User
+from sensoriq.domain.user import User, UserState
 from sensoriq.domain.workspace import Workspace
 
 pytestmark = pytest.mark.integration
@@ -44,12 +44,12 @@ def _create_store(
     return SQLAlchemyMetadataStore.from_url(database_url)
 
 
-def _user(username: str) -> User:
+def _user(username: str, *, state: UserState = "active") -> User:
     return User(
         id=new_id(),
         username=username,
         password_hash=None,
-        state="active",
+        state=state,
         locale="fr",
         created_at=FIXED_TIME,
         updated_at=FIXED_TIME,
@@ -283,6 +283,34 @@ def test_workspace_list_pagination_is_optional_bounded_and_stable(
         store.close()
 
 
+def test_workspace_list_defaults_to_fifty_items(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("default-page-owner")
+    store.create_user(owner)
+    for index in range(51):
+        _create_audited_workspace(store, _workspace(owner.id, f"item-{index:02d}"))
+    app = create_app(store)
+    app.dependency_overrides[get_current_owner_id] = lambda: owner.id
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            default_page = client.get("/api/v1/workspaces")
+            explicit_large_page = client.get(
+                "/api/v1/workspaces",
+                params={"limit": 100},
+            )
+
+        assert default_page.status_code == 200
+        assert len(default_page.json()) == 50
+        assert explicit_large_page.status_code == 200
+        assert len(explicit_large_page.json()) == 51
+    finally:
+        store.close()
+
+
 def test_workspace_creation_enforces_body_and_metadata_limits(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -385,6 +413,38 @@ def test_request_body_limit_handles_streamed_body_without_content_length() -> No
         return limited_route, unrelated_route
 
     assert asyncio.run(run()) == (413, 204)
+
+
+@pytest.mark.parametrize("state", ["disabled", "locked"])
+def test_inactive_local_owner_cannot_use_an_authenticated_session(
+    state: UserState,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("local-owner", state=state)
+    store.create_user(owner)
+    launch_token = secrets.token_urlsafe(32)
+    app = create_app(
+        store,
+        launch_token=launch_token,
+        local_owner_id=owner.id,
+    )
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            exchanged = client.post(
+                "/api/v1/local/session",
+                json={"token": launch_token},
+            )
+            denied = client.get("/api/v1/workspaces")
+
+        assert exchanged.status_code == 204
+        assert denied.status_code == 403
+        assert denied.headers["content-type"] == "application/problem+json"
+        assert denied.json()["code"] == "auth.identity_inactive"
+    finally:
+        store.close()
 
 
 def test_launch_token_authenticates_the_persisted_local_owner(

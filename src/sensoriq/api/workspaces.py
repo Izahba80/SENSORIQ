@@ -14,6 +14,7 @@ from sensoriq.api.dependencies import get_current_owner_id, get_metadata_store
 from sensoriq.api.problems import ApiProblemError, problem_documentation
 from sensoriq.application.metadata_store import (
     MetadataStore,
+    DEFAULT_WORKSPACE_PAGE_SIZE,
     MetadataStoreUnavailableError,
     WorkspaceNameConflictError,
     WorkspaceOwnerNotFoundError,
@@ -29,6 +30,7 @@ router = APIRouter(prefix="/api/v1/workspaces", tags=["espaces"])
 
 PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: problem_documentation("Identité absente ou invalide."),
+    403: problem_documentation("Compte utilisateur désactivé ou verrouillé."),
     409: problem_documentation("Un espace porte déjà ce nom."),
     503: problem_documentation("Le stockage est temporairement indisponible."),
     422: problem_documentation("Requête invalide."),
@@ -96,18 +98,15 @@ class WorkspaceResponse(BaseModel):
 @router.get(
     "",
     response_model=list[WorkspaceResponse],
-    responses={401: PROBLEM_RESPONSES[401]},
+    responses={401: PROBLEM_RESPONSES[401], 403: PROBLEM_RESPONSES[403]},
 )
 def list_workspaces(
     owner_id: Annotated[UUID, Depends(get_current_owner_id)],
     store: Annotated[MetadataStore, Depends(get_metadata_store)],
-    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = DEFAULT_WORKSPACE_PAGE_SIZE,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> tuple[WorkspaceView, ...]:
-    """Liste les espaces du propriétaire authentifié, avec pagination facultative.
-
-    Sans paramètres, le contrat historique (liste complète) est conservé.
-    """
+    """Liste les espaces du propriétaire authentifié, 50 éléments par défaut."""
     return list_owned_workspaces(store, owner_id, limit=limit, offset=offset)
 
 

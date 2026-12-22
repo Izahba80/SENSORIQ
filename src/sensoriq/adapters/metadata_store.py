@@ -26,6 +26,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sess
 
 from sensoriq.adapters.db_types import JSONDocument, UTCDateTime, UUIDText
 from sensoriq.application.metadata_store import (
+    DEFAULT_WORKSPACE_PAGE_SIZE,
     MetadataStore,
     MetadataStoreUnavailableError,
     WorkspaceNameConflictError,
@@ -198,6 +199,11 @@ class SQLAlchemyMetadataStore(MetadataStore):
                 )
             )
 
+    def get_user_by_id(self, user_id: UUID) -> User | None:
+        with self._read_session() as session:
+            row = session.get(UserRow, user_id)
+            return None if row is None else _to_user(row)
+
     def get_user_by_username(self, username: str) -> User | None:
         with self._read_session() as session:
             row = session.scalar(select(UserRow).where(UserRow.username == username))
@@ -265,7 +271,7 @@ class SQLAlchemyMetadataStore(MetadataStore):
         self,
         owner_id: UUID,
         *,
-        limit: int | None = None,
+        limit: int = DEFAULT_WORKSPACE_PAGE_SIZE,
         offset: int = 0,
     ) -> tuple[Workspace, ...]:
         """Liste les espaces du propriétaire avec un ordre stable et une pagination facultative."""
@@ -275,8 +281,7 @@ class SQLAlchemyMetadataStore(MetadataStore):
             .order_by(WorkspaceRow.created_at, WorkspaceRow.id)
             .offset(offset)
         )
-        if limit is not None:
-            statement = statement.limit(limit)
+        statement = statement.limit(limit)
         with self._read_session() as session:
             rows = session.scalars(statement)
             return tuple(_to_workspace(row) for row in rows)
