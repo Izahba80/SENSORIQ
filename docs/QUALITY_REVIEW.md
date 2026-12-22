@@ -999,3 +999,43 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - **C1-C reste ouvert :** le contrôleur systemd n'est toujours pas raccordé au chemin de production `Supervisor.spawn()`. Les probes exécutées ne constituent pas une preuve de propriété du service par le vrai Supervisor.
 - **C9/C10 restent ouverts :** les preuves runtime de disparition de l'unité et de tous ses descendants après la mort indépendante du superviseur/launcher restent requises.
 - Ces corrections ne valent pas acceptation de production d'ADR-007.
+
+
+## C1-C — identité du superviseur vérifiée (22 décembre 2026)
+
+### Registre de correction — avant / après
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, intégration contrôlée T-008 / ADR-007.
+- **PR :** #12, base `spike/t-008-s2-v2-review`, ouverte, brouillon, non fusionnée.
+- **SHA baseline avant correction :** `61024122a321b01213091dbb329ee3424939bee1`.
+- **Commits du lot :** `c070c3b2cc84287fa8afb2d6adcf96db85804be2` (modèle d'identité et tests) ; `a4fd505e361e7e49888480514543c8d6b8490b44` (format Ruff).
+- **SHA code et tests validés :** `a4fd505e361e7e49888480514543c8d6b8490b44`.
+- **Fichiers modifiés :** `benchmarks/s2_executions/supervisor_identity.py` (nouveau) ; `benchmarks/s2_executions/tests/test_supervisor_identity.py`.
+
+### Constat confirmé et correction appliquée
+
+- **C1-C-01 / AUD-01 — P2 architectural :** aucun objet immuable ne reliait jusqu'ici une génération Supervisor à l'unité systemd propriétaire, au MainPID, au ControlGroup, à l'UID et à l'heure de démarrage du PID.
+- Ajout de `SupervisorIdentity`, dataclass immuable (`frozen`, `slots`), avec `generation_id`, `unit_name`, `main_pid`, `control_group`, `uid` et `process_start_time_ticks`.
+- Ajout de `new_generation_id()`, `supervisor_unit_name()` et `worker_unit_name()`. Les noms d'unités sont générés à partir d'UUID techniques hexadécimaux ; le libellé humain du worker n'entre pas dans l'identité.
+- `capture_current_supervisor_identity()` interroge l'unité systemd utilisateur et exige `ActiveState=active`, `SubState=running`, un `MainPID` égal au PID du processus appelant et un `ControlGroup` égal au cgroup v2 unifié lu dans `/proc`.
+- Le contrôle lit également l'UID effectif et l'heure de démarrage du processus avant et après la requête systemd. Toute divergence, absence de propriété, sortie invalide ou erreur de lecture échoue fermée ; la requête systemctl est bornée par un timeout.
+- Les tests couvrent une identité cohérente, un MainPID différent, un ControlGroup différent, une réutilisation de PID pendant l'inspection, des identifiants de génération invalides et un UUID worker non canonique.
+
+### Tests et preuves CI
+
+- **GitHub Actions run `51179205484`**, SHA `a4fd505e361e7e49888480514543c8d6b8490b44` : **completed / success, 4/4 jobs** — Windows, Ubuntu, PostgreSQL integration et diagnostic Linux parent-death.
+- Windows : suite générale **54 passed / 2 skipped** ; T-008 S2 **352 passed / 36 skipped**. Les quatre tests qui utilisent `/proc` et systemd sont ignorés sur Windows, comme prévu.
+- Ubuntu : suite générale **54 passed / 2 skipped** ; T-008 S2 **384 passed / 4 skipped**. Les cas Linux d'identité MainPID/cgroup/PID reuse sont exécutés.
+- PostgreSQL integration : **11 passed / 1 skipped / 3 deselected** ; diagnostic Linux parent-death : succès.
+- Ruff Format, Ruff Check, les étapes de typage et les contrats d'architecture ont réussi sur Windows et Ubuntu.
+- Le premier run sur le commit de code initial `c070c3b...` (`51178994942`) avait échoué uniquement sur le formatage Ruff de `supervisor_identity.py`. Le commit `a4fd505...` a appliqué le format demandé ; le run final ci-dessus est vert.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51179205484.
+
+### Statut, limites et suite
+
+- **Corrigé et validé :** le composant d'identité peut vérifier, dans le processus courant, que celui-ci est réellement le MainPID de l'unité systemd attendue et qu'il appartient au cgroup annoncé.
+- **C1-C reste partiellement ouvert :** le composant n'est pas encore appelé par le vrai processus moteur `Supervisor`; aucun daemon Supervisor par génération ni IPC authentifié n'a été créé. `Supervisor.spawn()` conserve le chemin Popen/containment et le backend Windows Job Object reste inchangé.
+- `WorkerHandle` ne transporte pas encore `generation_id`/`unit_name`; le payload readiness ne lie pas encore explicitement la génération au worker. Les noms d'unités sont des fonctions de contrat à ce stade, pas encore utilisés par le chemin d'exécution produit.
+- Les tests d'identité utilisent un faux runner systemctl et un faux `/proc`; ils prouvent les branches de validation, pas une unité propriétaire runtime de production. Aucune nouvelle preuve runtime systemd ou CI WSL2 n'est revendiquée.
+- **Prochaine tranche :** faire évoluer le protocole readiness pour inclure `generation_id`, avec tests de compatibilité et rejet croisé entre générations ; concevoir ensuite le daemon/IPC et seulement après raccorder le backend systemd à `Supervisor`.
+- **Aucun merge vers `main`. C9/C10 restent ouverts.** Ce lot ne vaut ni acceptation de production d'ADR-007 ni autorisation de mise en production.

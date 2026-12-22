@@ -974,3 +974,19 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - PR #12 reste draft/non fusionnée ; `main` inchangée.
 - **C1-C demeure ouvert** : backend systemd non raccordé au vrai `Supervisor.spawn()`. **C9/C10 demeurent ouverts** : preuve runtime de disparition de l'unité et de tous les descendants après mort du superviseur/launcher. Ce lot n'emporte aucune acceptation de production T-008.
 - CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51176665829.
+
+
+## Passation — identité systemd du superviseur (22 décembre 2026)
+
+- Branche `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte et en brouillon.
+- Baseline du lot : `61024122a321b01213091dbb329ee3424939bee1`.
+- SHA code/tests : `c070c3b2cc84287fa8afb2d6adcf96db85804be2` ; correction de format Ruff : `a4fd505e361e7e49888480514543c8d6b8490b44`.
+- Fichiers : `benchmarks/s2_executions/supervisor_identity.py` (nouveau) et `benchmarks/s2_executions/tests/test_supervisor_identity.py`.
+- `SupervisorIdentity` immuable relie génération UUID, nom unité, MainPID, ControlGroup v2, UID et heure de démarrage PID. `capture_current_supervisor_identity()` confirme que le processus appelant est bien le MainPID actif de l'unité, vérifie le cgroup/UID et relit le starttime pour détecter une réutilisation de PID pendant l'inspection.
+- Tests : succès identité conforme ; rejet MainPID, cgroup, PID réutilisé, génération non canonique et UUID worker invalide.
+- Run CI `51179205484` : **success 4/4**. Windows général 54/2, T-008 S2 352/36 ; Ubuntu général 54/2, T-008 S2 384/4 ; PostgreSQL 11/1/3 deselected ; diagnostic Linux parent-death réussi. Ruff, analyse statique, typage et contrats d'architecture verts.
+- Détail : `docs/QUALITY_REVIEW.md`, section « C1-C — identité du superviseur vérifiée ».
+- **Limites explicites :** identité non branchée à `Supervisor.spawn()` ; aucun daemon/IPC ; `WorkerHandle` et readiness ne transportent pas encore explicitement la génération. Les tests d'identité sont simulés et ne sont pas une preuve runtime de production.
+- Suite : ajouter `generation_id` au protocole readiness et aux tests, puis concevoir le daemon/IPC avant tout raccordement systemd. Le backend Popen/Windows Job Object reste inchangé.
+- PR #12 reste brouillon, non fusionnée ; `main` inchangée. C9/C10 et l'acceptation production ADR-007 restent ouverts.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51179205484.
