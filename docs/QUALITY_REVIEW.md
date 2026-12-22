@@ -956,3 +956,46 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Run documentaire `51167999063` : 4/4 jobs réussis sur le commit de documentation `c92a6ea9021520fc15a771828891d4800bee4c94`.
 - PR #12 reste brouillon, fusionnable et non fusionnée ; base `spike/t-008-s2-v2-review`. `main` inchangée.
 - Ces corrections ne ferment pas le blocage architectural C1-C ni les preuves runtime C9/C10 ; aucune acceptation production d'ADR-007 n'est déclarée.
+
+
+## T-008 — nettoyage des timeouts systemd, codes de sortie et verrou SQLite (22 décembre 2026)
+
+### Registre de correction — avant / après
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, intégration contrôlée T-008 / ADR-007.
+- **PR :** #12, base `spike/t-008-s2-v2-review`, brouillon, non fusionnée.
+- **SHA baseline avant ce lot :** `f86da12ce899086eae54648fc0c4e79018f2f630`.
+- **SHA code et tests validés :** `4e8aa92dd02269bca97af94fb30af8a957fd22c3`.
+- **Commits propres au lot (14) :** `aeb0b505531087f74d632b0732609e7367b9eee7`, `a186ac8694f0e2d78c9b9aa3d200cc077fea6fb8`, `7ea3a9c02359455b2d956c4f6e9fb9416eb73cbd`, `d969ba7fc0904e1fc41c8f4d3a02f2d1725d778a`, `2cdf9767817fe6e41362c7c865d4277cf7c59996`, `1a0ee2df7073ce238f47fef64f31b48e73bcc013`, `cfefcc82b559a06f2f4685bba9f98e8bf7c665f4`, `91b85ea127af0c2536de4a0ff7552f6285f6043d`, `839d36e463a244a124cab027b32ad704f711f8e5`, `77b2d375f292f90b1c42e61bb0aa21fbcaec3cd2`, `f02c71e0b3ac3d3e5fed0df313910b3db369379a`, `a7b42efdd389fabeb9ea4c17bd1f7745c29b2336`, `88b0df442ea5ad86fb2b1f2ca9aa9e5b458b601b`, `4e8aa92dd02269bca97af94fb30af8a957fd22c3`.
+- **Fichiers modifiés :** `benchmarks/s2_executions/lifecycle.py`, `benchmarks/s2_executions/resource_governor.py`, `benchmarks/s2_executions/systemd_controller.py`, `benchmarks/s2_executions/systemd_lifecycle.py`, `benchmarks/s2_executions/systemd_properties.py`, `benchmarks/s2_executions/tests/test_lifecycle.py`, `benchmarks/s2_executions/tests/test_systemd_controller.py`, `benchmarks/s2_executions/tests/test_systemd_lifecycle.py`, `benchmarks/s2_executions/tests/test_systemd_properties.py`.
+
+### Constats et corrections appliquées
+
+- **Timeout de `systemd-run` — P2 :** un `subprocess.TimeoutExpired` pouvait survenir après que systemd avait déjà reçu la demande de démarrage, sans nettoyage de l'unité. Le contrôleur attend désormais l'apparition de l'unité dans une fenêtre bornée, lit son `ControlGroup`, demande l'arrêt, attend un état terminal et vérifie que le cgroup est vide. Les commandes de nettoyage partagent une échéance globale ; un échec du nettoyage est remonté comme erreur explicite et ne se transforme pas en réussite silencieuse.
+- **Codes de sortie systemd — P2 :** `ExecMainCode` est maintenant demandé et parsé dans `SystemdUnitProperties`. La lifecycle mappe `CLD_EXITED` (code 1) sur `ExecMainStatus`, et `CLD_KILLED` / `CLD_DUMPED` (codes 2/3) sur le code de retour négatif de type `Popen` correspondant au signal. Métadonnées absentes, inconnues ou incohérentes échouent fermés.
+- **Fermeture Popen/Job Object — P3 :** `PopenWorkerLifecycle.close()` devient idempotent après fermeture du containment, avec test dédié. Le chemin Windows Popen/Job Object est conservé.
+- **Initialisation SQLite concurrente — robustesse :** le test Windows a révélé que deux constructeurs concurrents pouvaient épuiser l'attente SQLite initiale de 250 ms à `BEGIN IMMEDIATE`. `_connect_for_initialization()` réessaie uniquement les erreurs de verrou SQLite, à intervalle borné, avec un délai maximal de cinq secondes. Le chemin d'acquisition de réservation conserve sa stratégie courte et répétée basée sur `poll_interval`.
+- Les timeouts systemd fixent également des limites côté unité (`JobTimeoutSec`, `JobRunningTimeoutSec`, `TimeoutStartSec`) afin de ne pas laisser un démarrage en activation indéfinie.
+
+### Tests et preuves CI
+
+- Tests de timeout : cleanup après expiration ambiguë, apparition différée de l'unité, unité qui n'apparaît jamais, arrêt systemd en échec, échéance commune des opérations de nettoyage.
+- Tests de code de sortie : sortie normale, terminaison par signal et core dump, `ExecMainCode` inconnu ou inutilisable.
+- Tests de cycle Popen : fermeture idempotente après fermeture du containment.
+- Test de concurrence SQLite : `test_concurrent_initialization_adds_owner_id_once` réussi sur Windows et Ubuntu.
+- **GitHub Actions run `51176665829`**, SHA `4e8aa92dd02269bca97af94fb30af8a957fd22c3` : **completed / success, 4/4 jobs** — Windows, Ubuntu, PostgreSQL integration, T-008 Linux parent-death diagnostic.
+- Windows : suite générale **54 passed, 2 skipped** ; T-008 S2 **347 passed, 32 skipped**.
+- Ubuntu : suite générale **54 passed, 2 skipped** ; T-008 S2 **375 passed, 4 skipped**.
+- PostgreSQL integration : **11 passed, 1 skipped, 3 deselected**.
+- Ruff Format, Ruff Check et les étapes de typage ont réussi sur Windows et Ubuntu ; l'audit npm indique **0 vulnérabilité** sur les deux plateformes.
+- Lien CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51176665829.
+
+### Statut et limites
+
+- Les constats P2 du nettoyage sur timeout `systemd-run` et du mapping `ExecMainCode` sont **corrigés et validés par CI** sur le SHA `4e8aa92...`.
+- Le constat P3 de fermeture Popen/Job Object idempotente est **corrigé et validé par CI** ; les tests Windows sont verts.
+- Le verrou de l'initialisation SQLite a été rendu tolérant à une contention transitoire, et le test de concurrence est vert sur les deux plateformes.
+- PR #12 reste en brouillon, non fusionnée et fusionnable ; aucune modification de `main`.
+- **C1-C reste ouvert :** le contrôleur systemd n'est toujours pas raccordé au chemin de production `Supervisor.spawn()`. Les probes exécutées ne constituent pas une preuve de propriété du service par le vrai Supervisor.
+- **C9/C10 restent ouverts :** les preuves runtime de disparition de l'unité et de tous ses descendants après la mort indépendante du superviseur/launcher restent requises.
+- Ces corrections ne valent pas acceptation de production d'ADR-007.
