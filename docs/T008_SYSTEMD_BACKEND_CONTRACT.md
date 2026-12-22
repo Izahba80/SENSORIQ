@@ -139,3 +139,18 @@ Avant le raccordement, l'hôte qui exécute le moteur Supervisor doit être déf
 L'identité doit être immutable et inclure au minimum generation_id, unit_name, MainPID, ControlGroup, UID et heure de démarrage du PID. Le WorkerHandle et la readiness doivent transporter la génération et l'UUID worker, tandis que les noms d'unité doivent être construits depuis ces identifiants et jamais depuis le libellé utilisateur.
 
 Le contrôleur systemd reste un prototype autonome jusqu'à ce que cette relation de propriété soit prouvée. Windows Popen/Job Object n'est pas affecté. C1-C reste ouvert ; aucun raccordement de Supervisor.spawn() n'est autorisé par cette revue.
+
+
+## État d'implémentation — identité et readiness de génération (22 décembre 2026)
+
+- `SupervisorIdentity` et `capture_current_supervisor_identity()` sont implémentés dans `benchmarks/s2_executions/supervisor_identity.py` : generation UUID, unité, MainPID, ControlGroup v2, UID et starttime PID. Validation CI de ce composant : run `51179205484`.
+- Le protocole readiness est désormais **v3**. Il impose `generation_id` et `worker_uuid` dans le message, et lie le nom de l'unité worker à ces identifiants.
+- `SystemdWorkerController.start_worker()` reçoit les identifiants de génération/worker, vérifie les noms canoniques du superviseur et du worker et transmet les attentes à `authenticate_systemd_readiness()`.
+- L'authentification readiness vérifie le payload, le PID SO_PEERCRED, le MainPID de l'unité et la présence du pair dans le cgroup du worker.
+- Tests/probes synchronisés et CI finale du lot : run `51182240129`, SHA `abb7c39f1ea85d03831c1a2805de97dfac9b3010`, succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death).
+
+### Limites non levées
+
+- Cette preuve valide le codec et le contrôleur systemd autonome, pas le démarrage du vrai Supervisor sous une unité propriétaire par génération.
+- Le contrat d'un handle systemd dédié, le daemon propriétaire de génération et l'IPC authentifié doivent encore être implémentés/testés. `Supervisor.spawn()` et le chemin Popen/Windows Job Object n'ont pas été modifiés.
+- Les probes systemd utilisateur réelles sous WSL2 ne sont pas exécutées dans le CI courant. C9/C10 et l'acceptation de production restent ouverts.

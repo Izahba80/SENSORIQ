@@ -1039,3 +1039,43 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Les tests d'identité utilisent un faux runner systemctl et un faux `/proc`; ils prouvent les branches de validation, pas une unité propriétaire runtime de production. Aucune nouvelle preuve runtime systemd ou CI WSL2 n'est revendiquée.
 - **Prochaine tranche :** faire évoluer le protocole readiness pour inclure `generation_id`, avec tests de compatibilité et rejet croisé entre générations ; concevoir ensuite le daemon/IPC et seulement après raccorder le backend systemd à `Supervisor`.
 - **Aucun merge vers `main`. C9/C10 restent ouverts.** Ce lot ne vaut ni acceptation de production d'ADR-007 ni autorisation de mise en production.
+
+## C1-C — readiness v3 liée explicitement à la génération (22 décembre 2026)
+
+### Registre de correction — baseline / après correction
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, intégration contrôlée T-008 / ADR-007.
+- **PR :** #12, base `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
+- **SHA baseline avant la tranche readiness :** `6776bdfd79906e1f4644e46bb3f11a7d01286c27` (identité Supervisor C1-C déjà documentée ; readiness non encore liée à la génération).
+- **Commits de code :** `f2256f685d46a732e2930400973407af64fb43c7` (protocole v3) ; `acba65d62560202c4343edbc5a8cbcda517aae79` (imports/annotations Ruff) ; `d1ebb2c80b3a789ffa47dc9f477a9d684082f3b8` (helper de tests négatifs) ; `abb7c39f1ea85d03831c1a2805de97dfac9b3010` (Ruff SIM105).
+- **SHA final code/tests validé :** `abb7c39f1ea85d03831c1a2805de97dfac9b3010`.
+- **Fichiers du lot readiness :** `readiness.py`, `readiness_systemd.py`, `systemd_controller.py`, tests `test_readiness.py`, `test_readiness_systemd.py`, `test_readiness_transport.py`, `test_systemd_controller.py`, et probes `systemd_controller_runtime_probe.py`, `systemd_readiness_runtime_probe.py`, `systemd_worker_sigkill_runtime_probe.py`, `systemd_memory_max_runtime_probe.py` (tous sous `benchmarks/s2_executions/`).
+
+### Anomalie confirmée et correction
+
+- **C1-C-02 / AUD-01 — P2 :** la readiness authentifiait le token, l'instance, le PID kernel, l'unité et le cgroup, mais ne liait pas explicitement le worker à une génération Supervisor durable.
+- Le protocole readiness est maintenant version **3**. `ReadinessMessage` exige `generation_id` et `worker_uuid`, en plus de `instance_id`, `token`, PID et nom d'unité.
+- Les deux UUID doivent être des chaînes hexadécimales canoniques de 32 caractères minuscules. Les noms d'unités sont dérivés de `generation_id` et `worker_uuid` avec `supervisor_unit_name()` et `worker_unit_name()` ; les noms fournis par l'appelant doivent correspondre exactement.
+- `decode_message()` et `decode_message_from_peer()` exigent les identifiants attendus et refusent les générations, UUID workers, instances, secrets, unités ou PID de pair qui ne correspondent pas.
+- `authenticate_systemd_readiness()` lie désormais la génération et l'UUID worker au message, au nom de l'unité du lifecycle, au MainPID systemd, aux credentials du pair et à son appartenance au cgroup.
+- `SystemdWorkerController.start_worker()` reçoit explicitement `generation_id` et `worker_uuid`; avant tout appel systemd, il contrôle que l'unité superviseur et l'unité worker sont les noms canoniques dérivés des mêmes identifiants.
+- Les tests et quatre probes runtime — readiness, contrôleur, limite mémoire et SIGKILL — ont été migrés ensemble. La version 2 est rejetée explicitement ; des tests couvrent le rejet croisé de génération et d'identité worker.
+
+### CI et incidents intermédiaires
+
+- **GitHub Actions run `51182240129`**, SHA `abb7c39f1ea85d03831c1a2805de97dfac9b3010` : **completed / success, 4/4 jobs**.
+- Windows : suite générale **54 passed / 2 skipped** ; T-008 S2 **362 passed / 36 skipped**.
+- Ubuntu : suite générale **54 passed / 2 skipped** ; T-008 S2 **394 passed / 4 skipped**.
+- PostgreSQL integration : **11 passed / 1 skipped / 3 deselected**.
+- Diagnostic Linux parent-death : succès. Ruff check/format, analyse statique, typage, compilation et contrôles d'architecture ont réussi sur les deux plateformes.
+- Incidents enregistrés : run `51181362503` (sur `f2256f6`) a révélé le tri des imports, les imports inutilisés et les annotations Ruff de tests ; run `51181743839` (sur `acba65d`) a révélé deux tests négatifs dont le helper levait trop tôt ; run `51182055159` (sur `d1ebb2c`) a signalé Ruff SIM105. Les corrections ont été isolées dans les commits suivants. Le run final `51182240129` valide le SHA final.
+- **Preuve CI finale :** https://github.com/Izahba80/SENSORIQ/actions/runs/51182240129.
+
+### État et limites après correction
+
+- **Corrigé et validé au niveau composant :** le protocole readiness transporte et authentifie la génération et l'UUID worker ; le contrôleur systemd autonome impose les noms d'unités cohérents et vérifie le MainPID/cgroup du worker.
+- **C1-C reste partiellement ouvert au niveau du moteur :** `SupervisorIdentity` peut prouver une identité depuis le processus courant, mais le vrai moteur `Supervisor` n'est pas encore lancé en tant que MainPID d'une unité propriétaire persistante par génération. Aucun daemon Supervisor par génération ni IPC local authentifié n'est encore implémenté.
+- Les `WorkerHandle` du chemin Popen/Windows Job Object n'ont pas été changés pour transporter ces métadonnées systemd. Le contrat de handle systemd doit être modélisé séparément avant raccordement, sans casser le backend Windows existant.
+- Les probes runtime système sont migrées dans le code et testées par CI multiplateforme ; cette CI ne lance pas les probes systemd utilisateur réelles sous WSL2. Aucun test runtime réel systemd, cgroup v2 ou IPC de production n'est revendiqué ici.
+- **Prochaine tranche :** concevoir et tester le daemon propriétaire de génération et son IPC authentifié, puis définir un `SystemdWorkerHandle` distinct intégrant génération/unité/MainPID/cgroup. Après cette preuve, seulement, envisager le raccordement à `Supervisor` en conservant Popen/Job Object sur Windows.
+- **Aucun merge vers `main`. C9/C10 restent ouverts.** Cette correction ne constitue ni une acceptation de production d'ADR-007 ni une autorisation de mise en production.

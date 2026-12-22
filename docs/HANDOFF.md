@@ -990,3 +990,17 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Suite : ajouter `generation_id` au protocole readiness et aux tests, puis concevoir le daemon/IPC avant tout raccordement systemd. Le backend Popen/Windows Job Object reste inchangé.
 - PR #12 reste brouillon, non fusionnée ; `main` inchangée. C9/C10 et l'acceptation production ADR-007 restent ouverts.
 - CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51179205484.
+
+## Passation — readiness systemd version 3 validée (22 décembre 2026)
+
+- Branche `fix/t008-adr007-controlled-integration` ; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
+- Baseline de la tranche : `6776bdfd79906e1f4644e46bb3f11a7d01286c27`. SHA final code/tests : `abb7c39f1ea85d03831c1a2805de97dfac9b3010`.
+- Commits intermédiaires : `f2256f685d46a732e2930400973407af64fb43c7` (readiness v3), `acba65d62560202c4343edbc5a8cbcda517aae79` (Ruff imports/annotations), `d1ebb2c80b3a789ffa47dc9f477a9d684082f3b8` (test helper), `abb7c39f1ea85d03831c1a2805de97dfac9b3010` (Ruff SIM105).
+- `ReadinessMessage` exige désormais `generation_id` et `worker_uuid`; le protocole v3 contrôle les deux UUID, les noms d'unités canoniques, le token/instance, le PID kernel et le cgroup systemd. Le contrôleur reçoit les deux identifiants et vérifie les noms des unités superviseur/worker avant tout lancement.
+- Quatre probes runtime ont été adaptées (contrôleur, readiness, mémoire, SIGKILL) ; les tests couvrent les générations croisées, UUID worker, rejet du protocole v2 et cohérence MainPID/cgroup.
+- **CI `51182240129` : success 4/4** sur le SHA final : Windows général 54/2, T-008 S2 362/36 ; Ubuntu général 54/2, T-008 S2 394/4 ; PostgreSQL 11/1/3 deselected ; diagnostic Linux parent-death réussi. Static analysis, Ruff et typing verts.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51182240129.
+- **Mise à jour de l'état C1-C :** la génération est maintenant portée par le protocole readiness et l'authentification du worker du contrôleur systemd autonome. Le constat historique « readiness ne transporte pas la génération » est corrigé au niveau composant.
+- **Limites encore ouvertes :** l'identité du vrai processus moteur Supervisor n'est pas encore propriétaire d'une unité systemd durable ; aucun daemon/IPC authentifié ; pas de `SystemdWorkerHandle` branché à `Supervisor`; probes systemd utilisateur réelles WSL2 non exécutées par ce CI. Le backend Popen/Windows Job Object reste inchangé.
+- Suite retenue : conception du daemon Supervisor par génération + IPC authentifié ; définir un handle systemd dédié ; tests runtime Linux/WSL2 avant toute intégration au moteur.
+- PR #12 reste brouillon et non fusionnée ; `main` n'est pas modifiée. C9/C10 et l'acceptation production ADR-007 restent ouverts.
