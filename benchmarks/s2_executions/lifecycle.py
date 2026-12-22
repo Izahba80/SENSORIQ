@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import psutil
@@ -70,6 +70,8 @@ class PopenWorkerLifecycle:
     process: subprocess.Popen[bytes]
     containment: WorkerContainment
     memory_reader: Callable[[int], float] | None = None
+    _containment_closed: bool = field(default=False, init=False, repr=False, compare=False)
+    _closed: bool = field(default=False, init=False, repr=False, compare=False)
 
     @property
     def pid(self) -> int:
@@ -138,19 +140,24 @@ class PopenWorkerLifecycle:
         return total / (1024 * 1024)
 
     def close(self) -> None:
-        """Refuse de libérer le backend tant que le confinement n'est pas prouvé vide."""
-        active = self.active_processes()
-        if type(active) is not int:
-            raise ContainmentStateError(
-                f"fermeture refusée : compteur invalide ({type(active).__name__})"
-            )
-        if active < 0:
-            raise ContainmentStateError("fermeture refusée : état du confinement inconnu")
-        if active > 0:
-            raise ContainmentNotEmptyError(
-                f"fermeture refusée : {active} processus encore actifs dans le confinement"
-            )
-        self.containment.close()
+        """Libère le backend une seule fois, après confirmation du confinement vide."""
+        if self._closed:
+            return
+        if not self._containment_closed:
+            active = self.active_processes()
+            if type(active) is not int:
+                raise ContainmentStateError(
+                    f"fermeture refusée : compteur invalide ({type(active).__name__})"
+                )
+            if active < 0:
+                raise ContainmentStateError("fermeture refusée : état du confinement inconnu")
+            if active > 0:
+                raise ContainmentNotEmptyError(
+                    f"fermeture refusée : {active} processus encore actifs dans le confinement"
+                )
+            self.containment.close()
+            self._containment_closed = True
         for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
             if stream is not None and not stream.closed:
                 stream.close()
+        self._closed = True

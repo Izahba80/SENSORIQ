@@ -28,6 +28,7 @@ def show_output(**overrides: str) -> str:
         "BindsTo": SUPERVISOR,
         "After": f"basic.target {SUPERVISOR}",
         "Result": "success",
+        "ExecMainCode": "0",
         "ExecMainStatus": "0",
     }
     values.update(overrides)
@@ -43,6 +44,7 @@ def test_properties_are_parsed_by_name_not_output_order() -> None:
     assert properties.control_group == WORKER_CGROUP
     assert properties.memory_max_bytes == 67108864
     assert properties.memory_swap_max_bytes == 0
+    assert properties.exec_main_code == 0
     assert SUPERVISOR in properties.binds_to
     assert SUPERVISOR in properties.after
 
@@ -117,3 +119,11 @@ def test_worker_validation_fails_closed(overrides: dict[str, str], expected_frag
             expected_supervisor_unit=SUPERVISOR,
             expected_memory_max_bytes=67108864,
         )
+
+def test_parser_rejects_missing_exec_main_code() -> None:
+    output = "\n".join(
+        line for line in show_output().splitlines() if not line.startswith("ExecMainCode=")
+    )
+
+    with pytest.raises(SystemdPropertyError, match="ExecMainCode"):
+        parse_show_output(output)

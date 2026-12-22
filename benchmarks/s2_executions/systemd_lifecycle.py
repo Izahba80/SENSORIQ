@@ -129,6 +129,7 @@ class SystemdServiceWorkerLifecycle:
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     )
 
@@ -218,6 +219,22 @@ class SystemdServiceWorkerLifecycle:
     def _is_terminal(properties: SystemdUnitProperties) -> bool:
         return properties.active_state in _TERMINAL_STATES
 
+    @staticmethod
+    def _popen_returncode(properties: SystemdUnitProperties) -> int:
+        if properties.exec_main_code == 1:
+            return properties.exec_main_status
+        if properties.exec_main_code in {2, 3}:
+            if properties.exec_main_status <= 0:
+                raise SystemdCommandError(
+                    "ExecMainStatus doit être un numéro de signal positif"
+                )
+            return -properties.exec_main_status
+        if properties.exec_main_code == 0:
+            raise SystemdCommandError("ExecMainCode=0 : aucun code de terminaison disponible")
+        raise SystemdCommandError(
+            f"ExecMainCode non pris en charge: {properties.exec_main_code}"
+        )
+
     @property
     def pid(self) -> int:
         return self._properties().main_pid
@@ -227,7 +244,7 @@ class SystemdServiceWorkerLifecycle:
         properties = self._properties()
         if not self._is_terminal(properties):
             return None
-        return properties.exec_main_status
+        return self._popen_returncode(properties)
 
     def alive(self) -> bool:
         properties = self._properties()
@@ -245,7 +262,7 @@ class SystemdServiceWorkerLifecycle:
         while True:
             properties = self._properties()
             if self._is_terminal(properties):
-                return properties.exec_main_status
+                return self._popen_returncode(properties)
             if deadline is not None:
                 remaining = deadline - self._monotonic()
                 if remaining <= 0:

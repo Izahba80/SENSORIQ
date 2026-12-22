@@ -25,6 +25,8 @@ class FakeContainment:
         return pid == 4242
 
     def active_processes(self) -> int:
+        if self.closed:
+            return -1
         return 0 if self.killed else self.active_value
 
     def kill_tree(self) -> None:
@@ -119,3 +121,15 @@ def test_close_rejects_nonempty_containment() -> None:
         lifecycle.terminate()
         lifecycle.wait(timeout=10)
         lifecycle.close()
+
+def test_popen_lifecycle_close_is_idempotent_after_containment_close() -> None:
+    process = subprocess.Popen([sys.executable, "-c", "pass"])
+    process.wait(timeout=10)
+    containment = FakeContainment()
+    containment.killed = 1
+    lifecycle = PopenWorkerLifecycle(process, containment)
+
+    lifecycle.close()
+    lifecycle.close()
+
+    assert containment.closed == 1

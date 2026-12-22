@@ -28,6 +28,7 @@ class SystemdUnitProperties:
     binds_to: frozenset[str]
     after: frozenset[str]
     result: str
+    exec_main_code: int
     exec_main_status: int
 
 
@@ -43,6 +44,7 @@ _REQUIRED_PROPERTIES = frozenset(
         "BindsTo",
         "After",
         "Result",
+        "ExecMainCode",
         "ExecMainStatus",
     }
 )
@@ -104,6 +106,7 @@ def parse_unit_properties(output: str) -> SystemdUnitProperties:
         binds_to=frozenset(values["BindsTo"].split()),
         after=frozenset(values["After"].split()),
         result=values["Result"],
+        exec_main_code=_positive_or_zero_int("ExecMainCode", values["ExecMainCode"]),
         exec_main_status=_positive_or_zero_int("ExecMainStatus", values["ExecMainStatus"]),
     )
 
