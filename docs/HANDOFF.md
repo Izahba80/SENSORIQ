@@ -145,3 +145,21 @@
 - CI docs run `51167999063` sur `c92a6ea9021520fc15a771828891d4800bee4c94` : success 4/4.
 - PR #12 reste brouillon et non fusionnée. PR #14 reste brouillon et non fusionnée. `main` inchangée.
 - Les gates T-008 C1-C, C9/C10 et le raccordement du backend systemd au vrai `Supervisor.spawn()` restent ouverts ; A3-132 ne vaut pas acceptation de production.
+
+
+## Mise à jour T-008 — PR #12 : nettoyage systemd et codes de sortie
+
+Le lot est réalisé sur la branche distincte `fix/t008-adr007-controlled-integration` (ne pas confondre avec PR #14) :
+
+- Baseline : `f86da12ce899086eae54648fc0c4e79018f2f630`.
+- SHA code validé : `4e8aa92dd02269bca97af94fb30af8a957fd22c3`.
+- CI code : run `51176665829`, **4/4 success**.
+- Windows : 54 pass/2 skip (tests généraux), 347 pass/32 skip (T-008 S2).
+- Ubuntu : 54 pass/2 skip, 375 pass/4 skip.
+- PostgreSQL : 11 pass/1 skip/3 deselected.
+- Corrections : cleanup du timeout `systemd-run` avec découverte/arrêt/vérification cgroup bornés ; mapping `ExecMainCode` des sorties normales et signaux vers la convention Popen ; fermeture Popen/Job Object idempotente ; retry borné sur verrou SQLite transitoire pendant l'initialisation.
+- Les tests dédiés des timeouts, du mapping signal/core dump, du cycle de vie idempotent et de l'initialisation SQLite concurrente passent sur Windows et Ubuntu.
+- Détail : `docs/QUALITY_REVIEW.md`, section 25.
+- PR #12 reste brouillon/non fusionnée. PR #14 reste brouillon/non fusionnée. `main` inchangée.
+- **Gates T-008 restantes :** C1-C (pas de raccordement au vrai `Supervisor.spawn()`/identité durable et propriété de l'unité) et C9/C10 (preuve runtime de suppression de l'unité et des descendants à la mort du superviseur). La CI verte ne vaut pas acceptation production.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51176665829.
