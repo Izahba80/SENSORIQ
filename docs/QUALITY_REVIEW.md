@@ -887,3 +887,43 @@ Le modèle retenu par l'ADR est le service dédié par génération. Pour le res
 - Tests requis : propriétaire MainPID correct/incorrect, cgroup du processus hôte incorrect, PID réutilisé, noms génération/worker distincts, même label dans deux générations, deux workers d'une génération et arrêt d'une génération sans affecter l'autre.
 
 Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont partiellement réduits par C1-A/B, mais la preuve d'intégration dans Supervisor reste ouverte. C1-D, C9 et C10 restent ouverts.
+
+
+## A3-132 — validation de schéma SQLite du gouverneur restaurée (22 décembre 2026)
+
+### Registre de correction — avant / après
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, branche d'intégration contrôlée T-008 / ADR-007.
+- **PR :** #12, base `spike/t-008-s2-v2-review`, brouillon, non fusionnée.
+- **SHA baseline avant correction :** `41db70b9eb4bc1d75714c24c050fba02f1a0a83c`.
+- **SHA code et tests validés :** `3193f568cb750d85360df0e68ec47c989fec3b93`.
+- **Commits du lot :** `6a966e8d328175a7b3321ce5fae7c738c13535cc` (validateur et tests) ; `5027010ce2069e75583ef72a50c75fd0883216bd`, `7d342022084f0c411cf61979f6e959e423e7a790` et `3193f568cb750d85360df0e68ec47c989fec3b93` (ajustements Ruff Format).
+- **Fichiers modifiés :** `benchmarks/s2_executions/resource_governor.py`, `benchmarks/s2_executions/tests/test_resource_governor_config_schema.py`, `benchmarks/s2_executions/tests/test_resource_governor_migration_schema.py` (formatage d'une assertion historique).
+
+### Constat confirmé
+
+- **A3-132 — P2 :** la branche A2 validait strictement le schéma existant de `resource_governor_config` avant de lire ou créer la configuration partagée. Dans l'implémentation A3, cette vérification avait disparu : le constructeur exécutait `CREATE TABLE IF NOT EXISTS`, puis lisait `singleton` sans contrôler la forme réelle d'une table préexistante.
+- Conséquence : une table modifiée ou personnalisée (contraintes, déclencheurs, index, options SQLite, clés étrangères) pouvait être acceptée sans respecter le contrat attendu du gouverneur.
+
+### Correction appliquée
+
+- Ajout de `SQLiteResourceGovernor._validate_configuration_schema(conn)`, appelé immédiatement après la création idempotente de la table et avant la lecture/insertion de la configuration, dans la transaction d'initialisation existante.
+- Validation fail-closed de l'ordre et du type des colonnes, nullabilité, clé primaire, valeurs par défaut, colonnes générées, table STRICT/WITHOUT ROWID, clés étrangères, index supplémentaires, ordre/collation de l'index primaire, triggers, collation des colonnes et contrainte unique canonique `CHECK(singleton = 1)`.
+- Les erreurs de validation provoquent le rollback de la transaction ; la table de réservations créée par cette initialisation et les données de configuration existantes ne sont pas modifiées.
+- Ajout de six fonctions de tests, dont un cas paramétré en deux variantes : schéma sans PK / sans CHECK singleton, trigger personnalisé, colonne avec DEFAULT, CHECK supplémentaire, clé étrangère et collation non standard. Chaque scénario vérifie la préservation du schéma et des données.
+- Les protections antérieures de migration de `resource_reservation` restent intactes ; l'ajout n'assouplit pas les garde-fous de migration A2/A3.
+
+### Tests et preuves CI
+
+- **GitHub Actions run `51167313123`**, SHA `3193f568cb750d85360df0e68ec47c989fec3b93` : `completed / success`, **4/4 jobs** — Windows, Ubuntu, PostgreSQL integration, T-008 Linux parent-death diagnostic.
+- Windows : suite générale `54 passed, 2 skipped` ; suite T-008 S2 `335 passed, 32 skipped`. Les 7 cas du nouveau fichier `test_resource_governor_config_schema.py` sont tous passés.
+- Ubuntu : suite générale `54 passed, 2 skipped` ; suite T-008 S2 `363 passed, 4 skipped`. Les 7 cas du nouveau fichier sont tous passés.
+- PostgreSQL integration : `11 passed, 1 skipped, 3 deselected`.
+- Ruff Format, Ruff Check et les étapes de types exécutées par Windows/Ubuntu ont réussi ; l'analyse npm n'a signalé aucune vulnérabilité.
+- Lien CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51167313123.
+
+### Statut et limites
+
+- **A3-132 : corrigé et validé par CI** sur le SHA `3193f568cb750d85360df0e68ec47c989fec3b93`.
+- PR #12 reste brouillon et non fusionnée. Aucun changement à `main`.
+- Cette correction ne ferme pas les autres constats T-008 (identité/propriété du superviseur, raccordement systemd au vrai `Supervisor.spawn()`, watchdog cgroup, preuves C9/C10). Elle ne constitue donc pas une acceptation de production d'ADR-007.
