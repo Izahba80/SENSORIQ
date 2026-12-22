@@ -423,7 +423,6 @@ class SQLiteResourceGovernor(ResourceGovernor):
             )
         SQLiteResourceGovernor._migrate_reservations_locked(conn)
 
-
     @staticmethod
     def _validate_configuration_schema(conn: sqlite3.Connection) -> None:
         """Refuse les schémas SQLite de configuration non canoniques."""
