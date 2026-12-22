@@ -171,6 +171,7 @@ def _launcher(
         client_factory=make_client,
     )
 
+
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"),
     reason="systemd launcher Linux uniquement",
@@ -298,6 +299,7 @@ def test_launcher_rejects_invalid_timeout(tmp_path: Path, timeout_field: str) ->
             working_directory=tmp_path,
             **{timeout_field: 0},
         )
+
 
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"),
