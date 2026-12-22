@@ -343,7 +343,6 @@ def test_client_refuses_socket_path_for_another_generation(tmp_path: Path) -> No
         server.close()
 
 
-
 def test_client_rejects_stale_supervisor_process_snapshot(tmp_path: Path) -> None:
     actual_identity = _identity()
     stale_identity = SupervisorIdentity(
