@@ -2,6 +2,7 @@
 
 # ruff: noqa: S101, S105
 
+import contextlib
 import json
 
 import pytest
@@ -27,14 +28,11 @@ def _message(**overrides: object) -> readiness.ReadinessMessage:
     if "worker_unit" not in overrides and (
         "generation_id" in overrides or "worker_uuid" in overrides
     ):
-        try:
+        with contextlib.suppress(ValueError):
             values["worker_unit"] = worker_unit_name(
                 str(values["generation_id"]),
                 str(values["worker_uuid"]),
             )
-        except ValueError:
-            # Keep the valid baseline unit so encode_message rejects the bad ID itself.
-            pass
     return readiness.ReadinessMessage(**values)  # type: ignore[arg-type]
 
 
