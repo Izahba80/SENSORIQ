@@ -955,3 +955,22 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Fichiers : `benchmarks/s2_executions/resource_governor.py`, trois fichiers de tests migration, `test_resource_governor_config_schema.py`, `src/sensoriq/adapters/logging.py`, `tests/unit/test_logging.py`.
 - CI code `51167313123` : 4/4 ; Ubuntu 363/4, Windows 335/32, PostgreSQL et diagnostic Linux réussis. CI documentaire `51167999063` : 4/4.
 - La parité des tests A2 hors migration reste à traiter ; C1-C et C9/C10 restent ouverts. PR #12 non fusionnée, `main` inchangée.
+
+
+## Passation — correctifs systemd et concurrence SQLite (22 décembre 2026)
+
+- Baseline de ce lot : `f86da12ce899086eae54648fc0c4e79018f2f630`.
+- HEAD code validé : `4e8aa92dd02269bca97af94fb30af8a957fd22c3`.
+- CI code `51176665829` : **success 4/4** (Windows, Ubuntu, PostgreSQL, T-008 Linux parent-death).
+- Windows : suite générale 54 pass / 2 skip ; T-008 S2 347 pass / 32 skip.
+- Ubuntu : suite générale 54 pass / 2 skip ; T-008 S2 375 pass / 4 skip.
+- PostgreSQL : 11 pass / 1 skip / 3 deselected.
+- Le timeout de `systemd-run` déclenche désormais une découverte bornée de l'unité, son arrêt, l'attente d'état terminal et la vérification du cgroup vide.
+- `ExecMainCode` est lu et traduit en code de retour Popen : sortie normale positive, signal négatif ; métadonnées inconnues ou incohérentes refusées.
+- `PopenWorkerLifecycle.close()` devient idempotent après fermeture du Job Object.
+- L'initialisation SQLite réessaie les erreurs de verrou transitoire sur `BEGIN IMMEDIATE`, pendant cinq secondes maximum ; le test concurrent passe désormais sur Windows et Ubuntu.
+- Les tests timeout, apparition différée, arrêt en échec, échéance commune, signaux, données de sortie invalides et fermeture Popen sont verts sur les deux OS.
+- Détail : `docs/QUALITY_REVIEW.md`, section « T-008 — nettoyage des timeouts systemd, codes de sortie et verrou SQLite ».
+- PR #12 reste draft/non fusionnée ; `main` inchangée.
+- **C1-C demeure ouvert** : backend systemd non raccordé au vrai `Supervisor.spawn()`. **C9/C10 demeurent ouverts** : preuve runtime de disparition de l'unité et de tous les descendants après mort du superviseur/launcher. Ce lot n'emporte aucune acceptation de production T-008.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51176665829.
