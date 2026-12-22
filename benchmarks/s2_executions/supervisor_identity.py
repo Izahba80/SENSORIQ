@@ -141,15 +141,11 @@ def _parse_systemd_properties(output: str) -> dict[str, str]:
             continue
         name, separator, value = line.partition("=")
         if not separator or not name or name in values:
-            raise SupervisorIdentityError(
-                f"sortie systemctl invalide à la ligne {line_number}"
-            )
+            raise SupervisorIdentityError(f"sortie systemctl invalide à la ligne {line_number}")
         values[name] = value.strip()
     missing = sorted(set(_IDENTITY_PROPERTIES) - values.keys())
     if missing:
-        raise SupervisorIdentityError(
-            "propriétés systemctl absentes : " + ", ".join(missing)
-        )
+        raise SupervisorIdentityError("propriétés systemctl absentes : " + ", ".join(missing))
     return values
 
 
