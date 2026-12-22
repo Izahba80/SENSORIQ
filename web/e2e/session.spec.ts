@@ -223,7 +223,7 @@ test("theme and language preferences persist across a page reload", async ({ pag
 
   await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
   await expect(page.getByRole("button", { name: "Anglais" })).toBeVisible();
-  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "Anglais" }).click();
   await expect(page.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "Dark mode" }).click();
