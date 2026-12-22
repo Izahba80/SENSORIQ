@@ -206,9 +206,7 @@ class SupervisorRpcDispatcher:
         }
 
     def _find_worker(self, worker_uuid: str) -> WorkerHandle:
-        matches = [
-            handle for handle in self._supervisor.handles if handle.worker_id == worker_uuid
-        ]
+        matches = [handle for handle in self._supervisor.handles if handle.worker_id == worker_uuid]
         if not matches:
             raise SupervisorRpcCommandError(
                 "worker.not_found",
@@ -243,9 +241,7 @@ class SupervisorRpcDispatcher:
         if operation == "list_workers":
             return {
                 "generation_id": self._generation_id,
-                "workers": [
-                    self._worker_snapshot(handle) for handle in self._supervisor.handles
-                ],
+                "workers": [self._worker_snapshot(handle) for handle in self._supervisor.handles],
             }
 
         if operation == "kill_worker":
