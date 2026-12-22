@@ -1264,3 +1264,21 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Le vrai `worker.py` n'envoie pas encore la readiness v3. Le launcher valide seulement le daemon et son RPC ping ; il ne valide pas l'identité MainPID/cgroup d'un worker réel.
 - **Prochaine tranche :** exécuter les probes runtime WSL2 avec le vrai launcher (start/ping/stop, timeout, SIGTERM/SIGKILL, cgroup vide et isolation de générations). Après preuve réelle, ajouter un backend systemd worker dédié + readiness v3 du vrai `worker.py`, en gardant Popen/Job Object sous Windows.
 - **Aucun merge vers `main`. C9/C10 restent ouverts ; aucune acceptation production ADR-007.**
+
+## C1-H — probe runtime réelle WSL2 du launcher Supervisor (22 décembre 2026)
+
+### Probe fournie — exécution manuelle encore requise
+
+- Nouveau script : `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py`.
+- Commande depuis la racine du dépôt, dans la distribution WSL2 : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
+- Prérequis contrôlés par le script : Linux/WSL2 (`WSL_INTEROP`), `XDG_RUNTIME_DIR` réel, cgroup v2 unifié et gestionnaire systemd utilisateur disponible.
+- Scénario 1 : crée une base SQLite temporaire, démarre le daemon avec `SystemdSupervisorLauncher`, vérifie les propriétés systemd du MainPID/ControlGroup, effectue `ping` et `status`, crée un worker Popen de longue durée, demande `shutdown` gracieux et exige `MainPID=0` et cgroup vide.
+- Scénario 2 : démarre une seconde génération avec un worker Popen dont `die_with_parent=False`, vérifie que le cgroup contient le daemon et le worker, envoie SIGKILL au MainPID par `systemctl kill`, puis exige que systemd termine l'unité et vide le cgroup.
+- Le script produit un rapport JSON `success`/`failure`, avec les deux générations, les unités, MainPID, worker UUID et compteurs cgroup. Il nettoie les répertoires temporaires après les vérifications.
+
+### État de la preuve
+
+- **Probe ajoutée au dépôt ; exécution réelle WSL2 pas encore effectuée.** Aucun résultat de cette commande n'est revendiqué.
+- Le CI GitHub valide l'analyse statique et les tests simulés du launcher, mais il ne remplace pas ce test d'intégration au gestionnaire systemd utilisateur de la machine WSL2.
+- Tant que cette probe n'a pas retourné `result: success`, le raccordement du backend worker `.service` à `Supervisor.spawn()` reste bloqué. Le backend Popen/Job Object Windows demeure inchangé.
+- Après exécution, joindre le JSON complet de la probe et enregistrer le SHA exact du dépôt local ainsi que le résultat système observé dans le registre d'audit.

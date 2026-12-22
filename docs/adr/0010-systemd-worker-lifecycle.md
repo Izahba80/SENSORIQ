@@ -132,3 +132,11 @@ La découverte distante d'identité est désormais implémentée au niveau compo
 **Limites non levées :** le CI utilise un runner systemd et un client RPC simulés. Il ne prouve pas le lancement réel d'une unité systemd utilisateur/daemon sous WSL2. Le backend worker reste Popen/Job Object, pas d'unité `.service` par worker ; readiness v3 du worker réel non raccordée.
 
 **Suite :** preuve runtime WSL2 avec vrai `systemd-run` start/ping/stop/SIGKILL et cgroup vide ; ensuite implémenter le backend worker `.service` et raccorder le vrai worker au handshake readiness v3.
+
+## C1-H — validation runtime WSL2 à exécuter
+
+Le script `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py` couvre maintenant le démarrage réel du daemon par le launcher, l'authentification RPC, l'arrêt gracieux d'un worker Popen et la suppression par systemd du daemon et d'un worker après SIGKILL du MainPID.
+
+Commande utilisateur : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe` depuis la racine du dépôt WSL2.
+
+**Statut :** probe ajoutée, pas encore exécutée sur WSL2. Aucun raccordement du backend worker `.service` à `Supervisor.spawn()` avant un résultat `success` et un cgroup vide confirmé.

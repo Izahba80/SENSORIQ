@@ -197,3 +197,10 @@ Le contrôleur systemd reste un prototype autonome jusqu'à ce que cette relatio
 
 - CI launcher mocké : aucun service systemd utilisateur réel n'est démarré dans ce run WSL2. Il faut exécuter start/ping/stop, failure timeout, SIGTERM/SIGKILL et vérification du cgroup sur WSL2.
 - `Supervisor.spawn()` reste Popen ; pas de backend worker `.service` ni de readiness v3 du vrai worker.
+
+## C1-H — probe runtime WSL2 fournie
+
+- Script : `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py`.
+- Commande : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe` depuis la racine du dépôt, dans WSL2.
+- Elle valide le vrai `systemd-run --user` du daemon, MainPID/ControlGroup, ping/status, arrêt gracieux d'un worker Popen, puis SIGKILL du MainPID d'une deuxième génération avec vérification du cgroup vide malgré `die_with_parent=False` du worker.
+- **Statut : script fourni, exécution runtime non encore effectuée.** Le CI simulé n'est pas une preuve systemd WSL2.
