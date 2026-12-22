@@ -1162,3 +1162,65 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - `Supervisor.spawn()` utilise encore `PopenWorkerLifecycle` ; le chemin Windows Popen/Job Object reste inchangé. `SystemdWorkerController` demeure un composant autonome et `worker.py` ne publie pas encore la readiness v3 réelle.
 - **Prochaine tranche :** implémenter le daemon de génération et son bootstrap sous unité systemd, puis attacher le `UnixSupervisorRpcServer` à un dispatcher de commandes strict et idempotent. Après preuve runtime WSL2, intégrer un launcher systemd injectable et le handshake v3 du vrai worker.
 - **Aucun merge vers `main`. C9/C10 restent ouverts.** Cette tranche ne vaut ni acceptation production d'ADR-007 ni autorisation de mise en production.
+
+## C1-E — daemon propriétaire et dispatch RPC génération-aware (22 décembre 2026)
+
+### Registre — baseline / commits / état après correction
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, intégration contrôlée T-008 / ADR-0010.
+- **PR :** #12, base `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
+- **Baseline auditée avant le daemon :** `d39358f54dbcf1c0434972abcf389c976de8d7cb` (RPC, IPC, dispatcher présents ; aucun processus daemon propriétaire).
+- **Commits daemon :** `cdedeb3165aa0ca28348fb74640a773915e5ce4f` (entrypoint + tests), `e04326133d3a155a049e44144aa23331b5b9ea5e` (format Ruff), `2a401ab20b46b255db80004b30b5b48019b98f89` (RUF012/S108 dans les tests).
+- **Commit SQLite :** `46a512d2b98e8e10d6fc979b0b5a11bcbb6885e0` (retry borné du nettoyage des réservations et tests).
+- **SHA final code/tests validé :** `46a512d2b98e8e10d6fc979b0b5a11bcbb6885e0`.
+- **Fichiers principaux du daemon :** `benchmarks/s2_executions/supervisor_daemon.py`, `benchmarks/s2_executions/tests/test_supervisor_daemon.py`; le daemon utilise `supervisor_ipc.py`, `supervisor_rpc.py` et `supervisor_dispatcher.py` déjà ajoutés dans les tranches précédentes.
+- **Fichiers SQLite :** `benchmarks/s2_executions/resource_governor.py`, `benchmarks/s2_executions/tests/test_resource_governor.py`.
+
+### C1-D : constats corrigés / encore ouverts
+
+- **C1-D-01 — processus propriétaire absent : corrigé au niveau entrypoint.** `SupervisorDaemon` vérifie que le processus courant est le `MainPID` de l'unité canonique dérivée du `generation_id`, et que l'identité systemd rapporte le même PID/UID. Il crée et possède une instance persistante de `Supervisor`.
+- **C1-D-04 — absence de canal client/daemon : corrigé au niveau composant.** Le daemon ouvre le `UnixSupervisorRpcServer` de sa génération et transmet chaque échange au `SupervisorRpcDispatcher`. Les commandes `ping`, `status`, `spawn_worker`, `kill_worker`, `wait_all`, `list_workers`, `stats` et `shutdown` sont reliées aux méthodes de l'instance Supervisor.
+- **Idempotence de spawn : corrigée au niveau dispatcher.** Le `request_id` et l'empreinte de la requête sont retenus pendant la génération ; le replay identique retourne le résultat mémorisé, un payload différent sous le même ID est rejeté, et la capacité maximale provoque un refus fail-closed sans éviction.
+- **Nettoyage daemon : corrigé au niveau composant.** Échec de bootstrap du socket : le monitor et le Supervisor sont fermés. Arrêt normal ou signal : fermeture du socket puis du Supervisor. Les signaux SIGTERM/SIGINT demandent un arrêt gracieux.
+- **C1-D-02 — backend worker systemd non raccordé : toujours ouvert.** `Supervisor.spawn()` continue d'utiliser le backend Popen/containment. `SystemdWorkerController.start_worker()` et `SystemdServiceWorkerLifecycle` restent autonomes et ne sont pas utilisés par le daemon.
+- **C1-D-03 — readiness du vrai worker : toujours ouverte.** `benchmarks/s2_executions/worker.py` n'envoie pas encore la trame readiness v3. Le daemon et le dispatcher utilisent le processus Supervisor persistant, mais les probes systemd emploient encore des workers synthétiques.
+- **C1-D-05 — handle génération-aware : toujours ouvert.** `WorkerHandle` ne porte pas encore `generation_id` ni `unit_name`; le DTO RPC expose le UUID worker, mais aucun `SystemdWorkerHandle` dédié n'est encore branché.
+- **C1-D-06 — identité runtime : partiellement corrigée.** Le constructeur vérifie l'identité du MainPID avant d'ouvrir le socket et de démarrer le service RPC. Cette vérification est testée avec des identités synthétiques ; le cycle systemd réel WSL2 n'est pas démontré par le CI.
+
+### Sécurité et limites d'exécution
+
+- Le daemon fonctionne au premier plan et doit être lancé par une unité systemd utilisateur qui en fait effectivement le `MainPID`. Le code ne crée pas encore lui-même cette unité depuis un client ni ne fournit de commande de lancement systemd dédiée.
+- Le protocole IPC est génération-aware, borné et authentifie les credentials Unix via `SO_PEERCRED`. Cette protection distingue les UID ; elle ne constitue pas une frontière de sécurité entre deux processus hostiles du même UID.
+- Le dispatcher conserve actuellement le backend Popen de `Supervisor`. La présence du daemon propriétaire ne vaut donc pas encore preuve que chaque worker est une unité `.service` liée par `BindsTo`/`After` au daemon.
+- Les tests `test_supervisor_daemon.py` utilisent un faux serveur, un faux Supervisor et une identité simulée ; ils couvrent validation MainPID/génération, shutdown, fermeture et échec de bootstrap. Ils ne constituent pas un test runtime systemd réel.
+- Les probes systemd utilisateur WSL2, SIGKILL du daemon réel, isolation multi-générations et preuve cgroup/MemoryMax de production restent bloquantes.
+
+## T008-SQL-01 — nettoyage des réservations SQLite sous contention (22 décembre 2026)
+
+### Anomalie observée
+
+- **Sévérité : P2 — robustesse du nettoyage des ressources.** Le run `51190363150` sur le SHA `d39358f54dbcf1c0434972abcf389c976de8d7cb` a échoué dans `test_claim_contention_replaces_one_task_workers_until_queue_is_empty` : `SQLiteResourceGovernor.release_owner()` a propagé `sqlite3.OperationalError: database is locked` pendant le nettoyage d'un worker déjà mort et vidé.
+- La relance ciblée du job Ubuntu (tentative 2 du run `51190363150`) a été annulée par GitHub avant l'étape de tests ; elle n'a pas été utilisée comme preuve de caractère intermittent.
+
+### Correction
+
+- Ajout de `sqlite_release_timeout_s` (5 secondes par défaut, configurable et validé comme fini/strictement positif).
+- Ajout de `_delete_with_busy_retry()` : les opérations DELETE des leases et des réservations propriétaire retentent uniquement `SQLITE_BUSY`/`SQLITE_LOCKED`, avec un busy timeout court, une pause bornée par `poll_interval` et une échéance totale.
+- `ResourceLease._released` n'est positionné qu'après la réussite effective du DELETE. Si l'échéance expire, la dernière `sqlite3.OperationalError` est propagée ; la réservation n'est pas silencieusement considérée comme libérée.
+- Tests : retry déterministe d'un verrou transitoire pour `lease.release()` et `release_owner()` ; test d'un verrou persistant qui vérifie le délai borné puis la possibilité de reprendre le nettoyage après libération du verrou ; validation du paramètre de timeout.
+
+### Preuve CI finale
+
+- **GitHub Actions run `51191744956`**, SHA `46a512d2b98e8e10d6fc979b0b5a11bcbb6885e0` : **completed / success, 4/4 jobs**.
+- Windows : suite générale **54 passed / 2 skipped** ; T-008 S2 **416 passed / 56 skipped**.
+- Ubuntu : suite générale **54 passed / 2 skipped** ; T-008 S2 **468 passed / 4 skipped**.
+- PostgreSQL integration : **11 passed / 1 skipped / 3 deselected** ; diagnostic Linux parent-death : succès.
+- Ruff format/check, analyse statique, typage et contrats d'architecture ont réussi sur les plateformes concernées.
+- CI finale : https://github.com/Izahba80/SENSORIQ/actions/runs/51191744956.
+
+### Statut général et prochaine tranche
+
+- **Corrigé et validé :** daemon propriétaire de génération au niveau entrypoint, dispatch IPC vers une instance Supervisor persistante, idempotence de `spawn_worker`, arrêt gracieux et retry borné des suppressions SQLite.
+- **Encore ouvert avant intégration systemd worker :** unité de lancement/activation du daemon réelle, backend `.service` par worker dans `Supervisor.spawn()`, `SystemdWorkerHandle` génération-aware, handshake readiness v3 du vrai `worker.py`, probes runtime WSL2.
+- Le chemin Windows Popen/Job Object n'a pas été remplacé ni modifié par cette tranche.
+- **Aucun merge vers `main`. C9/C10 restent ouverts.** Ce lot ne vaut ni acceptation production d'ADR-007 ni autorisation de mise en production.

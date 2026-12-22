@@ -167,3 +167,20 @@ Le contrôleur systemd reste un prototype autonome jusqu'à ce que cette relatio
 - Les tests d'inspection systemd utilisent un runner simulé et un `/proc` synthétique ; aucune unité Supervisor réelle n'est lancée dans ce CI.
 - Le daemon génération-aware n'existe pas encore ; le serveur IPC n'est pas encore relié aux commandes réelles de `Supervisor`, et `Supervisor.spawn()` reste Popen/Job Object. Le worker réel n'émet pas encore readiness v3.
 - Les probes systemd utilisateur réelles WSL2, le cycle SIGKILL daemon, l'isolation multi-générations et la preuve cgroup/MemoryMax de production restent des gates bloquants.
+
+## Implémentation du daemon propriétaire — validée en CI (22 décembre 2026)
+
+- `benchmarks/s2_executions/supervisor_daemon.py` ajoute un entrypoint au premier plan, conçu pour être le `MainPID` de l'unité `sensoriq-supervisor-<generation_id>.service`.
+- Avant d'ouvrir le socket de contrôle, le daemon vérifie l'identité capturée du processus courant : génération, nom d'unité canonique, MainPID et UID effectif.
+- Il crée une instance `Supervisor` persistante, démarre son monitor, ouvre le `UnixSupervisorRpcServer` de cette génération et transmet les échanges au `SupervisorRpcDispatcher`.
+- Le dispatch couvre ping/status/spawn/kill/wait/list/stats/shutdown. `spawn_worker` est idempotent par `request_id` pendant la durée de vie de la génération ; les entrées ne sont pas évincées, la saturation entraîne un refus.
+- L'arrêt par RPC ou signal ferme le socket puis le Supervisor. Un échec de bootstrap nettoie l'instance déjà créée.
+- Tests unitaires avec fausses identités/serveur/Supervisor : identité MainPID/génération, shutdown, nettoyage, échec de bind et parsing CLI.
+
+### Limites non levées
+
+- Le CI valide le composant daemon avec des mocks ; il ne démarre pas une unité systemd utilisateur réelle sous WSL2. Il faut encore prouver en runtime que systemd lance le processus comme MainPID de son unité propriétaire.
+- `Supervisor.spawn()` utilise encore Popen/containment. `SystemdWorkerController` reste autonome ; aucun backend systemd injectable ni `SystemdWorkerHandle` n'est encore raccordé.
+- Le vrai `worker.py` n'émet pas encore readiness v3. Les probes synthétiques ne remplacent pas la preuve de handshake du worker réel.
+- Aucun launcher client/systemd ne crée encore l'unité propriétaire et ne découvre son endpoint ; le daemon doit être démarré par une unité fournie à l'extérieur.
+- Les tests runtime SIGKILL, BindsTo, cgroup/memory.max et isolation multi-générations sous systemd WSL2 restent bloquants.

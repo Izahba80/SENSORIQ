@@ -105,3 +105,19 @@ La découverte distante d'identité est désormais implémentée au niveau compo
 **Limites non levées :** les tests d'inspection utilisent un faux systemctl et un `/proc` synthétique. Aucun daemon n'est encore MainPID d'une unité propriétaire réelle ; l'IPC n'est pas dispatché vers une instance Supervisor persistante ; aucun raccordement à `Supervisor.spawn()` ; readiness v3 du vrai worker non intégrée ; probes runtime WSL2 encore requises. Le chemin Popen/Windows Job Object reste le backend actuel.
 
 **Suite :** implémenter un daemon persistant par génération, le bootstrap systemd et un dispatcher IPC strict/idempotent ; valider la propriété réelle du MainPID ; puis intégrer le backend systemd au Supervisor et le handshake du worker. Aucun branchement direct de `Supervisor.spawn()` avant ces gates.
+
+## État de l'implémentation C1-E — daemon propriétaire et dispatch RPC (22 décembre 2026)
+
+- Le code `benchmarks/s2_executions/supervisor_daemon.py` ajoute un processus serveur par génération. Il refuse de démarrer si le processus courant n'est pas le MainPID de l'unité systemd canonique de `generation_id` ou si l'UID diffère.
+- Le daemon possède une instance `Supervisor`, démarre le monitor, ouvre le socket Unix génération-aware et relie le serveur au dispatcher RPC. Le shutdown est déclenché par RPC ou SIGTERM/SIGINT, puis socket et Supervisor sont nettoyés.
+- Le dispatcher expose les opérations RPC prévues et rend `spawn_worker` idempotent via `request_id`. Les tests valident la génération, le MainPID, le shutdown et le nettoyage à l'aide de fakes.
+- SQLite : `release_owner()` et `ResourceLease.release()` utilisent désormais un retry borné des erreurs `SQLITE_BUSY`/`SQLITE_LOCKED` (5 s par défaut). Une échéance configurable est validée ; une réservation n'est pas déclarée libérée avant le succès de la suppression.
+- Le défaut `database is locked` à la libération du propriétaire observé dans le run `51190363150` a été traité. Les tests couvrent le verrou transitoire et le timeout persistant.
+- CI final du lot : run `51191744956`, SHA `46a512d2b98e8e10d6fc979b0b5a11bcbb6885e0`, succès 4/4 : Windows général 54/2, T-008 S2 416/56 ; Ubuntu général 54/2, T-008 S2 468/4 ; PostgreSQL 11/1/3 deselected ; diagnostic Linux parent-death réussi.
+
+### Gates encore obligatoires
+
+- Le daemon n'active pas encore le backend `.service` pour les workers. `Supervisor.spawn()` reste Popen/containment ; l'intégration à `SystemdWorkerController` et un `SystemdWorkerHandle` distinct restent à faire.
+- Le vrai `worker.py` n'émet pas encore readiness v3 ; l'adaptation du protocole et du transport au worker de production reste à faire.
+- Il faut créer et tester le launcher qui démarre le daemon sous l'unité propriétaire, puis exécuter des probes WSL2 réelles : MainPID, SIGKILL, BindsTo, cgroup vide, MemoryMax, workers descendants et isolation entre générations.
+- Aucune preuve runtime WSL2 réelle n'est revendiquée par le run CI standard. Le chemin Windows Popen/Job Object reste préservé.

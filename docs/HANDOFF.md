@@ -1029,3 +1029,18 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - **Limites :** runner systemctl et `/proc` synthétiques pour les tests d'inspection ; pas encore de service daemon réel, pas de handler RPC raccordé à Supervisor, pas d'intégration `Supervisor.spawn()`, pas de probe systemd utilisateur WSL2 exécutée par ce CI. `worker.py` n'envoie pas encore la readiness v3 ; Popen/Job Object Windows reste inchangé.
 - Suite retenue : bootstrap daemon par génération sous systemd + dispatcher IPC idempotent ; ensuite intégration du launcher systemd et readiness réelle du worker ; enfin probes WSL2.
 - `main` inchangée, PR #12 non fusionnée ; C9/C10 et l'acceptation production restent ouverts.
+
+## Passation — daemon Supervisor et nettoyage SQLite validés (22 décembre 2026)
+
+- Branche `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte et en brouillon.
+- SHA final validé : `46a512d2b98e8e10d6fc979b0b5a11bcbb6885e0`. Baseline avant daemon : `d39358f54dbcf1c0434972abcf389c976de8d7cb`.
+- Commits daemon : `cdedeb3165aa0ca28348fb74640a773915e5ce4f`, `e04326133d3a155a049e44144aa23331b5b9ea5e`, `2a401ab20b46b255db80004b30b5b48019b98f89`. Commit SQLite : `46a512d2b98e8e10d6fc979b0b5a11bcbb6885e0`.
+- `supervisor_daemon.py` vérifie l'identité du processus courant comme MainPID de l'unité systemd canonique de la génération, crée un Supervisor persistant, ouvre le serveur IPC et dispatch les commandes RPC vers cette instance. Shutdown RPC, SIGTERM/SIGINT et nettoyage du socket/Supervisor sont couverts par les tests.
+- Le dispatcher rend `spawn_worker` idempotent par `request_id`, mémorise les erreurs et réussites, rejette un ID réutilisé avec un autre payload, et refuse de dépasser la capacité sans éviction.
+- **Limite importante :** le daemon utilise toujours le backend Popen existant ; `SystemdWorkerController` n'est pas encore branché à `Supervisor.spawn()`. Le vrai `worker.py` n'envoie pas encore readiness v3. Le MainPID, les sockets et l'identité ont été testés avec des fakes, pas sous une unité WSL2 réelle.
+- SQLite : correction P2 dans `resource_governor.py`; les suppressions de leases et de propriétaires réessayent les verrous busy/locked pendant un délai borné (5 s par défaut). Les leases ne sont pas marquées libérées avant succès. Test de verrou transitoire et test de timeout persistant ajoutés.
+- Le défaut précédent est traçable dans le run `51190363150` (échec E2E `database is locked` dans `release_owner`); sa relance Ubuntu a été annulée avant tests. Le SHA final inclut la correction.
+- **CI final `51191744956` : success 4/4.** Windows général 54/2, T-008 S2 416/56 ; Ubuntu général 54/2, T-008 S2 468/4 ; PostgreSQL 11/1/3 deselected ; diagnostic Linux parent-death réussi.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51191744956.
+- Suite : créer le launcher systemd qui exécute le daemon dans l'unité propriétaire ; ensuite introduire un launcher worker injectable/SystemdWorkerHandle, readiness v3 du vrai worker, et probes runtime WSL2 SIGKILL/cgroup/multi-générations. Garder Popen/Job Object Windows comme backend par défaut.
+- `main` inchangée, PR #12 non fusionnée ; C9/C10 et l'acceptation production ADR-007 restent ouverts.
