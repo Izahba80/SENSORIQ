@@ -1015,3 +1015,17 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Prochaine tranche retenue : daemon réel = MainPID de `sensoriq-supervisor-<generation_id>.service`; IPC Unix sous `$XDG_RUNTIME_DIR/sensoriq/<generation_id>/`, framing JSON strict, `SO_PEERCRED`, validation MainPID côté client, idempotency via request_id; backend systemd injecté et handle generation-aware; worker réel émet readiness v3 avant `store.claim()`.
 - Tests bloquants : IPC/peer credentials/dédoublonnage ; readiness du vrai worker ; probes WSL2 réelles pour démarrage/arrêt/SIGKILL/cgroup ; régression Windows Job Object. Aucun test WSL2 runtime n'est revendiqué par la CI actuelle.
 - Aucun changement runtime pendant cet audit. Aucun merge vers `main`. C9/C10 restent ouverts.
+
+## Passation — identité Supervisor distante vérifiée (22 décembre 2026)
+
+- Branche `fix/t008-adr007-controlled-integration`, PR #12 en brouillon vers `spike/t-008-s2-v2-review`.
+- Baseline : `bfaefbe0f349d1d95805ccb9b6d437e8d3e9e385`. SHA final code/tests : `1ffb49d1f5955f67df14cf9c2e7a269f5b3fdc2f`.
+- Commits du lot : `64bd17ba20ceb0946b307a6d8be626cf4bb1f389`, `8d0857565cd149588fa1adfaf3fb8af6737d9b84`, `c29430214ba0f48bf9ca0be2038c70d501f8cc1f`, `1ffb49d1f5955f67df14cf9c2e7a269f5b3fdc2f`.
+- `inspect_supervisor_identity()` interroge l'unité `sensoriq-supervisor-<generation_id>.service`, valide les états systemd et le MainPID, lit cgroup/UID/starttime depuis `/proc`, re-questionne systemd et relit `/proc` pour déceler changement de propriétés ou PID réutilisé.
+- `verify_supervisor_process_identity()` revalide le snapshot ; le client IPC appelle cette vérification après SO_PEERCRED et avant l'envoi de la requête.
+- Tests : inspection nominale ; unité inactive ; cgroup incohérent ; PID réutilisé pendant l'inspection ; snapshot client périmé ; régressions transport/framing/UID/génération.
+- CI `51188598098` : **success 4/4**. Windows général 54/2, T-008 S2 399/52 ; Ubuntu général 54/2, T-008 S2 447/4 ; PostgreSQL 11/1/3 deselected ; diagnostic Linux parent-death réussi.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51188598098.
+- **Limites :** runner systemctl et `/proc` synthétiques pour les tests d'inspection ; pas encore de service daemon réel, pas de handler RPC raccordé à Supervisor, pas d'intégration `Supervisor.spawn()`, pas de probe systemd utilisateur WSL2 exécutée par ce CI. `worker.py` n'envoie pas encore la readiness v3 ; Popen/Job Object Windows reste inchangé.
+- Suite retenue : bootstrap daemon par génération sous systemd + dispatcher IPC idempotent ; ensuite intégration du launcher systemd et readiness réelle du worker ; enfin probes WSL2.
+- `main` inchangée, PR #12 non fusionnée ; C9/C10 et l'acceptation production restent ouverts.

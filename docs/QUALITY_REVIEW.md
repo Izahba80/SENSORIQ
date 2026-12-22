@@ -1122,3 +1122,43 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Les constats C1-D-01 à C1-D-06 sont confirmés, pas corrigés dans ce commit documentaire. Aucun fichier runtime n'a été modifié.
 - L'identité `SupervisorIdentity` et le protocole readiness v3 sont corrigés au niveau de leurs composants autonomes et validés par `51179205484` et `51182240129` ; ils ne suffisent pas encore à prouver la propriété du vrai moteur Supervisor.
 - **Aucun merge vers `main`.** La PR #12 reste brouillon. C9/C10 et l'acceptation production ADR-007 restent ouverts.
+
+## C1-E — découverte et revalidation de l'identité Supervisor distante (22 décembre 2026)
+
+### Registre de correction — baseline / après correction
+
+- **Branche / rôle :** `fix/t008-adr007-controlled-integration`, intégration contrôlée T-008 / ADR-0010.
+- **PR :** #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
+- **Baseline avant la tranche :** `bfaefbe0f349d1d95805ccb9b6d437e8d3e9e385` (transport Unix RPC v1 validé ; client recevant une `SupervisorIdentity` déjà construite par l'appelant).
+- **Commits du lot :** `64bd17ba20ceb0946b307a6d8be626cf4bb1f389` (inspection/revalidation) ; `8d0857565cd149588fa1adfaf3fb8af6737d9b84` (format Ruff) ; `c29430214ba0f48bf9ca0be2038c70d501f8cc1f` (format test IPC) ; `1ffb49d1f5955f67df14cf9c2e7a269f5b3fdc2f` (séparateurs réels dans les fixtures `/proc` et systemctl).
+- **SHA code/tests validé :** `1ffb49d1f5955f67df14cf9c2e7a269f5b3fdc2f`.
+- **Fichiers modifiés :** `benchmarks/s2_executions/supervisor_identity.py`, `benchmarks/s2_executions/tests/test_supervisor_identity.py`, `benchmarks/s2_executions/supervisor_ipc.py`, `benchmarks/s2_executions/tests/test_supervisor_ipc.py`.
+
+### Constat confirmé et correction appliquée
+
+- **C1-E-01 — P2 :** le client IPC ne disposait pas d'une fonction de découverte d'identité distante ; la construction d'un `SupervisorIdentity` dépendait d'une valeur fournie par l'appelant.
+- Ajout de `inspect_supervisor_identity(generation_id, ...)` : interroge `systemctl --user show` sur le nom d'unité canonique et exige `ActiveState=active`, `SubState=running`, un `MainPID` valide et un `ControlGroup` cgroup v2 valide.
+- La fonction inspecte `/proc/<MainPID>/stat`, `/proc/<MainPID>/cgroup` et `/proc/<MainPID>/status` pour obtenir l'heure de démarrage du PID, le cgroup v2 unifié et l'UID effectif. Le cgroup lu dans `/proc` doit correspondre exactement à `ControlGroup` annoncé par systemd.
+- Pour réduire la fenêtre TOCTOU, les propriétés systemd sont relues après l'inspection de `/proc` et doivent être strictement identiques ; le snapshot `/proc` est également relu et doit être identique (PID, starttime, cgroup et UID). Tout écart échoue fermé.
+- Ajout de `verify_supervisor_process_identity(identity, ...)` qui revalide le snapshot `/proc` du MainPID attendu avant l'utilisation de l'identité et rejette une disparition, un changement de cgroup/UID ou une réutilisation de PID.
+- `UnixSupervisorRpcClient.call()` vérifie toujours le PID et l'UID du pair via `SO_PEERCRED`, puis revalide l'identité `/proc` avant d'envoyer la requête. Le contrôle d'inode du socket et la corrélation generation/request restent en place.
+- Les tests couvrent l'inspection d'un MainPID cohérent, une unité inactive, un cgroup différent, une réutilisation de PID durant la double lecture, un snapshot périmé côté client, ainsi que les régressions IPC précédentes.
+
+### Tests et preuves CI
+
+- **GitHub Actions run `51188598098`**, SHA `1ffb49d1f5955f67df14cf9c2e7a269f5b3fdc2f` : **completed / success, 4/4 jobs**.
+- Windows : suite générale **54 passed / 2 skipped** ; T-008 S2 **399 passed / 52 skipped**.
+- Ubuntu : suite générale **54 passed / 2 skipped** ; T-008 S2 **447 passed / 4 skipped**.
+- PostgreSQL integration : **11 passed / 1 skipped / 3 deselected**.
+- Diagnostic Linux parent-death : succès. Ruff Format/Check, typage, compilation et contrats d'architecture ont réussi sur les deux plateformes.
+- Incidents intermédiaires consignés : `64bd17b...` avait des fixtures dont les séparateurs newline étaient échappés deux fois, ce qui fusionnait les propriétés systemd et les lignes `/proc`. La correction `1ffb49d...` a rétabli les vrais séparateurs ; le run final prouve la suite verte.
+- **Preuve CI finale :** https://github.com/Izahba80/SENSORIQ/actions/runs/51188598098.
+
+### Statut et limites après correction
+
+- **Corrigé et validé au niveau composant :** découverte de l'identité du MainPID distant, vérification du cgroup/UID/starttime, double lecture systemd et revalidation avant échange RPC.
+- Les tests de `inspect_supervisor_identity()` utilisent un faux runner `systemctl` et un `/proc` synthétique pour couvrir les transitions et courses. Le test client vérifie réellement le transport Unix/SO_PEERCRED et la revalidation du snapshot du processus courant ; cela ne constitue pas un test d'un daemon systemd de production.
+- **Toujours ouvert :** aucun `SupervisorDaemon` n'est encore lancé en tant que MainPID d'une unité propriétaire réelle ; aucun serveur IPC n'est encore branché aux méthodes réelles de `Supervisor`; le handler RPC n'exécute pas encore `spawn_worker`, `kill_worker`, `wait_all`, `status` et `shutdown` contre une instance Supervisor persistante.
+- `Supervisor.spawn()` utilise encore `PopenWorkerLifecycle` ; le chemin Windows Popen/Job Object reste inchangé. `SystemdWorkerController` demeure un composant autonome et `worker.py` ne publie pas encore la readiness v3 réelle.
+- **Prochaine tranche :** implémenter le daemon de génération et son bootstrap sous unité systemd, puis attacher le `UnixSupervisorRpcServer` à un dispatcher de commandes strict et idempotent. Après preuve runtime WSL2, intégrer un launcher systemd injectable et le handshake v3 du vrai worker.
+- **Aucun merge vers `main`. C9/C10 restent ouverts.** Cette tranche ne vaut ni acceptation production d'ADR-007 ni autorisation de mise en production.

@@ -154,3 +154,16 @@ Le contrôleur systemd reste un prototype autonome jusqu'à ce que cette relatio
 - Cette preuve valide le codec et le contrôleur systemd autonome, pas le démarrage du vrai Supervisor sous une unité propriétaire par génération.
 - Le contrat d'un handle systemd dédié, le daemon propriétaire de génération et l'IPC authentifié doivent encore être implémentés/testés. `Supervisor.spawn()` et le chemin Popen/Windows Job Object n'ont pas été modifiés.
 - Les probes systemd utilisateur réelles sous WSL2 ne sont pas exécutées dans le CI courant. C9/C10 et l'acceptation de production restent ouverts.
+
+## Extension C1-E — découverte et revalidation de l'identité du daemon
+
+- `inspect_supervisor_identity(generation_id)` découvre le `MainPID` de l'unité systemd canonique, exige `active/running`, compare `ControlGroup` avec le cgroup v2 de `/proc/<MainPID>`, et retourne un `SupervisorIdentity` avec UID effectif et starttime PID.
+- L'inspection effectue deux requêtes systemd et deux lectures de `/proc` ; tout changement de propriétés systemd, PID/starttime, cgroup ou UID provoque un rejet fail-closed.
+- `verify_supervisor_process_identity()` revalide le snapshot attendu. `UnixSupervisorRpcClient.call()` compare le SO_PEERCRED PID/UID puis exécute cette revalidation avant l'envoi du payload.
+- Tests de découverte/validation et régression IPC : CI `51188598098`, SHA `1ffb49d1f5955f67df14cf9c2e7a269f5b3fdc2f`, succès 4/4 (Windows, Ubuntu, PostgreSQL, diagnostic Linux).
+
+### Limites encore ouvertes
+
+- Les tests d'inspection systemd utilisent un runner simulé et un `/proc` synthétique ; aucune unité Supervisor réelle n'est lancée dans ce CI.
+- Le daemon génération-aware n'existe pas encore ; le serveur IPC n'est pas encore relié aux commandes réelles de `Supervisor`, et `Supervisor.spawn()` reste Popen/Job Object. Le worker réel n'émet pas encore readiness v3.
+- Les probes systemd utilisateur réelles WSL2, le cycle SIGKILL daemon, l'isolation multi-générations et la preuve cgroup/MemoryMax de production restent des gates bloquants.

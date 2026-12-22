@@ -91,3 +91,17 @@ Cette revue confirme que le modèle ADR est retenu mais pas encore implémenté.
 - Tests bloquants : socket/auth/idempotence ; readiness du vrai worker ; WSL2 systemd réel pour MainPID, BindsTo, cgroup, mémoire, SIGKILL et isolation entre générations ; CI Windows pour préserver Job Object.
 
 **Décision de séquencement :** implémenter d'abord le daemon + IPC et prouver son identité propriétaire ; ensuite le launcher systemd + readiness du vrai worker ; enfin les probes/runtime WSL2. Aucun branchement direct de `Supervisor.spawn()` avant ces gates.
+
+## Revue d'implémentation C1-E — inspection distante de l'identité Supervisor (22 décembre 2026)
+
+La découverte distante d'identité est désormais implémentée au niveau composant, sans prétendre que le daemon propriétaire est déjà déployé.
+
+- `inspect_supervisor_identity()` interroge l'unité systemd utilisateur canonique et valide `MainPID`, `ActiveState=active`, `SubState=running` et `ControlGroup`.
+- L'UID effectif, le cgroup v2 unifié et l'heure de démarrage du MainPID sont lus dans `/proc`; le cgroup doit correspondre au `ControlGroup` systemd.
+- Après cette lecture, systemd est interrogé une deuxième fois et les propriétés doivent être identiques ; `/proc` est relu et le snapshot doit rester identique. Cette double confirmation ferme la course de changement de propriétés/PID pendant l'inspection.
+- `verify_supervisor_process_identity()` permet une revalidation du processus attendu. Le client IPC vérifie SO_PEERCRED PID/UID puis revalide le snapshot avant d'émettre la requête.
+- CI `51188598098` sur le SHA `1ffb49d1f5955f67df14cf9c2e7a269f5b3fdc2f` : succès 4/4. Windows T-008 399/52, Ubuntu 447/4, PostgreSQL 11/1/3 deselected, diagnostic Linux parent-death réussi.
+
+**Limites non levées :** les tests d'inspection utilisent un faux systemctl et un `/proc` synthétique. Aucun daemon n'est encore MainPID d'une unité propriétaire réelle ; l'IPC n'est pas dispatché vers une instance Supervisor persistante ; aucun raccordement à `Supervisor.spawn()` ; readiness v3 du vrai worker non intégrée ; probes runtime WSL2 encore requises. Le chemin Popen/Windows Job Object reste le backend actuel.
+
+**Suite :** implémenter un daemon persistant par génération, le bootstrap systemd et un dispatcher IPC strict/idempotent ; valider la propriété réelle du MainPID ; puis intégrer le backend systemd au Supervisor et le handshake du worker. Aucun branchement direct de `Supervisor.spawn()` avant ces gates.
