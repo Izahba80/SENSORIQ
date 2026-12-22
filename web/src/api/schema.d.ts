@@ -371,7 +371,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Compte utilisateur désactivé ou verrouillé */
+            /** @description Compte utilisateur désactivé ou verrouillé. */
             403: {
                 headers: {
                     [name: string]: unknown;
