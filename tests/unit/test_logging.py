@@ -271,9 +271,7 @@ def test_database_urls_and_exception_messages_are_redacted() -> None:
     stream = StringIO()
     configure_logging("INFO", "json", stream=stream)
     database_url = "postgresql://sensor_user:db-secret@db.internal:5432/sensoriq"
-    error = RuntimeError(
-        f"connection failed for {database_url}; access_token=exception-token"
-    )
+    error = RuntimeError(f"{database_url} token=exception-token")
 
     structlog.get_logger().error(
         f"unable to open {database_url}",
@@ -292,9 +290,5 @@ def test_database_urls_and_exception_messages_are_redacted() -> None:
     )
     assert record["connection_string"] == "***"
     assert record["database_url"] == "***"
-    assert record["exception"] == (
-        "connection failed for postgresql://***@db.internal:5432/sensoriq; access_token=***"
-    )
-    assert _redact(error) == (
-        "connection failed for postgresql://***@db.internal:5432/sensoriq; access_token=***"
-    )
+    assert record["exception"] == "postgresql://***@db.internal:5432/sensoriq token=***"
+    assert _redact(error) == "postgresql://***@db.internal:5432/sensoriq token=***"
