@@ -89,15 +89,15 @@ test("revoking a local session clears protected data in every tab", async ({ con
   await delayedResponseCaptured;
 
   await page.getByRole("button", { name: "Déconnexion" }).click();
-  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible();
-  await expect(secondPage.getByText("Vous êtes déconnecté.")).toBeVisible();
+  await expect(page.getByText("La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.")).toBeVisible();
+  await expect(secondPage.getByText("La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.")).toBeVisible();
   await expect(
     secondPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
   ).toHaveCount(0);
 
   releaseDelayedResponse();
   await delayedNavigation;
-  await expect(thirdPage.getByText("Vous êtes déconnecté.")).toBeVisible();
+  await expect(thirdPage.getByText("La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.")).toBeVisible();
   await expect(
     thirdPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
   ).toHaveCount(0);
@@ -157,11 +157,63 @@ test("an auth.required response from openapi-fetch invalidates the React session
   await page.reload();
   await unauthorizedResponse;
 
-  await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible();
+  await expect(page.getByText("La session locale est absente ou expirée. Fermez puis relancez SensorIQ pour ouvrir une nouvelle session.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "SEC-01-openapi-fetch-401" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
 });
 
+
+for (const identityFailure of [
+  {
+    status: 401,
+    code: "auth.identity_invalid",
+    title: "Profil local indisponible",
+    message:
+      "Le profil local est introuvable ou indisponible. Fermez puis relancez SensorIQ ; si le problème persiste, vérifiez le stockage local.",
+  },
+  {
+    status: 403,
+    code: "auth.identity_inactive",
+    title: "Profil local indisponible",
+    message: "Le profil local est désactivé ou verrouillé. Réactivez-le avant d’ouvrir une nouvelle session.",
+  },
+]) {
+  test(`a ${identityFailure.code} response closes the session with a specific notice and no retry loop`, async ({ page }) => {
+    const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
+    expect(tokenResponse.status()).toBe(200);
+    const payload: unknown = await tokenResponse.json();
+    const launchToken = (payload as { token: string }).token;
+    let workspaceReads = 0;
+
+    await page.route("**/api/v1/workspaces", async (route) => {
+      if (route.request().method() === "GET") {
+        workspaceReads += 1;
+        await route.fulfill({
+          status: identityFailure.status,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            type: `urn:sensoriq:problem:${identityFailure.code}`,
+            title: identityFailure.status === 401 ? "Unauthorized" : "Forbidden",
+            status: identityFailure.status,
+            code: identityFailure.code,
+            parameters: {},
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
+
+    const alert = page.getByRole("alert");
+    await expect(alert.getByText(identityFailure.title, { exact: true })).toBeVisible();
+    await expect(alert.getByText(identityFailure.message, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
+    expect(workspaceReads).toBe(1);
+  });
+}
 
 test("a failed sign-out shows a sign-out error and keeps the session available", async ({ page }) => {
   const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");

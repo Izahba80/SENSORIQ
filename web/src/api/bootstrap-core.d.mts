@@ -7,3 +7,8 @@ export interface LaunchTokenExchangeDependencies {
 export declare function createLaunchTokenExchanger(
   dependencies: LaunchTokenExchangeDependencies,
 ): () => Promise<void>;
+
+
+export declare function assertLaunchTokenExchangeResponse(response: {
+  status: number;
+}): void;

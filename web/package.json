@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "api:generate": "uv run python ../scripts/export_openapi.py && openapi-typescript openapi.json --output src/api/schema.d.ts",
-    "build": "npm run api:generate && npm run typecheck && vite build",
+    "api:check": "npm run api:generate && git diff --exit-code -- src/api/schema.d.ts",
+    "build": "npm run api:check && npm run typecheck && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false",

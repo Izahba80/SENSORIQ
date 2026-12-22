@@ -1,5 +1,5 @@
 import { api } from "./client";
-import { createLaunchTokenExchanger } from "./bootstrap-core.mjs";
+import { assertLaunchTokenExchangeResponse, createLaunchTokenExchanger } from "./bootstrap-core.mjs";
 
 const exchangeLaunchTokenOnce = createLaunchTokenExchanger({
   readHash: () => window.location.hash,
@@ -11,10 +11,11 @@ const exchangeLaunchTokenOnce = createLaunchTokenExchanger({
     );
   },
   exchange: async (token) => {
-    const { error } = await api.POST("/api/v1/local/session", {
+    const { error, response } = await api.POST("/api/v1/local/session", {
       body: { token },
     });
     if (error) throw new Error("auth.launch_invalid");
+    assertLaunchTokenExchangeResponse(response);
   },
 });
 

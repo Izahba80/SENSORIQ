@@ -9,6 +9,14 @@ import { SessionNotice } from "./api/session-notice.mjs";
 type Theme = "light" | "dark";
 type Workspace = components["schemas"]["WorkspaceResponse"];
 
+const PROBLEM_TRANSLATION_KEYS: Record<string, string> = {
+  "auth.required": "session.required",
+  "auth.identity_invalid": "session.identityInvalid",
+  "auth.identity_inactive": "session.identityInactive",
+  "storage.temporarily_unavailable": "workspaces.storageUnavailable",
+  "session.logoutFailed": "session.logoutFailed",
+};
+
 function problemCode(error: unknown): string | undefined {
   if (
     typeof error === "object" &&
@@ -64,13 +72,19 @@ function App() {
       setLoading(false);
       setErrorCode(undefined);
     };
+    const recordSessionProblem = (event: Event) => {
+      const detail = (event as CustomEvent<{ code?: unknown }>).detail;
+      if (typeof detail?.code === "string") setErrorCode(detail.code);
+    };
     const checkSessionExpiry = () => {
       if (document.visibilityState === "visible") sessionCoordinator.checkExpiry();
     };
     window.addEventListener("sensoriq:session-invalidated", invalidateSession);
+    window.addEventListener("sensoriq:session-problem", recordSessionProblem);
     document.addEventListener("visibilitychange", checkSessionExpiry);
     return () => {
       window.removeEventListener("sensoriq:session-invalidated", invalidateSession);
+      window.removeEventListener("sensoriq:session-problem", recordSessionProblem);
       document.removeEventListener("visibilitychange", checkSessionExpiry);
     };
   }, []);
@@ -117,18 +131,28 @@ function App() {
     }
   };
 
+  const errorTranslationKey = errorCode
+    ? (PROBLEM_TRANSLATION_KEYS[errorCode] ?? "workspaces.loadFailed")
+    : undefined;
   const errorMessage =
     session === "failed"
       ? t("session.bootstrapFailed")
       : session === "closed"
-        ? t("session.closed")
-        : errorCode === "auth.required"
-          ? t("session.required")
+        ? t(errorTranslationKey ?? "session.closed")
+        : errorTranslationKey
+          ? t(errorTranslationKey)
+          : undefined;
+  const errorTitleKey =
+    session === "failed"
+      ? "session.bootstrapErrorTitle"
+      : session === "closed" &&
+          (errorCode === "auth.identity_invalid" || errorCode === "auth.identity_inactive")
+        ? "session.identityErrorTitle"
+        : session === "closed"
+          ? "session.closedErrorTitle"
           : errorCode === "session.logoutFailed"
-            ? t("session.logoutFailed")
-            : errorCode
-              ? t("workspaces.loadFailed")
-              : undefined;
+            ? "session.logoutErrorTitle"
+            : "workspaces.errorTitle";
 
   return (
     <div className="app-shell">
@@ -258,13 +282,7 @@ function App() {
             {errorMessage && (
               <>
                 <SessionNotice
-                  title={t(
-                    session === "failed"
-                      ? "session.bootstrapErrorTitle"
-                      : errorCode === "session.logoutFailed"
-                        ? "session.logoutErrorTitle"
-                        : "workspaces.errorTitle",
-                  )}
+                  title={t(errorTitleKey)}
                   message={errorMessage}
                 />
                 {session === "ready" && errorCode !== "session.logoutFailed" && (

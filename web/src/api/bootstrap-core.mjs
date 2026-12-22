@@ -12,3 +12,8 @@ export function createLaunchTokenExchanger({ readHash, clearHash, exchange }) {
     return exchangePromise;
   };
 }
+
+
+export function assertLaunchTokenExchangeResponse(response) {
+  if (response?.status !== 204) throw new Error("auth.launch_invalid");
+}
