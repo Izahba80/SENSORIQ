@@ -227,9 +227,7 @@ def make_controller(
     runner: FakeRunner,
     **kwargs: object,
 ) -> SystemdWorkerController:
-    runner.cgroup_procs_path = (
-        tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/") / "cgroup.procs"
-    )
+    runner.cgroup_procs_path = tmp_path / "cgroup" / WORKER_CGROUP.lstrip("/") / "cgroup.procs"
     return SystemdWorkerController(
         runner=runner,
         cgroup_root=tmp_path / "cgroup",
