@@ -226,3 +226,120 @@ def capture_current_supervisor_identity(
         uid=expected_uid,
         process_start_time_ticks=before[0],
     )
+
+
+
+def verify_supervisor_process_identity(
+    identity: SupervisorIdentity,
+    *,
+    proc_root: Path = Path("/proc"),
+) -> None:
+    """Recheck the expected MainPID's start time, cgroup and effective UID."""
+    if not isinstance(identity, SupervisorIdentity):
+        raise SupervisorIdentityError("identité Supervisor attendue invalide")
+    try:
+        current = _read_process_snapshot(proc_root, identity.main_pid)
+    except SupervisorIdentityError as error:
+        raise SupervisorIdentityError("processus Supervisor attendu absent") from error
+    expected = (
+        identity.process_start_time_ticks,
+        identity.control_group,
+        identity.uid,
+    )
+    if current != expected:
+        raise SupervisorIdentityError(
+            "identité du MainPID Supervisor modifiée depuis son inspection"
+        )
+
+
+def inspect_supervisor_identity(
+    generation_id: str,
+    *,
+    runner: SystemdCommandRunner | None = None,
+    systemctl: str = "systemctl",
+    proc_root: Path = Path("/proc"),
+    command_timeout_s: float = _DEFAULT_COMMAND_TIMEOUT_S,
+) -> SupervisorIdentity:
+    """Inspect another process and prove it is the active MainPID of this unit.
+
+    Unlike capture_current_supervisor_identity(), this function is intended for
+    a client process that must discover the current daemon's trusted PID/UID.
+    The process snapshot is read both before and after systemd inspection.
+    """
+    unit_name = supervisor_unit_name(generation_id)
+    if (
+        isinstance(command_timeout_s, bool)
+        or not isinstance(command_timeout_s, (int, float))
+        or not math.isfinite(command_timeout_s)
+        or command_timeout_s <= 0
+    ):
+        raise ValueError("command_timeout_s doit être fini et strictement positif")
+    if not sys.platform.startswith("linux"):
+        raise SupervisorIdentityError("l'inspection systemd requiert Linux")
+
+    active_runner = runner if runner is not None else SubprocessSystemdRunner()
+    args = [
+        systemctl,
+        "--user",
+        "show",
+        unit_name,
+        "--no-pager",
+        *(f"--property={name}" for name in _IDENTITY_PROPERTIES),
+    ]
+    try:
+        result = active_runner.run(args, timeout=float(command_timeout_s))
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SupervisorIdentityError("interrogation de l'unité superviseur impossible") from error
+    if result.returncode != 0:
+        raise SupervisorIdentityError("systemctl n'a pas confirmé l'unité superviseur active")
+    if not isinstance(result.stdout, str):
+        raise SupervisorIdentityError("systemctl n'a pas fourni les propriétés de l'unité")
+
+    values = _parse_systemd_properties(result.stdout)
+    if values["ActiveState"] != "active" or values["SubState"] != "running":
+        raise SupervisorIdentityError("unité superviseur non active ou non stable")
+    try:
+        main_pid = int(values["MainPID"], 10)
+    except ValueError as error:
+        raise SupervisorIdentityError("MainPID systemd invalide") from error
+    if main_pid <= 1:
+        raise SupervisorIdentityError("MainPID systemd invalide")
+
+    control_group = values["ControlGroup"]
+    if not _valid_control_group(control_group):
+        raise SupervisorIdentityError("ControlGroup systemd absent ou invalide")
+    before = _read_process_snapshot(proc_root, main_pid)
+    if before[1] != control_group:
+        raise SupervisorIdentityError(
+            "ControlGroup systemd différent du cgroup du MainPID"
+        )
+
+    try:
+        confirmation_result = active_runner.run(
+            args,
+            timeout=float(command_timeout_s),
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SupervisorIdentityError(
+            "revalidation de l'unité superviseur impossible"
+        ) from error
+    if confirmation_result.returncode != 0 or not isinstance(confirmation_result.stdout, str):
+        raise SupervisorIdentityError("systemd n'a pas confirmé l'identité du superviseur")
+    confirmation = _parse_systemd_properties(confirmation_result.stdout)
+    if confirmation != values:
+        raise SupervisorIdentityError(
+            "propriétés systemd modifiées pendant l'inspection"
+        )
+
+    after = _read_process_snapshot(proc_root, main_pid)
+    if after != before:
+        raise SupervisorIdentityError("identité du MainPID modifiée pendant l'inspection")
+
+    return SupervisorIdentity(
+        generation_id=generation_id,
+        unit_name=unit_name,
+        main_pid=main_pid,
+        control_group=control_group,
+        uid=before[2],
+        process_start_time_ticks=before[0],
+    )

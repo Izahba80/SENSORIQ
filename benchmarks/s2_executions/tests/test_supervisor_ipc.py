@@ -17,6 +17,7 @@ import pytest
 from benchmarks.s2_executions import supervisor_ipc
 from benchmarks.s2_executions.supervisor_identity import (
     SupervisorIdentity,
+    _read_process_snapshot,
     supervisor_unit_name,
 )
 from benchmarks.s2_executions.supervisor_ipc import (
@@ -49,13 +50,15 @@ def _private_runtime_root(path: Path) -> Path:
 
 
 def _identity(*, main_pid: int | None = None, uid: int | None = None) -> SupervisorIdentity:
+    actual_pid = os.getpid()
+    start_time, control_group, actual_uid = _read_process_snapshot(Path("/proc"), actual_pid)
     return SupervisorIdentity(
         generation_id=GENERATION_ID,
         unit_name=supervisor_unit_name(GENERATION_ID),
-        main_pid=os.getpid() if main_pid is None else main_pid,
-        control_group=f"/user.slice/sensoriq-supervisor-{GENERATION_ID}.service",
-        uid=os.geteuid() if uid is None else uid,
-        process_start_time_ticks=12345,
+        main_pid=actual_pid if main_pid is None else main_pid,
+        control_group=control_group,
+        uid=actual_uid if uid is None else uid,
+        process_start_time_ticks=start_time,
     )
 
 
@@ -336,5 +339,38 @@ def test_client_refuses_socket_path_for_another_generation(tmp_path: Path) -> No
         )
         with pytest.raises(SupervisorIpcError, match="chemin socket non canonique"):
             client.call("ping")
+    finally:
+        server.close()
+
+
+
+def test_client_rejects_stale_supervisor_process_snapshot(tmp_path: Path) -> None:
+    actual_identity = _identity()
+    stale_identity = SupervisorIdentity(
+        generation_id=actual_identity.generation_id,
+        unit_name=actual_identity.unit_name,
+        main_pid=actual_identity.main_pid,
+        control_group=actual_identity.control_group,
+        uid=actual_identity.uid,
+        process_start_time_ticks=actual_identity.process_start_time_ticks + 1,
+    )
+    server = UnixSupervisorRpcServer(
+        GENERATION_ID,
+        runtime_dir=_private_runtime_root(tmp_path / "runtime"),
+        timeout=2,
+    )
+    thread, outcomes = _start_server(server, lambda _request, _peer: {"ok": True})
+    try:
+        client = UnixSupervisorRpcClient(
+            server.socket_path,
+            supervisor_identity=stale_identity,
+            timeout=2,
+        )
+        with pytest.raises(SupervisorIpcError, match="identité du MainPID"):
+            client.call("ping")
+        thread.join(timeout=3)
+        assert not thread.is_alive()
+        assert len(outcomes) == 1
+        assert isinstance(outcomes[0], SupervisorIpcError)
     finally:
         server.close()

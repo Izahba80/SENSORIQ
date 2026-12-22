@@ -16,7 +16,9 @@ from pathlib import Path
 
 from benchmarks.s2_executions.supervisor_identity import (
     SupervisorIdentity,
+    SupervisorIdentityError,
     supervisor_unit_name,
+    verify_supervisor_process_identity,
 )
 from benchmarks.s2_executions.supervisor_rpc import (
     MAX_MESSAGE_BYTES,
@@ -467,6 +469,12 @@ class UnixSupervisorRpcClient:
                 raise SupervisorIpcError("PID du pair serveur différent du MainPID systemd attendu")
             if peer.uid != self._identity.uid:
                 raise SupervisorIpcError("UID du pair serveur différent de l'UID systemd attendu")
+            try:
+                verify_supervisor_process_identity(self._identity)
+            except SupervisorIdentityError as error:
+                raise SupervisorIpcError(
+                    "l'identité du MainPID systemd a changé depuis son inspection"
+                ) from error
             if _socket_identity(self._socket_path, expected_uid=self._identity.uid) != socket_inode:
                 raise SupervisorIpcError("socket Supervisor remplacé pendant la connexion")
             _send_payload(connection, payload, deadline)
