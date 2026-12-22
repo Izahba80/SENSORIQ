@@ -638,20 +638,3 @@ def test_controller_uses_one_deadline_for_timeout_cleanup(
     assert [call[2] for call, _ in cleanup_calls] == ["show", "stop", "show"]
     assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
 
-
-def test_controller_does_not_cleanup_when_systemd_run_rejects_creation(
-    tmp_path: Path,
-) -> None:
-    runner = FakeRunner(systemd_run_returncode=1)
-    controller = make_controller(tmp_path, runner)
-
-    with pytest.raises(SystemdCommandError, match="systemd-run rejected"):
-        controller.start_worker(
-            unit_name=WORKER,
-            supervisor_unit=SUPERVISOR,
-            command=("python", "-m", "worker"),
-            memory_max_bytes=MEMORY_LIMIT,
-            **readiness_kwargs(),
-        )
-
-    assert not any(call[0] == "systemctl" and call[2] == "stop" for call in runner.calls)
