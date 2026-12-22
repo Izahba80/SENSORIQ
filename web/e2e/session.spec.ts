@@ -215,6 +215,30 @@ for (const identityFailure of [
   });
 }
 
+test("theme and language preferences persist across a page reload", async ({ page }) => {
+  const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
+  expect(tokenResponse.status()).toBe(200);
+  const payload: unknown = await tokenResponse.json();
+  const launchToken = (payload as { token: string }).token;
+
+  await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
+  await expect(page.getByRole("button", { name: "English" })).toBeVisible();
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  await page.reload();
+
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("sensoriq.theme"))).toBe("dark");
+  expect(await page.evaluate(() => localStorage.getItem("sensoriq.language"))).toBe("en");
+});
+
 test("a failed sign-out shows a sign-out error and keeps the session available", async ({ page }) => {
   const tokenResponse = await page.request.get("http://127.0.0.1:8000/__e2e/launch-token");
   expect(tokenResponse.status()).toBe(200);

@@ -1,4 +1,5 @@
 import i18n from "i18next";
+import { readLanguagePreference } from "./preferences.mjs";
 import { initReactI18next } from "react-i18next";
 
 void i18n.use(initReactI18next).init({
@@ -120,7 +121,7 @@ void i18n.use(initReactI18next).init({
       },
     },
   },
-  lng: navigator.language.toLowerCase().startsWith("en") ? "en" : "fr",
+  lng: readLanguagePreference(),
   fallbackLng: "fr",
   interpolation: { escapeValue: false },
 });

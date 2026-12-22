@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { FolderOpen, LayoutGrid, LogOut, Moon, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import { exchangeLaunchToken } from "./api/bootstrap";
 import { sessionCoordinator } from "./api/session";
 import type { components } from "./api/schema";
 import { SessionNotice } from "./api/session-notice.mjs";
+import { persistLanguagePreference, persistThemePreference, readThemePreference } from "./preferences.mjs";
 
 type Theme = "light" | "dark";
 type Workspace = components["schemas"]["WorkspaceResponse"];
@@ -31,9 +33,7 @@ function problemCode(error: unknown): string | undefined {
 
 function App() {
   const { t, i18n } = useTranslation();
-  const [theme, setTheme] = useState<Theme>(() =>
-    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-  );
+  const [theme, setTheme] = useState<Theme>(() => readThemePreference());
   const [session, setSession] = useState<"opening" | "ready" | "failed" | "closed">("opening");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,6 +42,7 @@ function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    persistThemePreference(theme);
   }, [theme]);
 
   useEffect(() => {
@@ -178,12 +179,7 @@ function App() {
             title={t("navigation.workspaces")}
           >
             <span className="nav-symbol" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="3" width="8" height="8" rx="1.5" />
-                <rect x="13" y="3" width="8" height="8" rx="1.5" />
-                <rect x="3" y="13" width="8" height="8" rx="1.5" />
-                <rect x="13" y="13" width="8" height="8" rx="1.5" />
-              </svg>
+              <LayoutGrid size={18} strokeWidth={1.7} />
             </span>
             {t("navigation.workspaces")}
           </a>
@@ -208,7 +204,10 @@ function App() {
                 type="button"
                 aria-label={t("settings.french")}
                 aria-pressed={i18n.resolvedLanguage === "fr"}
-                onClick={() => void i18n.changeLanguage("fr")}
+                onClick={() => {
+                  persistLanguagePreference("fr");
+                  void i18n.changeLanguage("fr");
+                }}
               >
                 FR
               </button>
@@ -216,7 +215,10 @@ function App() {
                 type="button"
                 aria-label={t("settings.english")}
                 aria-pressed={i18n.resolvedLanguage === "en"}
-                onClick={() => void i18n.changeLanguage("en")}
+                onClick={() => {
+                  persistLanguagePreference("en");
+                  void i18n.changeLanguage("en");
+                }}
               >
                 EN
               </button>
@@ -229,11 +231,7 @@ function App() {
                 title={t("session.logout")}
                 onClick={() => void closeSession()}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
-                  <path d="M10 17l5-5-5-5" />
-                  <path d="M15 12H3" />
-                  <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
-                </svg>
+                <LogOut size={16} strokeWidth={1.8} aria-hidden="true" />
                 {t("session.logout")}
               </button>
             )}
@@ -245,14 +243,9 @@ function App() {
               onClick={() => setTheme((current) => (current === "light" ? "dark" : "light"))}
             >
               {theme === "light" ? (
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
-                  <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
-                </svg>
+                <Moon size={16} strokeWidth={1.8} aria-hidden="true" />
               ) : (
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
-                </svg>
+                <Sun size={16} strokeWidth={1.8} aria-hidden="true" />
               )}
               {t(theme === "light" ? "settings.darkMode" : "settings.lightMode")}
             </button>
@@ -318,10 +311,7 @@ function App() {
               {!loading && !errorMessage && workspaces.length === 0 && (
               <div className="empty-panel">
                 <span className="empty-icon" aria-hidden="true">
-                  <svg viewBox="0 0 48 48" fill="none">
-                    <path d="M7 15.5A3.5 3.5 0 0 1 10.5 12h9l4 4h14A3.5 3.5 0 0 1 41 19.5v17a3.5 3.5 0 0 1-3.5 3.5h-27A3.5 3.5 0 0 1 7 36.5v-21Z" />
-                    <path d="M8 22h32" />
-                  </svg>
+                  <FolderOpen size={30} strokeWidth={1.7} />
                 </span>
                 <h3>{t("workspaces.emptyTitle")}</h3>
                 <p>{t("workspaces.emptyDescription")}</p>
@@ -333,12 +323,7 @@ function App() {
                 {workspaces.map((workspace) => (
                   <li className="workspace-card" key={workspace.id}>
                     <span className="workspace-card-icon" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none">
-                        <rect x="3" y="3" width="8" height="8" rx="1.5" />
-                        <rect x="13" y="3" width="8" height="8" rx="1.5" />
-                        <rect x="3" y="13" width="8" height="8" rx="1.5" />
-                        <rect x="13" y="13" width="8" height="8" rx="1.5" />
-                      </svg>
+                      <LayoutGrid size={20} strokeWidth={1.7} />
                     </span>
                     <div className="workspace-card-copy">
                       <h3>{workspace.name}</h3>
