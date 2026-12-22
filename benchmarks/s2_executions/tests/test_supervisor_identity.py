@@ -343,11 +343,11 @@ def _write_process_snapshot(
         encoding="ascii",
     )
     (process_root / "cgroup").write_text(
-        f"0::{control_group}\\n",
+        f"0::{control_group}\n",
         encoding="utf-8",
     )
     (process_root / "status").write_text(
-        f"Name:\\tpython\\nUid:\\t{uid} {uid} {uid} {uid}\\n",
+        f"Name:\tpython\nUid:\t{uid} {uid} {uid} {uid}\n",
         encoding="ascii",
     )
     return process_root / "stat"
@@ -389,8 +389,8 @@ def test_inspect_supervisor_identity_returns_the_verified_remote_main_pid(
             return subprocess.CompletedProcess(
                 list(args),
                 0,
-                f"MainPID={pid}\\nActiveState=active\\nSubState=running\\n"
-                f"ControlGroup={control_group}\\n",
+                f"MainPID={pid}\nActiveState=active\nSubState=running\n"
+                f"ControlGroup={control_group}\n",
                 "",
             )
 
@@ -441,8 +441,8 @@ def test_inspect_supervisor_identity_rejects_inactive_or_mismatched_units(
             return subprocess.CompletedProcess(
                 list(args),
                 0,
-                f"MainPID={pid}\\nActiveState=inactive\\nSubState=dead\\n"
-                f"ControlGroup={control_group}\\n",
+                f"MainPID={pid}\nActiveState=inactive\nSubState=dead\n"
+                f"ControlGroup={control_group}\n",
                 "",
             )
 
@@ -456,8 +456,8 @@ def test_inspect_supervisor_identity_rejects_inactive_or_mismatched_units(
             return subprocess.CompletedProcess(
                 list(args),
                 0,
-                f"MainPID={pid}\\nActiveState=active\\nSubState=running\\n"
-                "ControlGroup=/user.slice/unrelated.service\\n",
+                f"MainPID={pid}\nActiveState=active\nSubState=running\n"
+                "ControlGroup=/user.slice/unrelated.service\n",
                 "",
             )
 
@@ -520,8 +520,8 @@ def test_inspect_supervisor_identity_rejects_pid_reuse_during_lookup(
             return subprocess.CompletedProcess(
                 list(args),
                 0,
-                f"MainPID={pid}\\nActiveState=active\\nSubState=running\\n"
-                f"ControlGroup={control_group}\\n",
+                f"MainPID={pid}\nActiveState=active\nSubState=running\n"
+                f"ControlGroup={control_group}\n",
                 "",
             )
 
