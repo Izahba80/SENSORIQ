@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import math
 import os
@@ -21,7 +22,6 @@ from benchmarks.s2_executions.supervisor_rpc import (
     MAX_MESSAGE_BYTES,
     JsonValue,
     SupervisorRpcError,
-    SupervisorRpcProtocolError,
     SupervisorRpcRequest,
     SupervisorRpcResponse,
     decode_request,
@@ -398,10 +398,8 @@ class UnixSupervisorRpcServer:
             and stat.S_ISSOCK(info.st_mode)
             and info.st_uid == self._uid
         ):
-            try:
+            with contextlib.suppress(OSError):
                 self._socket_path.unlink()
-            except OSError:
-                pass
 
     def __enter__(self) -> UnixSupervisorRpcServer:
         return self

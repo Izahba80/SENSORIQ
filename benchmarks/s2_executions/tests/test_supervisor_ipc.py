@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 
 import pytest
-
 from benchmarks.s2_executions.supervisor_identity import (
     SupervisorIdentity,
     supervisor_unit_name,
