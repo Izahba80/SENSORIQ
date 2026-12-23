@@ -13,6 +13,7 @@ import pytest
 from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
 from benchmarks.s2_executions.readiness_transport import PeerCredentials, ReadinessFrame
 from benchmarks.s2_executions.supervisor_identity import (
+    SupervisorIdentity,
     supervisor_unit_name,
     worker_unit_name,
 )
@@ -24,6 +25,15 @@ WORKER_UUID = "b" * 32
 SUPERVISOR = supervisor_unit_name(GENERATION_ID)
 WORKER = worker_unit_name(GENERATION_ID, WORKER_UUID)
 SUPERVISOR_CGROUP = f"/user.slice/{SUPERVISOR}"
+SUPERVISOR_MAIN_PID = 3210
+SUPERVISOR_IDENTITY = SupervisorIdentity(
+    generation_id=GENERATION_ID,
+    unit_name=SUPERVISOR,
+    main_pid=SUPERVISOR_MAIN_PID,
+    control_group=SUPERVISOR_CGROUP,
+    uid=1000,
+    process_start_time_ticks=12345,
+)
 WORKER_CGROUP = f"/user.slice/{WORKER}"
 MAIN_PID = 4321
 MEMORY_LIMIT = 64 * 1024 * 1024
@@ -35,12 +45,15 @@ def supervisor_properties(
     *,
     active_state: str = "active",
     sub_state: str = "running",
+    main_pid: int = SUPERVISOR_MAIN_PID,
+    control_group: str = SUPERVISOR_CGROUP,
 ) -> str:
-    return "\n".join(
+    return "\\n".join(
         (
+            f"MainPID={main_pid}",
             f"ActiveState={active_state}",
             f"SubState={sub_state}",
-            f"ControlGroup={SUPERVISOR_CGROUP}",
+            f"ControlGroup={control_group}",
         )
     )
 
@@ -120,6 +133,9 @@ class ReadinessKwargs(TypedDict):
     worker_uuid: str
     expected_instance_id: str
     expected_token: str
+    supervisor_identity: SupervisorIdentity
+    working_directory: Path
+    log_path: Path
 
 
 def readiness_kwargs(
@@ -131,6 +147,9 @@ def readiness_kwargs(
         "worker_uuid": WORKER_UUID,
         "expected_instance_id": READINESS_INSTANCE,
         "expected_token": READINESS_TOKEN,
+        "supervisor_identity": SUPERVISOR_IDENTITY,
+        "working_directory": Path("/workspace/SENSORIQ"),
+        "log_path": Path("/tmp/sensoriq-worker.log"),
     }
 
 
@@ -275,6 +294,9 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert "--property=KillMode=control-group" in start_call
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
     assert "--property=MemorySwapMax=0" in start_call
+    assert "--property=WorkingDirectory=/workspace/SENSORIQ" in start_call
+    assert "--property=StandardOutput=append:/tmp/sensoriq-worker.log" in start_call
+    assert "--property=StandardError=append:/tmp/sensoriq-worker.log" in start_call
     assert f"--property=BindsTo={SUPERVISOR}" in start_call
     assert f"--property=After={SUPERVISOR}" in start_call
     assert start_call[-4:] == [
@@ -479,6 +501,9 @@ def test_controller_rejects_invalid_readiness_and_stops_unpublished_worker(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "benchmarks.s2_executions.worker"),
             memory_max_bytes=MEMORY_LIMIT,
+            supervisor_identity=SUPERVISOR_IDENTITY,
+            working_directory=Path("/workspace/SENSORIQ"),
+            log_path=Path("/tmp/sensoriq-worker.log"),
             readiness_server=readiness_server,
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -512,6 +537,9 @@ def test_controller_rejects_readiness_peer_or_declared_pid_mismatch(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "benchmarks.s2_executions.worker"),
             memory_max_bytes=MEMORY_LIMIT,
+            supervisor_identity=SUPERVISOR_IDENTITY,
+            working_directory=Path("/workspace/SENSORIQ"),
+            log_path=Path("/tmp/sensoriq-worker.log"),
             readiness_server=readiness_server,
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -537,6 +565,9 @@ def test_controller_rejects_readiness_from_another_generation_and_cleans_up(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+            supervisor_identity=SUPERVISOR_IDENTITY,
+            working_directory=Path("/workspace/SENSORIQ"),
+            log_path=Path("/tmp/sensoriq-worker.log"),
             readiness_server=FakeReadinessServer(foreign_frame),
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -559,6 +590,9 @@ def test_controller_rejects_supervisor_unit_not_bound_to_generation_before_syste
             supervisor_unit="sensoriq-supervisor-other.service",
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+            supervisor_identity=SUPERVISOR_IDENTITY,
+            working_directory=Path("/workspace/SENSORIQ"),
+            log_path=Path("/tmp/sensoriq-worker.log"),
             readiness_server=FakeReadinessServer(),
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -581,6 +615,9 @@ def test_controller_rejects_empty_readiness_expectation_before_start(
             supervisor_unit=SUPERVISOR,
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
+            supervisor_identity=SUPERVISOR_IDENTITY,
+            working_directory=Path("/workspace/SENSORIQ"),
+            log_path=Path("/tmp/sensoriq-worker.log"),
             readiness_server=FakeReadinessServer(),
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -712,3 +749,24 @@ def test_controller_uses_one_deadline_for_timeout_cleanup(
     ]
     assert [call[2] for call, _ in cleanup_calls] == ["show", "stop", "show"]
     assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
+
+
+def test_controller_rejects_supervisor_main_pid_that_differs_from_captured_identity(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(
+        supervisor_output=supervisor_properties(main_pid=SUPERVISOR_MAIN_PID + 1)
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="MainPID du superviseur"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            **readiness_kwargs(),
+        )
+
+    assert not any(call[0] == "systemd-run" for call in runner.calls)
