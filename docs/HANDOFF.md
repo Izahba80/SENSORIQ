@@ -3,13 +3,13 @@
 ## État courant — PR #12 / T-008 (23 décembre 2026)
 
 - **Branche de correction :** `fix/t008-adr007-controlled-integration` ; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
-- **HEAD code/tests :** `ed4f6e42b1dbed577c8bb1be1f6ee7448fd068bf`.
-- **CI sur le SHA exact :** run `51261090797`, **completed / success, 4/4 jobs** : Windows, Ubuntu, PostgreSQL integration et diagnostic Linux parent-death. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51261090797).
-- **Suite T-008 S2 :** Ubuntu **490 passed / 4 skipped** ; Windows **431 passed / 63 skipped**. PostgreSQL : **11 passed / 1 skipped / 3 deselected**. Les dix tests unitaires du parseur et des contrôles `/proc`/cgroup de la nouvelle sonde passent sur Windows et Ubuntu.
-- **DOC-12 corrigé :** `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py` et `benchmarks/s2_executions/tests/test_systemd_supervisor_runtime_probe.py` sont désormais présents dans la branche.
-- **Exécution manuelle WSL2 toujours requise :** depuis la racine de cette branche, exécuter `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`. Le script crée deux générations temporaires, passe par `SystemdSupervisorLauncher` et le RPC réel, crée un worker Popen de test, vérifie l'arrêt gracieux puis le SIGKILL du MainPID et exige la disparition des processus et le vidage du cgroup. Il produit un rapport JSON.
-- **Limite de portée :** le probe valide le daemon Supervisor et le worker Popen enfant dans son cgroup ; il ne prouve pas encore un service `.service` distinct par worker. `Supervisor.spawn()` utilise encore Popen/containment, le vrai `worker.py` n'envoie pas readiness v3 et le backend systemd worker n'est pas raccordé.
-- **Gates restant ouvertes :** C1-C / raccordement réel de `Supervisor.spawn()`, readiness v3 du worker, C9/C10 et preuve runtime WSL2. Le run CI n'exécute pas le probe systemd manuel et ne vaut pas acceptation production ADR-007.
+- **HEAD code/tests :** `96cbd769484cfe3b1eb568423ac748039af5e979` ; dernier HEAD documentaire / audit précédent : `cf954a937c48c9f5ef8e7829f2a1fca8b0624add`.
+- **CI code :** run `51270566336`, **completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **491 passed / 4 skipped** ; Windows : **431 passed / 64 skipped**. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51270566336).
+- **CI documentaire précédente :** run `51349567826`, **completed / success, 4/4 jobs** sur le HEAD documentaire `cf954a9`. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51349567826).
+- **DOC-12 / C1-H :** sonde réelle WSL2 exécutée avec `result: success` : arrêt gracieux et SIGKILL du MainPID validés ; dans les deux cas, superviseur et worker Popen disparus, cgroup vidé et aucune erreur de nettoyage.
+- **Limite de portée :** le probe valide le daemon Supervisor sous une vraie unité systemd utilisateur et son worker Popen enfant dans le cgroup du daemon. Il ne prouve pas encore un service `.service` distinct par worker. `Supervisor.spawn()` utilise encore Popen/containment et le vrai `worker.py` n'envoie pas encore readiness v3.
+- **Prochain bloc audité en lecture seule :** raccordement du backend worker systemd à `Supervisor.spawn()`, injection de l'identité de génération, readiness v3 du vrai worker, correspondance MemoryMax/métriques et conservation des journaux.
+- **Gates production restantes :** C1-C, AUD-01 à AUD-06 et C9/C10. La preuve WSL2 ferme uniquement les scénarios du prototype couverts par la sonde, pas l'acceptation production ADR-007.
 - `main` et PR #14 restent inchangées ; aucune fusion n'a été effectuée.
 
 
@@ -1101,3 +1101,42 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - cleanup_errors=[] ; le script a supprimé le dossier temporaire après les vérifications réussies.
 - Portée : preuve expérimentale du launcher systemd réel, du daemon, du RPC et de son worker Popen enfant dans le cgroup du daemon sous cet environnement WSL2. Elle ne teste pas un service systemd distinct par worker et ne traverse pas le chemin de production Supervisor.spawn().
 - Statut : preuve C1-H du prototype validée pour les deux scénarios WSL2 couverts. C1-C, readiness v3 du vrai worker, AUD-01 à AUD-06, C9/C10 de production et acceptation ADR-007 restent ouverts. PR #12 demeure ouverte/en brouillon/non fusionnée ; main et PR #14 inchangées.
+
+
+## Audit C1-C / intégration du backend worker systemd — lecture seule (23 décembre 2026)
+
+### Référence et périmètre
+
+- Branche : fix/t008-adr007-controlled-integration ; PR #12 ouverte, en brouillon, non fusionnée ; base spike/t-008-s2-v2-review.
+- Baseline de l'audit : HEAD documentaire cf954a937c48c9f5ef8e7829f2a1fca8b0624add ; HEAD code/tests 96cbd769484cfe3b1eb568423ac748039af5e979.
+- CI du correctif code : run 51270566336, succès 4/4 ; Ubuntu T-008 S2 491 passed / 4 skipped, Windows 431 passed / 64 skipped.
+- CI de la mise à jour documentaire précédente : run 51349567826, succès 4/4.
+- Revue des contrats et chemins : supervisor.py, supervisor_daemon.py, supervisor_dispatcher.py, systemd_controller.py, systemd_lifecycle.py, lifecycle.py, worker.py, readiness.py, readiness_systemd.py, readiness_transport.py, T008_SYSTEMD_BACKEND_CONTRACT.md et ADR-0010.
+- Méthode : lecture seule. Aucun code produit, branche de correction, main ou PR #14 modifié pendant cet audit.
+
+### Constats confirmés
+
+- **C1-C-01 / P1 — backend non raccordé :** Supervisor.spawn() construit toujours la commande worker puis appelle confine.launch_confined(), platform_ops.spawn() et PopenWorkerLifecycle. Le constructeur de Supervisor n'accepte ni generation_id ni backend/launcher injectable. supervisor_daemon.py capture l'identité de génération, mais construit Supervisor sans la transmettre et sans injecter SystemdWorkerController. systemd_controller.py indique explicitement que le contrôleur n'est pas câblé à Supervisor.spawn().
+- **C1-C-02 / P1 — readiness v3 absente du vrai worker :** readiness.py fournit le codec v3 et readiness_systemd.py authentifie le pair ; SystemdWorkerController.start_worker() attend une ReadinessFrame avant de rendre le lifecycle. En revanche, worker.py n'a ni arguments generation_id/worker_uuid/socket de readiness, ni appel à send_readiness(). Le worker réel ne peut donc pas terminer le handshake attendu par le contrôleur. La livraison sûre du token doit être spécifiée sans le placer en clair dans argv.
+- **C1-C-03 / P1 — identité propriétaire non liée au contrôleur :** SupervisorDaemon conserve SupervisorIdentity (MainPID, ControlGroup, UID, starttime et génération). SystemdWorkerController reçoit supervisor_unit et generation_id séparément ; _supervisor_cgroup() vérifie ActiveState/SubState/ControlGroup, mais ne compare pas le MainPID de l'unité au processus contrôleur ni ne consomme le snapshot SupervisorIdentity. Le raccordement devra transmettre et revalider l'identité propriétaire, plutôt que se fier uniquement au nom canonique fourni.
+- **C1-C-04 / P1 — politique MemoryMax non mappée :** SystemdWorkerController exige memory_max_bytes > 0 et pose MemoryMax ainsi que MemorySwapMax=0. Le contrat existant de Supervisor distingue mem_limit_mb (watchdog), os_limit_mb/os_mechanism (limite de lancement) et memory_budget_bytes (admission partagée) sans définir lequel alimente le plafond dur systemd par worker. Cette décision et ses cas sans plafond explicite doivent être définis avant intégration.
+- **C1-C-05 / P2 — sémantique de télémétrie :** le monitor de Supervisor stocke lifecycle.memory_usage_mb() dans peak_rss_mb et émet mechanism=rss_watchdog/scope=somme RSS. SystemdServiceWorkerLifecycle.memory_usage_mb() lit pourtant memory.current du cgroup. Avec ce backend, une mesure cgroup serait donc étiquetée RSS ; le modèle de métriques doit transporter la source et la portée.
+- **C1-C-06 / P2 — contrat de journaux à préserver :** le chemin Popen écrit stdout dans WorkerHandle.log_path via un fichier ouvert par Supervisor.spawn(). SystemdWorkerController n'accepte pas de log_path ni de politique StandardOutput/StandardError. L'intégration doit décider comment conserver les journaux par worker (fichier explicite ou journal systemd) et préserver les attentes de stats/diagnostic.
+- **C1-C-07 / P1 — absence de preuve intégrée :** les tests du contrôleur emploient FakeRunner et FakeReadinessServer. Le probe WSL2 qui vient de réussir démarre le vrai daemon et un worker Popen enfant dans le cgroup du daemon ; il ne démarre pas un worker dans une unité distincte par worker et ne teste donc pas BindsTo/After, MemoryMax et readiness v3 du vrai worker dans le chemin Supervisor.spawn().
+- **Contrat positif vérifié :** SystemdServiceWorkerLifecycle implémente structurellement les méthodes du protocole WorkerLifecycle, notamment pid, returncode, alive, wait, terminate, contains, active_processes, wait_for_empty, memory_usage_mb et close. L'ancien blocage « wait_for_empty manquant » n'est pas présent dans ce HEAD.
+
+### Dépendances et séquencement proposé
+
+1. Définir un backend injectable / factory de cycle de vie dans Supervisor tout en conservant Popen/Windows Job Object et le backend POSIX existants.
+2. Faire transiter SupervisorIdentity immuable (génération, unité, MainPID, cgroup, UID et starttime) du daemon vers le contrôleur ; le contrôleur doit confirmer l'unité propriétaire et sa relation au processus courant.
+3. Définir l'identité du worker et du token readiness, le canal temporaire à usage unique et la transmission du secret hors argv.
+4. Ajouter la readiness v3 au vrai worker après préinitialisation, ouverture DB, configuration du gouverneur et mesure RSS de base, mais avant le premier store.claim().
+5. Décider la correspondance entre les options existantes, MemoryMax/memory.swap.max, les événements mémoire et les journaux.
+6. Ajouter des tests d'intégration Supervisor → contrôleur → vrai worker, puis des probes WSL2 pour plusieurs unités worker, arrêt individuel, arrêt normal et SIGKILL du superviseur, BindsTo/After, cgroup/memory.max, nettoyage d'échec et générations isolées.
+
+### Statut
+
+- C1-H : preuve runtime WSL2 du launcher/daemon et du worker Popen enfant validée pour les deux scénarios consignés.
+- C1-C / C1-I : intégration du vrai worker systemd non implémentée ; constats C1-C-01 à C1-C-07 confirmés à cette baseline.
+- AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Aucune acceptation production ADR-007.
+- Aucun changement de code, aucune fusion vers main ; PR #12 reste en brouillon, PR #14 et main inchangées.

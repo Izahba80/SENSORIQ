@@ -1362,3 +1362,48 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Portée limitée à Ubuntu 24.04.5 / WSL2 et au prototype exécuté. Le worker reste lancé par le backend Popen dans le cgroup de l'unité daemon ; aucun service systemd distinct par worker n'a été testé.
 - Ne pas fermer C1-C, readiness v3 du vrai worker.py, AUD-01 à AUD-06, ni les gates C9/C10 de production : Supervisor.spawn() n'est pas encore raccordé au backend worker systemd.
 - Le correctif d'interpréteur et la sonde runtime ne constituent pas l'acceptation finale d'ADR-007. PR #12 reste ouverte, en brouillon et non fusionnée ; main et PR #14 restent inchangées.
+
+
+## C1-C / C1-I — audit de l'intégration du backend worker systemd (lecture seule, 23 décembre 2026)
+
+### Baseline et preuves disponibles
+
+- Branche fix/t008-adr007-controlled-integration ; PR #12 vers spike/t-008-s2-v2-review, ouverte/en brouillon/non fusionnée.
+- Baseline : HEAD documentaire cf954a937c48c9f5ef8e7829f2a1fca8b0624add ; code/tests 96cbd769484cfe3b1eb568423ac748039af5e979.
+- CI code 51270566336 : succès 4/4 ; Ubuntu T-008 S2 491 passed / 4 skipped ; Windows 431 passed / 64 skipped.
+- CI documentaire 51349567826 sur cf954a9 : succès 4/4.
+- Preuve WSL2 : C1-H validé pour l'unité daemon et un worker Popen enfant, arrêt normal et SIGKILL. Cette preuve n'inclut pas une unité systemd distincte par worker.
+- Revue strictement en lecture seule ; aucun fichier de code produit modifié.
+
+### Registre des constats confirmés
+
+| ID | Priorité | Finding confirmé à cf954a9 | Statut |
+|---|---|---|---|
+| C1-C-01 | P1 | Supervisor.spawn() reste Popen + confine.launch_confined() + PopenWorkerLifecycle ; aucun backend injectable. SupervisorDaemon n'injecte pas son identité/génération dans Supervisor. | Ouvert |
+| C1-C-02 | P1 | Le codec readiness v3 et le contrôleur existent, mais worker.py ne reçoit pas de paramètres readiness et n'appelle pas send_readiness(). Le handshake réel ne peut pas aboutir. | Ouvert |
+| C1-C-03 | P1 | SystemdWorkerController vérifie l'état et le cgroup du supervisor mais ne consomme pas SupervisorIdentity ni ne vérifie que son MainPID est le processus contrôleur courant. | Ouvert |
+| C1-C-04 | P1 | memory_max_bytes est obligatoire dans le contrôleur ; aucune correspondance normative n'existe avec mem_limit_mb, os_limit_mb/os_mechanism et memory_budget_bytes. | Ouvert |
+| C1-C-05 | P2 | Le monitor étiquette lifecycle.memory_usage_mb() en peak_rss_mb/rss_watchdog ; l'adaptateur systemd renvoie memory.current du cgroup. Source et portée seraient mal étiquetées. | Ouvert |
+| C1-C-06 | P2 | Le backend Popen écrit stdout dans WorkerHandle.log_path ; le contrôleur systemd n'a pas de contrat log_path/StandardOutput/StandardError par worker. | Ouvert |
+| C1-C-07 | P1 | Pas de test end-to-end qui raccorde Supervisor.spawn() à SystemdWorkerController et au vrai worker ; les tests du contrôleur sont simulés et la sonde WSL2 ne couvre pas BindsTo/After ni readiness du vrai worker. | Ouvert |
+
+### Vérification du contrat lifecycle
+
+SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminate, contains, active_processes, wait_for_empty, memory_usage_mb et close. Le défaut précédemment suspecté de wait_for_empty absent n'est pas confirmé dans cette révision. Le point bloquant est l'absence de branchement au superviseur et du handshake du worker réel, non une méthode manquante de l'adaptateur.
+
+### Fichiers / zones examinés
+
+- benchmarks/s2_executions/supervisor.py : WorkerHandle, constructeur, spawn(), monitor, memory watchdog, kill(), wait_all(), close().
+- benchmarks/s2_executions/supervisor_daemon.py : capture SupervisorIdentity et construction de Supervisor sans backend/génération injectés.
+- benchmarks/s2_executions/systemd_controller.py : start_worker(), _supervisor_cgroup(), dépendances BindsTo/After, MemoryMax et attente readiness.
+- benchmarks/s2_executions/systemd_lifecycle.py : implémentation complète de SystemdServiceWorkerLifecycle.
+- benchmarks/s2_executions/worker.py : parsing CLI et main() sans readiness v3.
+- benchmarks/s2_executions/readiness.py, readiness_systemd.py et readiness_transport.py : protocole v3, authentification SO_PEERCRED et serveur socket à usage unique.
+- docs/T008_SYSTEMD_BACKEND_CONTRACT.md et docs/adr/0010-systemd-worker-lifecycle.md : contrat cible et limites de production.
+
+### Dépendances, conflits et séquencement
+
+- Dépendances : backend injectable ; propagation d'identité de génération ; token readiness à usage unique hors argv ; readiness du vrai worker avant claim ; correspondance MemoryMax/métriques ; contrat de logs ; tests multiprocessus et WSL2.
+- Aucun conflit de branche observé. Aucun fichier de code produit modifié pendant cette revue.
+- Prochaine tranche de correction à préparer après clôture de l'audit : identité + backend injectable + canal/readiness v3 du worker réel, puis tests intégrés et runtime. Les choix mémoire/journaux doivent être décidés dans le même lot de conception afin de ne pas créer de contrat incompatible.
+- AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 restent ouverts ; aucune fusion vers main.
