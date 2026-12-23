@@ -189,7 +189,8 @@ class GenerationStateStore:
             )
         if phase == "running" and main_pid is None:
             raise GenerationStateError(
-                "identité persistée manquante : une génération running doit avoir une identité active"
+                "identité persistée manquante : une génération running doit "
+                "avoir une identité active"
             )
         return GenerationRecord(
             generation_id=generation_id,
