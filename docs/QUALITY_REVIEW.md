@@ -1869,3 +1869,22 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - `WorkerHandle.main_pid` est capturé à la construction et reste stable si le lifecycle systemd cesse de pouvoir interroger l'unité. Le probe runtime compare maintenant generation_id, supervisor_unit_name, unit_name, main_pid et control_group du DTO RPC aux valeurs systemd réelles.
 - **Statut : AUD-01/C1-C-01 implémenté et CI validée.** La preuve runtime WSL2 sur le HEAD final `7d94a71` reste à exécuter par l'utilisateur ; la clôture définitive attend la concordance effective DTO/systemd. C1-C-07 reste clos sur son propre périmètre et son SHA de preuve antérieur.
 - Aucun merge vers `main`; PR #12 reste en brouillon.
+
+
+## Clôture AUD-01 / C1-C-01 — preuve WSL2 (23 décembre 2026)
+
+Cette section remplace explicitement le statut « preuve runtime WSL2 en attente » des entrées précédentes.
+
+- Branche de validation locale : `validation/t008-c1c-worker-runtime-20261223`.
+- HEAD exact testé : `d4320cfc26183b017e4e5bdf38b9428c4aa8d88f`; code sous test : `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`.
+- Synchronisation depuis `refs/pull/12/head` vérifiée sans modification locale préalable; le dépôt était propre et le SHA distant correspondait exactement au SHA attendu.
+- Ruff format : 173 fichiers déjà formatés. Ruff check : tous les contrôles réussis.
+- Tests ciblés supervisor, dispatcher, backend systemd et runtime probe : **51 passed**.
+- Sonde réelle WSL2 : `result=success`, `cleanup_errors=[]`.
+- Arrêt normal : worker disparu, unité worker inactive/dead, zéro processus restant dans son cgroup.
+- SIGKILL du superviseur : superviseur disparu, worker disparu, unité worker inactive/dead, zéro processus restant dans son cgroup. L'unité du superviseur est correctement signalée failed/signal après SIGKILL.
+- Limite mémoire worker observée : 536870912 octets (512 MiB).
+- CI du HEAD documentaire `d4320cfc`, run `51399384918` : **completed / success**.
+- CI du HEAD code `7d94a71`, run `51398677521` : **success, 4/4 jobs**.
+- **Décision : AUD-01 / C1-C-01 fermé** pour la propagation et la concordance d'identité WorkerHandle/DTO RPC/systemd sur les SHA ci-dessus. Cette clôture ne vaut pas acceptation de production de T-008/ADR-007 et ne ferme pas AUD-02 à AUD-06 ni C9/C10.
+- PR #12 reste ouverte et en brouillon; aucun merge vers `main`.
