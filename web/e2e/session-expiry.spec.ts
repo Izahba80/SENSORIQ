@@ -85,6 +85,57 @@ test("une session inactive est fermée au retour d'un onglet en arrière-plan", 
   await expectSessionExpired(page, workspaceName);
 });
 
+test("une réponse authentifiée retardée ne prolonge pas l'échéance serveur", async ({ page }) => {
+  const tokenResponse = await page.request.get(
+    "http://127.0.0.1:8000/__e2e/launch-token?scenario=idle-expiry",
+  );
+  expect(tokenResponse.status()).toBe(200);
+  const payload: unknown = await tokenResponse.json();
+  const launchToken = (payload as { token: string }).token;
+
+  let releaseDelayedResponse!: () => void;
+  let signalResponseCaptured!: () => void;
+  const responseGate = new Promise<void>((resolve) => {
+    releaseDelayedResponse = resolve;
+  });
+  const responseCaptured = new Promise<void>((resolve) => {
+    signalResponseCaptured = resolve;
+  });
+
+  await page.route("**/api/v1/workspaces", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.body();
+    const status = response.status();
+    const headers = response.headers();
+    signalResponseCaptured();
+    await responseGate;
+    await route.fulfill({ status, headers, body });
+  });
+
+  await page.goto(`/#launch=${encodeURIComponent(launchToken)}`);
+  await responseCaptured;
+  // Le serveur a déjà produit les headers à échéance absolue. La réponse reste
+  // retenue côté navigateur au-delà de l'expiration idle configurée à 8 secondes.
+  await page.waitForTimeout(9_000);
+  releaseDelayedResponse();
+
+  const closedNotice =
+    "La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.";
+  await expect(page.getByText(closedNotice)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Déconnexion" })).toHaveCount(0);
+  await expect(page.locator(".workspace-list, .empty-panel")).toHaveCount(0);
+
+  const protectedStatus = await page.evaluate(async () => {
+    const response = await fetch("/api/v1/workspaces");
+    return response.status;
+  });
+  expect(protectedStatus).toBe(401);
+});
+
 test("la durée absolue ferme la session malgré une longue limite d'inactivité", async ({
   page,
 }) => {
