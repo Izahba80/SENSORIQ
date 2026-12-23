@@ -37,6 +37,9 @@ class FakeLifecycle:
         self.terminate_calls = 0
         self.close_calls = 0
         self.empty_wait_calls = 0
+        self.unit_name: str | None = None
+        self.control_group: str | None = None
+        self.expected_supervisor_unit: str | None = None
 
     @property
     def pid(self) -> int:
@@ -162,17 +165,9 @@ def test_supervisor_spawn_binds_systemd_worker_identity_to_handle(tmp_path: Path
 
     class SystemdMetadataBackend(CapturingWorkerBackend):
         def launch(self, spec: WorkerLaunchSpec) -> FakeLifecycle:
-            setattr(
-                self.lifecycle,
-                "unit_name",
-                f"sensoriq-worker-{generation_id}-{spec.worker_id}.service",
-            )
-            setattr(
-                self.lifecycle,
-                "control_group",
-                f"/user.slice/sensoriq-worker-{generation_id}-{spec.worker_id}.service",
-            )
-            setattr(self.lifecycle, "expected_supervisor_unit", owner_unit)
+            self.lifecycle.unit_name = f"sensoriq-worker-{generation_id}-{spec.worker_id}.service"
+            self.lifecycle.control_group = f"/user.slice/sensoriq-worker-{generation_id}-{spec.worker_id}.service"
+            self.lifecycle.expected_supervisor_unit = owner_unit
             return super().launch(spec)
 
     backend = SystemdMetadataBackend(worker_lifecycle)
