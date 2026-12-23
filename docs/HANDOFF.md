@@ -1472,3 +1472,14 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - Reprendre le registre des constats encore ouverts sans réauditer C1-C-07.
 - Conserver la séparation entre preuves du prototype/runtime WSL2 et intégration du backend dans le chemin de production `Supervisor.spawn()`.
 - Toute correction ultérieure doit être faite sur la branche de travail appropriée, avec SHA de baseline, fichiers/méthodes, tests et CI consignés ; ne pas fusionner sans instruction explicite.
+
+
+## Passation — AUD-01 / C1-C-01, propagation d'identité (23 décembre 2026)
+
+- Baseline : `c21f518b36929529fcbd120cbb399c4749e4dde9`.
+- Commit d'implémentation : `43dbbb64607f1158f4a60f70ade0001a424ec7d9`.
+- Fichiers code : `benchmarks/s2_executions/supervisor.py`, `supervisor_daemon.py`, `supervisor_dispatcher.py`; tests : `tests/test_supervisor.py`, `tests/test_supervisor_dispatcher.py`.
+- WorkerHandle conserve génération, unité propriétaire, unité worker et ControlGroup; `main_pid` expose le PID réel. Le daemon transmet l'identité à Supervisor. Le lancement systemd valide l'identité de l'unité avant publication; le DTO RPC renvoie les métadonnées et contrôle la génération.
+- CI run `51397830679` : Ubuntu a échoué au seul contrôle observé, Ruff format, sur deux fichiers. Correction Ruff et actualisation documentaire effectuées dans le commit suivant. Linux parent-death est vert; Windows et PostgreSQL étaient encore en cours au relevé.
+- Prochaine validation : CI complète sur le nouveau HEAD, puis WSL2 synchronisé exactement sur ce SHA et tests ciblés supervisor/dispatcher/systemd. AUD-01/C1-C-01 reste ouvert jusque-là.
+- Aucun merge; PR #12 reste en brouillon; `main` inchangée. C1-C-07 reste clos pour sa preuve runtime WSL2.

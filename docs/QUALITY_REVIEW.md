@@ -1847,3 +1847,14 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - CI GitHub Actions sur le même SHA : run `51393626262`, conclusion `success`, **4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. URL : https://github.com/Izahba80/SENSORIQ/actions/runs/51393626262.
 - **Décision : C1-C-07 est clos pour le périmètre de preuve runtime du backend systemd worker** : démarrage réel, arrêt normal, SIGKILL du superviseur, disparition des workers et vidange des cgroups sont démontrés sur WSL2. L'anomalie `ExecMainCode=0` pendant le nettoyage est traitée par `WorkerExitStatusUnavailableError`, sans supprimer l'appel `wait()` et sans relâcher le contrôle `wait_for_empty()`.
 - Cette clôture ne vaut ni acceptation globale de C1/T-008, ni acceptation de l'ADR-007 en production. Les autres constats et gates restent ouverts selon leur statut propre. PR #12 reste draft, ouverte et non fusionnée ; `main` n'a pas été modifiée.
+
+
+## AUD-01 / C1-C-01 — propagation du contexte d'identité au handle et au RPC (23 décembre 2026)
+
+- Baseline auditée : `c21f518b36929529fcbd120cbb399c4749e4dde9`, branche `fix/t008-adr007-controlled-integration`, PR #12.
+- Constat confirmé : l'authentification du propriétaire et le readiness v3 liaient déjà la génération, l'UUID, le PID et l'unité ; toutefois `WorkerHandle` ne conservait pas explicitement la génération, l'unité worker ni le ControlGroup, et le DTO RPC les omettait. Le défaut était une perte de propagation/observabilité après le lancement, pas une absence globale d'authentification.
+- Correction code : commit `43dbbb64607f1158f4a60f70ade0001a424ec7d9` — `supervisor.py`, `supervisor_daemon.py`, `supervisor_dispatcher.py`, tests `test_supervisor.py` et `test_supervisor_dispatcher.py`.
+- Le daemon transmet l'identité propriétaire à Supervisor. WorkerHandle porte `generation_id`, `supervisor_unit_name`, `unit_name`, `control_group` et une propriété `main_pid`. Supervisor.spawn vérifie la cohérence de l'unité et du propriétaire avant publication; le nettoyage est exigé si l'identité reçue est incohérente. Le DTO RPC expose les mêmes champs et rejette une génération discordante.
+- Popen conserve le PID et le contexte de génération du daemon, sans inventer d'unité/cgroup systemd. Le backend Windows Job Object n'est pas remplacé.
+- CI run `51397830679` a révélé deux fichiers non formatés par Ruff (dans `supervisor.py` et `test_supervisor.py)); la normalisation est effectuée dans le commit qui suit. Le diagnostic Linux parent-death du run est vert ; les autres jobs étaient encore en cours au relevé.
+- Statut : **implémenté, validation CI complète en attente** sur le HEAD après normalisation, puis contrôles ciblés WSL2. Ne pas fermer AUD-01/C1-C-01 avant ces preuves. Aucun merge; `main` inchangée.

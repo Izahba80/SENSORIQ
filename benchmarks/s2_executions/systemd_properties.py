@@ -1,8 +1,8 @@
 """Parsing and fail-closed validation for systemd worker-unit properties.
 
-This module deliberately does not start or stop services. It provides the
-verified property boundary required before a future systemd lifecycle backend
-may publish a worker as ready.
+This module does not start or stop services. SystemdWorkerController and the
+lifecycle adapter use it to verify ownership, cgroup and resource properties
+before the worker readiness handshake is accepted.
 """
 
 from __future__ import annotations

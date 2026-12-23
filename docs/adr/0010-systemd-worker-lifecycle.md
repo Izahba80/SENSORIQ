@@ -140,3 +140,16 @@ Le script `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py` couvre 
 Commande utilisateur : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe` depuis la racine du dépôt WSL2.
 
 **Statut :** probe ajoutée, pas encore exécutée sur WSL2. Aucun raccordement du backend worker `.service` à `Supervisor.spawn()` avant un résultat `success` et un cgroup vide confirmé.
+
+## C1-C-01 — propagation explicite de l'identité worker (23 décembre 2026)
+
+La présente section actualise les états historiques C1-C/E ci-dessus, qui décrivaient le backend worker comme non raccordé. Depuis le commit de code `43dbbb64607f1158f4a60f70ade0001a424ec7d9`, le daemon sélectionne le backend systemd opt-in et le transmet au `Supervisor`; le chemin `Supervisor.spawn()` lance désormais ce backend via l'interface injectable `WorkerBackend`.
+
+- `SupervisorDaemon` transmet `generation_id` et `supervisor_unit_name` à `Supervisor`.
+- `WorkerHandle` conserve `generation_id`, `supervisor_unit_name`, `unit_name` et `control_group`; `main_pid` expose le PID réel du worker (MainPID de son unité systemd).
+- Avant de publier le handle, `Supervisor.spawn()` vérifie le nom canonique de l'unité, la génération, le ControlGroup et l'unité propriétaire annoncée par le lifecycle. Une incohérence déclenche un nettoyage confirmé ou un échec explicite.
+- `SupervisorRpcDispatcher._worker_snapshot()` expose ces métadonnées dans le DTO et refuse un handle portant une autre génération.
+- En mode Popen, la génération et l'unité propriétaire sont conservées lorsqu'un daemon les fournit ; `unit_name` et `control_group` restent nuls. Le backend Windows Job Object reste le défaut hors sélection systemd.
+- Tests de régression ajoutés dans `tests/test_supervisor.py` et `tests/test_supervisor_dispatcher.py`.
+
+Le commit `43dbbb6` a déclenché le run CI `51397830679`; Ubuntu a d'abord arrêté le pipeline au contrôle Ruff format (deux fichiers). Le formatage est corrigé dans le commit documentaire/de normalisation qui suit. La validation de C1-C-01 reste conditionnée au run CI complet du HEAD corrigé et à la synchronisation/aux tests locaux WSL2. Cette correction ferme la lacune de propagation du handle/DTO, pas l'acceptation production d'ADR-007 ni les gates AUD-02/AUD-03/AUD-05/C9/C10.

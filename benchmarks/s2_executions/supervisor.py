@@ -120,8 +120,10 @@ class Supervisor:
         if (generation_id is None) != (supervisor_unit_name is None):
             raise ValueError("generation_id et supervisor_unit_name doivent être fournis ensemble")
         if generation_id is not None:
-            if not isinstance(generation_id, str) or len(generation_id) != 32 or any(
-                character not in "0123456789abcdef" for character in generation_id
+            if (
+                not isinstance(generation_id, str)
+                or len(generation_id) != 32
+                or any(character not in "0123456789abcdef" for character in generation_id)
             ):
                 raise ValueError("generation_id doit être un UUID hexadécimal de 32 caractères")
             if supervisor_unit_name != f"sensoriq-supervisor-{generation_id}.service":

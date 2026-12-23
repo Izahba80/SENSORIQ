@@ -167,7 +167,11 @@ def test_supervisor_spawn_binds_systemd_worker_identity_to_handle(tmp_path: Path
                 "unit_name",
                 f"sensoriq-worker-{generation_id}-{spec.worker_id}.service",
             )
-            setattr(self.lifecycle, "control_group", f"/user.slice/sensoriq-worker-{generation_id}-{spec.worker_id}.service")
+            setattr(
+                self.lifecycle,
+                "control_group",
+                f"/user.slice/sensoriq-worker-{generation_id}-{spec.worker_id}.service",
+            )
             setattr(self.lifecycle, "expected_supervisor_unit", owner_unit)
             return super().launch(spec)
 

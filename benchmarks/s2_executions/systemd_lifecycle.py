@@ -1,8 +1,8 @@
 """Lifecycle adapter for a worker owned by a transient systemd .service.
 
-The adapter is intentionally isolated: Supervisor.spawn() does not use it yet.
-All systemctl calls are injected through a tiny runner protocol so unit tests
-remain deterministic and do not require a live systemd manager.
+The opt-in SystemdWorkerBackend returns this adapter through the injectable
+Supervisor worker backend. All systemctl calls use an injected runner protocol
+so unit tests remain deterministic and do not require a live systemd manager.
 """
 
 from __future__ import annotations
