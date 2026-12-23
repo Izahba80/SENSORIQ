@@ -1575,3 +1575,19 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - La sonde WSL2 n'a pas encore été exécutée sur ce commit. La preuve C1-H antérieure, limitée à un worker Popen enfant dans le cgroup daemon, ne couvre pas cette nouvelle intégration.
 - C1-C-07 reste **ouvert** jusqu'à réussite de la sonde WSL2 avec `result=success`, `cleanup_errors=[]`, et aucun PID résiduel dans les unités/cgroups worker.
 - AUD-01 à AUD-06, C9/C10 et l'acceptation production ADR-007 restent ouverts. Aucun merge ; `main` et PR #14 inchangées.
+
+
+### Complément — vérification de la configuration systemd effective et CI finale (23 décembre 2026)
+
+- Commit `ac8d2d8a06e0049c7b178d5a230f40ffa9ea413d` : `SystemdWorkerController._worker_properties()` relit désormais `Type`, `WorkingDirectory`, `StandardOutput` et `StandardError` de l'unité créée et les compare à la configuration demandée avant de poursuivre le handshake. Des tests négatifs rejettent les écarts sur chacun de ces champs.
+- Commit `091af1058952bde542e0a29e38dbb368d3a4cbda` : extension de la probe runtime au vrai service worker indépendant.
+- Commit `9229be3a076183bbb756fa73f0563bdbcdf2d42a` : correction de formatage Ruff de la probe, sans changement fonctionnel.
+- CI finale sur le HEAD code `9229be3a076183bbb756fa73f0563bdbcdf2d42a` : run `51364366808`, **completed / success, 4/4 jobs**.
+  - Ubuntu : Ruff format/check réussis ; suite générale 54 passed / 2 skipped ; T-008 S2 495 passed / 4 skipped.
+  - Windows : Ruff format/check réussis ; suite générale 54 passed / 2 skipped ; T-008 S2 422 passed / 77 skipped.
+  - PostgreSQL integration : 11 passed / 1 skipped / 3 deselected.
+  - Diagnostic Linux parent-death : success.
+  - Build frontend, lint et contrôle npm audit : réussis ; npm audit a trouvé 0 vulnérabilité.
+- Le HEAD de la branche inclut ensuite les mises à jour documentaires de cette fiche ; le run `51364366808` valide exactement le SHA code `9229be3a076183bbb756fa73f0563bdbcdf2d42a`, antérieur aux seuls commits de documentation.
+- **Limite non levée :** la sonde runtime worker-systemd n'est pas exécutée dans les jobs CI. Elle doit être lancée sur Ubuntu 24.04.5 / WSL2 afin de prouver readiness v3 réelle, unité worker distincte, MemoryMax, cgroup et nettoyage après arrêt normal/SIGKILL.
+- Statut : C1-C-01 à C1-C-06 disposent maintenant du branchement code et de tests CI, dont la vérification effective des propriétés d'unité ; C1-C-07 reste **ouvert jusqu'à la preuve WSL2**. Le backend systemd reste opt-in, Popen reste le défaut. Aucun merge ; PR #12 ouverte/en brouillon, `main` et PR #14 inchangées. AUD-01 à AUD-06, C9/C10 et l'acceptation production ADR-007 restent ouverts.
