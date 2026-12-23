@@ -1970,3 +1970,11 @@ Commande exécutée une seule fois par l'utilisateur :
 - Ajouter un test ciblé du monitor avec un lifecycle simulant `memory_usage_source=cgroup_memory_current` et une mesure supérieure à `mem_limit_mb`; vérifier le kill, l'état final de la tâche, les événements du handle et les métadonnées persistées.
 - Préserver un test de non-régression Popen où la source reste `process_tree_rss` et le mécanisme `rss_watchdog`.
 - Ne pas réexécuter la sonde OOM pour combler cette lacune : ce sont deux mécanismes distincts.
+
+
+## Correctif de couverture — seuil du watchdog mémoire (23 décembre 2026)
+
+- Revue read-only sur `fc7938530ebdf14212a7fef8753ae6dbb7ffff1b` : le chemin systemd lit bien `memory.current` et le monitor compare la mesure de lifecycle à `mem_limit_mb`; le chemin Popen reste sur `process_tree_rss`.
+- Lacune confirmée : aucune régression de `Supervisor._loop()` ne vérifiait le franchissement du seuil, l'arrêt, la finalisation de la tâche et les métadonnées persistées par source mémoire.
+- Correctif de test publié dans le commit suivant : `benchmarks/s2_executions/tests/test_supervisor.py`. Le FakeLifecycle accepte maintenant une mesure et une source paramétrables; le test couvre les branches `cgroup_memory_current` → `cgroup_memory_watchdog` et `process_tree_rss` → `rss_watchdog`, le kill, l'erreur persistée, l'événement et la mesure de crête.
+- État : **test ajouté, validation locale WSL2 et CI en attente**. Ne pas considérer la lacune fermée avant ces résultats. La preuve runtime MemoryMax/OOM reste distincte et déjà clôturée dans l'environnement testé.

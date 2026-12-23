@@ -1558,3 +1558,12 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - Cette lacune n'est pas un défaut fonctionnel établi. Le prochain lot recommandé est un test ciblé du watchdog cgroup et un test de non-régression du chemin Popen/RSS. Ne pas relancer la sonde MemoryMax/OOM pour cette vérification.
 - La preuve runtime MemoryMax/OOM reste clôturée sur WSL2 au SHA `7c2185a74076ff63fd148dba47172a2dd4830d1d`; elle ne couvre pas le watchdog logiciel.
 - PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.
+
+
+## Passation — test du déclenchement watchdog par source mémoire (23 décembre 2026)
+
+- Baseline : `fc7938530ebdf14212a7fef8753ae6dbb7ffff1b`; audit read-only confirmé : le lifecycle systemd lit `memory.current`, le monitor compare à `mem_limit_mb`, et `_enforce_memory()` distingue cgroup/RSS. Aucun défaut fonctionnel n'était démontré.
+- Gap : absence de test sur le déclenchement du watchdog et les métadonnées persistées selon la source.
+- Test ajouté à `benchmarks/s2_executions/tests/test_supervisor.py` : deux cas paramétrés, cgroup et Popen/RSS; vérifie arrêt du worker, tâche passée à failed, mécanisme, portée, source, événement et mesure de crête.
+- Validation WSL2 et CI à effectuer sur le SHA exact du commit de cette passation; pas de nouvelle exécution de la sonde OOM nécessaire.
+- PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -26,6 +27,8 @@ class FakeLifecycle:
         alive_entered: threading.Event | None = None,
         alive_release: threading.Event | None = None,
         wait_error: Exception | None = None,
+        memory_mb: float = 0.0,
+        memory_usage_source: str = "process_tree_rss",
     ) -> None:
         self.running = running
         self.pid_value = 4242
@@ -34,6 +37,8 @@ class FakeLifecycle:
         self.alive_entered = alive_entered
         self.alive_release = alive_release
         self.wait_error = wait_error
+        self.memory_mb = memory_mb
+        self.memory_usage_source = memory_usage_source
         self.wait_calls = 0
         self.terminate_calls = 0
         self.close_calls = 0
@@ -81,7 +86,7 @@ class FakeLifecycle:
         return self.active == 0
 
     def memory_usage_mb(self) -> float:
-        return 0.0
+        return self.memory_mb
 
     def close(self) -> None:
         if self.active != 0:
@@ -222,6 +227,89 @@ def test_supervisor_spawn_passes_configured_preimport(tmp_path: Path) -> None:
     assert command[command.index("--preimport") + 1] == "json,math"
     assert all(command)
     assert not any("\x00" in argument for argument in command)
+
+
+
+
+@pytest.mark.parametrize(
+    ("memory_source", "expected_mechanism", "expected_scope", "expects_rss_field"),
+    [
+        (
+            "cgroup_memory_current",
+            "cgroup_memory_watchdog",
+            "mémoire courante du cgroup worker (memory.current)",
+            False,
+        ),
+        (
+            "process_tree_rss",
+            "rss_watchdog",
+            "somme RSS de l'arbre, échantillonnée",
+            True,
+        ),
+    ],
+)
+def test_monitor_enforces_memory_limit_using_backend_metric(
+    tmp_path: Path,
+    memory_source: str,
+    expected_mechanism: str,
+    expected_scope: str,
+    expects_rss_field: bool,
+) -> None:
+    db = tmp_path / "queue.db"
+    store.init_db(db)
+    lifecycle = FakeLifecycle(
+        running=True,
+        active=1,
+        memory_mb=12.0,
+        memory_usage_source=memory_source,
+    )
+    backend = CapturingWorkerBackend(lifecycle)
+    supervisor = Supervisor(
+        db,
+        tmp_path / "work",
+        sample_ms=1,
+        mem_limit_mb=10,
+        worker_backend=backend,
+    )
+
+    try:
+        handle = supervisor.spawn("memory-limited-worker", die_with_parent=False)
+        with store.connect(db) as conn:
+            execution_id = store.enqueue(conn, "noop")
+            claim = store.claim(conn, handle.worker_id)
+            assert claim is not None
+            assert claim.id == execution_id
+
+        supervisor.start_monitor()
+        assert _wait_until(
+            lambda: handle.killed
+            and any(event.get("event") == "memory_exceeded" for event in handle.events)
+        )
+        supervisor.stop_monitor()
+
+        with store.connect(db) as conn:
+            row = store.get(conn, execution_id)
+        error = json.loads(row["error"])
+        assert row["state"] == "failed"
+        assert error["code"] == "resource.memory_exceeded"
+        assert error["mechanism"] == expected_mechanism
+        assert error["scope"] == expected_scope
+        assert error["memory_source"] == memory_source
+        assert error["memory_mb"] == 12
+        assert error["limit_mb"] == 10
+        assert ("rss_mb" in error) is expects_rss_field
+
+        memory_event = next(
+            event for event in handle.events if event.get("event") == "memory_exceeded"
+        )
+        assert memory_event["memory_source"] == memory_source
+        assert memory_event["limit_mb"] == 10
+        assert ("rss_mb" in memory_event) is expects_rss_field
+        assert handle.peak_memory_mb == 12.0
+        assert lifecycle.terminate_calls == 1
+        assert supervisor.monitor_error is None
+    finally:
+        supervisor.close()
 
 
 def test_monitor_startup_connection_failure_is_reported(
