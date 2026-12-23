@@ -2455,3 +2455,12 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Ubuntu et Windows ont échoué uniquement à l'étape Ruff format --check sur quatre fichiers. Les étapes Ruff check, mypy et pytest de ces deux jobs n'ont donc pas été exécutées. PostgreSQL integration et T-008 Linux parent-death diagnostic ont réussi.
 - Correction de formatage sans modification de comportement portée par 66fb29f5519b3e8ff0938fd720df50ada92428a5.
 - Les contrôles du nouveau HEAD restent à obtenir; aucune validation CI du lot 2 n'est revendiquée à ce stade.
+
+## AUD-02 lot 2 — corrections de lint et transitions atomiques
+
+- CI du HEAD documentaire précédent a78e5a734288642b336ff45a5f06ed8a726396d7, run 51448151603 : Ubuntu et Windows ont franchi Ruff format, puis échoué à Ruff check; PostgreSQL et T-008 Linux parent-death ont réussi.
+- Ruff a signalé S608 sur les requêtes SQL construites par interpolation, E501 dans le message d'erreur CLI, PT018 dans deux assertions et I001 dans le fichier de tests d'état. Les requêtes SQL sont maintenant des chaînes statiques avec paramètres liés; la règle S608 n'est pas désactivée. Les assertions ont été séparées et les autres problèmes corrigés.
+- Revue de logique : les transitions du store sont désormais vérifiées sous BEGIN IMMEDIATE contre la phase persistée. running accepte starting/running; stopping accepte starting/running/stopping; stopped accepte starting/running/stopping/stopped. Une transition non autorisée échoue sans modifier l'état.
+- Connexions SQLite explicitement fermées via contextlib.closing, y compris après transaction terminée ou erreur.
+- Nouveau commit code/documentation : validation CI et exécution WSL2 du nouveau HEAD encore en attente. Aucun résultat de pytest ou mypy n'est revendiqué sur cette correction.
+- AUD-02 global reste P1/ouvert. PR #12 reste draft/open/unmerged; main inchangée; aucun merge.

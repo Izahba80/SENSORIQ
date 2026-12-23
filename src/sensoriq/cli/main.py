@@ -569,6 +569,9 @@ def _supervisor_stop(args: argparse.Namespace) -> int:
     except (GenerationStateError, OSError, ValueError, RuntimeError) as error:
         return _print_supervisor_error(
             "execution.supervisor_stop_unconfirmed",
-            f"Arrêt non confirmé; l'état est conservé pour reprise ({type(error).__name__}): {error}",
+            (
+                f"Arrêt non confirmé; l'état est conservé pour reprise "
+                f"({type(error).__name__}): {error}"
+            ),
             as_json=args.json,
         )

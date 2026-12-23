@@ -16,7 +16,6 @@ from platformdirs import user_state_path
 
 GenerationPhase = Literal["starting", "running", "stopping", "stopped"]
 _GENERATION_RE = re.compile(r"[0-9a-f]{32}")
-_TABLE = "supervisor_generation"
 
 
 class GenerationStateError(RuntimeError):
@@ -73,8 +72,8 @@ class GenerationStateStore:
         try:
             with closing(self._connect()) as connection:
                 connection.execute(
-                    f"""
-                    CREATE TABLE IF NOT EXISTS {_TABLE} (
+                    """
+                    CREATE TABLE IF NOT EXISTS supervisor_generation (
                         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
                         generation_id TEXT NOT NULL CHECK (length(generation_id) = 32),
                         phase TEXT NOT NULL CHECK (
@@ -90,7 +89,8 @@ class GenerationStateStore:
                     """
                 )
                 columns = {
-                    row["name"] for row in connection.execute(f"PRAGMA table_info({_TABLE})")
+                    row["name"]
+                    for row in connection.execute("PRAGMA table_info(supervisor_generation)")
                 }
                 expected = {
                     "singleton",
@@ -195,7 +195,9 @@ class GenerationStateStore:
     def get(self) -> GenerationRecord | None:
         try:
             with closing(self._connect()) as connection:
-                row = connection.execute(f"SELECT * FROM {_TABLE} WHERE singleton = 1").fetchone()
+                row = connection.execute(
+                    "SELECT * FROM supervisor_generation WHERE singleton = 1"
+                ).fetchone()
             return self._record(row)
         except sqlite3.Error as error:
             raise GenerationStateError("lecture de l'état Supervisor impossible") from error
@@ -220,7 +222,9 @@ class GenerationStateStore:
             with closing(self._connect()) as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 current = self._record(
-                    connection.execute(f"SELECT * FROM {_TABLE} WHERE singleton = 1").fetchone()
+                    connection.execute(
+                        "SELECT * FROM supervisor_generation WHERE singleton = 1"
+                    ).fetchone()
                 )
                 if current is not None and current.phase != "stopped":
                     raise GenerationStateError(
@@ -228,8 +232,8 @@ class GenerationStateStore:
                         f"generation_id={current.generation_id})"
                     )
                 connection.execute(
-                    f"""
-                    INSERT INTO {_TABLE} (
+                    """
+                    INSERT INTO supervisor_generation (
                         singleton, generation_id, phase, runtime_dir,
                         database_path, workdir, main_pid, control_group, updated_at
                     ) VALUES (1, ?, 'starting', ?, ?, ?, NULL, NULL, ?)
@@ -266,24 +270,48 @@ class GenerationStateStore:
         _validate_control_group(control_group)
         if main_pid is not None and (type(main_pid) is not int or main_pid <= 1):
             raise GenerationStateError("MainPID invalide")
+        allowed_previous_phases: dict[GenerationPhase, set[GenerationPhase]] = {
+            "running": {"starting", "running"},
+            "stopping": {"starting", "running", "stopping"},
+            "stopped": {"starting", "running", "stopping", "stopped"},
+        }
+        allowed_previous = allowed_previous_phases.get(phase)
+        if allowed_previous is None:
+            raise GenerationStateError("transition de phase Supervisor non prise en charge")
+
         now = datetime.now(UTC).isoformat()
-        identity_sql = ", main_pid = ?, control_group = ?" if update_identity else ""
-        values: tuple[object, ...] = (
-            (phase, now, main_pid, control_group, generation_id)
-            if update_identity
-            else (phase, now, generation_id)
-        )
         try:
             with closing(self._connect()) as connection:
                 connection.execute("BEGIN IMMEDIATE")
-                cursor = connection.execute(
-                    f"""
-                    UPDATE {_TABLE}
-                    SET phase = ?, updated_at = ?{identity_sql}
-                    WHERE singleton = 1 AND generation_id = ?
-                    """,
-                    values,
+                current = self._record(
+                    connection.execute(
+                        "SELECT * FROM supervisor_generation WHERE singleton = 1"
+                    ).fetchone()
                 )
+                if current is None or current.generation_id != generation_id:
+                    raise GenerationStateError("la génération persistée a changé")
+                if current.phase not in allowed_previous:
+                    raise GenerationStateError(
+                        f"transition interdite : {current.phase} vers {phase}"
+                    )
+                if update_identity:
+                    cursor = connection.execute(
+                        """
+                        UPDATE supervisor_generation
+                        SET phase = ?, updated_at = ?, main_pid = ?, control_group = ?
+                        WHERE singleton = 1 AND generation_id = ?
+                        """,
+                        (phase, now, main_pid, control_group, generation_id),
+                    )
+                else:
+                    cursor = connection.execute(
+                        """
+                        UPDATE supervisor_generation
+                        SET phase = ?, updated_at = ?
+                        WHERE singleton = 1 AND generation_id = ?
+                        """,
+                        (phase, now, generation_id),
+                    )
                 if cursor.rowcount != 1:
                     raise GenerationStateError("la génération persistée a changé")
                 connection.execute("COMMIT")

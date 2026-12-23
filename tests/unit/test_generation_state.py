@@ -1,7 +1,5 @@
 """Tests for durable Supervisor generation state."""
 
-from __future__ import annotations
-
 import os
 import stat
 from pathlib import Path

@@ -1741,3 +1741,11 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - CI run 51447340406 sur le commit d'implémentation ed1735ef395d720ce8514e4fc2fb2cb7365ee509 : Ubuntu et Windows se sont arrêtés à Ruff format --check (quatre fichiers non formatés); Ruff check, mypy et pytest n'ont pas tourné dans ces jobs.
 - PostgreSQL integration et diagnostic Linux parent-death : réussis.
 - Correction de formatage pure, commit 66fb29f5519b3e8ff0938fd720df50ada92428a5. Le nouveau HEAD doit encore passer les vérifications locales WSL2 et CI avant validation du lot.
+
+## AUD-02 lot 2 — correction Ruff et garde de transitions (23 décembre 2026)
+
+- Le run CI 51448151603 sur a78e5a7 a franchi Ruff format, mais les deux jobs Ubuntu/Windows ont échoué à Ruff check. PostgreSQL et diagnostic Linux parent-death ont réussi.
+- Correction des règles S608/E501/PT018/I001 : requêtes SQL statiques avec valeurs liées, message CLI formaté, assertions détaillées, imports nettoyés. Aucune suppression de règle Ruff.
+- Le store valide maintenant les phases précédentes dans la même transaction BEGIN IMMEDIATE avant toute mise à jour; une génération arrêtée ne peut pas redevenir running.
+- Les connexions SQLite sont explicitement fermées. Nouvelle validation WSL2 et CI du HEAD corrigé encore à faire.
+- AUD-02 reste ouvert P1; pas de merge et pas d'acceptation production.

@@ -233,7 +233,8 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
     assert started["generation_id"] == generation_id
 
     record = GenerationStateStore(state_path).get()
-    assert record is not None and record.phase == "running"
+    assert record is not None
+    assert record.phase == "running"
 
     assert cli_main.main(["supervisor", "status", "--json"]) == 0
     status = json.loads(capsys.readouterr().out)
@@ -245,5 +246,6 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
     assert stopped["phase"] == "stopped"
     assert stopped["stop_method"] == "authenticated_rpc"
     final_record = GenerationStateStore(state_path).get()
-    assert final_record is not None and final_record.phase == "stopped"
+    assert final_record is not None
+    assert final_record.phase == "stopped"
     assert active["stopped"] is True
