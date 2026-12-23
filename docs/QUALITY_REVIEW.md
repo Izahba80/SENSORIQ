@@ -1,7 +1,10 @@
 # Registre de revue qualité — T-008 S2
 
 ## Référence
-- Branche : spike/t-008-s2-v2-review.
+- **Branche de correction actuelle :** `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte/en brouillon/non fusionnée.
+- **HEAD documentaire de référence avant cette mise à jour :** `95210350b6edc0679cd326e998942d3021452e3e`; CI run `51412842656`, success 4/4.
+- **HEAD code/tests validé :** `37db6933e645548720fd5ec3e574ca2223025ca5`; WSL2 : Ruff format (173 fichiers), Ruff check, 79 tests ciblés réussis; CI run `51408120767`, success 4/4.
+- **main :** `339f0598287432ad65ba05babea389a684a764b3`, inchangée.
 - READINESS-05 : codec validé localement sur Windows et Ubuntu; 20/20 tests ciblés sur chaque plateforme.
 - READINESS-06A : transport Unix validé par confirmation explicite de l'utilisateur après les contrôles locaux et la CI. Le transport 06A ne contrôlait pas encore l'identité du pair.
 - Les trois tests ignorés dans la suite pytest locale sont liés au bundle web non construit (1) et à l'absence de SENSORIQ_TEST_POSTGRES_URL (2); le job PostgreSQL CI dédié constitue le contrôle séparé.
@@ -10,12 +13,12 @@
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
 |---|---|---|---|---|
-| AUD-01 | P1 | WorkerHandle et consommateurs confondent potentiellement launcher et worker. | Distinguer identités. | Ouvert |
-| AUD-02 | P1 | Supervisor.spawn() démarre directement le worker; bootstrap non intégré. | Intégrer après preuve end-to-end. | Ouvert |
-| AUD-03 | P1 | Watchdog RSS psutil, pas mémoire cgroup. | Lire memory.current. | Ouvert |
-| AUD-04 | P1 | Probe ne prouve pas la chaîne complète. | Tests systemd réels. | Ouvert |
-| AUD-05 | P1 | Propriété du scope à la mort superviseur/launcher non démontrée. | Gates C9/C10. | Ouvert |
-| AUD-06 | P1 | confine.launch_confined() valide popen.pid. | Contrôleur dédié. | Ouvert |
+| AUD-01 | P1 | WorkerHandle, DTO RPC et unité systemd doivent conserver une identité concordante (génération, worker UUID, MainPID, unit_name, ControlGroup). | Capturer et valider l'identité owner ainsi que la concordance WorkerHandle/DTO/systemd. | Clôturé avec portée limitée |
+| AUD-02 | P1 | Le launcher/daemon systemd du prototype n'est pas démarré par la CLI distribuée `sensoriq`; `benchmarks/s2_executions/` n'est pas inclus dans le wheel déclaré. | Définir intégration produit et packaging avant activation distribuée. | Ouvert |
+| AUD-03 | P1 | MemoryMax/OOM runtime, source métrique cgroup et déclenchement du watchdog cgroup/RSS doivent être validés séparément. | Sonde MemoryMax/OOM et tests du seuil logiciel pour chaque source. | Clôturé avec portée limitée |
+| AUD-04 | P1 | La chaîne runtime du prototype doit être vérifiée jusqu'au vrai worker via daemon/RPC/Supervisor.spawn(). | Sonde WSL2, un worker par génération, arrêt normal et SIGKILL. | Clôturé avec portée limitée |
+| AUD-05 | P1 | BindsTo/After et mort du daemon sont prouvés pour un worker; politique de perte du client launcher, récupération de génération et arrêt user-manager restent ouverts. | Définir l'adoption/cleanup et tester manager/session + multi-workers. | Partiel / ouvert |
+| AUD-06 | P1 | Le backend systemd ne doit pas être représenté par le PID client Popen; les deux chemins exigent une abstraction lifecycle dédiée. | Séparer PopenWorkerBackend et SystemdWorkerBackend derrière WorkerBackend/WorkerLifecycle. | Clôturé dans le prototype |
 | AUD-07 | P1 | Le délai de polling IPC (0,5 s) borne aussi l'exécution du handler et l'envoi de réponse; un démarrage worker peut réussir sans que le client reçoive son DTO. | Séparer délai accept/poll et délai transaction RPC; aligner budget client/serveur sur startup/cleanup; tests handler lent et clients concurrents. | Ouvert |
 | AUD-08 | P2 | Les probes runtime multi-worker/readiness/controller appellent encore l'ancienne signature `start_worker()` et ne transmettent pas l'identité owner, le workdir et le log requis. | Actualiser les probes et ajouter un garde-fou de contrat; revalider WSL2 sur le contrôleur actuel. | Ouvert |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |

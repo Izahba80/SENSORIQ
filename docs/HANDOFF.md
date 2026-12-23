@@ -3,14 +3,15 @@
 ## État courant — PR #12 / T-008 (actualisé au 23 décembre 2026)
 
 - **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire précédent :** `a711edf12c17a1e6e2586b27f068add2fe6ceee5`; code/tests : `37db6933e645548720fd5ec3e574ca2223025ca5`.
-- **Validation du code/tests :** CI run `51408120767`, success 4/4. WSL2 sur le SHA code `37db693` : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis.
-- **CI documentaire précédent :** run `51411234278`, success 4/4 sur `7cc58d8`.
-- **Preuves avec portée limitée :** AUD-01/C1-C-01, AUD-03 MemoryMax/OOM et watchdog logiciel cgroup/RSS ont leurs preuves respectives consignées. La preuve runtime C1-C-07 sur `abdc69a` est historique et précède des modifications fonctionnelles d'identité/DTO; la sonde complète doit être rejouée sur le code `37db693` avant de considérer AUD-04/AUD-05 runtime actuels validés.
+- **HEAD documentaire précédent :** `95210350b6edc0679cd326e998942d3021452e3e`; CI run `51412842656`, success 4/4. Code/tests : `37db6933e645548720fd5ec3e574ca2223025ca5`.
+- **Validation du code/tests :** WSL2 sur `37db693` : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis; CI run `51408120767`, success 4/4.
+- **Preuve AUD-01/C1-C-01 :** sonde runtime WSL2 exécutée sur code `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, résultat `result=success`, `cleanup_errors=[]`, CI run `51398677521` success 4/4. Le compare vers `37db693` ne montre pas de changement ultérieur du chemin de lancement worker systemd.
+- **Preuves AUD-03 :** MemoryMax/OOM WSL2 sur `7c2185a`; déclenchement watchdog cgroup/RSS testé sous WSL2 et CI sur `37db693`.
 - **AUD-02 : ouvert.** La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions`.
-- **AUD-07 : ouvert (P1).** Le délai RPC de 0,5 s borne actuellement handler et réponse; corriger avant les tests de concurrence. **AUD-08 : ouvert (P2).** Trois anciennes probes directes du controller omettent les paramètres obligatoires de sa signature actuelle.
-- **AUD-04 : clôturé avec portée limitée** (sonde WSL2 sur le code identité renforcée 7d94a71; le chemin de lancement worker est inchangé jusqu'à 37db693). **AUD-05 : partiel/ouvert** (perte du client launcher et récupération d'une génération abandonnée non testées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
-- **C9/C10 : partiellement démontrés, non clôturés.** Reste : multi-workers/concurrence/enfants détachés sur le vrai chemin RPC, arrêt du gestionnaire/session et comportement en cas de disparition du client launcher. L'audit a aussi confirmé AUD-07 : le délai IPC de 0,5 s borne aujourd'hui l'exécution/réponse du handler; ne pas lancer les tests de concurrence comme preuve de clôture avant correction de ce contrat.
+- **AUD-04 : clôturé avec portée limitée** (prototype, un worker par génération, arrêt normal et SIGKILL via WSL2 sur `7d94a71`). **AUD-05 : partiel/ouvert** (politique de perte du client launcher et récupération d'une génération abandonnée non démontrées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
+- **AUD-07 : ouvert (P1)** — l'échéance IPC de 0,5 s borne le handler et l'envoi de réponse; un effet de bord peut réussir sans DTO reçu. **AUD-08 : ouvert (P2)** — trois probes directes du controller utilisent une ancienne signature `start_worker()`.
+- **C9/C10 : partiellement démontrés, non clôturés.** Les anciens résultats multi-workers/descendants sont des preuves historiques du contrôleur isolé; les probes actuelles sont obsolètes par rapport au contrat controller. La preuve réelle intégrée couvre un worker; restent concurrence/multi-workers via RPC, descendant du vrai worker, générations simultanées, arrêt user-manager/session et récupération client/daemon.
+- Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
 
