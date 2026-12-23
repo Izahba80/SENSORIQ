@@ -1327,3 +1327,15 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
   `journalctl --user -u sensoriq-supervisor-<generation_id>.service --no-pager -o short-precise`
   ainsi que le log worker et l'état des unités/cgroups. Ne pas interpréter `cleanup_errors=[]` comme une preuve de nettoyage worker pour ce chemin d'échec.
 - C1-C-07 reste ouvert jusqu'à un lancement réel confirmé et aux contrôles d'arrêt normal, SIGKILL et cgroup vide. Aucun merge vers `main`.
+
+
+## Passation — correction du démarrage worker systemd WSL2 (23 décembre 2026)
+
+- Reproduction sur SHA `6b229a60e29f71b8e529ad5c237f8ebcadbb624c` : la sonde atteint le RPC `spawn_worker`, puis échoue.
+- Le traceback (journal daemon à 16:30:44) identifie `systemd_controller.py:432` : `ValueError: command doit contenir des arguments non vides et sans NUL`.
+- Cause racine confirmée : `Supervisor.spawn(preimport="")` ajoutait malgré tout `--preimport ""` à la commande. Le contrôleur rejetait cette argv avant `systemd-run`. Ce n'est ni un problème cgroup mémoire ni une erreur d'initialisation du worker.
+- Correction sur la branche PR #12 : `supervisor.py` ajoute `--preimport` seulement si la valeur est non vide. Le défaut du parseur worker étant `""`, le comportement fonctionnel reste identique sans préimports.
+- Tests ajoutés dans `tests/test_supervisor.py` : argv par défaut sans argument vide/NUL, et transmission intacte de `preimport="json,math"`.
+- Commits de correction : `14a1578` (source), `23a7655` (premier ajout des tests), `6f64aa8` (assertion NUL corrigée).
+- À exécuter sur le nouveau HEAD : Ruff format/check, `pytest benchmarks/s2_executions/tests/test_supervisor.py -q`, attendre CI complète 4/4, puis relancer la sonde runtime WSL2.
+- C1-C-07 reste ouvert jusqu'à preuve d'un vrai service worker actif/readiness authentifiée, contrôles MemoryMax/cgroup, arrêt normal, SIGKILL et cgroup vide. PR #12 reste en brouillon/non fusionnée ; aucun changement de `main` ou PR #14.
