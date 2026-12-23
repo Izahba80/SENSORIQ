@@ -93,7 +93,9 @@ def test_process_cgroup_requires_one_unified_entry(tmp_path: Path) -> None:
     assert _process_cgroup(tmp_path, 123) == "/user.slice/sensoriq.service"
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux"
+)
 def test_verify_worker_log_stdio_accepts_private_append_descriptors(tmp_path: Path) -> None:
     worker_pid = 12345
     log_path = tmp_path / "worker.log"
@@ -115,7 +117,9 @@ def test_verify_worker_log_stdio_accepts_private_append_descriptors(tmp_path: Pa
     _verify_worker_log_stdio(proc_root=proc_root, worker_pid=worker_pid, log_path=log_path)
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux"
+)
 @pytest.mark.parametrize(
     ("wrong_descriptor", "flags", "message"),
     [
@@ -156,7 +160,9 @@ def test_verify_worker_log_stdio_rejects_wrong_target_or_flags(
         _verify_worker_log_stdio(proc_root=proc_root, worker_pid=worker_pid, log_path=log_path)
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux"
+)
 def test_verify_worker_log_stdio_rejects_non_private_log(tmp_path: Path) -> None:
     worker_pid = 12345
     log_path = tmp_path / "worker.log"

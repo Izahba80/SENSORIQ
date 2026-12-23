@@ -260,9 +260,7 @@ def _verify_worker_log_stdio(*, proc_root: Path, worker_pid: int, log_path: Path
         try:
             descriptor_flags = int(flags_value, 8)
         except ValueError as error:
-            raise RuntimeError(
-                f"flags fdinfo invalides pour fd {descriptor} du worker"
-            ) from error
+            raise RuntimeError(f"flags fdinfo invalides pour fd {descriptor} du worker") from error
 
         # Linux /proc/<pid>/fdinfo reports open flags in octal.
         if (descriptor_flags & 0o2000) == 0:
