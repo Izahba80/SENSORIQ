@@ -132,8 +132,31 @@ def test_supervisor_spawn_uses_injected_worker_backend(tmp_path: Path) -> None:
     assert Path(backend.spec.command[0]).name.lower() in {"python", "python.exe"}
     assert backend.spec.command[1:3] == ("-m", "benchmarks.s2_executions.worker")
     assert "--worker-id" in backend.spec.command
+    assert "--preimport" not in backend.spec.command
+    assert all(argument and "\\x00" not in argument for argument in backend.spec.command)
     assert handle.lifecycle is worker_lifecycle
     assert supervisor.handles == [handle]
+
+
+def test_supervisor_spawn_passes_configured_preimport(tmp_path: Path) -> None:
+    worker_lifecycle = FakeLifecycle(running=True, active=1)
+    backend = CapturingWorkerBackend(worker_lifecycle)
+    supervisor = Supervisor(
+        tmp_path / "queue.db",
+        tmp_path / "work",
+        worker_backend=backend,
+    )
+
+    supervisor.spawn(
+        "preimport-worker",
+        preimport="json,math",
+        die_with_parent=False,
+    )
+
+    assert backend.spec is not None
+    command = backend.spec.command
+    assert command[command.index("--preimport") + 1] == "json,math"
+    assert all(argument and "\\x00" not in argument for argument in command)
 
 
 def test_monitor_startup_connection_failure_is_reported(
