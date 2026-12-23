@@ -11,7 +11,7 @@ La branche d'intégration déclare Playwright dans `web/package.json`, verrouill
 - `web/e2e/session-expiry.spec.ts` : expiration par inactivité, expiration absolue et retour au premier plan simulé ;
 - `web/e2e/accessibility.spec.ts` : contrôles d'accessibilité du parcours navigateur.
 
-La CI de la branche d'intégration a confirmé ces tests sur le SHA `203c6374476cb7c57446510b36a0f51aeaab1c16` (run `51250183150`, quatre jobs réussis ; 13 tests E2E Chromium réussis). Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels, mais ne doit plus être présenté comme l'unique couverture. Cette validation automatisée ne clôt pas à elle seule SEC-01 : la vérification manuelle multi-navigateurs reste à consigner.
+La CI de la branche d'intégration a confirmé ces tests sur le SHA code `15e5e899d3978780d98c3572313c6ea9d56fcac1` (run `51254329258`, quatre jobs réussis ; 14 tests E2E Chromium réussis). La suite couvre également une réponse authentifiée retenue au-delà de l'expiration idle serveur : à sa réception, une échéance déjà passée ne réactive pas la session. Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels. Cette validation automatisée ne clôt pas à elle seule SEC-01 : la vérification manuelle multi-navigateurs reste à consigner.
 
 ## Préparation isolée
 
