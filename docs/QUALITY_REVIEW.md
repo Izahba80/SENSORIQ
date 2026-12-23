@@ -1549,3 +1549,29 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - C1-C-07 : ouvert. Le test WSL2 doit lancer le vrai chemin SupervisorDaemon/IPC/Supervisor.spawn/SystemdWorkerBackend, vérifier le service worker, BindsTo/After, MainPID/ControlGroup, readiness, limites mémoire, logs et nettoyage après SIGKILL.
 - C1-H précédent ne clôt pas C1-C-07 : il avait validé le daemon et un worker Popen enfant dans son cgroup, pas des unités worker individuelles.
 - AUD-01 à AUD-06 et C9/C10 restent ouverts, ADR-007 n'est pas accepté en production. PR #12 non fusionnée ; main et PR #14 inchangées.
+
+
+## Extension C1-C-07 — sonde du vrai service worker systemd (23 décembre 2026)
+
+### Référence et changement
+
+- Branche : `fix/t008-adr007-controlled-integration`, PR #12 ouverte/en brouillon/non fusionnée, base `spike/t-008-s2-v2-review`.
+- HEAD de départ de cette extension : `2d7c28bfc94bd61a68181b7b2a81f64e8f5c7668`.
+- Le launcher prend en charge `worker_backend_mode="systemd"` et exige un plafond `systemd_worker_memory_max_bytes` explicite ; le mode par défaut reste Popen.
+- Commit de la sonde étendue : `091af1058952bde542e0a29e38dbb368d3a4cbda`.
+- Fichier code modifié : `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py`.
+
+### Contrôles ajoutés à la sonde
+
+- Le daemon est démarré avec le backend worker systemd explicite et un MemoryMax de 512 MiB.
+- L'appel RPC `spawn_worker` doit retourner un worker vivant dont la source mémoire est `cgroup_memory_current`, attestant le chemin de lancement réel attendu.
+- La sonde reconstruit le nom canonique de l'unité depuis la génération et le UUID worker, puis contrôle le MainPID et le ControlGroup de cette unité ; le cgroup worker doit être distinct du cgroup daemon et correspondre au cgroup déclaré dans `/proc/<pid>/cgroup`.
+- Les propriétés contrôlées comprennent MemoryMax, MemorySwapMax=0, KillMode=control-group, BindsTo et After. Le fichier de log doit être un fichier régulier, possédé par l'EUID, mode 0600 ; StandardOutput et StandardError doivent pointer vers ce fichier.
+- Les scénarios d'arrêt normal et de SIGKILL du MainPID attendent chacun la terminaison de l'unité worker, MainPID=0, la disparition du PID et zéro processus dans le cgroup worker.
+
+### Validation au moment de l'inscription
+
+- CI du commit `091af1058952bde542e0a29e38dbb368d3a4cbda` : run `51363867023`, en cours au moment de cette inscription.
+- La sonde WSL2 n'a pas encore été exécutée sur ce commit. La preuve C1-H antérieure, limitée à un worker Popen enfant dans le cgroup daemon, ne couvre pas cette nouvelle intégration.
+- C1-C-07 reste **ouvert** jusqu'à réussite de la sonde WSL2 avec `result=success`, `cleanup_errors=[]`, et aucun PID résiduel dans les unités/cgroups worker.
+- AUD-01 à AUD-06, C9/C10 et l'acceptation production ADR-007 restent ouverts. Aucun merge ; `main` et PR #14 inchangées.
