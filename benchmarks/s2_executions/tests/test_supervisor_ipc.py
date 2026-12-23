@@ -315,22 +315,34 @@ def test_rpc_operation_timeouts_cover_worker_lifecycle_and_wait_all() -> None:
         {},
     )
 
-    assert supervisor_ipc._rpc_timeout_for_request(
-        spawn_request,
-        default_timeout=0.05,
-    ) == 30.0
-    assert supervisor_ipc._rpc_timeout_for_request(
-        kill_request,
-        default_timeout=0.05,
-    ) == 15.0
-    assert supervisor_ipc._rpc_timeout_for_request(
-        wait_request,
-        default_timeout=0.05,
-    ) == 125.5
-    assert supervisor_ipc._rpc_timeout_for_request(
-        status_request,
-        default_timeout=0.05,
-    ) == 0.05
+    assert (
+        supervisor_ipc._rpc_timeout_for_request(
+            spawn_request,
+            default_timeout=0.05,
+        )
+        == 30.0
+    )
+    assert (
+        supervisor_ipc._rpc_timeout_for_request(
+            kill_request,
+            default_timeout=0.05,
+        )
+        == 15.0
+    )
+    assert (
+        supervisor_ipc._rpc_timeout_for_request(
+            wait_request,
+            default_timeout=0.05,
+        )
+        == 125.5
+    )
+    assert (
+        supervisor_ipc._rpc_timeout_for_request(
+            status_request,
+            default_timeout=0.05,
+        )
+        == 0.05
+    )
 
 
 def test_slow_spawn_handler_outlives_accept_poll_without_losing_response(

@@ -100,45 +100,6 @@ def _remaining(deadline: float) -> float:
     return remaining
 
 
-# These budgets match SystemdWorkerController's default lifecycle limits:
-# 15 s startup + 10 s cleanup for spawn, 10 s cleanup for kill, plus 5 s
-# for IPC framing and response delivery.
-_RPC_OPERATION_GRACE_SECONDS = 5.0
-_WORKER_STARTUP_TIMEOUT_SECONDS = 15.0
-_WORKER_CLEANUP_TIMEOUT_SECONDS = 10.0
-
-
-def _rpc_timeout_for_request(
-    request: SupervisorRpcRequest,
-    *,
-    default_timeout: float,
-) -> float:
-    """Return the same operation-aware deadline for the RPC client and server."""
-    timeout = default_timeout
-    if request.operation == "spawn_worker":
-        timeout = max(
-            timeout,
-            _WORKER_STARTUP_TIMEOUT_SECONDS
-            + _WORKER_CLEANUP_TIMEOUT_SECONDS
-            + _RPC_OPERATION_GRACE_SECONDS,
-        )
-    elif request.operation == "kill_worker":
-        timeout = max(
-            timeout,
-            _WORKER_CLEANUP_TIMEOUT_SECONDS + _RPC_OPERATION_GRACE_SECONDS,
-        )
-    elif request.operation == "wait_all":
-        wait_timeout = request.arguments.get("timeout_s")
-        if (
-            not isinstance(wait_timeout, bool)
-            and isinstance(wait_timeout, (int, float))
-            and math.isfinite(wait_timeout)
-            and wait_timeout >= 0
-        ):
-            timeout = max(timeout, float(wait_timeout) + _RPC_OPERATION_GRACE_SECONDS)
-    return timeout
-
-
 def _check_private_directory(path: Path, *, expected_uid: int) -> None:
     try:
         info = path.lstat()
@@ -370,36 +331,26 @@ class UnixSupervisorRpcServer:
         handler: RpcHandler,
         *,
         timeout: float | None = None,
-        accept_timeout: float | None = None,
     ) -> SupervisorRpcExchange:
-        """Accept one request with a separate poll timeout and RPC transaction budget."""
+        """Accept one authenticated request and send one correlated response."""
         if self._closed or self._listener is None:
             raise SupervisorIpcError("serveur Supervisor fermé")
-        transaction_timeout = self._timeout
+        effective_timeout = self._timeout
         if timeout is not None:
-            transaction_timeout = min(transaction_timeout, _validate_timeout(timeout))
-        effective_accept_timeout = (
-            self._timeout if accept_timeout is None else _validate_timeout(accept_timeout)
-        )
+            effective_timeout = min(effective_timeout, _validate_timeout(timeout))
+        deadline = time.monotonic() + effective_timeout
         connection: socket.socket | None = None
         try:
-            self._listener.settimeout(effective_accept_timeout)
+            self._listener.settimeout(_remaining(deadline))
             try:
                 connection, _ = self._listener.accept()
             except TimeoutError as error:
                 raise SupervisorIpcError("expiration d'attente d'un client Supervisor") from error
-
-            transaction_started = time.monotonic()
-            request_deadline = transaction_started + transaction_timeout
             peer = _peer_credentials(connection)
             if peer.uid != self._uid:
                 raise SupervisorIpcError("UID du client Supervisor différent de l'UID propriétaire")
-            payload = _receive_payload(connection, request_deadline)
+            payload = _receive_payload(connection, deadline)
             request = decode_request(payload, expected_generation_id=self.generation_id)
-            response_deadline = transaction_started + _rpc_timeout_for_request(
-                request,
-                default_timeout=transaction_timeout,
-            )
             try:
                 result = handler(request, peer)
                 response = SupervisorRpcResponse(
@@ -424,7 +375,7 @@ class UnixSupervisorRpcServer:
                     ),
                 )
             response_payload = encode_response(response)
-            _send_payload(connection, response_payload, response_deadline)
+            _send_payload(connection, response_payload, deadline)
             return SupervisorRpcExchange(request, peer, response)
         finally:
             if connection is not None:
@@ -503,10 +454,7 @@ class UnixSupervisorRpcClient:
             generation_id=self.generation_id,
             expected_uid=self._identity.uid,
         )
-        deadline = time.monotonic() + _rpc_timeout_for_request(
-            request,
-            default_timeout=self._timeout,
-        )
+        deadline = time.monotonic() + self._timeout
         connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             connection.settimeout(_remaining(deadline))

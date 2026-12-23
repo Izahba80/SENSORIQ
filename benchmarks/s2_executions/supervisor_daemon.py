@@ -27,7 +27,7 @@ from benchmarks.s2_executions.supervisor_rpc import SupervisorRpcProtocolError
 from benchmarks.s2_executions.systemd_worker_backend import SystemdWorkerBackend
 
 _LOG = logging.getLogger("sensoriq.supervisor_daemon")
-_RPC_ACCEPT_POLL_TIMEOUT_SECONDS = 0.5
+_RPC_POLL_TIMEOUT_SECONDS = 0.5
 _ACCEPT_TIMEOUT_MESSAGE = "expiration d'attente d'un client Supervisor"
 
 
@@ -171,7 +171,7 @@ class SupervisorDaemon:
                 try:
                     self._server.serve_once(
                         self._dispatcher,
-                        accept_timeout=_RPC_ACCEPT_POLL_TIMEOUT_SECONDS,
+                        timeout=_RPC_POLL_TIMEOUT_SECONDS,
                     )
                 except SupervisorIpcError as error:
                     if str(error) == _ACCEPT_TIMEOUT_MESSAGE:
