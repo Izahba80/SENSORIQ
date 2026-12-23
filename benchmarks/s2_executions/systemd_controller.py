@@ -185,10 +185,7 @@ class SystemdWorkerController:
             main_pid = int(values["MainPID"], 10)
         except ValueError as error:
             raise SystemdCommandError("MainPID du superviseur invalide") from error
-        if (
-            expected_identity.unit_name != supervisor_unit
-            or expected_identity.main_pid != main_pid
-        ):
+        if expected_identity.unit_name != supervisor_unit or expected_identity.main_pid != main_pid:
             raise SystemdCommandError("MainPID du superviseur différent de l'identité capturée")
         control_group = values["ControlGroup"]
         if (
