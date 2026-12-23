@@ -1400,3 +1400,14 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Fichiers prévus : `benchmarks/s2_executions/systemd_properties.py`, `benchmarks/s2_executions/tests/test_systemd_properties.py`, `benchmarks/s2_executions/tests/test_systemd_lifecycle.py`.
 - Contrôles précédents : Ruff format 173 fichiers, Ruff check vert, 82 tests ciblés ; prochaine vérification après correction : Ruff format/check, suites systemd ciblées, CI 4/4, puis sonde WSL2.
 - Ne pas clore C1-C-07 avant un arrêt normal propre (`Result=success`, `ExecMainCode=1`, `ExecMainStatus=0)) et un SIGKILL cohérent avec le signal 9. PR #12 demeure draft, ouverte et non fusionnée ; aucune modification de `main`.
+
+
+## Mise à jour passation — MemorySwapMax=infinity corrigé et CI verte (23 décembre 2026)
+
+- Le journal WSL2 a identifié `MemorySwapMax=infinity` comme cause de l'arrêt normal en échec. Le parseur rejetait cette valeur lors de `Supervisor.kill()` → `lifecycle.active_processes()`.
+- Correction publiée : `systemd_properties.py` représente maintenant les limites `MemoryMax` et `MemorySwapMax) sans limite par `None`. La validation d'un worker actif exige toujours `MemorySwapMax=0`, donc `infinity` reste refusé en phase active.
+- Tests de régression : parsing de l'infini en métadonnée terminale, refus d'un worker actif non limité, et nettoyage lifecycle après arrêt.
+- Commits : `4fefd16197e57648dbeb98dbe5a6fac549f88c07` (code/tests) et `a18c7f9f179fc568d35cfc191baebf95f6ee9b3f` (formatage Ruff).
+- CI run `51384492627` sur `a18c7f9` : **4/4 succès** (Ubuntu, Windows, PostgreSQL, Linux parent-death). Les tests complets T-008 S2 réussissent sur les deux plateformes.
+- À faire dans WSL2 : synchroniser sur le HEAD actuel de PR #12, refaire Ruff format/check et les tests ciblés ; relancer `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`. Vérifier que le superviseur en arrêt normal a `Result=success`, `ExecMainStatus=0), et que SIGKILL conserve `ExecMainCode=2` / `ExecMainStatus=9`. Confirmer `cleanup_errors=[]`, les workers absents et les cgroups nettoyés.
+- C1-C-07 reste ouvert jusqu'à cette preuve runtime. PR #12 reste en brouillon, ouverte et non fusionnée ; aucun merge vers `main`.

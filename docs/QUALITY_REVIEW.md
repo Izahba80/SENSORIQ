@@ -1791,3 +1791,14 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - Correction requise : parser `MemorySwapMax=infinity` comme absence de limite (`None`) dans les métadonnées, comme pour `MemoryMax`, tout en conservant l'exigence stricte `MemorySwapMax=0` pour tout worker actif dans `validate_worker_properties()`. Un worker actif avec `infinity` doit toujours échouer fermé.
 - Tests de non-régression ajoutés : parsing de `infinity`, rejet d'un worker actif non borné, et nettoyage d'un worker terminal qui expose `MemorySwapMax=infinity`.
 - Cette correction sera validée par CI puis par une nouvelle sonde WSL2. C1-C-07 reste ouvert jusqu'à ce que l'unité superviseur s'arrête normalement avec `Result=success`, `ExecMainStatus=0`, tout en gardant le résultat SIGKILL attendu.
+
+
+### Mise à jour — correctif MemorySwapMax implémenté et CI validée (23 décembre 2026)
+
+- Correction implémentée sur la branche PR #12 dans `benchmarks/s2_executions/systemd_properties.py` : `memory_swap_max_bytes` devient `int | None` et `MemorySwapMax=infinity` est parsé en `None`.
+- Le garde-fou de sécurité reste strict : `validate_worker_properties()` exige toujours `memory_swap_max_bytes == 0` pour un worker actif. Un worker actif exposant `infinity` est rejeté.
+- Tests ajoutés dans `tests/test_systemd_properties.py` et `tests/test_systemd_lifecycle.py` : parsing terminal de l'infini, rejet en état actif, et nettoyage du worker terminal dont l'unité expose `MemorySwapMax=infinity`.
+- Commit code/tests : `4fefd16197e57648dbeb98dbe5a6fac549f88c07`. Commit de formatage exact Ruff : `a18c7f9f179fc568d35cfc191baebf95f6ee9b3f`.
+- CI GitHub Actions run `51384492627`, HEAD `a18c7f9f179fc568d35cfc191baebf95f6ee9b3f` : **succès 4/4** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Format, analyse statique, types, contrats d'architecture, tests généraux et tests T-008 S2 réussis sous Ubuntu et Windows.
+- Le run précédent `51384183219` a échoué uniquement parce que Ruff demandait un reformatage dans `test_systemd_lifecycle.py`; ce point est corrigé dans `a18c7f9` et le run final 4/4 confirme le formatage.
+- Statut : parsing/correctif et CI validés ; **preuve runtime WSL2 après correction encore en attente**. Ne pas clôturer C1-C-07 avant que l'arrêt normal du superviseur retourne `Result=success`, `ExecMainCode=1`, `ExecMainStatus=0`, et que le scénario SIGKILL reste `ExecMainCode=2`, `ExecMainStatus=9`. Les workers doivent être absents, leurs unités terminales et leurs cgroups nettoyés.
