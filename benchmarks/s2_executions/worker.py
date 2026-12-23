@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import threading
@@ -25,11 +26,14 @@ from typing import Any
 
 import psutil
 from benchmarks.s2_executions import objects, platform_ops, store
+from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
+from benchmarks.s2_executions.readiness_transport import send_readiness
 from benchmarks.s2_executions.resource_governor import (
     ResourceAdmissionCancelledError,
     SQLiteResourceGovernor,
 )
 from benchmarks.s2_executions.tasks import TASKS, Cancelled, OwnershipLost, TaskContext
+from benchmarks.s2_executions.supervisor_identity import worker_unit_name
 
 HEARTBEAT_MAX_CONSECUTIVE_ERRORS = 3
 HEARTBEAT_STARTUP_TIMEOUT_S = 10.0
@@ -164,12 +168,114 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     )
     p.add_argument("--preimport", default="")
     p.add_argument("--die-with-parent", action="store_true")
+    p.add_argument("--readiness-generation-id")
+    p.add_argument("--readiness-worker-uuid")
+    p.add_argument("--readiness-worker-unit")
+    p.add_argument("--readiness-instance-id")
+    p.add_argument("--readiness-socket")
+    p.add_argument("--readiness-token-file")
     p.add_argument(
         "--spawn-child-first",
         default="",
         help="(test) lance un fils AVANT toute autre action et écrit ses pid dans ce fichier",
     )
     return p.parse_args(argv)
+
+
+_READINESS_FIELDS = (
+    "readiness_generation_id",
+    "readiness_worker_uuid",
+    "readiness_worker_unit",
+    "readiness_instance_id",
+    "readiness_socket",
+    "readiness_token_file",
+)
+
+
+def _validate_readiness_configuration(args: argparse.Namespace) -> bool:
+    """Require an all-or-nothing, generation-bound systemd readiness configuration."""
+    values = [getattr(args, field) for field in _READINESS_FIELDS]
+    if all(value is None for value in values):
+        return False
+    if any(not isinstance(value, str) or not value for value in values):
+        raise ValueError("les six paramètres readiness doivent être fournis ensemble")
+    if args.readiness_worker_uuid != args.worker_id:
+        raise ValueError("readiness_worker_uuid doit correspondre à worker_id")
+    try:
+        canonical_unit = worker_unit_name(
+            args.readiness_generation_id,
+            args.readiness_worker_uuid,
+        )
+    except ValueError as error:
+        raise ValueError(f"identité readiness invalide: {error}") from error
+    if args.readiness_worker_unit != canonical_unit:
+        raise ValueError("readiness_worker_unit ne correspond pas à la génération et au worker")
+    if not Path(args.readiness_socket).is_absolute():
+        raise ValueError("readiness_socket doit être un chemin absolu")
+    if not Path(args.readiness_token_file).is_absolute():
+        raise ValueError("readiness_token_file doit être un chemin absolu")
+    return True
+
+
+def _read_and_unlink_readiness_token(token_file: str) -> str:
+    """Read a one-shot token from a private, owner-only file and unlink it safely."""
+    if not sys.platform.startswith("linux") or not hasattr(os, "geteuid"):
+        raise RuntimeError("le fichier de jeton readiness systemd requiert Linux")
+    path = Path(token_file)
+    try:
+        parent_info = path.parent.lstat()
+        if (
+            not stat.S_ISDIR(parent_info.st_mode)
+            or stat.S_ISLNK(parent_info.st_mode)
+            or parent_info.st_uid != os.geteuid()
+            or stat.S_IMODE(parent_info.st_mode) != 0o700
+        ):
+            raise RuntimeError("le répertoire du jeton readiness n'est pas privé")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        try:
+            file_info = os.fstat(descriptor)
+            if (
+                not stat.S_ISREG(file_info.st_mode)
+                or file_info.st_uid != os.geteuid()
+                or stat.S_IMODE(file_info.st_mode) != 0o600
+            ):
+                raise RuntimeError("le fichier du jeton readiness n'est pas privé")
+            token_bytes = os.read(descriptor, 513)
+            if not token_bytes or len(token_bytes) > 512:
+                raise RuntimeError("taille du jeton readiness invalide")
+        finally:
+            os.close(descriptor)
+        current_info = path.lstat()
+        if (current_info.st_dev, current_info.st_ino) != (
+            file_info.st_dev,
+            file_info.st_ino,
+        ):
+            raise RuntimeError("le fichier du jeton readiness a été remplacé")
+        path.unlink()
+    except OSError as error:
+        raise RuntimeError(f"lecture/suppression du jeton readiness impossible: {error}") from error
+    try:
+        token = token_bytes.decode("ascii")
+    except UnicodeDecodeError as error:
+        raise RuntimeError("le jeton readiness doit être ASCII") from error
+    if not token or any(ord(character) < 33 or ord(character) > 126 for character in token):
+        raise RuntimeError("contenu du jeton readiness invalide")
+    return token
+
+
+def _send_systemd_readiness(args: argparse.Namespace) -> None:
+    """Publish v3 only after worker initialization and before the first queue claim."""
+    token = _read_and_unlink_readiness_token(args.readiness_token_file)
+    message = ReadinessMessage(
+        generation_id=args.readiness_generation_id,
+        worker_uuid=args.readiness_worker_uuid,
+        instance_id=args.readiness_instance_id,
+        token=token,
+        worker_pid=os.getpid(),
+        worker_unit=args.readiness_worker_unit,
+    )
+    send_readiness(args.readiness_socket, encode_message(message))
 
 
 def _spawn_child_first(pid_file: str) -> None:
@@ -343,6 +449,7 @@ def run_claim(
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse(argv)
+    readiness_enabled = _validate_readiness_configuration(args)
     # Installer la protection avant toute création de processus ou action de travail.
     _require_parent_death_protection(args.die_with_parent)
     if args.spawn_child_first:
@@ -399,6 +506,8 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.stats_out).write_text(json.dumps(stats), encoding="utf-8")
             return 6
     stats["worker_baseline_rss_bytes"] = worker_baseline_bytes
+    if readiness_enabled:
+        _send_systemd_readiness(args)
     stats["ready_at"] = time.time()
     done = 0
     idle_since = time.monotonic()
