@@ -1714,3 +1714,13 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Wheel : `uv build --wheel` réussi. Son contenu n'est pas encore validé : la tentative d'inspection avec `python` s'est arrêtée car cette commande n'est pas installée. Utiliser `uv run python`.
 - CI du SHA précédent `af659680`, run `51433263894` : **success 4/4**; nouvelle CI attendue après le présent lot.
 - **AUD-02 ouvert (P1)** jusqu'à rerun local vert, inspection ZIP du wheel et validations d'intégration ultérieures. PR #12 reste draft/open/unmerged; `main` inchangée; aucune acceptation production.
+
+## Validation locale finale — AUD-02 lot 1 (23 décembre 2026)
+
+- HEAD WSL2 validé : 51d3c4c09751007e1d0cda34ce85a27ff9fabeef; branche locale propre après synchronisation.
+- Ruff format : **205 fichiers**; Ruff check : **OK**; mypy : **OK, 69 fichiers**.
+- Tests ciblés runtime/packaging : **541 passed, 4 skipped, 0 failed**. Le défaut de fixture SQLite (10_000/6_000) a été corrigé en littéraux SQL portables (10000/6000).
+- Wheel construit et inspecté : dist/sensoriq-0.0.0-py3-none-any.whl. Modules sensoriq.execution requis présents, aucun package benchmarks/ distribué, psutil déclaré dans les métadonnées runtime.
+- CI du même SHA : run **51437582808**, **success 4/4** (Ubuntu, Windows, PostgreSQL, Linux parent-death).
+- **Lot 1 AUD-02 validé** pour l'extraction et le packaging du runtime. **AUD-02 global reste P1/ouvert** : gestion CLI du daemon, persistance/récupération et reconnexion des générations, contrat API/file de travaux à définir et implémenter.
+- PR #12 demeure draft, ouverte et non fusionnée; main inchangée. Aucune acceptation globale de production ADR-007/T-008.

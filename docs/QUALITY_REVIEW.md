@@ -2425,3 +2425,14 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - La CI sur le SHA précédent `af659680` (run `51433263894`) est verte 4/4; elle ne remplace pas la revalidation locale sur le correctif de portabilité.
 - **AUD-02 reste ouvert (P1)**. La clôture du lot 1 attend le rerun local des tests, l'inspection réelle du wheel et la CI sur le nouveau commit. CLI de gestion, persistance/récupération/reconnexion et contrat API/file restent hors de ce lot.
 - PR #12 reste draft/open/unmerged; `main` reste inchangée; aucune acceptation production ADR-007/T-008.
+
+## Revalidation locale finale — AUD-02 lot 1 (23 décembre 2026)
+
+- Dépôt WSL2 synchronisé et validé sur le commit de correction du fixture 51d3c4c09751007e1d0cda34ce85a27ff9fabeef; arbre local propre.
+- Ruff format : **205 fichiers déjà formatés**; Ruff check : **OK**; mypy : **OK, 69 fichiers**.
+- Tests ciblés (benchmarks/s2_executions/tests et tests/test_execution_packaging.py) : **541 passed, 4 skipped, 0 failed** en 24,46 s. Les quatre ignorés concernent les scénarios de création suspendue spécifiques à Windows; le défaut des littéraux SQL du fixture a été corrigé sans changement de logique runtime.
+- Wheel dist/sensoriq-0.0.0-py3-none-any.whl construit par uv build --wheel, puis inspecté avec uv run python. Vérifications réussies : modules runtime requis présents; aucun fichier/package benchmarks/ distribué; métadonnée Requires-Dist: psutil présente.
+- CI GitHub Actions sur le même SHA 51d3c4c09751007e1d0cda34ce85a27ff9fabeef, run **51437582808 : success 4/4** — Ubuntu, Windows, PostgreSQL integration, T-008 Linux parent-death diagnostic.
+- **Décision : AUD-02 lot 1 (extraction et packaging du runtime) validé sur WSL2 et CI. AUD-02 global reste ouvert (P1)** : CLI explicite start/status/stop, état durable et reconnexion/récupération des générations/daemon, ainsi que contrat de soumission API vers la file d'exécution non implémentés.
+- La construction et l'inspection du wheel ne constituent pas un test complet d'installation/exécution dans un environnement isolé; ce contrôle peut être ajouté aux validations d'intégration ultérieures.
+- PR #12 reste draft/open/unmerged; main inchangée; aucun merge et aucune acceptation de production ADR-007/T-008.
