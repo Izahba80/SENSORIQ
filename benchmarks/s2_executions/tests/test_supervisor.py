@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from benchmarks.s2_executions import store
 from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
-from benchmarks.s2_executions.worker_backend import WorkerBackend, WorkerLaunchSpec
+from benchmarks.s2_executions.worker_backend import WorkerLaunchSpec
 
 
 class FakeLifecycle:
