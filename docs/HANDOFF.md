@@ -1547,3 +1547,14 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - Nuance probatoire : `memory.events` final est nul et le ControlGroup est vide dans les propriétés terminales; aucun delta des compteurs noyau n'est revendiqué. La conclusion repose sur la voie de preuve alternative implémentée : limites cgroup vérifiées avant allocation + barrière commencée/non achevée + résultat terminal systemd `oom-kill`.
 - **Décision : clôturer la preuve runtime MemoryMax/OOM d'AUD-03 pour l'environnement WSL2 testé.** Ne pas extrapoler à un watchdog applicatif utilisant `memory.current`, aux autres environnements Linux, ni à l'acceptation globale d'ADR-007.
 - Prochain travail : poursuivre les autres constats/gates T-008 sans réouvrir cette preuve runtime, sauf nouvelle anomalie. PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.
+
+
+## Passation — audit read-only du watchdog cgroup (23 décembre 2026)
+
+- Baseline examinée : HEAD `8e716ceedece2a9e4d4da9666387654ceb6e38c2`; aucun code modifié pendant cet audit.
+- Chemin confirmé : `SystemdServiceWorkerLifecycle.memory_usage_mb()` lit `memory.current`; le lifecycle expose `memory_usage_source=cgroup_memory_current`; `Supervisor.spawn()` copie la source au handle; `Supervisor._loop()` échantillonne cette mesure et compare `mem_limit_mb`; `_enforce_memory()` journalise `cgroup_memory_watchdog` et la portée cgroup.
+- Les paramètres `mem_limit_mb` (watchdog logiciel) et `systemd_worker_memory_max_bytes` (plafond noyau systemd) sont distincts et sont transmis séparément par le daemon.
+- Tests existants : lecture de `memory.current`, valeur mal formée et source cgroup sont couverts dans `test_systemd_lifecycle.py`. **Gap identifié** : `test_supervisor.py` ne teste pas le franchissement de `mem_limit_mb` par le monitor ni la persistance des métadonnées cgroup; son FakeLifecycle renvoie une mesure constante de 0.0.
+- Cette lacune n'est pas un défaut fonctionnel établi. Le prochain lot recommandé est un test ciblé du watchdog cgroup et un test de non-régression du chemin Popen/RSS. Ne pas relancer la sonde MemoryMax/OOM pour cette vérification.
+- La preuve runtime MemoryMax/OOM reste clôturée sur WSL2 au SHA `7c2185a74076ff63fd148dba47172a2dd4830d1d`; elle ne couvre pas le watchdog logiciel.
+- PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.

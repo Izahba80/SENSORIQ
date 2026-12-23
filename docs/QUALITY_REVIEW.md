@@ -1947,3 +1947,26 @@ Commande exécutée une seule fois par l'utilisateur :
 - Cette clôture ne constitue pas une preuve de delta des compteurs `memory.events`, ne démontre pas à elle seule le comportement d'un watchdog applicatif fondé sur `memory.current`, et ne ferme pas les autres constats/gates T-008.
 - AUD-02/AUD-04/AUD-05/AUD-06, C9/C10 et les validations d'intégration/production restent à traiter selon leurs preuves propres.
 - PR #12 demeure ouverte, en brouillon et non fusionnée. Aucun merge vers `main`; ADR-007/T-008 n'est pas accepté globalement en production.
+
+
+## Revue read-only — chaîne du watchdog systemd et couverture de seuil (23 décembre 2026)
+
+### Faits confirmés sur le HEAD `8e716ceedece2a9e4d4da9666387654ceb6e38c2`
+
+- `benchmarks/s2_executions/systemd_lifecycle.py`, `SystemdServiceWorkerLifecycle.memory_usage_source` (lignes 283–285) identifie la source `cgroup_memory_current`; `memory_usage_mb()` (lignes 390–398) lit le fichier `memory.current` du ControlGroup validé et convertit les octets en Mio. Les erreurs de lecture et les valeurs négatives sont rejetées.
+- `benchmarks/s2_executions/supervisor.py`, `Supervisor.spawn()` (autour des lignes 314–318) copie la source du lifecycle dans `WorkerHandle.memory_usage_source`.
+- `Supervisor._loop()` (autour des lignes 598–605) échantillonne `handle.lifecycle.memory_usage_mb()` pour les workers vivants et compare la mesure à `mem_limit_mb`. `_enforce_memory()` (autour des lignes 640–673) tue le worker et journalise le mécanisme/la portée, dont `cgroup_memory_watchdog` et `memory.current` pour le backend systemd.
+- `SupervisorDaemon.__init__()` transmet bien `mem_limit_mb` à `Supervisor`; le plafond noyau `systemd_worker_memory_max_bytes` reste un paramètre séparé et explicitement obligatoire lorsque le backend systemd est sélectionné.
+- Les tests `test_systemd_lifecycle.py` couvrent la lecture d'un compteur `memory.current`, le rejet d'une valeur mal formée et l'identification de la source cgroup.
+
+### Lacune de validation
+
+- Dans `benchmarks/s2_executions/tests/test_supervisor.py`, le `FakeLifecycle.memory_usage_mb()` retourne constamment `0.0`; les cas de test présents couvrent la santé/fermeture du monitor, le décès et le confinement, mais aucun cas ne configure `mem_limit_mb` et ne démontre le déclenchement du seuil mémoire par une mesure cgroup, l'arrêt du worker et la persistance des métadonnées `mechanism=cgroup_memory_watchdog` / `memory_source=cgroup_memory_current`.
+- Cette observation est un **gap de test**, pas un défaut fonctionnel démontré : le chemin de lecture et le branchement au monitor sont présents dans le code.
+- La sonde MemoryMax/OOM clôturée ci-dessus prouve la limite noyau et la terminaison systemd; elle ne teste pas le watchdog applicatif `mem_limit_mb`.
+
+### Suite proposée — sans modification de code dans cet audit
+
+- Ajouter un test ciblé du monitor avec un lifecycle simulant `memory_usage_source=cgroup_memory_current` et une mesure supérieure à `mem_limit_mb`; vérifier le kill, l'état final de la tâche, les événements du handle et les métadonnées persistées.
+- Préserver un test de non-régression Popen où la source reste `process_tree_rss` et le mécanisme `rss_watchdog`.
+- Ne pas réexécuter la sonde OOM pour combler cette lacune : ce sont deux mécanismes distincts.
