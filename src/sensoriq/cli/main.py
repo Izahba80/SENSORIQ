@@ -358,10 +358,7 @@ def _verify_persisted_supervisor_identity(
         raise GenerationStateError(
             "une génération en démarrage ne doit pas avoir d'identité active"
         )
-    if (
-        record.main_pid != identity.main_pid
-        or record.control_group != identity.control_group
-    ):
+    if record.main_pid != identity.main_pid or record.control_group != identity.control_group:
         raise GenerationStateError(
             "l'identité systemd observée ne correspond pas à l'identité persistée"
         )

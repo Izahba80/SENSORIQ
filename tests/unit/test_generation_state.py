@@ -113,9 +113,7 @@ def test_state_store_refuses_database_symlink(tmp_path: Path) -> None:
 
 
 
-def test_state_store_rejects_running_record_without_owner_identity(
-    tmp_path: Path,
-) -> None:
+def test_state_store_rejects_running_record_without_owner_identity(tmp_path: Path) -> None:
     path = tmp_path / "state" / "supervisor.sqlite3"
     store = GenerationStateStore(path)
     _reserve(store)
