@@ -1494,3 +1494,15 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - **À faire avant clôture AUD-01/C1-C-01 :** synchroniser WSL2 sur le SHA exact `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, lancer Ruff format/check, les tests ciblés supervisor/dispatcher/systemd/runtime probe, puis exécuter `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`. La sonde doit retourner `result=success`, `cleanup_errors=[]` et confirmer les métadonnées DTO/systemd dans les deux scénarios.
 - C1-C-07 reste clos pour sa preuve antérieure sur `abdc69a`; ne pas confondre les deux SHA. AUD-01 n'est pas encore clos tant que le probe WSL2 du nouveau HEAD n'est pas exécuté.
 - PR #12 reste ouverte, en brouillon et non fusionnée. `main` inchangée.
+
+
+## Clôture AUD-01 / C1-C-01 — preuve runtime WSL2 (23 décembre 2026)
+
+- SHA exact testé sous WSL2 : `d4320cfc26183b017e4e5bdf38b9428c4aa8d88f`; code testé : `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`.
+- Ruff format : 173 fichiers OK; Ruff check : OK; tests ciblés : **51 passed**.
+- Sonde systemd réelle : `result=success`, `cleanup_errors=[]`.
+- Arrêt normal et SIGKILL du superviseur : worker supprimé dans les deux cas, cgroup vidé (0 processus).
+- CI HEAD documentaire : run `51399384918`, succès. CI code : run `51398677521`, succès 4/4.
+- **AUD-01 / C1-C-01 est fermé** sur cette preuve. Ne pas étendre cette clôture aux autres constats T-008 ni à l'acceptation production.
+- Prochaine correction à traiter : **AUD-03**, mesurer et valider le comportement réel de `MemoryMax`/OOM et distinguer la limite noyau du watchdog applicatif.
+- PR #12 reste draft/open/unmerged; `main` n'a pas été modifiée.
