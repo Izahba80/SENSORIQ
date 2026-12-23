@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
+    UnitState,
     _cgroup_directory,
     _count_cgroup_processes,
     _parse_proc_stat,
     _parse_unit_properties,
     _process_cgroup,
-    _verify_worker_log_stdio,
-    UnitState,
     _require_unit_exit_state,
+    _verify_worker_log_stdio,
 )
 
 
@@ -24,6 +24,9 @@ def test_parse_unit_properties_is_order_independent() -> None:
         "MainPID=123\n"
         "SubState=running\n"
         "ActiveState=active\n"
+        "Result=success\n"
+        "ExecMainCode=0\n"
+        "ExecMainStatus=0\n"
     )
 
     assert values == {
