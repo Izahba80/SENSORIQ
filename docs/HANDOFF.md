@@ -19,7 +19,7 @@
 - **Stabilisation PR #2 + PR #3** : réconciliation effectuée sur la branche isolée
   `integration/pr2-pr3-stabilization` (PR #14). La configuration Compose de PR #2 et les
   contrôles/tests de PR #3 sont réunis depuis `main`. Les findings A3-112, A3-101, TEST-01,
-  A3-119/120/121/122/125/126/127, A3-83, A3-133, A3-134 et A3-135 sont corrigés et consignés.
+  A3-119/120/121/122/125/126/127, A3-83, A3-133, A3-134, A3-135 et A3-136 sont corrigés et consignés.
   HEAD code/doc validé : `c76190b4e83df358b2feca70b5c039f4c894ea1c`, CI run `51256148361`,
   succès **5/5** ; Python 120 pass / 4 skip sur Windows et Ubuntu, couverture 97,91 %,
   E2E Chromium 14 pass et Firefox 14 pass, PostgreSQL Compose 38 pass / 1 skip / 3 deselected.
