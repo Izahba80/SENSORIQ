@@ -93,7 +93,6 @@ def test_process_cgroup_requires_one_unified_entry(tmp_path: Path) -> None:
     assert _process_cgroup(tmp_path, 123) == "/user.slice/sensoriq.service"
 
 
-
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux")
 def test_verify_worker_log_stdio_accepts_private_append_descriptors(tmp_path: Path) -> None:
     worker_pid = 12345
