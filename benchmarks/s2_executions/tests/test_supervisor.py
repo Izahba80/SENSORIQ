@@ -150,7 +150,7 @@ def test_supervisor_spawn_uses_injected_worker_backend(tmp_path: Path) -> None:
     assert backend.spec.worker_id == handle.worker_id
     assert backend.spec.worker_label == "analysis-worker"
     assert Path(backend.spec.command[0]).name.lower() in {"python", "python.exe"}
-    assert backend.spec.command[1:3] == ("-m", "benchmarks.s2_executions.worker")
+    assert backend.spec.command[1:3] == ("-m", "sensoriq.execution.worker")
     assert "--worker-id" in backend.spec.command
     assert "--preimport" not in backend.spec.command
     assert all(backend.spec.command)

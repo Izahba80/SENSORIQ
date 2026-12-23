@@ -236,7 +236,7 @@ def test_start_builds_safe_systemd_run_argv_and_waits_for_authenticated_ping(
     assert "--property=Restart=no" in command
     assert "--property=KillMode=control-group" in command
     assert "--" in command
-    assert "benchmarks.s2_executions.supervisor_daemon" in command
+    assert "sensoriq.execution.supervisor_daemon" in command
     assert command[command.index("--generation-id") + 1] == handle.generation_id
     assert command[command.index("--db") + 1] == str((tmp_path / "queue.db").resolve())
     assert command[command.index("--watch-deaths")] == "--watch-deaths"
