@@ -112,9 +112,7 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
         ]
     )
     if result.returncode != 0:
-        raise RuntimeError(
-            f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}"
-        )
+        raise RuntimeError(f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}")
     values = _parse_unit_properties(result.stdout)
     try:
         main_pid = int(values["MainPID"], 10)
@@ -157,9 +155,7 @@ def _count_cgroup_processes(cgroup_directory: Path) -> int | None:
         try:
             payload = (current / "cgroup.procs").read_text(encoding="ascii")
             children = [
-                entry
-                for entry in current.iterdir()
-                if entry.is_dir() and not entry.is_symlink()
+                entry for entry in current.iterdir() if entry.is_dir() and not entry.is_symlink()
             ]
         except FileNotFoundError:
             continue
