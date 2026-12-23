@@ -39,7 +39,11 @@ class GenerationRecord:
 
 def default_generation_state_path() -> Path:
     """Return the per-user durable state database path."""
-    return Path(user_state_path(appname="SensorIQ", appauthor=False)) / "execution" / "supervisor.sqlite3"
+    return (
+        Path(user_state_path(appname="SensorIQ", appauthor=False))
+        / "execution"
+        / "supervisor.sqlite3"
+    )
 
 
 def _validate_generation_id(value: str) -> None:
@@ -86,8 +90,7 @@ class GenerationStateStore:
                     """
                 )
                 columns = {
-                    row["name"]
-                    for row in connection.execute(f"PRAGMA table_info({_TABLE})")
+                    row["name"] for row in connection.execute(f"PRAGMA table_info({_TABLE})")
                 }
                 expected = {
                     "singleton",
@@ -113,11 +116,15 @@ class GenerationStateStore:
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             directory = self.path.parent.lstat()
             if stat.S_ISLNK(directory.st_mode) or not stat.S_ISDIR(directory.st_mode):
-                raise GenerationStateError("le dossier d'état Supervisor n'est pas un répertoire sûr")
+                raise GenerationStateError(
+                    "le dossier d'état Supervisor n'est pas un répertoire sûr"
+                )
             if os.name == "posix":
                 get_effective_uid = getattr(os, "geteuid", None)
                 if get_effective_uid is None or directory.st_uid != get_effective_uid():
-                    raise GenerationStateError("le dossier d'état Supervisor a un propriétaire inattendu")
+                    raise GenerationStateError(
+                        "le dossier d'état Supervisor a un propriétaire inattendu"
+                    )
                 if stat.S_IMODE(directory.st_mode) & 0o077:
                     self.path.parent.chmod(0o700)
 
@@ -126,11 +133,15 @@ class GenerationStateStore:
             except FileNotFoundError:
                 return
             if stat.S_ISLNK(database.st_mode) or not stat.S_ISREG(database.st_mode):
-                raise GenerationStateError("le fichier d'état Supervisor n'est pas un fichier régulier")
+                raise GenerationStateError(
+                    "le fichier d'état Supervisor n'est pas un fichier régulier"
+                )
             if os.name == "posix":
                 get_effective_uid = getattr(os, "geteuid", None)
                 if get_effective_uid is None or database.st_uid != get_effective_uid():
-                    raise GenerationStateError("le fichier d'état Supervisor a un propriétaire inattendu")
+                    raise GenerationStateError(
+                        "le fichier d'état Supervisor a un propriétaire inattendu"
+                    )
                 if stat.S_IMODE(database.st_mode) & 0o077:
                     self.path.chmod(0o600)
         except OSError as error:
@@ -184,9 +195,7 @@ class GenerationStateStore:
     def get(self) -> GenerationRecord | None:
         try:
             with closing(self._connect()) as connection:
-                row = connection.execute(
-                    f"SELECT * FROM {_TABLE} WHERE singleton = 1"
-                ).fetchone()
+                row = connection.execute(f"SELECT * FROM {_TABLE} WHERE singleton = 1").fetchone()
             return self._record(row)
         except sqlite3.Error as error:
             raise GenerationStateError("lecture de l'état Supervisor impossible") from error
@@ -211,9 +220,7 @@ class GenerationStateStore:
             with closing(self._connect()) as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 current = self._record(
-                    connection.execute(
-                        f"SELECT * FROM {_TABLE} WHERE singleton = 1"
-                    ).fetchone()
+                    connection.execute(f"SELECT * FROM {_TABLE} WHERE singleton = 1").fetchone()
                 )
                 if current is not None and current.phase != "stopped":
                     raise GenerationStateError(
@@ -260,9 +267,7 @@ class GenerationStateStore:
         if main_pid is not None and (type(main_pid) is not int or main_pid <= 1):
             raise GenerationStateError("MainPID invalide")
         now = datetime.now(UTC).isoformat()
-        identity_sql = (
-            ", main_pid = ?, control_group = ?" if update_identity else ""
-        )
+        identity_sql = ", main_pid = ?, control_group = ?" if update_identity else ""
         values: tuple[object, ...] = (
             (phase, now, main_pid, control_group, generation_id)
             if update_identity

@@ -362,9 +362,7 @@ class SystemdSupervisorLauncher:
         client = self._client_factory(socket_path, identity, self.command_timeout_s)
         response = client.call("ping")
         if response.error is not None:
-            raise SystemdCommandError(
-                f"daemon Supervisor a refusé ping ({response.error.code})"
-            )
+            raise SystemdCommandError(f"daemon Supervisor a refusé ping ({response.error.code})")
         if response.result != {"ok": True, "generation_id": generation_id}:
             raise SystemdCommandError("réponse ping du daemon Supervisor inattendue")
         return SystemdSupervisorHandle(self, generation_id, unit_name, identity, client)
@@ -433,9 +431,7 @@ class SystemdSupervisorLauncher:
 
         database = Path(db).expanduser().resolve()
         supervisor_workdir = Path(workdir).expanduser().resolve()
-        generation_id = (
-            self._generation_id_factory() if generation_id is None else generation_id
-        )
+        generation_id = self._generation_id_factory() if generation_id is None else generation_id
         unit_name = supervisor_unit_name(generation_id)
         socket_path = runtime_root / "sensoriq" / generation_id / "control.sock"
         command = self._build_start_arguments(

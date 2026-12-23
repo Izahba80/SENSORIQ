@@ -468,6 +468,7 @@ def test_start_rejects_systemd_worker_backend_without_positive_memory_max(
 
     assert runner.commands == []
 
+
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"),
     reason="systemd launcher Linux uniquement",
@@ -542,6 +543,4 @@ def test_stop_generation_uses_only_the_canonical_unit_name(tmp_path: Path) -> No
     stop_commands = [
         command for command in runner.commands if command[:3] == ["systemctl", "--user", "stop"]
     ]
-    assert stop_commands == [
-        ["systemctl", "--user", "stop", supervisor_unit_name(GENERATION_ID)]
-    ]
+    assert stop_commands == [["systemctl", "--user", "stop", supervisor_unit_name(GENERATION_ID)]]

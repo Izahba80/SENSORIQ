@@ -154,6 +154,7 @@ def test_serve_opens_browser_after_server_startup(monkeypatch: pytest.MonkeyPatc
     assert result is None
     assert opened_urls == [bootstrap_url]
 
+
 def test_supervisor_cli_persists_reconnects_and_stops_generation(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -213,17 +214,20 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
     runtime_dir_expected = runtime_dir
     monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", FakeLauncher)
 
-    assert cli_main.main(
-        [
-            "supervisor",
-            "start",
-            "--data-root",
-            str(tmp_path / "data"),
-            "--runtime-dir",
-            str(runtime_dir),
-            "--json",
-        ]
-    ) == 0
+    assert (
+        cli_main.main(
+            [
+                "supervisor",
+                "start",
+                "--data-root",
+                str(tmp_path / "data"),
+                "--runtime-dir",
+                str(runtime_dir),
+                "--json",
+            ]
+        )
+        == 0
+    )
     started = json.loads(capsys.readouterr().out)
     assert started["phase"] == "running"
     assert started["generation_id"] == generation_id
