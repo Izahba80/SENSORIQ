@@ -378,9 +378,7 @@ def _start_generation(
     }
     missing_properties = sorted(required_properties - worker_properties.keys())
     if missing_properties:
-        raise RuntimeError(
-            "propriétés systemd worker absentes: " + ", ".join(missing_properties)
-        )
+        raise RuntimeError("propriétés systemd worker absentes: " + ", ".join(missing_properties))
     try:
         worker_main_pid = int(worker_properties["MainPID"], 10)
         actual_memory_max = int(worker_properties["MemoryMax"], 10)
