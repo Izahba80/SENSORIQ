@@ -308,9 +308,7 @@ class Supervisor:
             if not handle.lifecycle.wait_for_empty(timeout=5):
                 handle.lifecycle.terminate()
                 if not handle.lifecycle.wait_for_empty(timeout=5):
-                    raise TimeoutError(
-                        "le confinement contient encore des processus après l'arrêt"
-                    )
+                    raise TimeoutError("le confinement contient encore des processus après l'arrêt")
             self._release_reservations_after_death(handle)
         except Exception as exc:
             handle.events.append(
