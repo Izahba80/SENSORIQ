@@ -1783,3 +1783,13 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 
 - La validation CI du HEAD d65ac50b a passé formatage, Ruff, mypy et contrats d'architecture. Les tests ont isolé un seul mismatch entre le texte d'erreur produit pour une phase running sans identité et le texte attendu par le test.
 - Le message est rendu explicite (« identité persistée manquante »); aucune logique de phase ni de transition n'est changée. Nouvelle CI requise avant la validation WSL2.
+
+## AUD-02 lot 2 — CI multiplateforme finale (23 décembre 2026)
+
+- HEAD code validé : 8772d48aad61cc7f9e4cf4a5b0660523710540e8; run 51453400275 : **success 4/4**.
+- Ubuntu : 68 tests généraux passés / 2 ignorés; T-008 S2 : 541 passés / 4 ignorés.
+- Windows : 66 tests généraux passés / 4 ignorés; T-008 S2 : 451 passés / 94 ignorés.
+- Ruff format (207 fichiers), Ruff check, mypy (71 fichiers) et les 4 contrats d'architecture : réussis sur Ubuntu et Windows. PostgreSQL integration et diagnostic Linux parent-death réussis.
+- Le plan de contrôle durable protège désormais l'identité MainPID/ControlGroup persistée avant start/status/stop, vérifie les invariants du store et effectue la validation des options/runtime avant la réservation durable. Une reconnexion réutilise le runtime_dir enregistré.
+- **Lot 2 validé CI uniquement.** La preuve WSL2/systemd reste à effectuer : start réel, seconde invocation start (reattachment), status, stop, état stopped et cgroup vidé.
+- AUD-02 global reste P1/ouvert jusqu'à cette preuve et au contrat d'intégration API/file. sensoriq serve ne démarre pas le daemon; aucune fusion et aucune acceptation production.

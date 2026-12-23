@@ -234,3 +234,9 @@ Cette validation CI ne remplace pas encore le test de cycle de vie réel dans WS
 La persistance de génération est maintenant auditée avec deux exigences complémentaires : l'identité MainPID/ControlGroup persistée doit rester cohérente avec le daemon actuellement authentifié; la validation des prérequis locaux doit précéder toute réservation starting. La reconnexion doit utiliser le runtime directory enregistré, même si la nouvelle invocation CLI ne fournit pas XDG_RUNTIME_DIR.
 
 Les tests de régression correspondants sont ajoutés. La validation WSL2/systemd et la CI du nouveau commit restent nécessaires avant clôture du lot 2. Cette évolution ne vaut pas acceptation de production ADR-007/T-008.
+
+### Résultat CI lot 2 — durcissement du plan de contrôle
+
+Sur 8772d48aad61cc7f9e4cf4a5b0660523710540e8, CI run 51453400275 : success 4/4 (Ubuntu, Windows, PostgreSQL, diagnostic Linux parent-death). Tests généraux : Ubuntu 68/2 ignorés, Windows 66/4 ignorés. Tests T-008 S2 : Ubuntu 541/4 ignorés, Windows 451/94 ignorés. Ruff, mypy et contrats d'architecture réussis.
+
+Les garde-fous de comparaison MainPID/ControlGroup persistés, les invariants de génération, la prévalidation et la reconnexion au runtime_dir durable sont intégrés. La CI ne remplace pas la validation WSL2 avec systemd utilisateur. AUD-02 reste ouvert jusqu'à cette preuve et au contrat API vers file de travaux; aucune acceptation production.

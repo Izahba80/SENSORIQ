@@ -2503,3 +2503,16 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - La CI sur d65ac50b26eb19f054e0c0dc3bbc32b839a072b9 a confirmé Ruff format, Ruff check, mypy et les contrats d'architecture.
 - Un test de corruption du store a échoué uniquement car le message d'erreur sur une phase running sans PID/ControlGroup ne contenait pas le terme attendu par l'assertion. Le diagnostic est désormais explicite : identité persistée manquante.
 - La logique de validation du store n'est pas modifiée. Nouveau run CI complet requis après ce correctif.
+
+## AUD-02 lot 2 — validation CI finale du durcissement (23 décembre 2026)
+
+- HEAD code : 8772d48aad61cc7f9e4cf4a5b0660523710540e8; GitHub Actions run 51453400275 : **success 4/4**.
+- Ubuntu : suite générale **68 passed / 2 skipped**; T-008 S2 **541 passed / 4 skipped**.
+- Windows : suite générale **66 passed / 4 skipped**; T-008 S2 **451 passed / 94 skipped** (tests POSIX/systemd non applicables ignorés).
+- Ruff format : 207 fichiers déjà formatés; Ruff check : succès; mypy : succès, 71 fichiers; import-linter : 4 contrats kept, 0 broken.
+- PostgreSQL integration : succès. T-008 Linux parent-death diagnostic : succès.
+- Les changements lot 2 ajoutent la comparaison de l'identité PID/ControlGroup persistée dans start/status/stop, les invariants de cohérence du GenerationStateStore, la prévalidation avant reserve_start et la reconnexion à partir du runtime_dir persisté sans dépendre du XDG_RUNTIME_DIR du shell courant.
+- Les tests confirment le refus d'une identité différente sans écrasement du store, l'absence de réservation si la prévalidation échoue et la reconnexion par seconde invocation CLI.
+- **Statut : lot 2 validé par CI multiplateforme. Validation WSL2/systemd réel encore requise** : démarrer, se reconnecter dans une nouvelle invocation, vérifier status, arrêter et confirmer l'état stopped avec cgroup vidé.
+- AUD-02 global reste P1/ouvert jusqu'à preuve WSL2 et définition/implémentation du contrat API vers file de travaux. Aucun lancement implicite du daemon via sensoriq serve.
+- PR #12 reste ouverte/draft/non fusionnée; main inchangée; aucune acceptation de production ADR-007/T-008.

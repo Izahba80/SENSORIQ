@@ -274,3 +274,9 @@ Les reconnexions « supervisor start/status/stop » doivent comparer le MainPID 
 Pour un nouveau démarrage, la validation des paramètres, de XDG_RUNTIME_DIR et la préparation des répertoires de base/workdir précèdent la réservation durable de la phase starting. Une reconnexion réutilise le runtime_dir persisté et ne dépend pas de l'environnement d'un nouveau shell.
 
 Ces garde-fous sont ajoutés dans le lot 2 et restent soumis aux validations WSL2 et CI du nouveau SHA. Ils ne modifient pas le backend Popen par défaut ni les Job Objects Windows.
+
+### Résultat CI du durcissement lot 2 — 23 décembre 2026
+
+HEAD 8772d48aad61cc7f9e4cf4a5b0660523710540e8, run 51453400275 : success 4/4. Ubuntu : 68 tests généraux + 541 tests T-008 S2 passés; Windows : 66 tests généraux + 451 tests T-008 S2 passés; les ignorés sont spécifiques à la plateforme. Ruff, mypy, contrats d'architecture, PostgreSQL et diagnostic Linux parent-death réussis.
+
+Les garde-fous d'identité persistée, de prévalidation avant réservation et de reconnexion via runtime_dir persisté sont couverts par les tests. La validation WSL2/systemd réelle reste nécessaire avant clôture du lot 2. L'API ne démarre pas implicitement le daemon; le contrat API vers file de travaux demeure séparé.
