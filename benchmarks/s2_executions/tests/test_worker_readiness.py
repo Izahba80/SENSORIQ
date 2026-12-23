@@ -16,7 +16,7 @@ from benchmarks.s2_executions.supervisor_identity import worker_unit_name
 GENERATION_ID = "a" * 32
 WORKER_UUID = "b" * 32
 INSTANCE_ID = "c" * 32
-TOKEN = "one-shot-readiness-token"
+SAMPLE_CREDENTIAL = "one-shot-readiness-token"
 
 
 class FakeConnection:
@@ -70,7 +70,7 @@ def test_real_worker_sends_v3_before_first_claim_and_consumes_token_file(
     token_dir.mkdir(mode=0o700)
     token_dir.chmod(0o700)
     token_file = token_dir / "readiness.token"
-    token_file.write_text(TOKEN, encoding="ascii")
+    token_file.write_text(SAMPLE_CREDENTIAL, encoding="ascii")
     token_file.chmod(0o600)
 
     connection = FakeConnection()
@@ -87,7 +87,7 @@ def test_real_worker_sends_v3_before_first_claim_and_consumes_token_file(
             expected_generation_id=GENERATION_ID,
             expected_worker_uuid=WORKER_UUID,
             expected_instance_id=INSTANCE_ID,
-            expected_token=TOKEN,
+            expected_token=SAMPLE_CREDENTIAL,
             expected_worker_unit=worker_unit_name(GENERATION_ID, WORKER_UUID),
         )
         assert message.worker_pid == os.getpid()
@@ -122,10 +122,10 @@ def test_readiness_token_rejects_group_or_world_readable_file(tmp_path: Path) ->
     token_dir.mkdir(mode=0o700)
     token_dir.chmod(0o700)
     token_file = token_dir / "readiness.token"
-    token_file.write_text(TOKEN, encoding="ascii")
+    token_file.write_text(SAMPLE_CREDENTIAL, encoding="ascii")
     token_file.chmod(0o644)
 
-    with pytest.raises(RuntimeError, match="fichier.*privé"):
+    with pytest.raises(RuntimeError, match=r"fichier.*privé"):
         worker._read_and_unlink_readiness_token(str(token_file))
 
 
@@ -138,7 +138,7 @@ def test_readiness_token_rejects_symlink(tmp_path: Path) -> None:
     token_dir.mkdir(mode=0o700)
     token_dir.chmod(0o700)
     target = tmp_path / "target.token"
-    target.write_text(TOKEN, encoding="ascii")
+    target.write_text(SAMPLE_CREDENTIAL, encoding="ascii")
     target.chmod(0o600)
     token_link = token_dir / "readiness.token"
     token_link.symlink_to(target)

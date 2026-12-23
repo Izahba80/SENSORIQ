@@ -32,8 +32,8 @@ from benchmarks.s2_executions.resource_governor import (
     ResourceAdmissionCancelledError,
     SQLiteResourceGovernor,
 )
-from benchmarks.s2_executions.tasks import TASKS, Cancelled, OwnershipLost, TaskContext
 from benchmarks.s2_executions.supervisor_identity import worker_unit_name
+from benchmarks.s2_executions.tasks import TASKS, Cancelled, OwnershipLost, TaskContext
 
 HEARTBEAT_MAX_CONSECUTIVE_ERRORS = 3
 HEARTBEAT_STARTUP_TIMEOUT_S = 10.0
