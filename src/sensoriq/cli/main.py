@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import platform
 import secrets
 import sys
@@ -36,6 +37,13 @@ from sensoriq.api.app import create_app
 from sensoriq.application.identifiers import new_id
 from sensoriq.application.settings import SettingsInvalidValueError
 from sensoriq.domain.user import User
+from sensoriq.execution.generation_state import (
+    GenerationStateError,
+    GenerationStateStore,
+    default_generation_state_path,
+)
+from sensoriq.execution.supervisor_identity import new_generation_id
+from sensoriq.execution.systemd_supervisor_launcher import SystemdSupervisorLauncher
 
 
 class SettingInfo(TypedDict):
@@ -72,6 +80,45 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve_parser = commands.add_parser("serve", help="Démarre l'API sur la machine locale.")
     serve_parser.add_argument("--data-root", type=Path, help="Dossier de données.")
+
+    supervisor_parser = commands.add_parser(
+        "supervisor",
+        help="Gère explicitement le cycle de vie du daemon d'exécution Linux/systemd.",
+    )
+    supervisor_commands = supervisor_parser.add_subparsers(dest="supervisor_command")
+
+    start_parser = supervisor_commands.add_parser(
+        "start",
+        help="Démarre une génération Supervisor ou se reconnecte à celle déjà active.",
+    )
+    start_parser.add_argument("--data-root", type=Path, help="Dossier de données configuré.")
+    start_parser.add_argument("--db", type=Path, help="Base SQLite de la file d'exécution.")
+    start_parser.add_argument("--workdir", type=Path, help="Dossier de travail des workers.")
+    start_parser.add_argument("--runtime-dir", type=Path, help="Répertoire runtime privé.")
+    start_parser.add_argument("--sample-ms", type=int, default=100)
+    start_parser.add_argument("--mem-limit-mb", type=int)
+    start_parser.add_argument("--watch-deaths", action="store_true")
+    start_parser.add_argument("--synchronous", default="NORMAL")
+    start_parser.add_argument("--memory-budget-bytes", type=int)
+    start_parser.add_argument("--memory-max-heavy", type=int, default=2)
+    start_parser.add_argument("--worker-backend", choices=("popen", "systemd"), default="popen")
+    start_parser.add_argument("--systemd-worker-memory-max-bytes", type=int)
+    start_parser.add_argument("--state-db", type=Path, help=argparse.SUPPRESS)
+    start_parser.add_argument("--json", action="store_true", help="Sortie JSON.")
+
+    status_parser = supervisor_commands.add_parser(
+        "status",
+        help="Affiche l'état de la génération enregistrée et vérifie son identité.",
+    )
+    status_parser.add_argument("--state-db", type=Path, help=argparse.SUPPRESS)
+    status_parser.add_argument("--json", action="store_true", help="Sortie JSON.")
+
+    stop_parser = supervisor_commands.add_parser(
+        "stop",
+        help="Arrête la génération enregistrée et vérifie la vidange de son cgroup.",
+    )
+    stop_parser.add_argument("--state-db", type=Path, help=argparse.SUPPRESS)
+    stop_parser.add_argument("--json", action="store_true", help="Sortie JSON.")
     return parser
 
 
@@ -259,5 +306,269 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "serve":
         return _serve(args.data_root)
 
+    if args.command == "supervisor":
+        if args.supervisor_command == "start":
+            return _supervisor_start(args)
+        if args.supervisor_command == "status":
+            return _supervisor_status(args)
+        if args.supervisor_command == "stop":
+            return _supervisor_stop(args)
+        parser.print_help()
+        return 0
+
     parser.print_help()
     return 0
+
+
+def _print_supervisor_result(payload: dict[str, object], *, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+        return
+    print(f"Supervisor : {payload.get('phase', payload.get('state', 'inconnu'))}")
+    for key, value in payload.items():
+        if key not in {"phase", "state"}:
+            print(f"  {key} : {value}")
+
+
+def _print_supervisor_error(code: str, message: str, *, as_json: bool) -> int:
+    _print_supervisor_result(
+        {"state": "error", "code": code, "message": message},
+        as_json=as_json,
+    )
+    return 2
+
+
+def _supervisor_store(args: argparse.Namespace) -> GenerationStateStore:
+    return GenerationStateStore(args.state_db or default_generation_state_path())
+
+
+def _supervisor_start(args: argparse.Namespace) -> int:
+    if not sys.platform.startswith("linux"):
+        return _print_supervisor_error(
+            "execution.systemd_linux_only",
+            "La gestion du daemon Supervisor systemd nécessite Linux et systemd utilisateur.",
+            as_json=args.json,
+        )
+
+    cli_overrides: dict[str, object] = {}
+    if args.data_root is not None:
+        cli_overrides["data_root"] = args.data_root
+    try:
+        loaded = load_settings(cli_overrides)
+    except (SettingsInvalidValueError, SettingsLoadError) as error:
+        _print_settings_error(error)
+        return 2
+
+    data_root = loaded.settings.data_root
+    database = Path(args.db or data_root / "execution.db").expanduser().absolute()
+    workdir = Path(args.workdir or data_root / "execution").expanduser().absolute()
+    runtime_value = args.runtime_dir or os.environ.get("XDG_RUNTIME_DIR")
+    if runtime_value is None or not str(runtime_value):
+        return _print_supervisor_error(
+            "execution.runtime_directory_required",
+            "XDG_RUNTIME_DIR doit désigner le répertoire runtime privé de la session.",
+            as_json=args.json,
+        )
+    runtime_dir = Path(runtime_value).expanduser().absolute()
+
+    try:
+        store = _supervisor_store(args)
+        current = store.get()
+        launcher = SystemdSupervisorLauncher()
+        if current is not None and current.phase != "stopped":
+            try:
+                handle = launcher.connect(
+                    current.generation_id,
+                    runtime_dir=current.runtime_dir,
+                )
+                response = handle.call("status")
+                if response.error is not None:
+                    raise RuntimeError(f"status RPC refusé ({response.error.code})")
+                if current.phase != "stopping":
+                    store.mark_running(
+                        current.generation_id,
+                        main_pid=handle.identity.main_pid,
+                        control_group=handle.identity.control_group,
+                    )
+                phase = "stopping" if current.phase == "stopping" else "running"
+                _print_supervisor_result(
+                    {
+                        "phase": phase,
+                        "generation_id": current.generation_id,
+                        "already_running": True,
+                        "supervisor": response.result,
+                    },
+                    as_json=args.json,
+                )
+                return 0 if phase == "running" else 2
+            except Exception as error:
+                return _print_supervisor_error(
+                    "execution.generation_unresolved",
+                    "La génération enregistrée n'est pas joignable; exécuter status/stop "
+                    f"avant tout nouveau démarrage ({type(error).__name__}).",
+                    as_json=args.json,
+                )
+
+        generation_id = new_generation_id()
+        store.reserve_start(
+            generation_id,
+            runtime_dir=runtime_dir,
+            database_path=database,
+            workdir=workdir,
+        )
+        database.parent.mkdir(parents=True, exist_ok=True)
+        handle = launcher.start(
+            generation_id=generation_id,
+            db=database,
+            workdir=workdir,
+            runtime_dir=runtime_dir,
+            sample_ms=args.sample_ms,
+            mem_limit_mb=args.mem_limit_mb,
+            watch_deaths=args.watch_deaths,
+            synchronous=args.synchronous,
+            memory_budget_bytes=args.memory_budget_bytes,
+            memory_max_heavy=args.memory_max_heavy,
+            worker_backend_mode=args.worker_backend,
+            systemd_worker_memory_max_bytes=args.systemd_worker_memory_max_bytes,
+        )
+        store.mark_running(
+            generation_id,
+            main_pid=handle.identity.main_pid,
+            control_group=handle.identity.control_group,
+        )
+        _print_supervisor_result(
+            {
+                "phase": "running",
+                "generation_id": generation_id,
+                "unit_name": handle.unit_name,
+                "main_pid": handle.identity.main_pid,
+                "control_group": handle.identity.control_group,
+                "database_path": str(database),
+                "workdir": str(workdir),
+            },
+            as_json=args.json,
+        )
+        return 0
+    except (GenerationStateError, OSError, ValueError, RuntimeError) as error:
+        return _print_supervisor_error(
+            "execution.supervisor_start_failed",
+            f"Démarrage non confirmé ({type(error).__name__}): {error}",
+            as_json=args.json,
+        )
+
+
+def _supervisor_status(args: argparse.Namespace) -> int:
+    if not sys.platform.startswith("linux"):
+        return _print_supervisor_error(
+            "execution.systemd_linux_only",
+            "La gestion du daemon Supervisor systemd nécessite Linux et systemd utilisateur.",
+            as_json=args.json,
+        )
+    try:
+        store = _supervisor_store(args)
+        record = store.get()
+        if record is None:
+            _print_supervisor_result(
+                {"phase": "stopped", "generation_id": None, "reachable": False},
+                as_json=args.json,
+            )
+            return 0
+        if record.phase == "stopped":
+            _print_supervisor_result(
+                {
+                    "phase": "stopped",
+                    "generation_id": record.generation_id,
+                    "reachable": False,
+                    "updated_at": record.updated_at,
+                },
+                as_json=args.json,
+            )
+            return 0
+
+        launcher = SystemdSupervisorLauncher()
+        handle = launcher.connect(record.generation_id, runtime_dir=record.runtime_dir)
+        response = handle.call("status")
+        if response.error is not None:
+            raise RuntimeError(f"status RPC refusé ({response.error.code})")
+        if record.phase != "stopping":
+            store.mark_running(
+                record.generation_id,
+                main_pid=handle.identity.main_pid,
+                control_group=handle.identity.control_group,
+            )
+        phase = "stopping" if record.phase == "stopping" else "running"
+        _print_supervisor_result(
+            {
+                "phase": phase,
+                "generation_id": record.generation_id,
+                "reachable": True,
+                "main_pid": handle.identity.main_pid,
+                "control_group": handle.identity.control_group,
+                "supervisor": response.result,
+            },
+            as_json=args.json,
+        )
+        return 0
+    except (GenerationStateError, OSError, ValueError, RuntimeError) as error:
+        return _print_supervisor_error(
+            "execution.supervisor_status_unavailable",
+            f"État du Supervisor non confirmé ({type(error).__name__}): {error}",
+            as_json=args.json,
+        )
+
+
+def _supervisor_stop(args: argparse.Namespace) -> int:
+    if not sys.platform.startswith("linux"):
+        return _print_supervisor_error(
+            "execution.systemd_linux_only",
+            "La gestion du daemon Supervisor systemd nécessite Linux et systemd utilisateur.",
+            as_json=args.json,
+        )
+    try:
+        store = _supervisor_store(args)
+        record = store.get()
+        if record is None or record.phase == "stopped":
+            _print_supervisor_result(
+                {
+                    "phase": "stopped",
+                    "generation_id": None if record is None else record.generation_id,
+                    "already_stopped": True,
+                },
+                as_json=args.json,
+            )
+            return 0
+
+        store.mark_stopping(record.generation_id)
+        launcher = SystemdSupervisorLauncher()
+        try:
+            handle = launcher.connect(
+                record.generation_id,
+                runtime_dir=record.runtime_dir,
+            )
+        except Exception:
+            launcher.stop_generation(
+                record.generation_id,
+                expected_control_group=record.control_group,
+            )
+            stop_method = "systemd_verified_fallback"
+        else:
+            handle.stop()
+            stop_method = "authenticated_rpc"
+
+        store.mark_stopped(record.generation_id)
+        _print_supervisor_result(
+            {
+                "phase": "stopped",
+                "generation_id": record.generation_id,
+                "stop_method": stop_method,
+                "cgroup_empty_confirmed": True,
+            },
+            as_json=args.json,
+        )
+        return 0
+    except (GenerationStateError, OSError, ValueError, RuntimeError) as error:
+        return _print_supervisor_error(
+            "execution.supervisor_stop_unconfirmed",
+            f"Arrêt non confirmé; l'état est conservé pour reprise ({type(error).__name__}): {error}",
+            as_json=args.json,
+        )

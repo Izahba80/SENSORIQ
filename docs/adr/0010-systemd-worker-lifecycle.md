@@ -214,3 +214,11 @@ L'ADR-0010 est **implémenté partiellement dans le prototype T-008** et validé
 Le runtime est désormais empaquetable sous src/sensoriq/execution/; les aliases de compatibilité conservent les imports benchmarks.s2_executions.*. Probes/scénarios/rapports restent dans benchmarks. Le worker et le daemon utilisent leurs nouveaux entrypoints de paquet; les chemins de travail par défaut sont ancrés au répertoire du paquet et le benchmark conserve son calcul de racine du dépôt. psutil est une dépendance runtime. CI sur HEAD 6c716322bc751bb755f5f94efaa1bb8241fe1987, run 51432592900, **success 4/4**.
 
 Cela ne clôt pas AUD-02 : commandes CLI start/status/stop, stockage de génération et récupération/reconnexion, relation entre API métier et file d’exécution et inspection de l’archive wheel restent à définir/valider. Backend systemd reste opt-in; Popen demeure le défaut; Windows Job Object est inchangé.
+
+### AUD-02 lot 2 — plan de contrôle durable (implémentation à valider)
+
+Le produit expose désormais une CLI explicite sensoriq supervisor start/status/stop pour le daemon systemd Linux. L'identifiant de génération et sa phase sont persistés dans une base SQLite du profil utilisateur, avec réservation atomique avant lancement. L'état durable permet à une nouvelle invocation CLI de retrouver le daemon, de revalider MainPID/cgroup et de rétablir la connexion RPC sans créer un second service.
+
+Le démarrage n'est confirmé qu'après le ping RPC authentifié. L'arrêt n'est confirmé qu'après l'état systemd terminal et la vidange/absence du cgroup. Si RPC est indisponible, le fallback utilise le nom d'unité canonique dérivé de l'identifiant persistant et conserve un état non résolu en cas de doute. L'API ne démarre pas le daemon implicitement; la relation soumission API → file reste un gate séparé.
+
+Cette implémentation ne change pas Popen par défaut ni Windows Job Object. Elle reste soumise à la validation CI et WSL2; elle ne vaut pas acceptation globale de production ADR-007/T-008.

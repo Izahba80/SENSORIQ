@@ -153,3 +153,93 @@ def test_serve_opens_browser_after_server_startup(monkeypatch: pytest.MonkeyPatc
 
     assert result is None
     assert opened_urls == [bootstrap_url]
+
+def test_supervisor_cli_persists_reconnects_and_stops_generation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sensoriq.cli.main as cli_main
+    from sensoriq.execution.generation_state import GenerationStateStore
+
+    generation_id = "a" * 32
+    state_path = tmp_path / "state" / "supervisor.sqlite3"
+    config_path = tmp_path / "absent.toml"
+    runtime_dir = tmp_path / "runtime"
+    runtime_dir.mkdir(mode=0o700)
+    runtime_dir.chmod(0o700)
+    monkeypatch.setattr(cli_main.sys, "platform", "linux")
+    monkeypatch.setattr(
+        "sensoriq.adapters.settings_loader.default_config_path",
+        lambda: config_path,
+    )
+    monkeypatch.setattr(cli_main, "default_generation_state_path", lambda: state_path)
+    monkeypatch.setattr(cli_main, "new_generation_id", lambda: generation_id)
+
+    active: dict[str, object] = {"generation_id": None, "stopped": False}
+
+    class FakeHandle:
+        def __init__(self) -> None:
+            self.generation_id = generation_id
+            self.unit_name = f"sensoriq-supervisor-{generation_id}.service"
+            self.identity = SimpleNamespace(
+                main_pid=12345,
+                control_group=f"/user.slice/sensoriq-supervisor-{generation_id}.service",
+            )
+
+        def call(self, operation: str) -> SimpleNamespace:
+            assert operation == "status"
+            return SimpleNamespace(
+                error=None,
+                result={"generation_id": generation_id, "worker_count": 0},
+            )
+
+        def stop(self) -> None:
+            active["stopped"] = True
+
+    class FakeLauncher:
+        def start(self, **kwargs: object) -> FakeHandle:
+            assert kwargs["generation_id"] == generation_id
+            active["generation_id"] = generation_id
+            active["stopped"] = False
+            return FakeHandle()
+
+        def connect(self, selected_generation: str, *, runtime_dir: str | Path) -> FakeHandle:
+            assert Path(runtime_dir) == runtime_dir_expected
+            if active["generation_id"] != selected_generation or active["stopped"]:
+                raise RuntimeError("generation absente")
+            return FakeHandle()
+
+    runtime_dir_expected = runtime_dir
+    monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", FakeLauncher)
+
+    assert cli_main.main(
+        [
+            "supervisor",
+            "start",
+            "--data-root",
+            str(tmp_path / "data"),
+            "--runtime-dir",
+            str(runtime_dir),
+            "--json",
+        ]
+    ) == 0
+    started = json.loads(capsys.readouterr().out)
+    assert started["phase"] == "running"
+    assert started["generation_id"] == generation_id
+
+    record = GenerationStateStore(state_path).get()
+    assert record is not None and record.phase == "running"
+
+    assert cli_main.main(["supervisor", "status", "--json"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["reachable"] is True
+    assert status["supervisor"]["worker_count"] == 0
+
+    assert cli_main.main(["supervisor", "stop", "--json"]) == 0
+    stopped = json.loads(capsys.readouterr().out)
+    assert stopped["phase"] == "stopped"
+    assert stopped["stop_method"] == "authenticated_rpc"
+    final_record = GenerationStateStore(state_path).get()
+    assert final_record is not None and final_record.phase == "stopped"
+    assert active["stopped"] is True

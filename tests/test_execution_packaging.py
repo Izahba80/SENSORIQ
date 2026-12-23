@@ -23,6 +23,10 @@ def test_benchmark_imports_are_compatibility_aliases() -> None:
 
 
 def test_packaged_runtime_entrypoints_are_importable() -> None:
+    generation_state = import_module("sensoriq.execution.generation_state")
+    assert callable(generation_state.GenerationStateStore)
+    assert callable(generation_state.default_generation_state_path)
+
     worker = import_module("sensoriq.execution.worker")
     daemon = import_module("sensoriq.execution.supervisor_daemon")
 

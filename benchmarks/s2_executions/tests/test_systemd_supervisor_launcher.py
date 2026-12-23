@@ -467,3 +467,81 @@ def test_start_rejects_systemd_worker_backend_without_positive_memory_max(
         )
 
     assert runner.commands == []
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_connect_reauthenticates_and_reuses_existing_generation(tmp_path: Path) -> None:
+    runtime = _runtime_directory(tmp_path)
+    runner = FakeRunner()
+    client = FakeClient(GENERATION_ID)
+    launcher = _launcher(tmp_path, runner, client)
+
+    handle = launcher.connect(GENERATION_ID, runtime_dir=runtime)
+
+    assert handle.generation_id == GENERATION_ID
+    assert handle.unit_name == supervisor_unit_name(GENERATION_ID)
+    assert handle.identity.main_pid == os.getpid()
+    assert client.calls == ["ping"]
+    assert runner.commands == []
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_connect_rejects_ping_for_another_generation(tmp_path: Path) -> None:
+    runtime = _runtime_directory(tmp_path)
+    runner = FakeRunner()
+    client = FakeClient(GENERATION_ID, ping_result={"ok": True, "generation_id": "b" * 32})
+    launcher = _launcher(tmp_path, runner, client)
+
+    with pytest.raises(systemd_supervisor_launcher.SystemdCommandError, match="ping"):
+        launcher.connect(GENERATION_ID, runtime_dir=runtime)
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_start_accepts_a_generation_id_reserved_by_the_cli(tmp_path: Path) -> None:
+    runtime = _runtime_directory(tmp_path)
+    runner = FakeRunner()
+    client = FakeClient(GENERATION_ID)
+    launcher = _launcher(tmp_path, runner, client)
+    explicit_generation = "d" * 32
+
+    handle = launcher.start(
+        generation_id=explicit_generation,
+        db=tmp_path / "queue.db",
+        workdir=tmp_path / "work",
+        runtime_dir=runtime,
+    )
+
+    assert handle.generation_id == explicit_generation
+    assert handle.unit_name == supervisor_unit_name(explicit_generation)
+    start_command = next(command for command in runner.commands if command[0] == "systemd-run")
+    assert explicit_generation in start_command
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_stop_generation_uses_only_the_canonical_unit_name(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    client = FakeClient(GENERATION_ID)
+    launcher = _launcher(tmp_path, runner, client)
+
+    launcher.stop_generation(
+        GENERATION_ID,
+        expected_control_group=f"/user.slice/sensoriq-supervisor-{GENERATION_ID}.service",
+    )
+
+    stop_commands = [
+        command for command in runner.commands if command[:3] == ["systemctl", "--user", "stop"]
+    ]
+    assert stop_commands == [
+        ["systemctl", "--user", "stop", supervisor_unit_name(GENERATION_ID)]
+    ]

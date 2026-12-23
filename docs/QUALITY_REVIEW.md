@@ -2436,3 +2436,15 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Décision : AUD-02 lot 1 (extraction et packaging du runtime) validé sur WSL2 et CI. AUD-02 global reste ouvert (P1)** : CLI explicite start/status/stop, état durable et reconnexion/récupération des générations/daemon, ainsi que contrat de soumission API vers la file d'exécution non implémentés.
 - La construction et l'inspection du wheel ne constituent pas un test complet d'installation/exécution dans un environnement isolé; ce contrôle peut être ajouté aux validations d'intégration ultérieures.
 - PR #12 reste draft/open/unmerged; main inchangée; aucun merge et aucune acceptation de production ADR-007/T-008.
+
+## AUD-02 — lot 2 : orchestration CLI et état de génération (implémentation à valider)
+
+- Commandes explicites ajoutées : sensoriq supervisor start/status/stop. Elles sont limitées à Linux + systemd utilisateur; elles n'altèrent pas le chemin Windows Popen/Job Object.
+- Nouveau store SQLite local, distinct de la base metadata et de la file des workers. Par défaut, il se trouve sous le répertoire d'état utilisateur platformdirs/SensorIQ/execution/supervisor.sqlite3; le dossier est privé (0700) et le fichier (0600) sous POSIX.
+- Réservation atomique via BEGIN IMMEDIATE avant systemd-run; un seul slot de génération non arrêtée est autorisé. Phases persistées : starting, running, stopping, stopped. Un état non résolu bloque tout second démarrage.
+- Le launcher reçoit l'identifiant réservé, et connect() réinspecte l'identité systemd, vérifie le PID/cgroup, puis effectue un ping RPC génération-aware avant de réutiliser le daemon.
+- stop() tente d'abord shutdown RPC authentifié. Si le socket ne répond pas, il arrête uniquement l'unité construite depuis le generation_id persistant et ne clôt l'état qu'après confirmation de l'unité inactive et du cgroup vide/absent.
+- Le daemon n'est toujours pas démarré implicitement par sensoriq serve. Aucun contrat API → file de travaux n'est ajouté dans ce lot.
+- Tests ajoutés : persistance entre instances du store, exclusion des démarrages concurrents, transitions d'état, permissions/symlink, reconnexion launcher et cycle CLI start/status/stop. Les contrôles locaux WSL2 et CI sur le nouveau commit sont en attente.
+- **AUD-02 reste ouvert (P1)** jusqu'à validation CI + WSL2 du lot 2 et définition/implémentation du contrat API/file. La gestion CLI ne constitue pas une acceptation de production ADR-007/T-008.
+- PR #12 reste draft/open/unmerged; main inchangée; aucun merge.

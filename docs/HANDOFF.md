@@ -1724,3 +1724,14 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - CI du même SHA : run **51437582808**, **success 4/4** (Ubuntu, Windows, PostgreSQL, Linux parent-death).
 - **Lot 1 AUD-02 validé** pour l'extraction et le packaging du runtime. **AUD-02 global reste P1/ouvert** : gestion CLI du daemon, persistance/récupération et reconnexion des générations, contrat API/file de travaux à définir et implémenter.
 - PR #12 demeure draft, ouverte et non fusionnée; main inchangée. Aucune acceptation globale de production ADR-007/T-008.
+
+## AUD-02 — lot 2 : commandes Supervisor (implémentation, validation en attente)
+
+- CLI ajoutée : sensoriq supervisor start, sensoriq supervisor status et sensoriq supervisor stop. Ce plan de contrôle est explicitement Linux + systemd utilisateur.
+- L'état durable de la génération est conservé dans une base SQLite dédiée au profil utilisateur, séparée de meta.db et de la file d'exécution. Permissions POSIX visées : dossier 0700, base 0600.
+- Le slot unique est réservé avec une transaction SQLite immédiate avant de créer l'unité systemd. Un état starting/running/stopping bloque un second démarrage.
+- start peut se reconnecter à une génération existante si systemd, l'identité MainPID/cgroup et le ping RPC correspondent. Un état injoignable n'est jamais remplacé automatiquement.
+- stop exige une confirmation de l'arrêt systemd et de la disparition/vidange du cgroup avant de marquer l'état stopped; lorsque RPC est indisponible, le fallback cible uniquement l'unité dérivée du UUID de génération.
+- Le chemin Popen/Job Object reste inchangé sur Windows. sensoriq serve ne démarre pas le daemon. L'interface API de soumission vers la file reste hors périmètre.
+- Tests unitaires store/CLI/launcher ajoutés; CI et exécution WSL2 du nouveau SHA restent à effectuer. En cas d'échec de démarrage ou d'arrêt, conserver l'enregistrement et ne pas forcer sa suppression.
+- AUD-02 global reste P1/ouvert jusqu'à validation complète du lot 2 et définition du contrat API/file. Aucun merge ni acceptation production.

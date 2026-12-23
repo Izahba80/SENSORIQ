@@ -336,9 +336,60 @@ class SystemdSupervisorLauncher:
         if type(memory_max_heavy) is not int or memory_max_heavy < 0:
             raise ValueError("memory_max_heavy doit être un entier positif ou nul")
 
+    def connect(
+        self,
+        generation_id: str,
+        *,
+        runtime_dir: str | Path | None = None,
+    ) -> SystemdSupervisorHandle:
+        """Reconnect to an existing generation after authenticating its systemd owner."""
+        if not sys.platform.startswith("linux"):
+            raise SystemdCommandError(
+                "la reconnexion au Supervisor systemd est disponible uniquement sous Linux"
+            )
+        unit_name = supervisor_unit_name(generation_id)
+        runtime_value = (
+            runtime_dir if runtime_dir is not None else os.environ.get("XDG_RUNTIME_DIR")
+        )
+        if runtime_value is None or not str(runtime_value):
+            raise SystemdCommandError("XDG_RUNTIME_DIR doit désigner le répertoire runtime privé")
+        runtime_root = Path(os.path.abspath(Path(runtime_value).expanduser()))
+        _validate_runtime_directory(runtime_root)
+
+        identity = self._identity_inspector(generation_id)
+        self._validate_daemon_identity(identity, generation_id)
+        socket_path = runtime_root / "sensoriq" / generation_id / "control.sock"
+        client = self._client_factory(socket_path, identity, self.command_timeout_s)
+        response = client.call("ping")
+        if response.error is not None:
+            raise SystemdCommandError(
+                f"daemon Supervisor a refusé ping ({response.error.code})"
+            )
+        if response.result != {"ok": True, "generation_id": generation_id}:
+            raise SystemdCommandError("réponse ping du daemon Supervisor inattendue")
+        return SystemdSupervisorHandle(self, generation_id, unit_name, identity, client)
+
+    def stop_generation(
+        self,
+        generation_id: str,
+        *,
+        expected_control_group: str | None = None,
+    ) -> None:
+        """Stop one canonical generation unit and verify its cgroup is empty."""
+        if not sys.platform.startswith("linux"):
+            raise SystemdCommandError(
+                "l'arrêt du Supervisor systemd est disponible uniquement sous Linux"
+            )
+        unit_name = supervisor_unit_name(generation_id)
+        self._stop_unit_and_wait(
+            unit_name,
+            expected_control_group=expected_control_group,
+        )
+
     def start(
         self,
         *,
+        generation_id: str | None = None,
         db: str | Path,
         workdir: str | Path,
         runtime_dir: str | Path | None = None,
@@ -382,7 +433,9 @@ class SystemdSupervisorLauncher:
 
         database = Path(db).expanduser().resolve()
         supervisor_workdir = Path(workdir).expanduser().resolve()
-        generation_id = self._generation_id_factory()
+        generation_id = (
+            self._generation_id_factory() if generation_id is None else generation_id
+        )
         unit_name = supervisor_unit_name(generation_id)
         socket_path = runtime_root / "sensoriq" / generation_id / "control.sock"
         command = self._build_start_arguments(

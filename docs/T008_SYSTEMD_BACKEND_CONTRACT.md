@@ -248,3 +248,15 @@ Le présent document décrit un contrat de référence partiellement réalisé d
 Le premier lot d’extraction est livré dans src/sensoriq/execution/ (28 modules runtime et __init__.py). Les 28 modules benchmark correspondants sont des alias de compatibilité; probes, scénarios et rapports restent dans benchmarks/s2_executions/. Les entrypoints worker/daemon pointent vers le paquet produit. Les répertoires de travail par défaut sont basés sur le chemin du paquet, tandis que les scénarios gardent leur racine dépôt. psutil est une dépendance runtime et uv.lock est mis à jour.
 
 CI du HEAD 6c716322bc751bb755f5f94efaa1bb8241fe1987, run 51432592900 : **success 4/4**, y compris Windows et tests T-008 S2. Cette CI ne remplace pas l’inspection d’une archive wheel construite. AUD-02 reste ouvert tant que la commande CLI de gestion, la persistance/reconnexion et le contrat API/file ne sont pas définis et validés.
+
+### Lot 2 AUD-02 — contrôle explicite de la génération par la CLI
+
+Les commandes suivantes forment le plan de contrôle local du daemon systemd :
+
+- sensoriq supervisor start : réserve d'abord un generation_id dans l'état durable utilisateur, puis démarre l'unité et ne déclare la génération running qu'après readiness RPC authentifiée.
+- sensoriq supervisor status : relit la génération enregistrée, réinspecte l'unité et son MainPID/cgroup, puis interroge status par RPC. Un état non joignable est rapporté comme non confirmé, jamais comme arrêté.
+- sensoriq supervisor stop : demande shutdown par RPC authentifié, puis vérifie l'unité systemd terminale et le cgroup vide. Si le socket est indisponible, le fallback cible l'unité canonique calculée depuis le generation_id mémorisé et conserve l'état si l'arrêt n'est pas confirmé.
+
+L'état est stocké dans une base SQLite distincte de la metadata applicative et de la base de file. SQLite BEGIN IMMEDIATE sérialise les réservations concurrentes. Le store conserve generation_id, phase (starting/running/stopping/stopped), runtime_dir, chemins de base/workdir et dernier MainPID/ControlGroup. Sous POSIX, le répertoire est privé (0700) et la base (0600). Les états starting/running/stopping ne peuvent pas être remplacés par un nouveau lancement.
+
+La commande est disponible uniquement sur Linux avec un user manager systemd et un XDG_RUNTIME_DIR privé. Cela ne modifie pas le backend Popen par défaut ni les Job Objects Windows. Le processus API sensoriq serve ne lance pas le daemon. Aucun branchement API → file de travaux n'est défini par ce lot.
