@@ -7,6 +7,7 @@ creates uniquely named temporary units and never changes system-wide settings.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -148,9 +149,7 @@ def main() -> int:
     diagnostic_parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if os.name == "posix":
         diagnostic_parent.chmod(0o700)
-    root = pathlib.Path(
-        tempfile.mkdtemp(prefix="sensoriq-memory-probe-", dir=diagnostic_parent)
-    )
+    root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-memory-probe-", dir=diagnostic_parent))
     if os.name == "posix":
         root.chmod(0o700)
     supervisor_script = root / "supervisor.py"
