@@ -2497,3 +2497,9 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Tests ajoutés pour l'identité persistée altérée, les préconditions sans réservation et la reconnexion sans XDG_RUNTIME_DIR dans le shell. Validation WSL2 et CI du nouveau SHA encore requises.
 - AUD-02 lot 2 ne sera pas clos sur la seule CI; preuve WSL2 systemd réelle requise. AUD-02 global reste P1/ouvert tant que le contrat API vers file n'est pas défini et implémenté.
 - PR #12 reste ouverte, draft et non fusionnée; main inchangée; aucune acceptation de production.
+
+## AUD-02 lot 2 — ajustement du diagnostic de cohérence du store
+
+- La CI sur d65ac50b26eb19f054e0c0dc3bbc32b839a072b9 a confirmé Ruff format, Ruff check, mypy et les contrats d'architecture.
+- Un test de corruption du store a échoué uniquement car le message d'erreur sur une phase running sans PID/ControlGroup ne contenait pas le terme attendu par l'assertion. Le diagnostic est désormais explicite : identité persistée manquante.
+- La logique de validation du store n'est pas modifiée. Nouveau run CI complet requis après ce correctif.

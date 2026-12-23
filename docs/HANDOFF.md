@@ -1778,3 +1778,8 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Le correctif ajoute aussi des invariants à la lecture du store : MainPID et ControlGroup sont toujours définis ensemble, une phase running doit les posséder, une phase starting ne doit pas en posséder.
 - Tests de non-écrasement d'identité, de prévalidation sans état bloquant et de reconnexion sans XDG_RUNTIME_DIR ajoutés. Le nouveau commit doit encore passer Ruff, mypy, pytest, CI et validation WSL2 avec systemd.
 - Aucun démarrage implicite du daemon par sensoriq serve. PR #12 reste draft/open/unmerged; main inchangée. AUD-02 global reste P1/ouvert; aucune acceptation de production.
+
+## AUD-02 lot 2 — diagnostic du store
+
+- La validation CI du HEAD d65ac50b a passé formatage, Ruff, mypy et contrats d'architecture. Les tests ont isolé un seul mismatch entre le texte d'erreur produit pour une phase running sans identité et le texte attendu par le test.
+- Le message est rendu explicite (« identité persistée manquante »); aucune logique de phase ni de transition n'est changée. Nouvelle CI requise avant la validation WSL2.
