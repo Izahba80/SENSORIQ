@@ -336,6 +336,47 @@ class SystemdSupervisorLauncher:
         if type(memory_max_heavy) is not int or memory_max_heavy < 0:
             raise ValueError("memory_max_heavy doit être un entier positif ou nul")
 
+    def validate_start_options(
+        self,
+        *,
+        runtime_dir: str | Path | None,
+        sample_ms: int,
+        mem_limit_mb: int | None,
+        memory_budget_bytes: int | None,
+        memory_max_heavy: int,
+        worker_backend_mode: str,
+        systemd_worker_memory_max_bytes: int | None,
+    ) -> Path:
+        """Validate start inputs and runtime permissions without starting systemd."""
+        if not sys.platform.startswith("linux"):
+            raise SystemdCommandError(
+                "le launcher Supervisor systemd est disponible uniquement sous Linux"
+            )
+        self._validate_start_options(
+            sample_ms=sample_ms,
+            mem_limit_mb=mem_limit_mb,
+            memory_budget_bytes=memory_budget_bytes,
+            memory_max_heavy=memory_max_heavy,
+        )
+        if worker_backend_mode not in {"popen", "systemd"}:
+            raise ValueError("worker_backend_mode doit être popen ou systemd")
+        if worker_backend_mode == "systemd":
+            if (
+                type(systemd_worker_memory_max_bytes) is not int
+                or systemd_worker_memory_max_bytes <= 0
+            ):
+                raise ValueError("systemd_worker_memory_max_bytes doit être strictement positif")
+        elif systemd_worker_memory_max_bytes is not None:
+            raise ValueError("systemd_worker_memory_max_bytes est réservé au backend systemd")
+        runtime_value = (
+            runtime_dir if runtime_dir is not None else os.environ.get("XDG_RUNTIME_DIR")
+        )
+        if runtime_value is None or not str(runtime_value):
+            raise SystemdCommandError("XDG_RUNTIME_DIR doit désigner le répertoire runtime privé")
+        runtime_root = Path(os.path.abspath(Path(runtime_value).expanduser()))
+        _validate_runtime_directory(runtime_root)
+        return runtime_root
+
     def connect(
         self,
         generation_id: str,
@@ -401,33 +442,15 @@ class SystemdSupervisorLauncher:
         systemd_worker_memory_max_bytes: int | None = None,
     ) -> SystemdSupervisorHandle:
         """Start a daemon service and return only after its authenticated ping succeeds."""
-        if not sys.platform.startswith("linux"):
-            raise SystemdCommandError(
-                "le launcher Supervisor systemd est disponible uniquement sous Linux"
-            )
-        self._validate_start_options(
+        runtime_root = self.validate_start_options(
+            runtime_dir=runtime_dir,
             sample_ms=sample_ms,
             mem_limit_mb=mem_limit_mb,
             memory_budget_bytes=memory_budget_bytes,
             memory_max_heavy=memory_max_heavy,
+            worker_backend_mode=worker_backend_mode,
+            systemd_worker_memory_max_bytes=systemd_worker_memory_max_bytes,
         )
-        if worker_backend_mode not in {"popen", "systemd"}:
-            raise ValueError("worker_backend_mode doit être popen ou systemd")
-        if worker_backend_mode == "systemd":
-            if (
-                type(systemd_worker_memory_max_bytes) is not int
-                or systemd_worker_memory_max_bytes <= 0
-            ):
-                raise ValueError("systemd_worker_memory_max_bytes doit être strictement positif")
-        elif systemd_worker_memory_max_bytes is not None:
-            raise ValueError("systemd_worker_memory_max_bytes est réservé au backend systemd")
-        runtime_value = (
-            runtime_dir if runtime_dir is not None else os.environ.get("XDG_RUNTIME_DIR")
-        )
-        if runtime_value is None or not str(runtime_value):
-            raise SystemdCommandError("XDG_RUNTIME_DIR doit désigner le répertoire runtime privé")
-        runtime_root = Path(os.path.abspath(Path(runtime_value).expanduser()))
-        _validate_runtime_directory(runtime_root)
 
         database = Path(db).expanduser().resolve()
         supervisor_workdir = Path(workdir).expanduser().resolve()

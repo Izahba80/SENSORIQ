@@ -1770,3 +1770,11 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - La CLI durable est implémentée et couverte par des tests unitaires : start/status/stop, persistance SQLite, reconnexion/authentification RPC, refus d'un double lancement, transitions validées, fallback d'arrêt vérifié.
 - **Prochaine gate** : validation locale dans WSL2 avec systemd utilisateur : état initial, démarrage CLI, statut après nouvelle invocation, arrêt authentifié, confirmation finale stopped/cgroup vide. Ne pas démarrer une nouvelle génération si l'état initial est unresolved.
 - AUD-02 reste P1/ouvert jusqu'à cette preuve WSL2 et jusqu'à la définition/implémentation du contrat API/file. sensoriq serve ne lance pas le daemon; aucun merge ni acceptation production.
+
+## AUD-02 lot 2 — correction des garde-fous de reconnexion (23 décembre 2026)
+
+- Le plan de contrôle durable est présent et sa matrice CI est verte sur 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05 (run 51450658763, 4/4).
+- Revue supplémentaire : comparaison de l'identité persistée avec le MainPID/ControlGroup authentifiés; reconnexion sans dépendance à XDG_RUNTIME_DIR du nouveau shell; validations locales et création des dossiers avant réservation durable.
+- Le correctif ajoute aussi des invariants à la lecture du store : MainPID et ControlGroup sont toujours définis ensemble, une phase running doit les posséder, une phase starting ne doit pas en posséder.
+- Tests de non-écrasement d'identité, de prévalidation sans état bloquant et de reconnexion sans XDG_RUNTIME_DIR ajoutés. Le nouveau commit doit encore passer Ruff, mypy, pytest, CI et validation WSL2 avec systemd.
+- Aucun démarrage implicite du daemon par sensoriq serve. PR #12 reste draft/open/unmerged; main inchangée. AUD-02 global reste P1/ouvert; aucune acceptation de production.

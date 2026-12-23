@@ -552,6 +552,7 @@ def _supervisor_stop(args: argparse.Namespace) -> int:
             )
             stop_method = "systemd_verified_fallback"
         else:
+            _verify_persisted_supervisor_identity(record, handle.identity)
             handle.stop()
             stop_method = "authenticated_rpc"
 

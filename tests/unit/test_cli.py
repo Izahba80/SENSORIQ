@@ -199,6 +199,9 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
             active["stopped"] = True
 
     class FakeLauncher:
+        def validate_start_options(self, **_options: object) -> Path:
+            return runtime_dir_expected
+
         def start(self, **kwargs: object) -> FakeHandle:
             assert kwargs["generation_id"] == generation_id
             active["generation_id"] = generation_id
@@ -236,6 +239,13 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
     assert record is not None
     assert record.phase == "running"
 
+    # A fresh CLI invocation reconnects from persisted state without XDG_RUNTIME_DIR.
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    assert cli_main.main(["supervisor", "start", "--json"]) == 0
+    reattached = json.loads(capsys.readouterr().out)
+    assert reattached["already_running"] is True
+    assert reattached["generation_id"] == generation_id
+
     assert cli_main.main(["supervisor", "status", "--json"]) == 0
     status = json.loads(capsys.readouterr().out)
     assert status["reachable"] is True
@@ -249,3 +259,82 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
     assert final_record is not None
     assert final_record.phase == "stopped"
     assert active["stopped"] is True
+
+
+
+def test_supervisor_status_refuses_persisted_owner_identity_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sensoriq.cli.main as cli_main
+    from sensoriq.execution.generation_state import GenerationStateStore
+
+    generation_id = "a" * 32
+    state_path = tmp_path / "state" / "supervisor.sqlite3"
+    runtime_dir = tmp_path / "runtime"
+    runtime_dir.mkdir(mode=0o700)
+    runtime_dir.chmod(0o700)
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr(cli_main, "default_generation_state_path", lambda: state_path)
+
+    store = GenerationStateStore(state_path)
+    store.reserve_start(
+        generation_id,
+        runtime_dir=runtime_dir,
+        database_path=tmp_path / "execution.db",
+        workdir=tmp_path / "execution",
+    )
+    expected_group = f"/user.slice/sensoriq-supervisor-{generation_id}.service"
+    store.mark_running(generation_id, main_pid=12345, control_group=expected_group)
+
+    class FakeLauncher:
+        def connect(self, _generation_id: str, *, runtime_dir: str | Path) -> object:
+            assert Path(runtime_dir) == runtime_dir_expected
+            return SimpleNamespace(
+                identity=SimpleNamespace(main_pid=54321, control_group=expected_group)
+            )
+
+    runtime_dir_expected = runtime_dir
+    monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", FakeLauncher)
+
+    assert cli_main.main(["supervisor", "status", "--json"]) == 2
+    error = json.loads(capsys.readouterr().out)
+    assert error["code"] == "execution.supervisor_status_unavailable"
+    unchanged = GenerationStateStore(state_path).get()
+    assert unchanged is not None
+    assert unchanged.main_pid == 12345
+    assert unchanged.control_group == expected_group
+
+
+def test_supervisor_start_validates_before_reserving_generation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sensoriq.cli.main as cli_main
+    from sensoriq.execution.generation_state import GenerationStateStore
+
+    state_path = tmp_path / "state" / "supervisor.sqlite3"
+    runtime_dir = tmp_path / "runtime"
+    runtime_dir.mkdir(mode=0o700)
+    runtime_dir.chmod(0o700)
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr(cli_main, "default_generation_state_path", lambda: state_path)
+    monkeypatch.setattr(
+        "sensoriq.adapters.settings_loader.default_config_path",
+        lambda: tmp_path / "no-config.toml",
+    )
+
+    class RejectingLauncher:
+        def validate_start_options(self, **_options: object) -> Path:
+            raise ValueError("sample_ms invalide")
+
+    monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", RejectingLauncher)
+
+    assert cli_main.main([
+        "supervisor", "start", "--runtime-dir", str(runtime_dir), "--json"
+    ]) == 2
+    error = json.loads(capsys.readouterr().out)
+    assert error["code"] == "execution.supervisor_start_failed"
+    assert GenerationStateStore(state_path).get() is None

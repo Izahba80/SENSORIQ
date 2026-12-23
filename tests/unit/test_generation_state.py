@@ -1,6 +1,7 @@
 """Tests for durable Supervisor generation state."""
 
 import os
+import sqlite3
 import stat
 from pathlib import Path
 
@@ -109,3 +110,22 @@ def test_state_store_refuses_database_symlink(tmp_path: Path) -> None:
 
     with pytest.raises(GenerationStateError, match="fichier régulier"):
         GenerationStateStore(link)
+
+
+
+def test_state_store_rejects_running_record_without_owner_identity(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "supervisor.sqlite3"
+    store = GenerationStateStore(path)
+    _reserve(store)
+
+    connection = sqlite3.connect(path)
+    try:
+        connection.execute(
+            "UPDATE supervisor_generation SET phase = 'running' WHERE singleton = 1"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    with pytest.raises(GenerationStateError, match="identité persistée"):
+        store.get()

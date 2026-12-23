@@ -228,3 +228,9 @@ Cette implémentation ne change pas Popen par défaut ni Windows Job Object. Ell
 La mise en œuvre du plan de contrôle durable est validée par CI sur le commit 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05, run 51450658763, success 4/4 : Ubuntu et Windows, PostgreSQL integration et diagnostic Linux parent-death. Les suites générales et T-008 S2 passent sur les deux OS; les scénarios POSIX non applicables à Windows sont ignorés. Ruff format/check, mypy et contrats d'architecture sont verts.
 
 Cette validation CI ne remplace pas encore le test de cycle de vie réel dans WSL2/systemd utilisateur. Il reste à exécuter la CLI start/status/stop et vérifier la persistance/reconnexion d'une invocation à l'autre. La clôture globale AUD-02 attend également le contrat API vers file de travaux; aucune acceptation de production n'est revendiquée.
+
+### Lot 2 — garde-fous du plan de contrôle durable
+
+La persistance de génération est maintenant auditée avec deux exigences complémentaires : l'identité MainPID/ControlGroup persistée doit rester cohérente avec le daemon actuellement authentifié; la validation des prérequis locaux doit précéder toute réservation starting. La reconnexion doit utiliser le runtime directory enregistré, même si la nouvelle invocation CLI ne fournit pas XDG_RUNTIME_DIR.
+
+Les tests de régression correspondants sont ajoutés. La validation WSL2/systemd et la CI du nouveau commit restent nécessaires avant clôture du lot 2. Cette évolution ne vaut pas acceptation de production ADR-007/T-008.

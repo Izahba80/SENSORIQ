@@ -266,3 +266,11 @@ La commande est disponible uniquement sur Linux avec un user manager systemd et 
 La CLI sensoriq supervisor start/status/stop, le store SQLite et les fonctions de reconnexion/arrêt vérifié sont validés par CI sur le commit 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05, run 51450658763 (success 4/4). Résultats : Ubuntu 65 tests généraux + 541 tests T-008 S2 réussis; Windows 63 tests généraux + 451 tests T-008 S2 réussis; tests ignorés spécifiques à la plateforme documentés. Ruff, mypy, contrats d'architecture, PostgreSQL et diagnostic Linux parent-death réussis.
 
 La CI ne prouve pas encore le cycle réel via le user manager systemd de WSL2. La validation WSL2 doit confirmer la réservation durable, la reconnexion entre invocations de CLI, puis l'arrêt et la vidange du cgroup. AUD-02 reste ouvert jusqu'à cette preuve; le contrat API vers file de travaux demeure séparé.
+
+### Garde d'identité et prévalidation du plan de contrôle — lot 2
+
+Les reconnexions « supervisor start/status/stop » doivent comparer le MainPID et le ControlGroup authentifiés avec la dernière identité persistée avant de modifier cet état ou d'arrêter le daemon. Une divergence conserve l'état pour investigation; elle ne devient pas silencieusement une nouvelle identité de la même génération.
+
+Pour un nouveau démarrage, la validation des paramètres, de XDG_RUNTIME_DIR et la préparation des répertoires de base/workdir précèdent la réservation durable de la phase starting. Une reconnexion réutilise le runtime_dir persisté et ne dépend pas de l'environnement d'un nouveau shell.
+
+Ces garde-fous sont ajoutés dans le lot 2 et restent soumis aux validations WSL2 et CI du nouveau SHA. Ils ne modifient pas le backend Popen par défaut ni les Job Objects Windows.

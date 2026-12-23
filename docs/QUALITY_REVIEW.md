@@ -2487,3 +2487,13 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Statut : AUD-02 lot 2 validé par CI; validation WSL2 avec systemd réel encore requise.** Exécuter la CLI réelle start/status/stop et confirmer l'état durable après reconnexion avant de clôturer le lot.
 - AUD-02 global reste P1/ouvert : contrat d'intégration API vers file de travaux toujours non défini/implémenté. Aucune acceptation de production.
 - PR #12 demeure ouverte, draft et non fusionnée; main inchangée.
+
+## AUD-02 lot 2 — corrections de cohérence d'identité et prévalidation (23 décembre 2026)
+
+- Revue du HEAD code 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05 : les commandes de reconnexion authentifiaient systemd et le ping RPC mais ne comparaient pas l'identité courante MainPID/ControlGroup à celle persistée. Un changement de processus sous le même generation_id pouvait être réécrit dans le store.
+- Le démarrage exigeait XDG_RUNTIME_DIR avant de consulter le store; une nouvelle invocation CLI ne pouvait donc pas se reconnecter à un daemon dont le runtime path était déjà persisté si le shell ne réexportait pas cette variable.
+- La phase starting était réservée avant la validation des options/runtime et la création des chemins database/workdir; une erreur locale précoce pouvait laisser un enregistrement bloquant sans lancement systemd.
+- Correctifs préparés sur le HEAD documentaire 4f37cf9ffb67dbd49717a8d46408126a8b501cce : garde stricte PID/ControlGroup dans start/status/stop; invariants du store (identité atomique et obligatoire en running); reconnexion start à partir du runtime_dir persisté; prévalidation et création des dossiers avant reserve_start.
+- Tests ajoutés pour l'identité persistée altérée, les préconditions sans réservation et la reconnexion sans XDG_RUNTIME_DIR dans le shell. Validation WSL2 et CI du nouveau SHA encore requises.
+- AUD-02 lot 2 ne sera pas clos sur la seule CI; preuve WSL2 systemd réelle requise. AUD-02 global reste P1/ouvert tant que le contrat API vers file n'est pas défini et implémenté.
+- PR #12 reste ouverte, draft et non fusionnée; main inchangée; aucune acceptation de production.
