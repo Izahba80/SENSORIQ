@@ -149,7 +149,7 @@ def readiness_kwargs(
         "expected_token": READINESS_TOKEN,
         "supervisor_identity": SUPERVISOR_IDENTITY,
         "working_directory": Path("/workspace/SENSORIQ"),
-        "log_path": Path("/tmp/sensoriq-worker.log"),
+        "log_path": Path("/workspace/SENSORIQ/.worker.log"),
     }
 
 
@@ -295,8 +295,8 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
     assert "--property=MemorySwapMax=0" in start_call
     assert "--property=WorkingDirectory=/workspace/SENSORIQ" in start_call
-    assert "--property=StandardOutput=append:/tmp/sensoriq-worker.log" in start_call
-    assert "--property=StandardError=append:/tmp/sensoriq-worker.log" in start_call
+    assert "--property=StandardOutput=append:/workspace/SENSORIQ/.worker.log" in start_call
+    assert "--property=StandardError=append:/workspace/SENSORIQ/.worker.log" in start_call
     assert f"--property=BindsTo={SUPERVISOR}" in start_call
     assert f"--property=After={SUPERVISOR}" in start_call
     assert start_call[-4:] == [
@@ -474,7 +474,7 @@ def test_controller_authenticates_readiness_before_returning_handle(
         memory_max_bytes=MEMORY_LIMIT,
         supervisor_identity=SUPERVISOR_IDENTITY,
         working_directory=Path("/workspace/SENSORIQ"),
-        log_path=Path("/tmp/sensoriq-worker.log"),
+        log_path=Path("/workspace/SENSORIQ/.worker.log"),
         readiness_server=readiness_server,
         generation_id=GENERATION_ID,
         worker_uuid=WORKER_UUID,
@@ -506,7 +506,7 @@ def test_controller_rejects_invalid_readiness_and_stops_unpublished_worker(
             memory_max_bytes=MEMORY_LIMIT,
             supervisor_identity=SUPERVISOR_IDENTITY,
             working_directory=Path("/workspace/SENSORIQ"),
-            log_path=Path("/tmp/sensoriq-worker.log"),
+            log_path=Path("/workspace/SENSORIQ/.worker.log"),
             readiness_server=readiness_server,
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -542,7 +542,7 @@ def test_controller_rejects_readiness_peer_or_declared_pid_mismatch(
             memory_max_bytes=MEMORY_LIMIT,
             supervisor_identity=SUPERVISOR_IDENTITY,
             working_directory=Path("/workspace/SENSORIQ"),
-            log_path=Path("/tmp/sensoriq-worker.log"),
+            log_path=Path("/workspace/SENSORIQ/.worker.log"),
             readiness_server=readiness_server,
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -570,7 +570,7 @@ def test_controller_rejects_readiness_from_another_generation_and_cleans_up(
             memory_max_bytes=MEMORY_LIMIT,
             supervisor_identity=SUPERVISOR_IDENTITY,
             working_directory=Path("/workspace/SENSORIQ"),
-            log_path=Path("/tmp/sensoriq-worker.log"),
+            log_path=Path("/workspace/SENSORIQ/.worker.log"),
             readiness_server=FakeReadinessServer(foreign_frame),
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -595,7 +595,7 @@ def test_controller_rejects_supervisor_unit_not_bound_to_generation_before_syste
             memory_max_bytes=MEMORY_LIMIT,
             supervisor_identity=SUPERVISOR_IDENTITY,
             working_directory=Path("/workspace/SENSORIQ"),
-            log_path=Path("/tmp/sensoriq-worker.log"),
+            log_path=Path("/workspace/SENSORIQ/.worker.log"),
             readiness_server=FakeReadinessServer(),
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -620,7 +620,7 @@ def test_controller_rejects_empty_readiness_expectation_before_start(
             memory_max_bytes=MEMORY_LIMIT,
             supervisor_identity=SUPERVISOR_IDENTITY,
             working_directory=Path("/workspace/SENSORIQ"),
-            log_path=Path("/tmp/sensoriq-worker.log"),
+            log_path=Path("/workspace/SENSORIQ/.worker.log"),
             readiness_server=FakeReadinessServer(),
             generation_id=GENERATION_ID,
             worker_uuid=WORKER_UUID,
@@ -772,13 +772,6 @@ def test_controller_rejects_supervisor_main_pid_that_differs_from_captured_ident
 
     assert not any(call[0] == "systemd-run" for call in runner.calls)
 
-
-def test_controller_rejects_supervisor_main_pid_that_differs_from_captured_identity(
-    tmp_path: Path,
-) -> None:
-    prepare_cgroup(tmp_path)
-    runner = FakeRunner(supervisor_output=supervisor_properties(main_pid=SUPERVISOR_MAIN_PID + 1))
-    controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="MainPID du superviseur"):
         controller.start_worker(
