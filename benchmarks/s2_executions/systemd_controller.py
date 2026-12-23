@@ -48,6 +48,10 @@ class SystemdWorkerController:
         "ActiveState",
         "SubState",
         "ControlGroup",
+        "Type",
+        "WorkingDirectory",
+        "StandardOutput",
+        "StandardError",
         "KillMode",
         "MemoryMax",
         "MemorySwapMax",
@@ -198,8 +202,25 @@ class SystemdWorkerController:
             )
         return control_group
 
-    def _worker_properties(self, unit_name: str):
+    def _worker_properties(
+        self,
+        unit_name: str,
+        *,
+        working_directory: Path,
+        log_path: Path,
+    ):
         output = self._show(unit_name, self._WORKER_PROPERTIES)
+        expected_properties = {
+            "Type": "exec",
+            "WorkingDirectory": str(working_directory),
+            "StandardOutput": f"append:{log_path}",
+            "StandardError": f"append:{log_path}",
+        }
+        for name, expected in expected_properties.items():
+            if output[name] != expected:
+                raise SystemdCommandError(
+                    f"{name} de {unit_name} différent de la configuration demandée"
+                )
         try:
             return parse_unit_properties(
                 "\n".join(f"{name}={value}" for name, value in output.items())
@@ -455,7 +476,11 @@ class SystemdWorkerController:
         try:
             deadline = self._monotonic() + self.startup_timeout
             while True:
-                properties = self._worker_properties(unit_name)
+                properties = self._worker_properties(
+                    unit_name,
+                    working_directory=working_directory,
+                    log_path=log_path,
+                )
                 if properties.control_group:
                     observed_control_group = properties.control_group
                 if properties.active_state == "active" and properties.sub_state in {

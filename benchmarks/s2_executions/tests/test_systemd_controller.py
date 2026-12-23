@@ -74,13 +74,23 @@ def worker_properties(
     result: str = "success",
     exit_status: int = 0,
     exec_code: int = 0,
+    service_type: str = "exec",
+    working_directory: Path = TEST_WORKING_DIRECTORY,
+    standard_output: str | None = None,
+    standard_error: str | None = None,
 ) -> str:
+    output_path = TEST_LOG_PATH if standard_output is None else standard_output
+    error_path = TEST_LOG_PATH if standard_error is None else standard_error
     return "\n".join(
         (
             f"MainPID={main_pid}",
             f"ActiveState={active_state}",
             f"SubState={sub_state}",
             f"ControlGroup={control_group}",
+            f"Type={service_type}",
+            f"WorkingDirectory={working_directory}",
+            f"StandardOutput=append:{output_path}",
+            f"StandardError=append:{error_path}",
             f"KillMode={kill_mode}",
             f"MemoryMax={memory_max}",
             f"MemorySwapMax={memory_swap_max}",
@@ -385,3 +395,34 @@ def test_controller_rejects_inactive_supervisor_before_starting_worker(
         )
 
     assert not any(call[0] == "systemd-run" for call in runner.calls)
+
+
+@pytest.mark.parametrize(
+    ("properties", "message"),
+    [
+        (worker_properties(service_type="simple"), "Type"),
+        (worker_properties(working_directory=Path.cwd().resolve().parent), "WorkingDirectory"),
+        (worker_properties(standard_output="inherit"), "StandardOutput"),
+        (worker_properties(standard_error="inherit"), "StandardError"),
+    ],
+)
+def test_controller_rejects_worker_service_io_properties_that_do_not_match_request(
+    tmp_path: Path,
+    properties: str,
+    message: str,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(worker_outputs=[properties])
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match=message):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "benchmarks.s2_executions.worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            **readiness_kwargs(),
+        )
+
+    assert any(call[0] == "systemctl" and "--user" in call for call in runner.calls)
+    assert any(call[0] == "systemctl" and call[2] == "stop" for call in runner.calls)
