@@ -144,7 +144,15 @@ def main() -> int:
     supervisor_unit = supervisor_unit_name(generation_id)
     worker_unit = worker_unit_name(generation_id, worker_uuid)
     suffix = generation_id[:10]
-    root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-memory-probe-"))
+    diagnostic_parent = pathlib.Path.home() / ".cache" / "sensoriq" / "diagnostics"
+    diagnostic_parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "posix":
+        diagnostic_parent.chmod(0o700)
+    root = pathlib.Path(
+        tempfile.mkdtemp(prefix="sensoriq-memory-probe-", dir=diagnostic_parent)
+    )
+    if os.name == "posix":
+        root.chmod(0o700)
     supervisor_script = root / "supervisor.py"
     supervisor_marker = root / "supervisor.pid"
     worker_script = root / "worker.py"
@@ -261,6 +269,14 @@ def main() -> int:
                 ),
                 encoding="utf-8",
             )
+            log_path = root / "worker.log"
+            log_fd = os.open(log_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                if os.name == "posix":
+                    os.fchmod(log_fd, 0o600)
+            finally:
+                os.close(log_fd)
+
             worker = controller.start_worker(
                 unit_name=worker_unit,
                 supervisor_unit=supervisor_unit,
@@ -272,7 +288,7 @@ def main() -> int:
                     str(root / "allocation.trigger"),
                 ),
                 working_directory=pathlib.Path.cwd(),
-                log_path=root / "worker.log",
+                log_path=log_path,
                 memory_max_bytes=MEMORY_LIMIT_BYTES,
                 readiness_server=readiness_server,
                 generation_id=generation_id,
