@@ -21,15 +21,15 @@ python -c "import secrets; print(secrets.token_hex(32))"
 Remplacer la valeur de POSTGRES_PASSWORD dans `deploy/.env` par le secret généré.
 Ne jamais committer `deploy/.env`, ni partager son contenu.
 
-Sous Linux/macOS (depuis la racine du dépôt) :
+Sous Linux/macOS/WSL (depuis la racine du dépôt) :
 
 ```bash
 cp deploy/.env.example deploy/.env
 python -c 'import secrets; print(secrets.token_hex(32))'
 ```
 
-Copier le secret généré dans `deploy/.env`, puis utiliser les mêmes commandes Docker Compose
-ci-dessous. Ne jamais committer `deploy/.env`, ni partager son contenu.
+Copier le secret généré dans `deploy/.env`. Ne jamais committer `deploy/.env`, ni partager
+son contenu.
 
 ## Démarrer et vérifier
 
@@ -40,10 +40,19 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml up -d --wait
 docker compose --env-file deploy/.env -f deploy/compose.yaml ps
 ```
 
-Configurer ensuite l'URL réservée à la base locale de test dans la session PowerShell :
+Configurer ensuite l'URL réservée à la base locale de test.
+
+PowerShell :
 
 ```powershell
-$env:SENSORIQ_TEST_POSTGRES_URL = "postgresql+pg8000://sensoriq_test_user:<MOT_DE_PASSE>@localhost:5432/sensoriq_test"
+$env:SENSORIQ_TEST_POSTGRES_URL = "postgresql+pg8000://sensoriq_test_user:<MOT_DE_PASSE>@127.0.0.1:5432/sensoriq_test"
+uv run pytest tests/integration -m integration
+```
+
+Linux/macOS/WSL (Bash) :
+
+```bash
+export SENSORIQ_TEST_POSTGRES_URL="postgresql+pg8000://sensoriq_test_user:<MOT_DE_PASSE>@127.0.0.1:5432/sensoriq_test"
 uv run pytest tests/integration -m integration
 ```
 

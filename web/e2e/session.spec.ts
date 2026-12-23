@@ -88,16 +88,24 @@ test("revoking a local session clears protected data in every tab", async ({ con
   const delayedNavigation = thirdPage.goto("/");
   await delayedResponseCaptured;
 
-  await page.getByRole("button", { name: "Déconnexion" }).click();
-  await expect(page.getByText("La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.")).toBeVisible();
-  await expect(secondPage.getByText("La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.")).toBeVisible();
+  // L'onglet initiateur n'a pas encore reçu les en-têtes de sa requête protégée :
+  // son identifiant de session est donc inconnu au moment du logout.
+  await expect(thirdPage.getByRole("button", { name: "Déconnexion" })).toBeVisible();
+  await thirdPage.getByRole("button", { name: "Déconnexion" }).click();
+
+  const closedNotice =
+    "La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.";
+  await expect(page.getByText(closedNotice)).toBeVisible();
+  await expect(secondPage.getByText(closedNotice)).toBeVisible();
+  await expect(thirdPage.getByText(closedNotice)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "SEC-01-playwright-session" })).toHaveCount(0);
   await expect(
     secondPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
   ).toHaveCount(0);
 
   releaseDelayedResponse();
   await delayedNavigation;
-  await expect(thirdPage.getByText("La session locale est terminée. Fermez puis relancez SensorIQ pour en ouvrir une nouvelle. Aucune reconnexion automatique ne sera tentée.")).toBeVisible();
+  await expect(thirdPage.getByText(closedNotice)).toBeVisible();
   await expect(
     thirdPage.getByRole("heading", { name: "SEC-01-playwright-session" }),
   ).toHaveCount(0);

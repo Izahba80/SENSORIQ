@@ -154,11 +154,23 @@ test("cross-tab invalidation closes a tab before its first authenticated respons
   assert.equal(harness.messages.length, 0);
 });
 
-test("does not broadcast an invalidation before a session identity is known", () => {
+test("broadcasts a global invalidation before the session identity is known", () => {
   const harness = createHarness();
   harness.coordinator.invalidate();
 
   assert.equal(harness.invalidations, 1);
+  assert.deepEqual(harness.messages, [{ type: "session-invalidated-all" }]);
+});
+
+test("global cross-tab invalidation closes a tab before its first authenticated response", () => {
+  const harness = createHarness();
+
+  harness.channel.deliver({ type: "session-invalidated-all" });
+  harness.coordinator.observeResponse(response("session-a"));
+
+  assert.equal(harness.coordinator.getSessionId(), undefined);
+  assert.equal(harness.invalidations, 1);
+  assert.equal(harness.timers.size, 0);
   assert.equal(harness.messages.length, 0);
 });
 
@@ -214,6 +226,37 @@ test("native BroadcastChannel propagates invalidation between coordinators", asy
 
   try {
     first.observeResponse(response("shared-session"));
+    second.observeResponse(response("shared-session"));
+    first.invalidate();
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(secondInvalidations, 1);
+    assert.equal(second.getSessionId(), undefined);
+  } finally {
+    first.dispose();
+    second.dispose();
+    firstChannel.close();
+    secondChannel.close();
+  }
+});
+
+test("native BroadcastChannel propagates logout when the initiating tab has no session identity", async () => {
+  const channelName = `sensoriq-session-global-test-${crypto.randomUUID()}`;
+  const firstChannel = new BroadcastChannel(channelName);
+  const secondChannel = new BroadcastChannel(channelName);
+  let secondInvalidations = 0;
+  const first = createSessionCoordinator({
+    channel: firstChannel,
+    onInvalidate: () => undefined,
+  });
+  const second = createSessionCoordinator({
+    channel: secondChannel,
+    onInvalidate: () => {
+      secondInvalidations += 1;
+    },
+  });
+
+  try {
     second.observeResponse(response("shared-session"));
     first.invalidate();
 

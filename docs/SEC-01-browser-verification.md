@@ -7,8 +7,8 @@
 
 La branche d'intégration déclare Playwright dans `web/package.json`, verrouille la dépendance dans `web/package-lock.json` et exécute Chromium dans le job `Browser E2E (Chromium)` de `.github/workflows/ci.yml`. Les scénarios automatisés sont répartis dans :
 
-- `web/e2e/session.spec.ts` : parcours de session, déconnexion et coordination entre onglets ;
-- `web/e2e/session-expiry.spec.ts` : expiration idle/absolue et réponses tardives ;
+- `web/e2e/session.spec.ts` : déconnexion multi-onglets, invalidation avec réponse protégée retardée et erreurs de session ;
+- `web/e2e/session-expiry.spec.ts` : expiration par inactivité, expiration absolue et retour au premier plan simulé ;
 - `web/e2e/accessibility.spec.ts` : contrôles d'accessibilité du parcours navigateur.
 
 La CI de la branche d'intégration a confirmé ces tests sur le SHA `692ce38326772c6f39bc0f4e39f71fdc73f2f12c` (run `51150953380`, quatre jobs réussis). Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels, mais ne doit plus être présenté comme l'unique couverture. Cette validation automatisée ne clôt pas à elle seule SEC-01 : la vérification manuelle multi-navigateurs reste à consigner.
@@ -76,4 +76,4 @@ Pour chaque scénario, noter le navigateur et sa version, le système, le résul
 
 Arrêter le serveur avec `Ctrl+C`. Le répertoire `.sensoriq-sec01-browser-test` contient uniquement la base temporaire de ce protocole ; ne le supprimer qu'après avoir vérifié son chemin exact et confirmé qu'il ne contient aucune donnée utile.
 
-**Limites :** ce protocole couvre le parcours réel de déconnexion entre deux onglets et le refus serveur après révocation. Il ne remplace pas encore les tests automatisés de l'expiration idle/absolue, du retour au premier plan et des courses de réponses réseau tardives.
+**Limites :** les tests automatisés Chromium couvrent désormais les expirations idle/absolue, le retour au premier plan simulé et une réponse protégée retardée pendant la révocation. La vérification manuelle multi-navigateurs (notamment Firefox) reste à consigner avant la clôture complète de SEC-01.

@@ -163,3 +163,14 @@ Le lot est réalisé sur la branche distincte `fix/t008-adr007-controlled-integr
 - PR #12 reste brouillon/non fusionnée. PR #14 reste brouillon/non fusionnée. `main` inchangée.
 - **Gates T-008 restantes :** C1-C (pas de raccordement au vrai `Supervisor.spawn()`/identité durable et propriété de l'unité) et C9/C10 (preuve runtime de suppression de l'unité et des descendants à la mort du superviseur). La CI verte ne vaut pas acceptation production.
 - CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51176665829.
+
+
+## PR #14 — corrections A3-133 / A3-134 (23 décembre 2026)
+
+- Branche de correction : `integration/pr2-pr3-stabilization`, baseline auditée `2592fbf6d492a3f113838df09cad456574b5550b`, PR #14 vers `main`.
+- A3-133 : un logout émis avant la première réponse authentifiée diffuse désormais une invalidation globale BroadcastChannel ; les autres onglets ferment leur état et une réponse tardive ne peut pas le rétablir.
+- Tests : tests unitaires du coordinateur, BroadcastChannel natif et E2E depuis l'onglet initiateur à réponse retardée.
+- A3-134 : le job d'intégration PostgreSQL CI démarre le même `deploy/compose.yaml` que l'installation locale, vérifie son healthcheck, exécute les tests et migrations, puis nettoie le volume CI.
+- Documentation : ajout de commandes Bash/WSL PostgreSQL et correction du descriptif SEC-01.
+- **Statut CI :** en attente sur le nouveau HEAD ; ajouter les identifiants de run et résultats ici après exécution.
+- Aucun merge vers `main`. Ne pas modifier la branche T-008 PR #12.

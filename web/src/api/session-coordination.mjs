@@ -28,11 +28,17 @@ export function createSessionCoordinator({
     if (invalidated) return;
     const previousSessionId = sessionId;
     if (previousSessionId !== undefined) retiredSessionIds.add(previousSessionId);
-    if (broadcast && previousSessionId !== undefined) {
-      channel?.postMessage({
-        type: "session-invalidated",
-        sessionId: previousSessionId,
-      });
+    if (broadcast) {
+      if (previousSessionId === undefined) {
+        // Le cookie de session est partagé : un logout réussi ferme tous les onglets,
+        // même si cet onglet n'a pas encore reçu sa première réponse authentifiée.
+        channel?.postMessage({ type: "session-invalidated-all" });
+      } else {
+        channel?.postMessage({
+          type: "session-invalidated",
+          sessionId: previousSessionId,
+        });
+      }
     }
     sessionId = undefined;
     idleExpiresAt = undefined;
@@ -54,6 +60,11 @@ export function createSessionCoordinator({
 
   const receiveMessage = (event) => {
     const message = event.data;
+    if (message?.type === "session-invalidated-all") {
+      invalidate({ broadcast: false });
+      return;
+    }
+
     if (message?.type === "session-invalidated" && typeof message.sessionId === "string") {
       if (sessionId === undefined) {
         // L'onglet peut encore attendre sa première réponse authentifiée.

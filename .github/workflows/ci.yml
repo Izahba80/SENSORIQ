@@ -75,24 +75,15 @@ jobs:
   postgres-integration:
     name: PostgreSQL integration
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: sensoriq_test
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d sensoriq_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      SENSORIQ_TEST_POSTGRES_URL: postgresql+pg8000://postgres@localhost:5432/sensoriq_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Démarrer PostgreSQL avec la configuration Compose locale
+        shell: bash
+        run: |
+          export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          printf '%s\n' "SENSORIQ_TEST_POSTGRES_URL=postgresql+pg8000://sensoriq_test_user:${POSTGRES_PASSWORD}@127.0.0.1:5432/sensoriq_test" >> "$GITHUB_ENV"
+          docker compose --env-file deploy/.env.example -f deploy/compose.yaml up -d --wait
+          docker compose --env-file deploy/.env.example -f deploy/compose.yaml ps
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
@@ -108,6 +99,9 @@ jobs:
           uv run alembic downgrade base
           uv run alembic upgrade head
           uv run alembic current
+      - name: Arrêter PostgreSQL Compose
+        if: always()
+        run: docker compose --env-file deploy/.env.example -f deploy/compose.yaml down --volumes --remove-orphans
 
   browser-e2e:
     name: Browser E2E (Chromium)
