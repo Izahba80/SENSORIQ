@@ -19,11 +19,12 @@
 - **Stabilisation PR #2 + PR #3** : réconciliation effectuée sur la branche isolée
   `integration/pr2-pr3-stabilization` (PR #14). La configuration Compose de PR #2 et les
   contrôles/tests de PR #3 sont réunis depuis `main`. Les findings A3-112, A3-101, TEST-01,
-  A3-119/120/121/122/125/126/127, A3-83, A3-133 et A3-134 sont corrigés et consignés.
-  HEAD code validé : `203c6374476cb7c57446510b36a0f51aeaab1c16`, CI run `51250183150`,
-  succès **4/4** ; Python 119 pass / 4 skip, couverture 97,99 %, E2E Chromium 13 pass,
-  PostgreSQL Compose 37 pass / 1 skip / 3 deselected. PR #14 reste en brouillon/non fusionnée ;
-  seule la vérification manuelle multi-navigateurs SEC-01 reste à consigner.
+  A3-119/120/121/122/125/126/127, A3-83, A3-133, A3-134 et A3-135 sont corrigés et consignés.
+  HEAD code validé : `15e5e899d3978780d98c3572313c6ea9d56fcac1`, CI run `51254329258`,
+  succès **4/4** ; Python 120 pass / 4 skip sur Windows et Ubuntu, couverture 97,91 %,
+  E2E Chromium 14 pass, PostgreSQL Compose 38 pass / 1 skip / 3 deselected.
+  PR #14 reste en brouillon/non fusionnée ; la vérification manuelle multi-navigateurs SEC-01
+  (notamment Firefox) reste à consigner.
 - **T-008** : audit transversal terminé en lecture seule ; corrections à engager par lots contrôlés
   après la réconciliation PR #2/#3. PR #12 reste un spike d'architecture non accepté pour la
   production. Les limites d'intégration systemd dans `Supervisor.spawn()`, l'identité durable du
@@ -179,3 +180,13 @@ Le lot est réalisé sur la branche distincte `fix/t008-adr007-controlled-integr
 - **CI run `51250183150` :** succès **4/4** (Windows, Ubuntu, E2E Chromium, PostgreSQL Compose). Python 119 pass / 4 skip, couverture 97,99 %, E2E 13 pass ; job PostgreSQL Compose 37 pass / 1 skip / 3 deselected, migrations réussies.
 - A3-133 et A3-134 sont corrigés et validés. SEC-01 conserve une vérification manuelle multi-navigateurs à effectuer.
 - PR #14 reste ouverte, en brouillon et non fusionnée ; aucune fusion vers `main`. La branche T-008 PR #12 n'a pas été modifiée.
+
+
+## Correction A3-135 — échéances absolues de session
+
+- **Baseline avant correction :** `db0598305ed307823bf9917459e13dd5b6ad35b9`.
+- **SHA code post-correction validé :** `15e5e899d3978780d98c3572313c6ea9d56fcac1`.
+- Le serveur recalcule le statut de session après le traitement de la route et transmet des timestamps absolus en millisecondes Unix. Le coordinateur frontend garde la meilleure échéance idle connue, sans repousser une date avec une réponse reçue dans le désordre ; une première réponse arrivée après expiration ferme immédiatement la session locale.
+- Tests : réponse tardive/out-of-order au niveau unitaire, horloge avancée pendant la route au niveau API, réponse bloquée neuf secondes contre huit secondes d'inactivité au niveau E2E.
+- **CI run `51254329258` : succès 4/4**. Windows/Ubuntu : 120 tests pass / 4 skip et 97,91 % de couverture ; PostgreSQL : 38 pass / 1 skip / 3 deselected ; Chromium : 14 E2E pass.
+- PR #14 reste ouverte en brouillon, sans fusion. `main` et PR #12/T-008 restent inchangées. SEC-01 conserve la vérification manuelle Firefox/multi-navigateurs à effectuer.
