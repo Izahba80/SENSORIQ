@@ -419,3 +419,9 @@ def test_systemd_lifecycle_rejects_unusable_termination_metadata(
 
     with pytest.raises(SystemdCommandError, match=expected_message):
         _ = lifecycle.returncode
+
+
+def test_systemd_lifecycle_identifies_cgroup_memory_source(tmp_path: Path) -> None:
+    lifecycle = make_lifecycle(tmp_path, FakeRunner())
+
+    assert lifecycle.memory_usage_source == "cgroup_memory_current"

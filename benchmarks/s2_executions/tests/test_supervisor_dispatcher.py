@@ -180,6 +180,8 @@ def test_spawn_worker_maps_allowlisted_arguments_and_returns_worker_dto() -> Non
         "alive": True,
         "spawned_at": 123.5,
         "peak_rss_mb": 0.0,
+        "peak_memory_mb": 0.0,
+        "memory_source": "process_tree_rss",
         "killed": False,
         "pool_slot": None,
     }

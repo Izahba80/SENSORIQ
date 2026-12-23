@@ -83,8 +83,10 @@ class Supervisor:
         memory_max_heavy: int = 2,
         worker_backend: WorkerBackend | None = None,
     ) -> None:
-        self.db = db
-        self.workdir = workdir
+        # Worker processes run with REPO_ROOT as cwd, so all queue/work paths
+        # must be absolute and independent of the caller's working directory.
+        self.db = Path(db).expanduser().absolute()
+        self.workdir = Path(workdir).expanduser().absolute()
         self.objects_dir = workdir / "objects"
         self.scratch_dir = workdir / "scratch"
         for directory in (workdir, self.objects_dir, self.scratch_dir):

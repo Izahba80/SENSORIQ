@@ -353,3 +353,14 @@ def test_pool_stops_after_repeated_worker_startup_failures_without_claiming_work
             assert row["claim_count"] == 0
     finally:
         supervisor.close()
+
+
+def test_supervisor_resolves_db_and_workdir_before_worker_launch(tmp_path: Path) -> None:
+    relative_db = tmp_path / "queue.sqlite"
+    relative_workdir = tmp_path / "work"
+    supervisor = Supervisor(relative_db, relative_workdir)
+
+    assert supervisor.db.is_absolute()
+    assert supervisor.workdir.is_absolute()
+    assert supervisor.objects_dir.is_absolute()
+    assert supervisor.scratch_dir.is_absolute()

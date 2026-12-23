@@ -279,6 +279,11 @@ def test_systemd_backend_is_opt_in_and_receives_owner_identity(
     monkeypatch.setattr(supervisor_daemon, "Supervisor", cast(Any, FakeSupervisor))
     monkeypatch.setattr(
         supervisor_daemon,
+        "UnixSupervisorRpcServer",
+        cast(Any, FakeRpcServer),
+    )
+    monkeypatch.setattr(
+        supervisor_daemon,
         "SystemdWorkerBackend",
         cast(Any, FakeSystemdWorkerBackend),
     )
