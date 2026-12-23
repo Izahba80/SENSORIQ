@@ -1618,3 +1618,32 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - `benchmarks/s2_executions/tests/test_supervisor_dispatcher.py` : le test d'échec vérifie que le détail interne apparaît dans les logs, reste absent de l'erreur RPC, et qu'une répétition idempotente ne relance pas le spawn.
 - La cause racine reste **à confirmer**. La prochaine exécution WSL2 doit lire le journal de l'unité daemon immédiatement après l'échec afin d'identifier l'exception d'origine.
 - C1-C-07 reste **ouvert** : aucune preuve de service worker actif, de readiness v3 réelle ou de nettoyage cgroup après échec n'est acquise. Aucun merge ; `main` et PR #14 inchangées ; ADR-007 n'est pas accepté en production.
+
+
+## Correctif runtime WSL2 — argument vide dans la commande worker systemd (23 décembre 2026)
+
+### Baseline et reproduction
+
+- Branche PR : `fix/t008-adr007-controlled-integration`, SHA reproduit `6b229a60e29f71b8e529ad5c237f8ebcadbb624c`.
+- Run CI `51368425586` sur cette baseline : succès 4/4 (diagnostic Linux, PostgreSQL, Ubuntu, Windows). Cette CI ne lance pas la sonde runtime worker systemd.
+- Sonde WSL2 : le daemon systemd démarre et les RPC ping/status répondent ; le premier `spawn_worker` échoue avec `worker.spawn_failed`.
+- Traceback journalisé après ajout de l'observabilité : `systemd_controller.py:432`, `ValueError: command doit contenir des arguments non vides et sans NUL`.
+
+### Cause racine confirmée
+
+- `Supervisor.spawn()` définit `preimport: str = ""`, mais ajoutait systématiquement `"--preimport", preimport` à argv.
+- Sans préimport demandé, cela transmettait un argument vide au backend systemd.
+- Le contrôleur rejetait correctement cette argv avant tout appel effectif à `systemd-run`. Le worker n'a donc pas été créé ; l'absence de journal worker et d'unité worker est cohérente avec cet échec précoce.
+- La délégation mémoire cgroup n'est pas la cause de cet échec. Le contrôleur doit conserver le rejet strict des arguments vides et des NUL.
+
+### Correction implémentée
+
+- `benchmarks/s2_executions/supervisor.py` : l'option `--preimport` est maintenant ajoutée uniquement si `preimport` est non vide. Le parseur worker conserve son défaut `""`, donc le comportement sans préimports reste inchangé.
+- `benchmarks/s2_executions/tests/test_supervisor.py` : le test du backend injecté vérifie l'absence de `--preimport` et de tout argument vide/NUL par défaut ; un test dédié vérifie que les préimports configurés sont toujours transmis.
+- Commits source/tests actuellement poussés : `14a1578d3614327864e81605593d9072a5dcb6cc`, `23a76558e390cceb8df182c34d32c4c70ad760f7`, puis `6f64aa825e5ae5fa478f87244c9251b80cc0f2ec` pour rendre explicite le contrôle du caractère NUL dans les assertions.
+
+### Statut et prochaine preuve
+
+- Le correctif est poussé sur la branche de PR, mais ses tests locaux et sa CI doivent encore être exécutés sur le nouveau HEAD.
+- Relancer ensuite la sonde WSL2. Le succès doit établir le démarrage du vrai service worker, la readiness v3 authentifiée, les propriétés systemd/MemoryMax, le cgroup distinct, puis l'arrêt normal et le SIGKILL du superviseur avec processus absent et cgroup vide.
+- C1-C-07 reste **ouvert** jusqu'à obtention de ces preuves. Le run CI vert sur la baseline `6b229a6` ne valide pas les nouveaux commits. Aucun merge ; `main` et PR #14 restent inchangées ; ADR-007 n'est pas accepté en production.
