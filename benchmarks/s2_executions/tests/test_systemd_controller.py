@@ -304,6 +304,11 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert "--property=Type=exec" in start_call
     assert "--property=Restart=no" in start_call
     assert "--property=KillMode=control-group" in start_call
+    # systemd 255.4 rejects JobTimeoutSec for transient units; controller
+    # cleanup is bounded internally while both startup timeouts remain set.
+    assert not any(arg.startswith("--property=JobTimeoutSec=") for arg in start_call)
+    assert any(arg.startswith("--property=JobRunningTimeoutSec=") for arg in start_call)
+    assert any(arg.startswith("--property=TimeoutStartSec=") for arg in start_call)
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
     assert "--property=MemorySwapMax=0" in start_call
     assert f"--property=WorkingDirectory={TEST_WORKING_DIRECTORY}" in start_call
