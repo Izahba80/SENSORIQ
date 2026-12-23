@@ -43,6 +43,37 @@ class WorkerHandle:
     pool_slot: int | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     memory_usage_source: str = "process_tree_rss"
+    generation_id: str | None = None
+    supervisor_unit_name: str | None = None
+    unit_name: str | None = None
+    control_group: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.generation_id is None) != (self.supervisor_unit_name is None):
+            raise ValueError("generation_id et supervisor_unit_name doivent être fournis ensemble")
+        if self.generation_id is not None:
+            if len(self.generation_id) != 32 or any(
+                character not in "0123456789abcdef" for character in self.generation_id
+            ):
+                raise ValueError("generation_id doit être un UUID hexadécimal de 32 caractères")
+            expected_owner = f"sensoriq-supervisor-{self.generation_id}.service"
+            if self.supervisor_unit_name != expected_owner:
+                raise ValueError("supervisor_unit_name ne correspond pas à generation_id")
+        if (self.unit_name is None) != (self.control_group is None):
+            raise ValueError("unit_name et control_group doivent être fournis ensemble")
+        if self.unit_name is not None:
+            if self.generation_id is None:
+                raise ValueError("une unité worker exige une identité de génération")
+            expected_worker = f"sensoriq-worker-{self.generation_id}-{self.worker_id}.service"
+            if self.unit_name != expected_worker:
+                raise ValueError("unit_name worker incohérent avec generation_id et worker_uuid")
+            if not isinstance(self.control_group, str) or not self.control_group.startswith("/"):
+                raise ValueError("ControlGroup worker invalide")
+
+    @property
+    def main_pid(self) -> int:
+        """PID réel du worker ; sous systemd, il s'agit du MainPID de son unité."""
+        return self.lifecycle.pid
 
     @property
     def peak_memory_mb(self) -> float:
@@ -83,7 +114,20 @@ class Supervisor:
         memory_budget_bytes: int | None = None,
         memory_max_heavy: int = 2,
         worker_backend: WorkerBackend | None = None,
+        generation_id: str | None = None,
+        supervisor_unit_name: str | None = None,
     ) -> None:
+        if (generation_id is None) != (supervisor_unit_name is None):
+            raise ValueError("generation_id et supervisor_unit_name doivent être fournis ensemble")
+        if generation_id is not None:
+            if not isinstance(generation_id, str) or len(generation_id) != 32 or any(
+                character not in "0123456789abcdef" for character in generation_id
+            ):
+                raise ValueError("generation_id doit être un UUID hexadécimal de 32 caractères")
+            if supervisor_unit_name != f"sensoriq-supervisor-{generation_id}.service":
+                raise ValueError("supervisor_unit_name ne correspond pas à generation_id")
+        self.generation_id = generation_id
+        self.supervisor_unit_name = supervisor_unit_name
         # Worker processes run with REPO_ROOT as cwd, so all queue/work paths
         # must be absolute and independent of the caller's working directory.
         self.db = Path(db).expanduser().absolute()
@@ -234,6 +278,31 @@ class Supervisor:
         )
         spawned_at = time.time()
         worker_lifecycle = self.worker_backend.launch(launch_spec)
+        unit_name = getattr(worker_lifecycle, "unit_name", None)
+        control_group = getattr(worker_lifecycle, "control_group", None)
+        expected_supervisor = getattr(worker_lifecycle, "expected_supervisor_unit", None)
+        metadata_error: str | None = None
+        if (unit_name is None) != (control_group is None):
+            metadata_error = "le backend worker a fourni une identité systemd incomplète"
+        elif unit_name is not None:
+            expected_unit = f"sensoriq-worker-{self.generation_id}-{worker_instance_id}.service"
+            if self.generation_id is None or self.supervisor_unit_name is None:
+                metadata_error = "un worker systemd exige l'identité de son superviseur"
+            elif unit_name != expected_unit:
+                metadata_error = "unit_name worker incohérent avec generation_id et worker_uuid"
+            elif expected_supervisor != self.supervisor_unit_name:
+                metadata_error = "unité propriétaire worker différente du superviseur attendu"
+        if metadata_error is not None:
+            try:
+                worker_lifecycle.terminate()
+                if not worker_lifecycle.wait_for_empty(timeout=5):
+                    raise TimeoutError("cgroup worker non vidé après rejet de son identité")
+                worker_lifecycle.close()
+            except Exception as cleanup_error:
+                raise RuntimeError(
+                    f"{metadata_error}; nettoyage du worker démarré non confirmé"
+                ) from cleanup_error
+            raise RuntimeError(metadata_error)
         handle = WorkerHandle(
             worker_instance_id,
             worker_label,
@@ -246,6 +315,10 @@ class Supervisor:
                 "memory_usage_source",
                 "process_tree_rss",
             ),
+            generation_id=self.generation_id,
+            supervisor_unit_name=self.supervisor_unit_name,
+            unit_name=unit_name,
+            control_group=control_group,
         )
         self.handles.append(handle)
         return handle

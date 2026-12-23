@@ -198,12 +198,22 @@ class SupervisorRpcDispatcher:
         )
         return result
 
-    @staticmethod
-    def _worker_snapshot(handle: WorkerHandle) -> dict[str, JsonValue]:
+    def _worker_snapshot(self, handle: WorkerHandle) -> dict[str, JsonValue]:
         lifecycle = handle.lifecycle
+        if handle.generation_id not in {None, self._generation_id}:
+            raise SupervisorRpcCommandError(
+                "worker.generation_mismatch",
+                "Le worker appartient à une autre génération",
+                retryable=False,
+            )
         return {
+            "generation_id": self._generation_id,
+            "supervisor_unit_name": handle.supervisor_unit_name,
             "worker_uuid": handle.worker_id,
             "worker_label": handle.worker_label,
+            "unit_name": handle.unit_name,
+            "main_pid": handle.main_pid,
+            "control_group": handle.control_group,
             "pid": lifecycle.pid,
             "returncode": lifecycle.returncode,
             "alive": handle.alive(),

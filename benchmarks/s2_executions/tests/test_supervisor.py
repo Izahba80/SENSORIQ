@@ -118,10 +118,14 @@ class CapturingWorkerBackend:
 def test_supervisor_spawn_uses_injected_worker_backend(tmp_path: Path) -> None:
     worker_lifecycle = FakeLifecycle(running=True, active=1)
     backend = CapturingWorkerBackend(worker_lifecycle)
+    generation_id = "a" * 32
+    owner_unit = f"sensoriq-supervisor-{generation_id}.service"
     supervisor = Supervisor(
         tmp_path / "queue.db",
         tmp_path / "work",
         worker_backend=backend,
+        generation_id=generation_id,
+        supervisor_unit_name=owner_unit,
     )
 
     handle = supervisor.spawn(
@@ -143,7 +147,55 @@ def test_supervisor_spawn_uses_injected_worker_backend(tmp_path: Path) -> None:
     assert all(backend.spec.command)
     assert not any("\x00" in argument for argument in backend.spec.command)
     assert handle.lifecycle is worker_lifecycle
+    assert handle.generation_id == generation_id
+    assert handle.supervisor_unit_name == owner_unit
+    assert handle.unit_name is None
+    assert handle.control_group is None
+    assert handle.main_pid == worker_lifecycle.pid
     assert supervisor.handles == [handle]
+
+
+def test_supervisor_spawn_binds_systemd_worker_identity_to_handle(tmp_path: Path) -> None:
+    generation_id = "a" * 32
+    owner_unit = f"sensoriq-supervisor-{generation_id}.service"
+    worker_lifecycle = FakeLifecycle(running=True, active=1)
+
+    class SystemdMetadataBackend(CapturingWorkerBackend):
+        def launch(self, spec: WorkerLaunchSpec) -> FakeLifecycle:
+            setattr(
+                self.lifecycle,
+                "unit_name",
+                f"sensoriq-worker-{generation_id}-{spec.worker_id}.service",
+            )
+            setattr(self.lifecycle, "control_group", f"/user.slice/sensoriq-worker-{generation_id}-{spec.worker_id}.service")
+            setattr(self.lifecycle, "expected_supervisor_unit", owner_unit)
+            return super().launch(spec)
+
+    backend = SystemdMetadataBackend(worker_lifecycle)
+    supervisor = Supervisor(
+        tmp_path / "queue.db",
+        tmp_path / "work",
+        worker_backend=backend,
+        generation_id=generation_id,
+        supervisor_unit_name=owner_unit,
+    )
+
+    handle = supervisor.spawn("systemd-worker", die_with_parent=False)
+
+    assert handle.generation_id == generation_id
+    assert handle.supervisor_unit_name == owner_unit
+    assert handle.unit_name == f"sensoriq-worker-{generation_id}-{handle.worker_id}.service"
+    assert handle.control_group == f"/user.slice/{handle.unit_name}"
+    assert handle.main_pid == worker_lifecycle.pid
+
+
+def test_supervisor_spawn_rejects_partial_generation_owner_identity(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="fournis ensemble"):
+        Supervisor(
+            tmp_path / "queue.db",
+            tmp_path / "work",
+            generation_id="a" * 32,
+        )
 
 
 def test_supervisor_spawn_passes_configured_preimport(tmp_path: Path) -> None:

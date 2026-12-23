@@ -119,6 +119,8 @@ class SupervisorDaemon:
             memory_budget_bytes=memory_budget_bytes,
             memory_max_heavy=memory_max_heavy,
             worker_backend=worker_backend,
+            generation_id=identity.generation_id,
+            supervisor_unit_name=identity.unit_name,
         )
         server: UnixSupervisorRpcServer | None = None
         try:

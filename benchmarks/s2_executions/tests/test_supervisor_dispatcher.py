@@ -88,6 +88,10 @@ class FakeSupervisor:
             spawned_at=123.5,
             stats_path=Path("worker.stats.json"),
             log_path=Path("worker.log"),
+            generation_id=GENERATION_ID,
+            supervisor_unit_name=f"sensoriq-supervisor-{GENERATION_ID}.service",
+            unit_name=f"sensoriq-worker-{GENERATION_ID}-{WORKER_UUID}.service",
+            control_group=f"/user.slice/sensoriq-worker-{GENERATION_ID}-{WORKER_UUID}.service",
         )
         self.handles.append(handle)
         return handle
@@ -174,8 +178,13 @@ def test_spawn_worker_maps_allowlisted_arguments_and_returns_worker_dto() -> Non
         },
     )
     assert result == {
+        "generation_id": GENERATION_ID,
+        "supervisor_unit_name": f"sensoriq-supervisor-{GENERATION_ID}.service",
         "worker_uuid": WORKER_UUID,
         "worker_label": "pool-0",
+        "unit_name": f"sensoriq-worker-{GENERATION_ID}-{WORKER_UUID}.service",
+        "main_pid": 4321,
+        "control_group": f"/user.slice/sensoriq-worker-{GENERATION_ID}-{WORKER_UUID}.service",
         "pid": 4321,
         "returncode": None,
         "alive": True,
