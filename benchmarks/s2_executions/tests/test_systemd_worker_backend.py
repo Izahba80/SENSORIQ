@@ -95,6 +95,7 @@ def _spec(tmp_path: Path, *, os_mechanism: str = "none", os_limit_mb: int = 0) -
             "benchmarks.s2_executions.worker",
             "--worker-id",
             "b" * 32,
+            "--die-with-parent",
         ),
         cwd=Path("/workspace/SENSORIQ"),
         stats_path=workdir / "worker.stats.json",
@@ -142,6 +143,7 @@ def test_systemd_backend_passes_v3_handshake_and_owner_identity(
     assert "--readiness-worker-unit" in command
     assert "--readiness-socket" in command
     assert "--readiness-token-file" in command
+    assert "--die-with-parent" not in command
     assert all("one-shot-readiness-token" not in part for part in command)
     token_arg = command[command.index("--readiness-token-file") + 1]
     token_file = Path(token_arg)

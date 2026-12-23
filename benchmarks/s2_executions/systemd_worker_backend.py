@@ -8,7 +8,6 @@ import stat
 import sys
 import uuid
 from pathlib import Path
-from typing import Any
 
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.supervisor_identity import (
@@ -16,6 +15,7 @@ from benchmarks.s2_executions.supervisor_identity import (
     verify_supervisor_process_identity,
 )
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.systemd_lifecycle import SystemdServiceWorkerLifecycle
 from benchmarks.s2_executions.worker_backend import WorkerLaunchSpec
 
 
@@ -101,7 +101,7 @@ class SystemdWorkerBackend:
         finally:
             os.close(descriptor)
 
-    def launch(self, spec: WorkerLaunchSpec):
+    def launch(self, spec: WorkerLaunchSpec) -> SystemdServiceWorkerLifecycle:
         """Start one worker unit, wait for v3 readiness and return the systemd lifecycle."""
         identity = self.supervisor_identity
         if spec.worker_id != spec.worker_id.lower() or len(spec.worker_id) != 32:
@@ -129,8 +129,10 @@ class SystemdWorkerBackend:
         with UnixReadinessServer(timeout=self.controller.startup_timeout) as readiness:
             try:
                 token_path = self._write_token_file(readiness.socket_path.parent, token)
+                # systemd unit dependency and KillMode own parent-death cleanup.
+                # Do not combine the systemd backend with the legacy PDEATHSIG flag.
                 command = [
-                    *spec.command,
+                    *(argument for argument in spec.command if argument != "--die-with-parent"),
                     "--readiness-generation-id",
                     identity.generation_id,
                     "--readiness-worker-uuid",
