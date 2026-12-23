@@ -1743,3 +1743,41 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - Prochaine étape : synchroniser WSL2 sur le HEAD courant de PR #12, refaire `uv run ruff format --check`, `uv run ruff check`, les tests ciblés du contrôleur/backend/superviseur et `test_systemd_supervisor_runtime_probe.py`, puis relancer la sonde runtime.
 - C1-C-07 reste **ouvert** jusqu'au JSON `result=success`, `cleanup_errors=[]`, et vérification détaillée de `normal_shutdown` et `supervisor_sigkill` (unité worker terminale, MainPID nul, PID absent, cgroup vide).
 - PR #12 reste ouverte/en brouillon/non fusionnée ; aucun merge ; `main` et PR #14 restent inchangées ; ADR-007 n'est pas accepté en production.
+
+
+## C1-C-07 — correction de la course de déchargement de l'unité worker (23 décembre 2026)
+
+### Baseline et anomalie confirmée
+
+- Branche : `fix/t008-adr007-controlled-integration`, PR #12, base `spike/t-008-s2-v2-review`.
+- Baseline auditée : SHA `84c145ea46c4299d99b7044672745458af0b0c99`.
+- La sonde WSL2 sur cette baseline retournait `result=success` et `cleanup_errors=[]`, mais l'unité du superviseur en arrêt normal terminait avec `Result=exit-code`, `ExecMainCode=1`, `ExecMainStatus=1`.
+- Le journal montrait `Supervisor.close()` → `Supervisor.kill()` → `handle.alive()` → lecture `systemctl show` en échec, puis une exception de fermeture. Le worker, lui, avait été correctement arrêté : unité `LoadState=not-found`, `Result=success`, `ActiveState=inactive`, cgroup absent et PID absent.
+- Gravité retenue : P2. L'anomalie concernait l'observation d'une unité transitoire déjà déchargée, pas un worker encore vivant.
+
+### Cause racine
+
+Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la dernière lecture de ses propriétés. L'adaptateur interprétait alors le code de retour non nul de `systemctl show` comme une erreur irrécupérable, sans distinguer le cas démontré d'une unité déchargée et d'un cgroup disparu. Le résultat était un arrêt logique du superviseur en échec malgré l'absence effective du worker.
+
+### Correction implémentée sur PR #12
+
+- `benchmarks/s2_executions/systemd_lifecycle.py` : distinction entre erreur d'invocation systemd (`SystemdInvocationError`) et propriétés mal formées/incohérentes.
+- Avant d'accepter la disparition, l'adaptateur exige simultanément `LoadState=not-found` et l'absence du cgroup ; il contrôle de nouveau l'absence du cgroup après la requête systemd.
+- Cette preuve est appliquée à `alive()`, `active_processes()`, `wait_for_empty()` et `close()`, ainsi qu'au chemin de repli de `terminate()`.
+- Si le gestionnaire ne confirme pas `not-found`, si la requête de confirmation échoue ou si le cgroup existe encore (même vide), l'erreur initiale est conservée : aucun état inconnu n'est converti en arrêt réussi.
+- `benchmarks/s2_executions/tests/test_systemd_lifecycle.py` : tests ajoutés pour les quatre opérations, la répétition de `close()`, la présence persistante du cgroup et un `LoadState` autre que `not-found`.
+
+### Commits, tests et CI
+
+- Commit de correction code/tests : `4be885106d55a7f9a83c9b27436076bfdf8d5434`.
+- Commit de correction du fixture LoadState et HEAD code/tests validé : `9415f8fbdeefe68e818fb8f82ed20dbcdc8d0de6`.
+- Fichiers code/tests modifiés : `benchmarks/s2_executions/systemd_lifecycle.py`, `benchmarks/s2_executions/tests/test_systemd_lifecycle.py`.
+- GitHub Actions run `51382409261`, HEAD `9415f8fbdeefe68e818fb8f82ed20dbcdc8d0de6` : **succès 4/4** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Format, Ruff/analyse statique, types, contrats d'architecture, tests généraux et tests T-008 S2 ont réussi sur Ubuntu et Windows.
+- Le run intermédiaire `51382294931` sur `4be8851` a été annulé lors de la correction du fixture ; il ne constitue pas une validation.
+
+### Statut et preuve encore exigée
+
+- Correction code/tests validée par CI ; validation runtime WSL2 après correction encore en attente.
+- C1-C-07 reste **ouvert** jusqu'à une nouvelle sonde WSL2 confirmant, pour l'arrêt normal, une sortie propre du superviseur (`ExecMainCode=1`, `ExecMainStatus=0`, `Result=success`), et, pour SIGKILL, la terminaison attendue par signal. Dans les deux cas : worker absent, unité/cgroup nettoyés et `cleanup_errors=[]`.
+- La CI 4/4 ne remplace pas cette preuve runtime systemd utilisateur.
+- PR #12 reste ouverte/en brouillon/non fusionnée ; aucun merge vers `main`. ADR-007 n'est pas accepté en production.

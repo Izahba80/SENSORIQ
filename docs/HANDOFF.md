@@ -1375,3 +1375,17 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - CI finale sur HEAD `bde13af3b1cf193d33d350c2bcc2ea4e07be48b0`, run `51377663394` : **4/4 succès**. Ubuntu 503 passed / 4 skipped ; Windows 425 passed / 82 skipped ; PostgreSQL integration et Linux parent-death diagnostic : success.
 - À faire maintenant dans WSL2 : synchroniser depuis `refs/pull/12/head` vers le SHA distant vérifié ; exécuter Ruff format/check, les tests ciblés (contrôleur, backend, superviseur, sonde runtime) ; relancer `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
 - Ne fermer C1-C-07 qu'après `result=success`, `cleanup_errors=[]`, et inspection de tous les champs des deux scénarios `normal_shutdown` et `supervisor_sigkill`. Ne pas assimiler la CI 4/4 à une preuve de runtime WSL2. PR #12 demeure ouverte/en brouillon/non fusionnée ; aucun merge ; `main` et PR #14 inchangées ; ADR-007 non accepté en production.
+
+
+## Passation — correction du nettoyage normal systemd C1-C-07 (23 décembre 2026)
+
+- Baseline WSL2 : SHA `84c145ea46c4299d99b7044672745458af0b0c99`. La sonde annonçait `result=success` et `cleanup_errors=[]`, mais l'unité du superviseur échouait en arrêt normal avec `ExecMainCode=1`, `ExecMainStatus=1`.
+- Cause confirmée : le worker était déjà correctement arrêté et déchargé (`LoadState=not-found`, `Result=success`, cgroup absent, PID absent), puis le dernier `systemctl show` de `SystemdServiceWorkerLifecycle.alive()` échouait parce que l'unité transitoire avait disparu. L'erreur remontait par `Supervisor.kill()` et faisait échouer `Supervisor.close()`.
+- Correction code/tests sur PR #12 : `SystemdInvocationError` distingue un échec de commande d'une propriété invalide ; le fallback ne valide la disparition que si `LoadState=not-found` est confirmé et si le cgroup est absent avant et après cette requête. Si le cgroup existe ou si la confirmation est impossible, l'erreur est conservée.
+- Méthodes concernées : `alive()`, `active_processes()`, `wait_for_empty()`, `close()` et fallback de `terminate()`.
+- Tests ajoutés dans `benchmarks/s2_executions/tests/test_systemd_lifecycle.py` : disparition confirmée, close idempotent, cgroup encore présent et état de chargement non confirmé.
+- Commits : code/tests `4be885106d55a7f9a83c9b27436076bfdf8d5434`; correction du fixture et HEAD validé `9415f8fbdeefe68e818fb8f82ed20dbcdc8d0de6`.
+- CI sur HEAD `9415f8fbdeefe68e818fb8f82ed20dbcdc8d0de6`, run `51382409261` : **succès 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic). Tests T-008 S2 réussis sur Ubuntu et Windows.
+- Synchroniser maintenant WSL2 sur le SHA `9415f8fbdeefe68e818fb8f82ed20dbcdc8d0de6`, exécuter Ruff et les tests ciblés, puis relancer une fois `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
+- Ne pas fermer C1-C-07 avant inspection du JSON runtime : arrêt normal du superviseur avec `ExecMainStatus=0`, SIGKILL attendu par signal, worker et cgroup absents, `cleanup_errors=[]`. La CI 4/4 ne constitue pas la preuve WSL2.
+- PR #12 demeure draft, ouverte et non fusionnée ; aucun merge vers `main` ; ADR-007 non accepté en production.
