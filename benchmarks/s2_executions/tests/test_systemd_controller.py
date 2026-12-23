@@ -37,6 +37,8 @@ SUPERVISOR_IDENTITY = SupervisorIdentity(
 WORKER_CGROUP = f"/user.slice/{WORKER}"
 MAIN_PID = 4321
 MEMORY_LIMIT = 64 * 1024 * 1024
+TEST_WORKING_DIRECTORY = Path.cwd().resolve()
+TEST_LOG_PATH = TEST_WORKING_DIRECTORY / ".worker.log"
 READINESS_INSTANCE = "attempt-controller-1"
 READINESS_TOKEN = "controller-readiness-test-secret"  # noqa: S105
 
@@ -148,8 +150,8 @@ def readiness_kwargs(
         "expected_instance_id": READINESS_INSTANCE,
         "expected_token": READINESS_TOKEN,
         "supervisor_identity": SUPERVISOR_IDENTITY,
-        "working_directory": Path("/workspace/SENSORIQ"),
-        "log_path": Path("/workspace/SENSORIQ/.worker.log"),
+        "working_directory": TEST_WORKING_DIRECTORY,
+        "log_path": TEST_LOG_PATH,
     }
 
 
@@ -294,9 +296,9 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert "--property=KillMode=control-group" in start_call
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
     assert "--property=MemorySwapMax=0" in start_call
-    assert "--property=WorkingDirectory=/workspace/SENSORIQ" in start_call
-    assert "--property=StandardOutput=append:/workspace/SENSORIQ/.worker.log" in start_call
-    assert "--property=StandardError=append:/workspace/SENSORIQ/.worker.log" in start_call
+    assert f"--property=WorkingDirectory={TEST_WORKING_DIRECTORY}" in start_call
+    assert f"--property=StandardOutput=append:{TEST_LOG_PATH}" in start_call
+    assert f"--property=StandardError=append:{TEST_LOG_PATH}" in start_call
     assert f"--property=BindsTo={SUPERVISOR}" in start_call
     assert f"--property=After={SUPERVISOR}" in start_call
     assert start_call[-4:] == [
