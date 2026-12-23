@@ -17,6 +17,7 @@
 | AUD-05 | P1 | Propriété du scope à la mort superviseur/launcher non démontrée. | Gates C9/C10. | Ouvert |
 | AUD-06 | P1 | confine.launch_confined() valide popen.pid. | Contrôleur dédié. | Ouvert |
 | AUD-07 | P1 | Le délai de polling IPC (0,5 s) borne aussi l'exécution du handler et l'envoi de réponse; un démarrage worker peut réussir sans que le client reçoive son DTO. | Séparer délai accept/poll et délai transaction RPC; aligner budget client/serveur sur startup/cleanup; tests handler lent et clients concurrents. | Ouvert |
+| AUD-08 | P2 | Les probes runtime multi-worker/readiness/controller appellent encore l'ancienne signature `start_worker()` et ne transmettent pas l'identité owner, le workdir et le log requis. | Actualiser les probes et ajouter un garde-fou de contrat; revalider WSL2 sur le contrôleur actuel. | Ouvert |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
@@ -2181,4 +2182,75 @@ Le délai utilisé pour sonder l'arrivée d'un client est aussi appliqué à tou
 - Dépendances : contrat IPC `serve_once`, boucle `SupervisorDaemon.serve_forever`, client `UnixSupervisorRpcClient`, `SupervisorRpcDispatcher`, timeouts du `SystemdWorkerController`.
 - Interaction avec C9/C10 : les créations simultanées et les workers multiples ne peuvent être réputés validés avant correction du budget RPC et tests via le vrai chemin daemon/RPC/`Supervisor.spawn()`.
 - Aucun changement de `main`, du backend Popen ou du chemin Windows Job Object. ADR-007/T-008 reste non accepté globalement en production.
+
+
+
+## AUD-08 — probes runtime systemd obsolètes par rapport au contrat controller (23 décembre 2026)
+
+### Baseline / périmètre
+
+- Dépôt : `Izahba80/SENSORIQ`; branche `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte/en brouillon/non fusionnée.
+- HEAD audité : `81af7cd3073b9db2d295806852d6531f01c47ae3`; CI run `51412291408`, **success 4/4**.
+- Revue statique read-only; aucun code runtime modifié dans cette tranche.
+
+### Incompatibilité de signature confirmée
+
+La signature actuelle de `SystemdWorkerController.start_worker()` dans `benchmarks/s2_executions/systemd_controller.py:445-460` exige les arguments obligatoires suivants : `supervisor_identity`, `working_directory` et `log_path`, en plus de l'unité worker/superviseur, de la commande, de MemoryMax et du handshake readiness.
+
+Trois probes livrent encore l'ancienne forme d'appel et omettent ces trois arguments :
+
+- `benchmarks/s2_executions/systemd_controller_runtime_probe.py:280-290`;
+- `benchmarks/s2_executions/systemd_readiness_runtime_probe.py:244-254`;
+- `benchmarks/s2_executions/systemd_worker_sigkill_runtime_probe.py:261-271`.
+
+L'appel provoquera un `TypeError` avant le démarrage de l'unité worker. Pour le probe SIGKILL, le `finally` tente ensuite d'arrêter l'unité superviseur synthétique, mais le TypeError n'appartient pas à son tuple d'exceptions gérées et peut remonter sans rapport JSON normalisé.
+
+### Portée des anciens résultats
+
+- Le registre historique rapporte `systemd_worker_sigkill_runtime_probe.py` en `status=AVAILABLE` sous WSL2 sur le commit court `2be0cfd` (section « Résultat runtime — isolation SIGKILL et arrêt superviseur », 15 décembre 2026). Cette preuve est valide pour la version exécutée à cette époque, pas pour la source actuelle qui a depuis évolué.
+- Les anciens résultats `status=AVAILABLE` de `systemd_controller_runtime_probe.py` et `systemd_readiness_runtime_probe.py` restent également des preuves historiques du code de leurs commits d'exécution; ils ne démontrent pas l'exécutabilité des probes au HEAD actuel.
+- À titre de comparaison, `systemd_memory_max_runtime_probe.py` a été adapté : son appel (`systemd_memory_max_runtime_probe.py:279-296`) passe `supervisor_identity`, `working_directory` et `log_path`. Un test AST dédié dans `tests/test_systemd_memory_max_runtime_probe.py` vérifie son contrat d'appel. Les trois probes ci-dessus n'ont pas de garde-fou équivalent.
+- `tests/test_systemd_controller.py` utilise des runners simulés pour contrôler le contrôleur; cela ne valide pas que les scripts runtime lui fournissent encore la signature obligatoire.
+
+**Conclusion : AUD-08 ouvert.** Les anciennes preuves runtime ne doivent pas être présentées comme reproductibles sur le HEAD actuel avant actualisation des probes.
+
+### CI et tests manquants
+
+- Le workflow `.github/workflows/ci.yml:96-139` exécute le diagnostic Linux parent-death avec `systemd_cgroup_probe.py` et le scénario `parent_death`; il ne lance pas ces trois runtime probes.
+- Les tests du contrôleur sont simulés et ne valident pas les appels directs des scripts runtime.
+- Ajouter des tests AST de contrat pour chaque probe appelant `start_worker()`, ou un helper commun construit à partir de la signature publique; les tests doivent échouer si un argument obligatoire est omis.
+- Après correction, exécuter chaque probe WSL2 pertinente sur un SHA exact; enregistrer le JSON et la sortie de chaque scénario, pas seulement le statut AVAILABLE.
+
+### Statut / dépendances
+
+- **AUD-08 : ouvert, P2** (fiabilité des artefacts de preuve; pas un défaut produit du backend lui-même).
+- Dépendances : `SystemdWorkerController.start_worker()`, identité propriétaire `SupervisorIdentity`, logs privés, working directory, readiness v3, probes directes du contrôleur.
+- Aucun changement du backend Popen, du chemin Windows Job Object ou de `main`. ADR-007/T-008 reste non accepté globalement en production.
+
+
+
+## C9/C10 — matrice de couverture runtime actualisée (23 décembre 2026)
+
+| Scénario attendu par ADR-0010 / contrat | Preuve relevée | Portée réelle / état |
+|---|---|---|
+| Arrêt normal du daemon réel et nettoyage d'un worker systemd | Sonde WSL2 `systemd_supervisor_runtime_probe` sur le code `7d94a71`, result=success, cgroup worker vide. | **Démontré** pour un worker par génération. |
+| SIGKILL du MainPID daemon réel et nettoyage de son worker | Même sonde WSL2 `7d94a71`, Result=signal / ExecMainStatus=9, worker absent, cgroup vide. | **Démontré** pour un worker par génération. |
+| SIGKILL d'un worker A, son enfant détaché disparaît, worker B survit | Probe synthétique `systemd_worker_sigkill_runtime_probe`, résultat WSL2 historique `status=AVAILABLE` sur `2be0cfd`. | **Historique contrôleur seulement**; le probe direct est obsolète sur le HEAD actuel (AUD-08). |
+| Arrêt d'un seul worker sans affecter les autres via le vrai daemon/RPC | Aucune sonde runtime actuelle ne lance deux workers par RPC dans la même génération. | **Non démontré end-to-end.** |
+| Créations RPC simultanées/concurrentes | `UnixSupervisorRpcServer` accepte puis traite une requête à la fois; `SupervisorRpcDispatcher` sérialise aussi par `RLock`. Aucun test de plusieurs clients concurrents ou de délai de file. | **Non démontré**; AUD-07 rend le scénario actuellement vulnérable aux expirations et aux réponses perdues. |
+| Descendant créé par le vrai `worker.py` nettoyé via l'unité worker réelle | Le hook `--spawn-child-first` existe dans `worker.py:177-181,281-286,450-456` et `Supervisor.spawn()` accepte `spawn_child_first` (`supervisor.py:178-193,268-269`), mais le schéma RPC (`supervisor_rpc.py:143-158`) ne l'autorise pas et le dispatcher (`supervisor_dispatcher.py:149-164`) ne le transmet pas. | **Non démontré dans le vrai chemin daemon/RPC.** Le probe synthétique actuel emploie son propre script worker/child et ne passe pas par `worker.py`. |
+| Générations successives | La sonde réelle démarre puis arrête une génération normale, puis démarre une seconde génération pour SIGKILL. | **Démontré séquentiellement**; pas de générations simultanées ni de redémarrage/récupération avec état résiduel. |
+| Arrêt du gestionnaire systemd utilisateur / session | Aucun scénario WSL2 actuel trouvé dans les probes ou dans le workflow CI. | **Non démontré.** |
+| Disparition brutale du client launcher et récupération du daemon persistant | Pas de lien de durée de vie client observé; `handle.stop()` est explicite. Aucune stratégie/sonde de découverte-récupération d'une génération abandonnée. | **Non démontré**, finding résiduel AUD-05. |
+| Nettoyage après démarrage worker partiel/échec readiness sur vrai systemd | Chemins de nettoyage couverts par tests simulés et branches de code; pas de preuve runtime exhaustive au travers du daemon/RPC pour tous les points de panne. | **Partiel**; ajouter des fautes injectées après création d'unité et vérifier unités/cgroups orphelins. |
+
+### Conséquence de séquencement
+
+1. Corriger AUD-07 (budgets RPC) avant de mener les essais multi-clients/concurrence.
+2. Corriger AUD-08 : mettre à jour les trois probes directes du controller à sa signature actuelle et ajouter des garde-fous de contrat.
+3. Créer une probe intégrée au vrai daemon/RPC qui lance au moins deux vrais workers par génération; permettre un descendant de test issu du vrai `worker.py` sans exposer une option dangereuse en production.
+4. Tester l'arrêt individuel A/B, la mort du daemon avec plusieurs workers, deux générations simultanées, puis l'arrêt contrôlé du gestionnaire user/session.
+5. Définir la politique explicite de perte du client launcher et de récupération d'une génération persistante avant de clôturer AUD-05/C9/C10.
+
+La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes ne sont pas exécutées par le workflow standard. Aucun changement de code ni aucune nouvelle exécution WSL2 ne sont revendiqués par cette revue.
 

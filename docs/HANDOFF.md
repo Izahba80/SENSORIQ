@@ -8,6 +8,7 @@
 - **CI documentaire précédent :** run `51411234278`, success 4/4 sur `7cc58d8`.
 - **Preuves avec portée limitée :** AUD-01/C1-C-01, AUD-03 MemoryMax/OOM et watchdog logiciel cgroup/RSS ont leurs preuves respectives consignées. La preuve runtime C1-C-07 sur `abdc69a` est historique et précède des modifications fonctionnelles d'identité/DTO; la sonde complète doit être rejouée sur le code `37db693` avant de considérer AUD-04/AUD-05 runtime actuels validés.
 - **AUD-02 : ouvert.** La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions`.
+- **AUD-07 : ouvert (P1).** Le délai RPC de 0,5 s borne actuellement handler et réponse; corriger avant les tests de concurrence. **AUD-08 : ouvert (P2).** Trois anciennes probes directes du controller omettent les paramètres obligatoires de sa signature actuelle.
 - **AUD-04 : clôturé avec portée limitée** (sonde WSL2 sur le code identité renforcée 7d94a71; le chemin de lancement worker est inchangé jusqu'à 37db693). **AUD-05 : partiel/ouvert** (perte du client launcher et récupération d'une génération abandonnée non testées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
 - **C9/C10 : partiellement démontrés, non clôturés.** Reste : multi-workers/concurrence/enfants détachés sur le vrai chemin RPC, arrêt du gestionnaire/session et comportement en cas de disparition du client launcher. L'audit a aussi confirmé AUD-07 : le délai IPC de 0,5 s borne aujourd'hui l'exécution/réponse du handler; ne pas lancer les tests de concurrence comme preuve de clôture avant correction de ce contrat.
 - Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
@@ -1629,4 +1630,15 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - **AUD-07 P1 ouvert.** Corriger séparément le timeout d'accept/poll et le budget de transaction RPC; aligner client/serveur avec startup/cleanup; préserver le request_id sur retry; tester le chemin réel et le non-doublonnage.
 - Les tests multi-workers/concurrence C9/C10 restent à faire après correction du contrat RPC. Ne pas changer le code pendant la tranche d'audit read-only.
 - PR #12 draft/open/unmerged; `main` inchangée; Windows Job Object préservé; aucune acceptation production ADR-007/T-008.
+
+
+
+## Passation — AUD-08 et couverture C9/C10 (23 décembre 2026)
+
+- Baseline auditée : `81af7cd3073b9db2d295806852d6531f01c47ae3`; CI `51412291408`, success 4/4.
+- **AUD-08 P2 ouvert :** `systemd_controller_runtime_probe.py:280-290`, `systemd_readiness_runtime_probe.py:244-254` et `systemd_worker_sigkill_runtime_probe.py:261-271` appellent `SystemdWorkerController.start_worker()` sans `supervisor_identity`, `working_directory` ni `log_path`, obligatoires depuis l'API actuelle (`systemd_controller.py:445-460`). Les statuts WSL2 AVAILABLE documentés concernent des versions historiques (dont `2be0cfd`); ces probes ne sont pas exécutées par la CI standard.
+- **Descendant du vrai worker :** `worker.py` conserve un hook de test `--spawn-child-first`, mais l'option n'est pas présente dans le schéma RPC et le dispatcher ne la transmet pas. La probe détachée synthétique n'exerce donc pas ce chemin.
+- **C9/C10 :** un worker par génération est prouvé via le vrai daemon/RPC sur `7d94a71`; multi-workers/enfants détachés ont une ancienne preuve synthétique au niveau contrôleur, qui doit être actualisée. Pas de preuve end-to-end multi-workers/concurrence, de deux générations simultanées, d'arrêt du gestionnaire user/session ou de perte/récupération du client launcher.
+- Séquencement : corriger AUD-07 avant concurrence; actualiser AUD-08 et ajouter des garde-fous AST; construire une probe intégrée multi-workers sur le vrai daemon/RPC et un mécanisme contrôlé pour le descendant réel; tester session/manager et récupération; seulement ensuite reconsidérer C9/C10/AUD-05.
+- Aucun code changé; PR #12 draft/open/unmerged; main inchangée; aucune acceptation production ADR-007/T-008.
 
