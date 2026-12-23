@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import psutil
-from benchmarks.s2_executions import confine, lifecycle, platform_ops, store
+from benchmarks.s2_executions import lifecycle, store
+from benchmarks.s2_executions.popen_worker_backend import PopenWorkerBackend
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
+from benchmarks.s2_executions.worker_backend import WorkerBackend, WorkerLaunchSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,6 +71,7 @@ class Supervisor:
         synchronous: str = "NORMAL",
         memory_budget_bytes: int | None = None,
         memory_max_heavy: int = 2,
+        worker_backend: WorkerBackend | None = None,
     ) -> None:
         self.db = db
         self.workdir = workdir
@@ -87,6 +90,8 @@ class Supervisor:
             raise ValueError("memory_budget_bytes doit être un entier strictement positif")
         self.memory_budget_bytes = memory_budget_bytes
         self.memory_max_heavy = memory_max_heavy
+        # Popen/containment remains the default on every platform unless a backend is injected.
+        self.worker_backend = worker_backend or PopenWorkerBackend()
         if type(memory_max_heavy) is not int or memory_max_heavy < 0:
             raise ValueError("memory_max_heavy doit être un entier positif ou nul")
         self.resource_governor = (
@@ -202,24 +207,22 @@ class Supervisor:
             cmd.append("--die-with-parent")
         if spawn_child_first is not None:
             cmd += ["--spawn-child-first", str(spawn_child_first)]
-        # Limites posées par le conteneur : distinctes (par processus / agrégée), jamais confondues.
-        containment = platform_ops.Containment(
-            process_memory_limit_mb=os_limit_mb if os_mechanism == "job_process_memory" else None,
-            aggregate_memory_limit_mb=os_limit_mb
-            if os_mechanism == "job_aggregate_memory"
-            else None,
+        launch_spec = WorkerLaunchSpec(
+            worker_id=worker_instance_id,
+            worker_label=worker_label,
+            command=tuple(cmd),
+            cwd=REPO_ROOT,
+            stats_path=stats_path,
+            log_path=log_path,
+            os_limit_mb=os_limit_mb,
+            os_mechanism=os_mechanism,
         )
         spawned_at = time.time()
-        with log_path.open("wb") as log:
-            popen = confine.launch_confined(
-                lambda: platform_ops.spawn(cmd, cwd=REPO_ROOT, stdout=log),
-                containment,
-                platform_ops.resume,
-            )
+        worker_lifecycle = self.worker_backend.launch(launch_spec)
         handle = WorkerHandle(
             worker_instance_id,
             worker_label,
-            lifecycle.PopenWorkerLifecycle(popen, containment),
+            worker_lifecycle,
             spawned_at,
             stats_path,
             log_path,

@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from benchmarks.s2_executions import store
 from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
+from benchmarks.s2_executions.worker_backend import WorkerBackend, WorkerLaunchSpec
 
 
 class FakeLifecycle:
@@ -95,6 +96,44 @@ def _wait_until(predicate: Any, timeout: float = 2.0) -> bool:
             return True
         time.sleep(0.005)
     return bool(predicate())
+
+
+class CapturingWorkerBackend:
+    def __init__(self, lifecycle: FakeLifecycle) -> None:
+        self.lifecycle = lifecycle
+        self.spec: WorkerLaunchSpec | None = None
+
+    def launch(self, spec: WorkerLaunchSpec) -> FakeLifecycle:
+        self.spec = spec
+        return self.lifecycle
+
+
+def test_supervisor_spawn_uses_injected_worker_backend(tmp_path: Path) -> None:
+    worker_lifecycle = FakeLifecycle(running=True, active=1)
+    backend = CapturingWorkerBackend(worker_lifecycle)
+    supervisor = Supervisor(
+        tmp_path / "queue.db",
+        tmp_path / "work",
+        worker_backend=backend,
+    )
+
+    handle = supervisor.spawn(
+        "analysis-worker",
+        max_jobs=3,
+        idle_exit=4.0,
+        os_limit_mb=256,
+        os_mechanism="job_process_memory",
+        die_with_parent=False,
+    )
+
+    assert backend.spec is not None
+    assert backend.spec.worker_id == handle.worker_id
+    assert backend.spec.worker_label == "analysis-worker"
+    assert backend.spec.command[0].endswith("python")
+    assert backend.spec.command[1:3] == ("-m", "benchmarks.s2_executions.worker")
+    assert "--worker-id" in backend.spec.command
+    assert handle.lifecycle is worker_lifecycle
+    assert supervisor.handles == [handle]
 
 
 def test_monitor_startup_connection_failure_is_reported(
