@@ -1854,7 +1854,18 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - Baseline auditée : `c21f518b36929529fcbd120cbb399c4749e4dde9`, branche `fix/t008-adr007-controlled-integration`, PR #12.
 - Constat confirmé : l'authentification du propriétaire et le readiness v3 liaient déjà la génération, l'UUID, le PID et l'unité ; toutefois `WorkerHandle` ne conservait pas explicitement la génération, l'unité worker ni le ControlGroup, et le DTO RPC les omettait. Le défaut était une perte de propagation/observabilité après le lancement, pas une absence globale d'authentification.
 - Correction code : commit `43dbbb64607f1158f4a60f70ade0001a424ec7d9` — `supervisor.py`, `supervisor_daemon.py`, `supervisor_dispatcher.py`, tests `test_supervisor.py` et `test_supervisor_dispatcher.py`.
-- Le daemon transmet l'identité propriétaire à Supervisor. WorkerHandle porte `generation_id`, `supervisor_unit_name`, `unit_name`, `control_group` et une propriété `main_pid`. Supervisor.spawn vérifie la cohérence de l'unité et du propriétaire avant publication; le nettoyage est exigé si l'identité reçue est incohérente. Le DTO RPC expose les mêmes champs et rejette une génération discordante.
+- Le daemon transmet l'identité propriétaire à Supervisor. WorkerHandle porte `generation_id`, `supervisor_unit_name`, `unit_name`, `control_group` et un champ `main_pid` capturé une fois à la création du handle. Supervisor.spawn vérifie la cohérence de l'unité et du propriétaire avant publication; le nettoyage est exigé si l'identité reçue est incohérente. Le DTO RPC expose les mêmes champs et rejette une génération discordante.
 - Popen conserve le PID et le contexte de génération du daemon, sans inventer d'unité/cgroup systemd. Le backend Windows Job Object n'est pas remplacé.
 - CI run `51397830679` a révélé deux fichiers non formatés par Ruff (dans `supervisor.py` et `test_supervisor.py)); la normalisation est effectuée dans le commit qui suit. Le diagnostic Linux parent-death du run est vert ; les autres jobs étaient encore en cours au relevé.
 - Statut : **implémenté, validation CI complète en attente** sur le HEAD après normalisation, puis contrôles ciblés WSL2. Ne pas fermer AUD-01/C1-C-01 avant ces preuves. Aucun merge; `main` inchangée.
+
+ 
+## AUD-01 / C1-C-01 — validation CI finale de la propagation d'identité (23 décembre 2026)
+
+- Baseline : `c21f518b36929529fcbd120cbb399c4749e4dde9`.
+- Commits du lot : `43dbbb64607f1158f4a60f70ade0001a424ec7d9` (propagation handle/DTO), `883ec68acdae4d810b839706f0618e7275c548dc` (normalisation Ruff, docstrings et mise à jour des registres), `62f21d8165b76a93659653750b66bfd373d0bc59` (fixtures typées, suppression de B010), `ad530d4c1f30f6c97ce54289d001e528dc35b65a` (formatage Ruff final du test), `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354` (MainPID capturé et assertion runtime DTO/systemd).
+- HEAD code final : `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`.
+- CI run `51398677521` : **completed / success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic. Ubuntu : **523 passed / 4 skipped** pour T-008 S2 ; Windows : **444 passed / 83 skipped** ; suite générale : Ubuntu **54 passed / 2 skipped** et Windows contrôles équivalents réussis. Ruff format : 173 fichiers ; Ruff check, types et contrats d'architecture réussis.
+- `WorkerHandle.main_pid` est capturé à la construction et reste stable si le lifecycle systemd cesse de pouvoir interroger l'unité. Le probe runtime compare maintenant generation_id, supervisor_unit_name, unit_name, main_pid et control_group du DTO RPC aux valeurs systemd réelles.
+- **Statut : AUD-01/C1-C-01 implémenté et CI validée.** La preuve runtime WSL2 sur le HEAD final `7d94a71` reste à exécuter par l'utilisateur ; la clôture définitive attend la concordance effective DTO/systemd. C1-C-07 reste clos sur son propre périmètre et son SHA de preuve antérieur.
+- Aucun merge vers `main`; PR #12 reste en brouillon.

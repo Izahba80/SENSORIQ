@@ -1483,3 +1483,14 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - CI run `51397830679` : Ubuntu a échoué au seul contrôle observé, Ruff format, sur deux fichiers. Correction Ruff et actualisation documentaire effectuées dans le commit suivant. Linux parent-death est vert; Windows et PostgreSQL étaient encore en cours au relevé.
 - Prochaine validation : CI complète sur le nouveau HEAD, puis WSL2 synchronisé exactement sur ce SHA et tests ciblés supervisor/dispatcher/systemd. AUD-01/C1-C-01 reste ouvert jusque-là.
 - Aucun merge; PR #12 reste en brouillon; `main` inchangée. C1-C-07 reste clos pour sa preuve runtime WSL2.
+
+ 
+## Passation finale — AUD-01 / C1-C-01, CI verte (23 décembre 2026)
+
+- HEAD code : `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`.
+- Commits du lot : `43dbbb6` (handle/DTO), `883ec68` (normalisation et registres), `62f21d8` (fixtures B010), `ad530d4` (format Ruff), `7d94a71` (MainPID capturé et assertion runtime DTO/systemd).
+- CI run `51398677521` : **4/4 succès** — Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic. Ubuntu T-008 S2 : 523 pass / 4 skip ; Windows : 444 pass / 83 skip. Suite générale Ubuntu : 54 pass / 2 skip. Ruff format 173 fichiers, Ruff check, types et contrats d'architecture réussis.
+- Le champ `main_pid` du handle est maintenant un snapshot stable. La sonde WSL2 compare le DTO RPC à l'unité systemd réelle pour la génération, l'unité propriétaire, l'unité worker, le MainPID et le ControlGroup.
+- **À faire avant clôture AUD-01/C1-C-01 :** synchroniser WSL2 sur le SHA exact `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, lancer Ruff format/check, les tests ciblés supervisor/dispatcher/systemd/runtime probe, puis exécuter `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`. La sonde doit retourner `result=success`, `cleanup_errors=[]` et confirmer les métadonnées DTO/systemd dans les deux scénarios.
+- C1-C-07 reste clos pour sa preuve antérieure sur `abdc69a`; ne pas confondre les deux SHA. AUD-01 n'est pas encore clos tant que le probe WSL2 du nouveau HEAD n'est pas exécuté.
+- PR #12 reste ouverte, en brouillon et non fusionnée. `main` inchangée.

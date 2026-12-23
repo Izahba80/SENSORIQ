@@ -153,3 +153,12 @@ La présente section actualise les états historiques C1-C/E ci-dessus, qui déc
 - Tests de régression ajoutés dans `tests/test_supervisor.py` et `tests/test_supervisor_dispatcher.py`.
 
 Le commit `43dbbb6` a déclenché le run CI `51397830679`; Ubuntu a d'abord arrêté le pipeline au contrôle Ruff format (deux fichiers). Le formatage est corrigé dans le commit documentaire/de normalisation qui suit. La validation de C1-C-01 reste conditionnée au run CI complet du HEAD corrigé et à la synchronisation/aux tests locaux WSL2. Cette correction ferme la lacune de propagation du handle/DTO, pas l'acceptation production d'ADR-007 ni les gates AUD-02/AUD-03/AUD-05/C9/C10.
+
+ 
+## Actualisation C1-C-01 — identité du handle, DTO RPC et CI (23 décembre 2026)
+
+- HEAD code validé : `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`.
+- Le champ `WorkerHandle.main_pid` est capturé une seule fois à la création du handle. Il ne dépend donc plus d'une interrogation ultérieure d'une unité systemd arrêtée ou déchargée.
+- La sonde `systemd_supervisor_runtime_probe.py` compare le DTO RPC à systemd : `generation_id`, unité propriétaire, unité worker, MainPID et ControlGroup. Un écart fait échouer la sonde.
+- CI run `51398677521`, sur ce SHA : **success 4/4**. Ubuntu : 523 tests passés / 4 ignorés dans la suite S2 ; Windows : 444 passés / 83 ignorés ; tests généraux : 54 passés / 2 ignorés ; PostgreSQL integration et Linux parent-death diagnostic réussis. Ruff format (173 fichiers), Ruff check, types et contrats d'architecture réussis.
+- **Statut C1-C-01 : implémentation et CI validées ; preuve runtime WSL2 de la nouvelle comparaison DTO/systemd encore requise.** La validation WSL2 antérieure de C1-C-07 sur SHA `abdc69a` ne doit pas être présentée comme une exécution de la nouvelle sonde sur `7d94a71`.
