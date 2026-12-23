@@ -163,6 +163,7 @@ class SystemdSupervisorLauncher:
         generation_id_factory: Callable[[], str] = new_generation_id,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        retain_exit_metadata: bool = False,
     ) -> None:
         self.command_timeout_s = _positive_timeout(
             command_timeout_s,
@@ -180,6 +181,9 @@ class SystemdSupervisorLauncher:
             poll_interval_s,
             "poll_interval_s",
         )
+        if type(retain_exit_metadata) is not bool:
+            raise ValueError("retain_exit_metadata doit être booléen")
+        self.retain_exit_metadata = retain_exit_metadata
         self.runner = runner or SubprocessSystemdRunner()
         self.systemd_run = systemd_run
         self.systemctl = systemctl
@@ -309,6 +313,8 @@ class SystemdSupervisorLauncher:
             arguments.extend(
                 ("--systemd-worker-memory-max-bytes", str(systemd_worker_memory_max_bytes))
             )
+        if self.retain_exit_metadata:
+            arguments.insert(arguments.index("--"), "--remain-after-exit")
         return arguments
 
     @staticmethod

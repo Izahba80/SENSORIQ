@@ -41,9 +41,9 @@ class UnitState:
     sub_state: str
     main_pid: int
     control_group: str
-    result: str
-    exec_main_code: int
-    exec_main_status: int
+    result: str | None
+    exec_main_code: int | None
+    exec_main_status: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,15 +99,7 @@ def _parse_unit_properties(output: str) -> dict[str, str]:
         if not separator or not name or name in values:
             raise ValueError(f"sortie systemctl invalide à la ligne {line_number}")
         values[name] = value.strip()
-    required = {
-        "ActiveState",
-        "SubState",
-        "MainPID",
-        "ControlGroup",
-        "Result",
-        "ExecMainCode",
-        "ExecMainStatus",
-    }
+    required = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
     missing = sorted(required - values.keys())
     if missing:
         raise ValueError("propriétés systemctl absentes : " + ", ".join(missing))
@@ -123,6 +115,7 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
             "show",
             unit_name,
             "--no-pager",
+            "--all",
             "--property=ActiveState",
             "--property=SubState",
             "--property=MainPID",
@@ -137,20 +130,30 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
     values = _parse_unit_properties(result.stdout)
     try:
         main_pid = int(values["MainPID"], 10)
-        exec_main_code = int(values["ExecMainCode"], 10)
-        exec_main_status = int(values["ExecMainStatus"], 10)
+        exec_main_code = (
+            int(values["ExecMainCode"], 10)
+            if values.get("ExecMainCode")
+            else None
+        )
+        exec_main_status = (
+            int(values["ExecMainStatus"], 10)
+            if values.get("ExecMainStatus")
+            else None
+        )
     except ValueError as error:
         raise ValueError(f"propriété numérique invalide pour {unit_name}") from error
     if main_pid < 0:
         raise ValueError(f"MainPID négatif pour {unit_name}")
-    if exec_main_code < 0 or exec_main_status < 0:
+    if (exec_main_code is not None and exec_main_code < 0) or (
+        exec_main_status is not None and exec_main_status < 0
+    ):
         raise ValueError(f"métadonnée de sortie négative pour {unit_name}")
     return UnitState(
         active_state=values["ActiveState"],
         sub_state=values["SubState"],
         main_pid=main_pid,
         control_group=values["ControlGroup"],
-        result=values["Result"],
+        result=values.get("Result") or None,
         exec_main_code=exec_main_code,
         exec_main_status=exec_main_status,
     )
@@ -167,6 +170,10 @@ def _require_unit_exit_state(
     """Refuse a runtime probe result unless systemd reports the expected exit."""
     observed = (state.result, state.exec_main_code, state.exec_main_status)
     expected = (expected_result, expected_exec_main_code, expected_exec_main_status)
+    if any(value is None for value in observed):
+        raise RuntimeError(
+            f"métadonnées de sortie systemd indisponibles pour {scenario}: {observed!r}"
+        )
     if observed != expected:
         raise RuntimeError(
             f"code de sortie inattendu pour {scenario}: "
@@ -351,6 +358,35 @@ def _wait_unit_terminated(
     detail = asdict(last_state) if last_state is not None else "aucun état systemd lisible"
     raise TimeoutError(
         f"unité {unit_name} non terminée ou cgroup non vide après {timeout:.1f}s: {detail}"
+    )
+
+
+def _wait_unit_exited(
+    *,
+    systemctl: str,
+    unit_name: str,
+    expected_control_group: str,
+    cgroup_root: Path,
+    timeout: float,
+) -> UnitState:
+    """Wait for a retained service whose MainPID exited but unit remains active."""
+    deadline = time.monotonic() + timeout
+    last_state: UnitState | None = None
+    while time.monotonic() < deadline:
+        last_state = _unit_state(systemctl, unit_name)
+        if (
+            last_state.active_state == "active"
+            and last_state.sub_state == "exited"
+            and last_state.main_pid == 0
+        ):
+            control_group = last_state.control_group or expected_control_group
+            directory = _cgroup_directory(cgroup_root, control_group)
+            if _count_cgroup_processes(directory) == 0:
+                return last_state
+        time.sleep(_POLL_INTERVAL_S)
+    detail = asdict(last_state) if last_state is not None else "aucun état systemd lisible"
+    raise TimeoutError(
+        f"unité {unit_name} sans sortie retenue après {timeout:.1f}s: {detail}"
     )
 
 
@@ -613,6 +649,7 @@ def main() -> int:
         startup_timeout_s=25.0,
         shutdown_timeout_s=20.0,
         command_timeout_s=8.0,
+        retain_exit_metadata=True,
     )
     active_units: dict[str, str] = {}
     exit_code = 1
@@ -635,8 +672,13 @@ def main() -> int:
         if not worker_before_stop:
             raise RuntimeError("le worker n'est pas vivant avant l'arrêt gracieux")
 
-        normal_handle.stop()
-        normal_state = _wait_unit_terminated(
+        shutdown_result = _require_result(normal_handle.call("shutdown"), "shutdown")
+        if shutdown_result != {
+            "accepted": True,
+            "generation_id": normal.generation_id,
+        }:
+            raise RuntimeError("réponse shutdown du daemon Supervisor inattendue")
+        normal_exit_state = _wait_unit_exited(
             systemctl=systemctl,
             unit_name=normal_handle.unit_name,
             expected_control_group=normal.control_group,
@@ -644,11 +686,27 @@ def main() -> int:
             timeout=20.0,
         )
         _require_unit_exit_state(
-            normal_state,
+            normal_exit_state,
             scenario="arrêt normal du superviseur",
             expected_result="success",
             expected_exec_main_code=1,
             expected_exec_main_status=0,
+        )
+        normal_stop = _run(
+            [systemctl, "--user", "stop", normal_handle.unit_name],
+            timeout=20.0,
+        )
+        if normal_stop.returncode != 0:
+            raise RuntimeError(
+                f"systemctl stop a échoué pour {normal_handle.unit_name}: "
+                f"{normal_stop.stderr.strip()}"
+            )
+        normal_state = _wait_unit_terminated(
+            systemctl=systemctl,
+            unit_name=normal_handle.unit_name,
+            expected_control_group=normal.control_group,
+            cgroup_root=cgroup_root,
+            timeout=20.0,
         )
         normal_worker_state = _wait_unit_terminated(
             systemctl=systemctl,
@@ -659,6 +717,7 @@ def main() -> int:
         )
         normal_result = asdict(normal)
         normal_result["worker_alive_before_shutdown"] = worker_before_stop
+        normal_result["unit_exit_metadata"] = asdict(normal_exit_state)
         normal_result["unit_after_stop"] = asdict(normal_state)
         normal_result["worker_unit_after_stop"] = asdict(normal_worker_state)
         normal_result["worker_cgroup_processes_after_stop"] = _count_cgroup_processes(
@@ -759,6 +818,15 @@ def main() -> int:
         ):
             raise RuntimeError(
                 "SIGKILL du MainPID n'a pas supprimé le worker de son unité indépendante"
+            )
+        reset_result = _run(
+            [systemctl, "--user", "reset-failed", killed_handle.unit_name],
+            timeout=8.0,
+        )
+        if reset_result.returncode != 0:
+            raise RuntimeError(
+                f"systemctl reset-failed a échoué pour {killed_handle.unit_name}: "
+                f"{reset_result.stderr.strip()}"
             )
         active_units.pop(killed_handle.unit_name, None)
         report["supervisor_sigkill"] = killed_result

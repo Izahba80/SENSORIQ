@@ -1419,3 +1419,12 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - La sonde précédente n'exposait pas les propriétés `Result`, `ExecMainCode), `ExecMainStatus). On ne peut donc pas encore conclure à `ExecMainStatus=0) sur l'arrêt normal à partir du JSON seul.
 - Renforcement demandé dans `systemd_supervisor_runtime_probe.py` : lire ces propriétés sur les deux superviseurs et vérifier normal = `success/1/0), SIGKILL = `signal/2/9). Toute divergence doit faire échouer la sonde avec un diagnostic précis.
 - Après CI, synchroniser WSL2, exécuter les tests, puis relancer une fois la sonde renforcée. Ne clore C1-C-07 qu'après vérification explicite des codes de sortie et de `cleanup_errors=[]).
+
+
+## Mise à jour C1-C-07 — 23 décembre 2026
+
+- Validation WSL2 sur `a1c930e433f6549f51eac405a0e7cd2cbcba4f4b` : Ruff format OK (173 fichiers), Ruff check OK, 84 tests ciblés réussis. La sonde runtime échoue à lire `Result`, `ExecMainCode`, `ExecMainStatus`; ne pas fermer C1-C-07.
+- CI sur ce SHA : run `51385927521`, success 4/4.
+- Cause : le probe appelait `normal_handle.stop()` avant de collecter les métadonnées de sortie. L'unité transient peut être déchargée après son arrêt normal.
+- Correctif : l'option `retain_exit_metadata` active `systemd-run --remain-after-exit` uniquement pour la sonde. Celle-ci lit les codes pendant l'état `active/exited`, puis arrête explicitement le service et vérifie l'absence de processus/cgroup. Les métadonnées restent obligatoires pour la validation du superviseur.
+- Statut : correction soumise à la CI et à une nouvelle exécution WSL2. C1-C-07 demeure ouvert; PR #12 reste non fusionnée et `main` inchangée.

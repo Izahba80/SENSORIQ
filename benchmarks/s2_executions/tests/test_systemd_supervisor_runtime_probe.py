@@ -48,6 +48,19 @@ def test_parse_unit_properties_is_order_independent() -> None:
         "ActiveState=active\nSubState=running\nMainPID\nControlGroup=/x\n",
     ],
 )
+def test_parse_unit_properties_accepts_core_state_without_exit_metadata() -> None:
+    values = _parse_unit_properties(
+        "ActiveState=inactive\\nSubState=dead\\nMainPID=0\\nControlGroup=\\n"
+    )
+
+    assert values == {
+        "ActiveState": "inactive",
+        "SubState": "dead",
+        "MainPID": "0",
+        "ControlGroup": "",
+    }
+
+
 def test_parse_unit_properties_rejects_incomplete_or_ambiguous_output(
     payload: str,
 ) -> None:
@@ -97,6 +110,19 @@ def test_require_unit_exit_state_rejects_unexpected_exit_metadata(
             expected_result=expected_result,
             expected_exec_main_code=expected_code,
             expected_exec_main_status=expected_status,
+        )
+
+
+def test_require_unit_exit_state_rejects_missing_systemd_metadata() -> None:
+    state = UnitState("inactive", "dead", 0, "", None, None, None)
+
+    with pytest.raises(RuntimeError, match="métadonnées de sortie systemd indisponibles"):
+        _require_unit_exit_state(
+            state,
+            scenario="test",
+            expected_result="success",
+            expected_exec_main_code=1,
+            expected_exec_main_status=0,
         )
 
 

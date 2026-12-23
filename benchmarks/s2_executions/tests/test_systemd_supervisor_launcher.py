@@ -138,6 +138,7 @@ def _launcher(
     identity_inspector: Any | None = None,
     startup_timeout_s: float = 0.1,
     python_executable: Path | None = None,
+    retain_exit_metadata: bool = False,
 ) -> systemd_supervisor_launcher.SystemdSupervisorLauncher:
     def inspect(generation_id: str) -> SupervisorIdentity:
         if identity_inspector is not None:
@@ -168,6 +169,7 @@ def _launcher(
         startup_timeout_s=startup_timeout_s,
         shutdown_timeout_s=0.2,
         poll_interval_s=0.01,
+        retain_exit_metadata=retain_exit_metadata,
         identity_inspector=inspect,
         client_factory=make_client,
     )
@@ -243,6 +245,33 @@ def test_start_builds_safe_systemd_run_argv_and_waits_for_authenticated_ping(
     assert client.calls == ["ping", "shutdown"]
     assert runner.commands[1][:3] == ["systemctl", "--user", "stop"]
     assert runner.commands[2][:3] == ["systemctl", "--user", "show"]
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_start_can_retain_exit_metadata_for_runtime_diagnostics(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner()
+    launcher = _launcher(
+        tmp_path,
+        runner,
+        FakeClient(GENERATION_ID),
+        retain_exit_metadata=True,
+    )
+
+    handle = launcher.start(
+        db=tmp_path / "queue.db",
+        workdir=tmp_path / "work",
+        runtime_dir=_runtime_directory(tmp_path),
+    )
+
+    command = runner.commands[0]
+    assert "--remain-after-exit" in command
+    assert command.index("--remain-after-exit") < command.index("--")
+    handle.stop()
 
 
 @pytest.mark.skipif(

@@ -1810,3 +1810,14 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - Nouvelle sonde : `result=success`, `cleanup_errors=[]). Arrêt normal : superviseur `inactive/dead`, `MainPID=0), processus absent ; worker `inactive/dead`, `MainPID=0), processus absent et `worker_cgroup_processes_after_stop=0). SIGKILL : superviseur `failed/failed), processus absent ; worker `inactive/dead), processus absent et cgroup vide.
 - Limite de cette sonde constatée lors de la revue : `UnitState` ne capturait que ActiveState/SubState/MainPID/ControlGroup. Le JSON ne contenait pas `Result`, `ExecMainCode) ni `ExecMainStatus`; il ne permettait donc pas de confirmer le code de sortie normal.
 - Renforcement engagé : la sonde doit maintenant lire et valider explicitement `Result`, `ExecMainCode) et `ExecMainStatus) : arrêt normal = `success / 1 / 0) ; SIGKILL = `signal / 2 / 9). Tests unitaires positifs/négatifs ajoutés. C1-C-07 reste ouvert jusqu'à l'exécution WSL2 de cette sonde renforcée.
+
+
+## C1-C-07 — Conservation des métadonnées de sortie systemd — 23 décembre 2026
+
+- HEAD de départ : `a1c930e433f6549f51eac405a0e7cd2cbcba4f4b`, branche `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`.
+- Validation WSL2 rapportée sur ce HEAD : Ruff format (173 fichiers) et Ruff check réussis; 84 tests ciblés réussis. La sonde runtime échoue avec `propriétés systemctl absentes : ExecMainCode, ExecMainStatus, Result`; C1-C-07 n'est donc pas clôturé.
+- CI du HEAD `a1c930e433f6549f51eac405a0e7cd2cbcba4f4b`, run `51385927521` : **success, 4/4 jobs** (Ubuntu, Windows, PostgreSQL, Linux parent-death).
+- Cause technique : `normal_handle.stop()` demandait l'arrêt systemd avant de lire les propriétés de sortie; une unité transient terminée avec succès peut être déchargée, rendant ces propriétés indisponibles.
+- Correction : option opt-in `retain_exit_metadata` qui ajoute `systemd-run --remain-after-exit`; la sonde vérifie `Result/ExecMainCode/ExecMainStatus` à l'état `active/exited`, puis arrête explicitement l'unité et vérifie séparément le cgroup vide. Les propriétés de sortie restent obligatoires pour le superviseur; elles ne sont facultatives que dans les instantanés génériques d'unités workers.
+- Le comportement par défaut du launcher reste inchangé (`retain_exit_metadata=False`). Aucun changement à `main`, aucun merge de PR #12.
+- Validation encore requise sur le nouveau HEAD : CI complète, puis WSL2 Ruff, tests ciblés étendus et sonde runtime. C1-C-07 reste **ouvert / non accepté en production** jusque-là.
