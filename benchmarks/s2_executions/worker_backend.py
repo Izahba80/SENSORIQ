@@ -1,30 +1,6 @@
-"""Injectable worker launch boundary shared by platform backends."""
+"""Compatibility alias for the packaged SensorIQ execution runtime."""
+from importlib import import_module as _import_module
+import sys as _sys
 
-from __future__ import annotations
-
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Protocol
-
-from benchmarks.s2_executions.lifecycle import WorkerLifecycle
-
-
-@dataclass(frozen=True, slots=True)
-class WorkerLaunchSpec:
-    """Validated Supervisor inputs needed to create one worker process."""
-
-    worker_id: str
-    worker_label: str
-    command: tuple[str, ...]
-    cwd: Path
-    stats_path: Path
-    log_path: Path
-    os_limit_mb: int
-    os_mechanism: str
-
-
-class WorkerBackend(Protocol):
-    """Backend-neutral worker creation interface consumed by Supervisor."""
-
-    def launch(self, spec: WorkerLaunchSpec) -> WorkerLifecycle:
-        """Start one worker and return its verified lifecycle handle."""
+_module = _import_module("sensoriq.execution.worker_backend")
+_sys.modules[__name__] = _module
