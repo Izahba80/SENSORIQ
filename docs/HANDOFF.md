@@ -1671,3 +1671,10 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Les trois échecs partageaient une cause de double : `tests/test_systemd_controller.py::FakeRunner` renvoyait seulement trois propriétés dans une réponse Lifecycle, malgré la demande d'un snapshot complet incluant LoadState.
 - Le double est ajusté pour retourner un instantané complet lors de la requête combinée et une seule propriété lors d'une requête LoadState seule. Le formatage du nouveau test lifecycle est corrigé.
 - Rejouer Ruff et les 2 modules ciblés sur le nouveau SHA avant toute probe runtime; CI en attente.
+
+### Correction Ruff — AUD-08 (23 décembre 2026)
+
+- CI run `51423413818` : Ubuntu et Windows ont échoué à l'étape Format sur la même ligne de `test_systemd_lifecycle.py:282`; PostgreSQL et Linux parent-death ont réussi.
+- Correction limitée : l'appel `pytest.raises(SystemdExitStatusUnavailableError, ...)` est remis sur une seule ligne conformément à la sortie Ruff.
+- Attendre la nouvelle validation locale et la CI complète avant de relancer les probes runtime.
+

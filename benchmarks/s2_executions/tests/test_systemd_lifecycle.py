@@ -279,9 +279,7 @@ def test_systemd_lifecycle_wait_reports_unknown_status_after_confirmed_unload(
 ) -> None:
     lifecycle = make_lifecycle(tmp_path, UnloadedUnitRunner())
 
-    with pytest.raises(
-        SystemdExitStatusUnavailableError, match="code de terminaison indisponible"
-    ):
+    with pytest.raises(SystemdExitStatusUnavailableError, match="code de terminaison indisponible"):
         lifecycle.wait(timeout=1)
 
 

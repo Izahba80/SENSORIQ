@@ -2335,3 +2335,11 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Cause : le `FakeRunner` du contrôleur renvoyait un instantané partiel (LoadState, ActiveState, ControlGroup) lorsqu'une requête de lifecycle incluait `LoadState`. Le code de production exige à juste titre les propriétés complètes pour valider le cycle de vie; le double de test ne reflétait plus la requête étendue.
 - Correction de test : le `FakeRunner` renvoie maintenant uniquement LoadState pour une requête LoadState isolée, et l'instantané complet du worker pour la requête combinée. Le test de statut indisponible est formaté avec Ruff.
 - Le nouveau résultat WSL2 et la CI du HEAD final restent à obtenir; ne pas qualifier AUD-08 de corrigé/clos avant validation.
+
+### Correction Ruff — AUD-08 (23 décembre 2026)
+
+- CI run `51423413818` sur le SHA `fb0aed451026eaf5705ba907c1bf6d33e1b9efd9` : Ubuntu et Windows ont échoué uniquement à l'étape `Format`; PostgreSQL et Linux parent-death ont réussi.
+- Les journaux des deux plateformes identifient la même ligne dans `benchmarks/s2_executions/tests/test_systemd_lifecycle.py:282`. Ruff demande de placer l'appel `pytest.raises(...)` sur une seule ligne.
+- Correction limitée au formatage de ce test. Aucun changement du comportement applicatif.
+- Nouvelle CI et revalidation locale du SHA correctif : en attente. AUD-08 reste ouvert.
+
