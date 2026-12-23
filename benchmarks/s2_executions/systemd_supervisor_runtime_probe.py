@@ -460,6 +460,16 @@ def _start_generation(
     if worker_start_time is None:
         raise RuntimeError("le processus worker a disparu immédiatement après spawn")
     worker_unit = worker_unit_name(handle.generation_id, worker_uuid)
+    if (
+        worker_result.get("generation_id") != handle.generation_id
+        or worker_result.get("supervisor_unit_name") != handle.unit_name
+        or worker_result.get("unit_name") != worker_unit
+        or worker_result.get("main_pid") != worker_pid
+    ):
+        raise RuntimeError("le DTO RPC ne conserve pas l'identité complète du worker systemd")
+    worker_dto_cgroup = worker_result.get("control_group")
+    if not isinstance(worker_dto_cgroup, str) or not worker_dto_cgroup.startswith("/"):
+        raise RuntimeError("le DTO RPC ne fournit pas un ControlGroup worker valide")
     worker_show = _run(
         [
             launcher.systemctl,
@@ -507,6 +517,8 @@ def _start_generation(
     except ValueError as error:
         raise RuntimeError("MainPID/MemoryMax invalide pour l'unité worker") from error
     worker_cgroup = worker_properties["ControlGroup"]
+    if worker_dto_cgroup != worker_cgroup:
+        raise RuntimeError("ControlGroup du DTO RPC différent de celui rapporté par systemd")
     if (
         worker_properties["ActiveState"] != "active"
         or worker_properties["SubState"] not in {"running", "start"}

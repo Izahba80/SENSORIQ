@@ -28,6 +28,7 @@ class FakeLifecycle:
         wait_error: Exception | None = None,
     ) -> None:
         self.running = running
+        self.pid_value = 4242
         self.active = active
         self.alive_error = alive_error
         self.alive_entered = alive_entered
@@ -43,7 +44,7 @@ class FakeLifecycle:
 
     @property
     def pid(self) -> int:
-        return 4242
+        return self.pid_value
 
     @property
     def returncode(self) -> int | None:
@@ -155,6 +156,8 @@ def test_supervisor_spawn_uses_injected_worker_backend(tmp_path: Path) -> None:
     assert handle.unit_name is None
     assert handle.control_group is None
     assert handle.main_pid == worker_lifecycle.pid
+    worker_lifecycle.pid_value = 9999
+    assert handle.main_pid == 4242
     assert supervisor.handles == [handle]
 
 

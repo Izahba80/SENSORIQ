@@ -47,8 +47,12 @@ class WorkerHandle:
     supervisor_unit_name: str | None = None
     unit_name: str | None = None
     control_group: str | None = None
+    main_pid: int = field(init=False)
 
     def __post_init__(self) -> None:
+        # Capture MainPID once: a stopped/unloaded systemd unit can no longer
+        # answer lifecycle.pid, but the handle must retain the worker identity.
+        self.main_pid = self.lifecycle.pid
         if (self.generation_id is None) != (self.supervisor_unit_name is None):
             raise ValueError("generation_id et supervisor_unit_name doivent être fournis ensemble")
         if self.generation_id is not None:
@@ -69,11 +73,6 @@ class WorkerHandle:
                 raise ValueError("unit_name worker incohérent avec generation_id et worker_uuid")
             if not isinstance(self.control_group, str) or not self.control_group.startswith("/"):
                 raise ValueError("ControlGroup worker invalide")
-
-    @property
-    def main_pid(self) -> int:
-        """PID réel du worker ; sous systemd, il s'agit du MainPID de son unité."""
-        return self.lifecycle.pid
 
     @property
     def peak_memory_mb(self) -> float:
