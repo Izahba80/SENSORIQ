@@ -24,6 +24,7 @@ from benchmarks.s2_executions.supervisor_ipc import (
     UnixSupervisorRpcServer,
 )
 from benchmarks.s2_executions.supervisor_rpc import SupervisorRpcProtocolError
+from benchmarks.s2_executions.systemd_worker_backend import SystemdWorkerBackend
 
 _LOG = logging.getLogger("sensoriq.supervisor_daemon")
 _RPC_POLL_TIMEOUT_SECONDS = 0.5
@@ -55,9 +56,9 @@ def _require_current_owner_identity(
 class SupervisorDaemon:
     """Own one Supervisor instance as the systemd MainPID for one generation.
 
-    This is the daemon/IPC ownership layer only. Worker creation still uses the
-    Supervisor's current Popen containment backend; the per-worker systemd
-    launcher is a later migration step and is not activated by this class.
+    Worker creation defaults to the existing Popen containment backend.
+    The per-worker systemd backend is opt-in and requires an explicit hard
+    MemoryMax value in bytes; Windows remains on Popen/Job Object.
     """
 
     def __init__(
@@ -74,14 +75,37 @@ class SupervisorDaemon:
         memory_budget_bytes: int | None = None,
         memory_max_heavy: int = 2,
         rpc_timeout: float = 5.0,
+        worker_backend_mode: str = "popen",
+        systemd_worker_memory_max_bytes: int | None = None,
     ) -> None:
         if not sys.platform.startswith("linux"):
             raise RuntimeError("SupervisorDaemon systemd est disponible uniquement sous Linux")
 
         identity = capture_current_supervisor_identity(generation_id)
         _require_current_owner_identity(identity, generation_id)
+        if worker_backend_mode not in {"popen", "systemd"}:
+            raise ValueError("worker_backend_mode doit être popen ou systemd")
+        worker_backend = None
+        if worker_backend_mode == "systemd":
+            if (
+                type(systemd_worker_memory_max_bytes) is not int
+                or systemd_worker_memory_max_bytes <= 0
+            ):
+                raise ValueError(
+                    "systemd_worker_memory_max_bytes doit être fourni explicitement en octets"
+                )
+            worker_backend = SystemdWorkerBackend(
+                identity,
+                memory_max_bytes=systemd_worker_memory_max_bytes,
+            )
+        elif systemd_worker_memory_max_bytes is not None:
+            raise ValueError(
+                "systemd_worker_memory_max_bytes est réservé au worker_backend systemd"
+            )
+
         self.identity = identity
         self.generation_id = generation_id
+        self.worker_backend_mode = worker_backend_mode
         self._shutdown_event = threading.Event()
         self._closed = False
 
@@ -94,6 +118,7 @@ class SupervisorDaemon:
             synchronous=synchronous,
             memory_budget_bytes=memory_budget_bytes,
             memory_max_heavy=memory_max_heavy,
+            worker_backend=worker_backend,
         )
         server: UnixSupervisorRpcServer | None = None
         try:
@@ -196,6 +221,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--synchronous", default="NORMAL")
     parser.add_argument("--memory-budget-bytes", type=int)
     parser.add_argument("--memory-max-heavy", type=int, default=2)
+    parser.add_argument(
+        "--worker-backend",
+        choices=("popen", "systemd"),
+        default="popen",
+        help="popen par défaut ; systemd exige --systemd-worker-memory-max-bytes",
+    )
+    parser.add_argument("--systemd-worker-memory-max-bytes", type=int)
     parser.add_argument("--rpc-timeout", type=float, default=5.0)
     parser.add_argument(
         "--log-level",
@@ -226,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
             memory_budget_bytes=args.memory_budget_bytes,
             memory_max_heavy=args.memory_max_heavy,
             rpc_timeout=args.rpc_timeout,
+            worker_backend_mode=args.worker_backend,
+            systemd_worker_memory_max_bytes=args.systemd_worker_memory_max_bytes,
         )
 
         def request_stop(_signum: int, _frame: Any) -> None:

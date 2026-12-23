@@ -44,6 +44,7 @@ class FakeSupervisor:
     def __init__(self, _db: Path, _workdir: Path, **_kwargs: Any) -> None:
         self.monitor_started = False
         self.close_calls = 0
+        self.kwargs = _kwargs
         self.__class__.instances.append(self)
 
     def start_monitor(self) -> None:
@@ -234,3 +235,81 @@ def test_parser_requires_generation_db_and_workdir() -> None:
     assert args.generation_id == GENERATION_ID
     assert args.db == Path("queue.db")
     assert args.workdir == Path("work")
+
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+def test_systemd_backend_requires_an_explicit_positive_memory_max(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        supervisor_daemon,
+        "capture_current_supervisor_identity",
+        lambda _generation_id: _identity(),
+    )
+    with pytest.raises(ValueError, match="fourni explicitement"):
+        supervisor_daemon.SupervisorDaemon(
+            GENERATION_ID,
+            db=tmp_path / "queue.db",
+            workdir=tmp_path / "work",
+            worker_backend_mode="systemd",
+        )
+    assert FakeSupervisor.instances == []
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+def test_systemd_backend_is_opt_in_and_receives_owner_identity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = _identity()
+    created: dict[str, Any] = {}
+
+    class FakeSystemdWorkerBackend:
+        def __init__(self, owner: SupervisorIdentity, *, memory_max_bytes: int) -> None:
+            created["identity"] = owner
+            created["memory_max_bytes"] = memory_max_bytes
+
+    monkeypatch.setattr(
+        supervisor_daemon,
+        "capture_current_supervisor_identity",
+        lambda _generation_id: identity,
+    )
+    monkeypatch.setattr(supervisor_daemon, "Supervisor", cast(Any, FakeSupervisor))
+    monkeypatch.setattr(
+        supervisor_daemon,
+        "SystemdWorkerBackend",
+        cast(Any, FakeSystemdWorkerBackend),
+    )
+
+    daemon = supervisor_daemon.SupervisorDaemon(
+        GENERATION_ID,
+        db=tmp_path / "queue.db",
+        workdir=tmp_path / "work",
+        worker_backend_mode="systemd",
+        systemd_worker_memory_max_bytes=256 * 1024 * 1024,
+    )
+
+    assert created == {
+        "identity": identity,
+        "memory_max_bytes": 256 * 1024 * 1024,
+    }
+    assert FakeSupervisor.instances[0].kwargs["worker_backend"] is not None
+    assert daemon.worker_backend_mode == "systemd"
+    daemon.close()
+
+
+def test_parser_keeps_popen_as_the_default_worker_backend() -> None:
+    args = supervisor_daemon._build_parser().parse_args(
+        [
+            "--generation-id",
+            GENERATION_ID,
+            "--db",
+            "queue.db",
+            "--workdir",
+            "work",
+        ]
+    )
+    assert args.worker_backend == "popen"
+    assert args.systemd_worker_memory_max_bytes is None
