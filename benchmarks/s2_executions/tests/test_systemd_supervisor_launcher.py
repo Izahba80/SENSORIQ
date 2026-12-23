@@ -390,3 +390,53 @@ def test_runtime_directory_symlink_is_rejected(tmp_path: Path) -> None:
         match="répertoire réel",
     ):
         systemd_supervisor_launcher._validate_runtime_directory(link)
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_start_passes_explicit_systemd_worker_backend_options(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner()
+    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
+
+    handle = launcher.start(
+        db=tmp_path / "queue.sqlite",
+        workdir=tmp_path / "work",
+        runtime_dir=_runtime_directory(tmp_path),
+        worker_backend_mode="systemd",
+        systemd_worker_memory_max_bytes=256 * 1024 * 1024,
+    )
+
+    command = runner.commands[0]
+    assert command[command.index("--worker-backend") + 1] == "systemd"
+    assert command[command.index("--systemd-worker-memory-max-bytes") + 1] == str(
+        256 * 1024 * 1024
+    )
+    handle.stop()
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+@pytest.mark.parametrize("memory_max", [None, 0, -1, True])
+def test_start_rejects_systemd_worker_backend_without_positive_memory_max(
+    tmp_path: Path,
+    memory_max: int | None,
+) -> None:
+    runner = FakeRunner()
+    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
+
+    with pytest.raises(ValueError, match="strictement positif"):
+        launcher.start(
+            db=tmp_path / "queue.sqlite",
+            workdir=tmp_path / "work",
+            runtime_dir=_runtime_directory(tmp_path),
+            worker_backend_mode="systemd",
+            systemd_worker_memory_max_bytes=memory_max,
+        )
+
+    assert runner.commands == []

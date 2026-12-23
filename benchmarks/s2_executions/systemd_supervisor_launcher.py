@@ -261,6 +261,8 @@ class SystemdSupervisorLauncher:
         synchronous: str,
         memory_budget_bytes: int | None,
         memory_max_heavy: int,
+        worker_backend_mode: str,
+        systemd_worker_memory_max_bytes: int | None,
     ) -> list[str]:
         arguments = [
             self.systemd_run,
@@ -300,6 +302,13 @@ class SystemdSupervisorLauncher:
             arguments.append("--watch-deaths")
         if memory_budget_bytes is not None:
             arguments.extend(("--memory-budget-bytes", str(memory_budget_bytes)))
+        if worker_backend_mode == "systemd":
+            if systemd_worker_memory_max_bytes is None:
+                raise ValueError("MemoryMax systemd doit être fourni explicitement")
+            arguments.extend(("--worker-backend", "systemd"))
+            arguments.extend(
+                ("--systemd-worker-memory-max-bytes", str(systemd_worker_memory_max_bytes))
+            )
         return arguments
 
     @staticmethod
@@ -333,6 +342,8 @@ class SystemdSupervisorLauncher:
         synchronous: str = "NORMAL",
         memory_budget_bytes: int | None = None,
         memory_max_heavy: int = 2,
+        worker_backend_mode: str = "popen",
+        systemd_worker_memory_max_bytes: int | None = None,
     ) -> SystemdSupervisorHandle:
         """Start a daemon service and return only after its authenticated ping succeeds."""
         if not sys.platform.startswith("linux"):
@@ -344,7 +355,23 @@ class SystemdSupervisorLauncher:
             mem_limit_mb=mem_limit_mb,
             memory_budget_bytes=memory_budget_bytes,
             memory_max_heavy=memory_max_heavy,
+            worker_backend_mode=worker_backend_mode,
+            systemd_worker_memory_max_bytes=systemd_worker_memory_max_bytes,
         )
+        if worker_backend_mode not in {"popen", "systemd"}:
+            raise ValueError("worker_backend_mode doit être popen ou systemd")
+        if worker_backend_mode == "systemd":
+            if (
+                type(systemd_worker_memory_max_bytes) is not int
+                or systemd_worker_memory_max_bytes <= 0
+            ):
+                raise ValueError(
+                    "systemd_worker_memory_max_bytes doit être strictement positif"
+                )
+        elif systemd_worker_memory_max_bytes is not None:
+            raise ValueError(
+                "systemd_worker_memory_max_bytes est réservé au backend systemd"
+            )
         runtime_value = (
             runtime_dir if runtime_dir is not None else os.environ.get("XDG_RUNTIME_DIR")
         )
