@@ -50,9 +50,24 @@ class FakeController:
         self.proc_root = Path("/proc")
         self.kwargs: dict[str, Any] | None = None
         self.lifecycle = FakeLifecycle()
+        self.token_file_existed = False
+        self.token_file_mode: int | None = None
+        self.token_directory_mode: int | None = None
+        self.token_value: str | None = None
+        self.socket_existed = False
+        self.log_file_mode: int | None = None
 
     def start_worker(self, **kwargs: Any) -> FakeLifecycle:
         self.kwargs = kwargs
+        command = kwargs["command"]
+        token_path = Path(command[command.index("--readiness-token-file") + 1])
+        self.token_file_existed = token_path.exists()
+        self.token_file_mode = stat.S_IMODE(token_path.stat().st_mode)
+        self.token_directory_mode = stat.S_IMODE(token_path.parent.stat().st_mode)
+        self.token_value = token_path.read_text(encoding="ascii")
+        self.socket_existed = kwargs["readiness_server"].socket_path.exists()
+        log_path = Path(kwargs["log_path"])
+        self.log_file_mode = stat.S_IMODE(log_path.stat().st_mode)
         return self.lifecycle
 
 
@@ -128,15 +143,16 @@ def test_systemd_backend_passes_v3_handshake_and_owner_identity(
     assert "--readiness-socket" in command
     assert "--readiness-token-file" in command
     assert all("one-shot-readiness-token" not in part for part in command)
-    readiness_server = call["readiness_server"]
     token_arg = command[command.index("--readiness-token-file") + 1]
     token_file = Path(token_arg)
-    assert token_file.exists()
-    assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
-    assert token_file.parent.stat().st_mode & 0o777 == 0o700
-    assert stat.S_IMODE((tmp_path / "work" / "worker.log").stat().st_mode) == 0o600
-    assert readiness_server.socket_path.exists()
+    assert controller.token_file_existed
+    assert controller.token_file_mode == 0o600
+    assert controller.token_directory_mode == 0o700
+    assert controller.token_value == call["expected_token"]
+    assert controller.socket_existed
+    assert controller.log_file_mode == 0o600
     assert not token_file.exists()
+    assert call["expected_token"] not in command
 
 
 @pytest.mark.skipif(not hasattr(os, "geteuid"), reason="backend systemd Linux uniquement")
