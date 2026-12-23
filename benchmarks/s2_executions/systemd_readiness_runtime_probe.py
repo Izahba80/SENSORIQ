@@ -282,7 +282,8 @@ def main() -> int:
                 raise RuntimeError("worker did not publish its post-readiness marker")
 
         worker.terminate()
-        worker.wait(timeout=15)
+        if not worker.wait_for_empty(timeout=15):
+            raise RuntimeError("worker cgroup did not become empty after stop")
         report["worker_stopped"] = wait_until(
             lambda: unit_inactive(systemctl, worker_unit) and not process_alive(worker.pid),
             15,

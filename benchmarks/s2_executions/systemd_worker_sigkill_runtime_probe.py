@@ -356,7 +356,8 @@ def main() -> int:
         ):
             raise RuntimeError("replacement worker identity or cgroup check failed")
         replacement_worker.terminate()
-        replacement_worker.wait(timeout=15)
+        if not replacement_worker.wait_for_empty(timeout=15):
+            raise RuntimeError("replacement worker cgroup did not become empty after stop")
         report["replacement_worker_stopped"] = wait_until(
             lambda: (
                 unit_inactive(systemctl, worker_a2_unit)

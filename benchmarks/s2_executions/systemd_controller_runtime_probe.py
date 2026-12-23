@@ -360,7 +360,8 @@ def main() -> int:
             raise RuntimeError("worker identity or cgroup membership check failed")
 
         worker_a.terminate()
-        worker_a.wait(timeout=15)
+        if not worker_a.wait_for_empty(timeout=15):
+            raise RuntimeError("worker A cgroup did not become empty after stop")
         report["worker_a_stopped_independently"] = wait_until(
             lambda: unit_inactive(systemctl, worker_a_unit),
             15,
@@ -399,7 +400,8 @@ def main() -> int:
             lambda: unit_inactive(systemctl, worker_b_unit),
             15,
         )
-        worker_b.wait(timeout=15)
+        if not worker_b.wait_for_empty(timeout=15):
+            raise RuntimeError("worker B cgroup did not become empty after supervisor stop")
         report["worker_b_gone"] = wait_until(
             lambda: not process_alive(worker_b_pid),
             15,

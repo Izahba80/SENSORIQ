@@ -2304,3 +2304,28 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Statut AUD-07 : corrigé avec portée limitée.** Ne pas clôturer C9/C10 : concurrence multi-clients, multi-workers par RPC, descendants du vrai worker, générations simultanées et arrêt user-manager/session restent ouverts.
 - Aucun changement de `main`, du backend Popen par défaut ou du chemin Windows Job Object. PR #12 reste draft/open/unmerged; ADR-007/T-008 n'est pas accepté globalement en production.
 - Prochaine correction : **AUD-08**, actualiser les trois probes directes du contrôleur à la signature de `SystemdWorkerController.start_worker()` et ajouter les garde-fous de contrat avant leur validation WSL2.
+
+## AUD-08 — correction du déchargement des unités transitoires (23 décembre 2026)
+
+### Baseline et diagnostic runtime
+
+- Baseline examinée : `6788344b79a33b24f2ab51509d7a6ecabbc79cfc`, branche `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`.
+- Sur WSL2, les trois probes `systemd_readiness_runtime_probe`, `systemd_controller_runtime_probe` et `systemd_worker_sigkill_runtime_probe` s'interrompent avec `SystemdExitStatusUnavailableError: ExecMainCode=0`.
+- Vérification directe des quatre unités du probe SIGKILL : `systemctl show` retourne `exit=0`, `LoadState=not-found`, `ActiveState=inactive`, `SubState=dead`, `MainPID=0`, `ExecMainPID=0`, `ExecMainCode=0`, `ExecMainStatus=0`, `ControlGroup=`.
+- Cause confirmée : `SystemdServiceWorkerLifecycle._properties()` ne demandait pas `LoadState`. Le succès de `systemctl show` sur une unité déchargée était donc interprété comme un instantané terminal chargé, avec des propriétés d'exécution remises à zéro. Le chemin de confirmation existant `_unit_is_confirmed_gone()` n'était appelé que si la commande retournait un code non nul.
+- Les probes appelaient `wait()` pour vérifier le nettoyage, alors que cette méthode doit fournir un code de sortie. Or le code de sortie peut être indisponible après déchargement de l'unité, même si le cgroup a bien disparu.
+
+### Correction publiée dans ce lot
+
+- `systemd_lifecycle.py` : interroge désormais `LoadState`; `not-found` passe par la double confirmation existante (cgroup absent avant et après la requête `LoadState`). Les états chargés inattendus restent refusés.
+- `wait()` et `returncode` conservent une erreur explicite de statut indisponible lorsque l'unité est déchargée; aucune sortie réussie n'est inventée.
+- Les trois probes remplacent l'attente de code de sortie après arrêt par `wait_for_empty()`, qui vérifie un état terminal et un cgroup vide, ou une unité déchargée avec cgroup confirmé absent.
+- `test_systemd_lifecycle.py` simule le comportement WSL2 observé : `systemctl show` réussi avec `LoadState=not-found`, ainsi que le maintien du refus quand le cgroup existe encore et le statut de sortie indisponible de `wait()`.
+
+### État des preuves et gates
+
+- La disparition de A et de son enfant après SIGKILL, ainsi que la survie de B à ce SIGKILL, sont observées dans l'exécution précédente.
+- Les fichiers de diagnostic ont aussi montré l'absence finale des processus A, A2, B et superviseur, mais le probe s'était interrompu et son `finally` avait effectué le nettoyage. Cela ne prouve pas encore que les assertions de nettoyage normal du scénario ont été exécutées.
+- Validation locale/Ruff, CI du nouveau SHA et nouvelle exécution WSL2 des trois probes : **en attente**. AUD-08 reste ouvert jusqu'à preuves concordantes.
+- PR #12 reste draft/open/unmerged; `main` inchangée; backend Popen par défaut et chemin Windows Job Object préservés. ADR-007/T-008 n'est pas accepté globalement en production.
+

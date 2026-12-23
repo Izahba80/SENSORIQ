@@ -1655,3 +1655,13 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - **AUD-07 corrigé avec portée limitée** pour les transactions individuelles/séquentielles. Les multiples clients simultanés, la latence d'attente dans la file, les multi-workers réels via RPC et la preuve runtime retardée sur systemd restent non démontrés; ne pas fermer C9/C10.
 - PR #12 reste draft/open/unmerged; `main` inchangée au SHA `339f0598287432ad65ba05babea389a684a764b3`; Windows Job Object et backend Popen par défaut préservés; ADR-007/T-008 non accepté globalement en production.
 - **Prochaine correction : AUD-08** — corriger les appels des trois probes runtime à la signature actuelle de `SystemdWorkerController.start_worker()`, ajouter un test de contrat et planifier leur exécution WSL2.
+
+## Passation — AUD-08 / unités systemd déchargées (23 décembre 2026)
+
+- Baseline code : `6788344b79a33b24f2ab51509d7a6ecabbc79cfc`. Le diagnostic WSL2 a confirmé que `systemctl show` retourne `exit=0` pour une unité déchargée, avec `LoadState=not-found` et propriétés par défaut (`ExecMainCode=0`, PID nul, cgroup vide).
+- Défaut : `SystemdServiceWorkerLifecycle._properties()` ne demandait pas LoadState; `_properties_or_gone()` ne reconnaissait l'unité disparue qu'après un échec de commande. Les probes confondaient aussi attente du code de sortie et preuve de nettoyage en appelant `wait()`.
+- Lot publié : interrogation/validation LoadState et confirmation cgroup absent; `wait()` garde le statut de sortie indisponible distinct; les trois probes utilisent `wait_for_empty()` et vérifient ensuite les PID/unités.
+- Tests ajoutés/mis à jour dans `benchmarks/s2_executions/tests/test_systemd_lifecycle.py` pour reproduire précisément le retour réussi `LoadState=not-found`, préserver le refus si le cgroup existe et conserver l'erreur lorsque le code de sortie est inconnu.
+- Résultats Ruff, tests WSL2, CI et nouvelle exécution des trois probes : **en attente de validation utilisateur**. Ne pas fermer AUD-08 avant résultat `status=AVAILABLE` et assertions complètes sur le SHA exact.
+- PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée; aucune acceptation globale de production ADR-007/T-008.
+

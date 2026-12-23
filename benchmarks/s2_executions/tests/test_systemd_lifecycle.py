@@ -15,6 +15,7 @@ from benchmarks.s2_executions.lifecycle import (
 )
 from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
+    SystemdExitStatusUnavailableError,
     SystemdServiceWorkerLifecycle,
 )
 
@@ -35,6 +36,7 @@ def properties(
         exec_code = "1" if active_state in {"inactive", "failed"} else "0"
     return "\n".join(
         (
+            "LoadState=loaded",
             f"MainPID={main_pid}",
             f"ActiveState={active_state}",
             f"SubState={sub_state}",
@@ -195,8 +197,19 @@ class UnloadedUnitRunner:
         command = list(args)
         self.calls.append(command)
         if "--property=LoadState" in command:
+            requested = [item for item in command if item.startswith("--property=")]
+            if len(requested) == 1:
+                return subprocess.CompletedProcess(
+                    command, 0, f"LoadState={self.load_state}" + "\n", ""
+                )
+            if self.load_state == "not-found":
+                snapshot = properties(
+                    active_state="inactive", sub_state="dead", exec_code="0"
+                ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
+            else:
+                snapshot = properties()
             return subprocess.CompletedProcess(
-                command, 0, f"LoadState={self.load_state}" + "\n", ""
+                command, 0, snapshot + f"\nLoadState={self.load_state}\n", ""
             )
         return subprocess.CompletedProcess(command, 1, "", "unit has been unloaded")
 
@@ -252,14 +265,24 @@ def test_systemd_lifecycle_does_not_accept_unloaded_unit_while_cgroup_exists(
     assert cgroup_dir.is_dir()
 
 
-def test_systemd_lifecycle_does_not_accept_unknown_load_state(
+def test_systemd_lifecycle_rejects_unexpected_load_state(
     tmp_path: Path,
 ) -> None:
-    runner = UnloadedUnitRunner(load_state="loaded")
+    runner = UnloadedUnitRunner(load_state="masked")
     lifecycle = make_lifecycle(tmp_path, runner)
 
-    with pytest.raises(SystemdCommandError, match="unit has been unloaded"):
+    with pytest.raises(SystemdCommandError, match="LoadState"):
         lifecycle.alive()
+
+
+
+def test_systemd_lifecycle_wait_reports_unknown_status_after_confirmed_unload(
+    tmp_path: Path,
+) -> None:
+    lifecycle = make_lifecycle(tmp_path, UnloadedUnitRunner())
+
+    with pytest.raises(SystemdExitStatusUnavailableError, match="code de terminaison indisponible"):
+        lifecycle.wait(timeout=1)
 
 
 def test_systemd_lifecycle_wait_raises_timeout(tmp_path: Path) -> None:

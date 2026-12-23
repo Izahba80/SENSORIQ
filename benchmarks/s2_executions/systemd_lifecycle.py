@@ -23,6 +23,7 @@ from benchmarks.s2_executions.lifecycle import (
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
     SystemdUnitProperties,
+    parse_show_output,
     parse_unit_properties,
     validate_worker_properties,
 )
@@ -130,6 +131,7 @@ class SystemdServiceWorkerLifecycle:
     """WorkerLifecycle implementation backed by one transient systemd service."""
 
     _SHOW_PROPERTIES = (
+        "LoadState",
         "MainPID",
         "ActiveState",
         "SubState",
@@ -204,7 +206,19 @@ class SystemdServiceWorkerLifecycle:
             *(f"--property={name}" for name in self._SHOW_PROPERTIES),
         ]
         try:
-            properties = parse_unit_properties(self._run(args).stdout)
+            output = self._run(args).stdout
+            values = parse_show_output(output)
+            load_state = values.get("LoadState")
+            if load_state == "not-found":
+                # systemctl show succeeds for an unloaded transient unit and
+                # returns zero/default values for the remaining properties.
+                # Route this through the existing cgroup + LoadState double-check.
+                raise SystemdInvocationError(f"unit has been unloaded: {self.unit_name}")
+            if load_state != "loaded":
+                raise SystemdCommandError(
+                    f"LoadState systemd invalide pour {self.unit_name}: {load_state!r}"
+                )
+            properties = parse_unit_properties(output)
             if properties.active_state not in _KNOWN_STATES:
                 raise SystemdPropertyError(
                     f"ActiveState systemd inconnu: {properties.active_state!r}"
@@ -290,7 +304,12 @@ class SystemdServiceWorkerLifecycle:
 
     @property
     def returncode(self) -> int | None:
-        properties = self._properties()
+        properties = self._properties_or_gone()
+        if properties is None:
+            raise SystemdExitStatusUnavailableError(
+                f"unité {self.unit_name} déchargée et cgroup absent : "
+                "code de terminaison indisponible"
+            )
         if not self._is_terminal(properties):
             return None
         return self._popen_returncode(properties)
@@ -309,7 +328,12 @@ class SystemdServiceWorkerLifecycle:
             raise ValueError("timeout doit être un nombre fini positif ou nul")
         deadline = None if timeout is None else self._monotonic() + timeout
         while True:
-            properties = self._properties()
+            properties = self._properties_or_gone()
+            if properties is None:
+                raise SystemdExitStatusUnavailableError(
+                    f"unité {self.unit_name} déchargée et cgroup absent : "
+                    "code de terminaison indisponible"
+                )
             if self._is_terminal(properties):
                 return self._popen_returncode(properties)
             if deadline is not None:
