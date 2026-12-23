@@ -265,9 +265,10 @@ def main() -> int:
                 expected_token=token,
             )
             active_units.append(worker_unit)
+            worker_pid = worker.pid
             report["worker_started"] = True
             report["worker_unit"] = worker_unit
-            report["worker_pid"] = worker.pid
+            report["worker_pid"] = worker_pid
             report["worker_control_group"] = worker.control_group
             report["worker_memory_usage_mb"] = worker.memory_usage_mb()
 
@@ -276,7 +277,7 @@ def main() -> int:
             report["socket_peer_pid_matches_main_pid"] = True
             report["readiness_authenticated"] = True
             report["authenticated_instance_id"] = instance_id
-            report["authenticated_worker_pid"] = worker.pid
+            report["authenticated_worker_pid"] = worker_pid
             report["authenticated_worker_unit"] = worker_unit
             if not wait_until((root / "worker-ready.marker").exists, 5):
                 raise RuntimeError("worker did not publish its post-readiness marker")
@@ -285,7 +286,7 @@ def main() -> int:
         if not worker.wait_for_empty(timeout=15):
             raise RuntimeError("worker cgroup did not become empty after stop")
         report["worker_stopped"] = wait_until(
-            lambda: unit_inactive(systemctl, worker_unit) and not process_alive(worker.pid),
+            lambda: unit_inactive(systemctl, worker_unit) and not process_alive(worker_pid),
             15,
         )
         active_units.remove(worker_unit)
