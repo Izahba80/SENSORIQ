@@ -230,7 +230,6 @@ def test_supervisor_spawn_passes_configured_preimport(tmp_path: Path) -> None:
 
 
 
-
 @pytest.mark.parametrize(
     ("memory_source", "expected_mechanism", "expected_scope", "expects_rss_field"),
     [
