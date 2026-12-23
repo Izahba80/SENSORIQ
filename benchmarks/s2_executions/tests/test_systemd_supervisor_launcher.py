@@ -412,9 +412,7 @@ def test_start_passes_explicit_systemd_worker_backend_options(
 
     command = runner.commands[0]
     assert command[command.index("--worker-backend") + 1] == "systemd"
-    assert command[command.index("--systemd-worker-memory-max-bytes") + 1] == str(
-        256 * 1024 * 1024
-    )
+    assert command[command.index("--systemd-worker-memory-max-bytes") + 1] == str(256 * 1024 * 1024)
     handle.stop()
 
 

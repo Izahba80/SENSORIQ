@@ -363,13 +363,9 @@ class SystemdSupervisorLauncher:
                 type(systemd_worker_memory_max_bytes) is not int
                 or systemd_worker_memory_max_bytes <= 0
             ):
-                raise ValueError(
-                    "systemd_worker_memory_max_bytes doit être strictement positif"
-                )
+                raise ValueError("systemd_worker_memory_max_bytes doit être strictement positif")
         elif systemd_worker_memory_max_bytes is not None:
-            raise ValueError(
-                "systemd_worker_memory_max_bytes est réservé au backend systemd"
-            )
+            raise ValueError("systemd_worker_memory_max_bytes est réservé au backend systemd")
         runtime_value = (
             runtime_dir if runtime_dir is not None else os.environ.get("XDG_RUNTIME_DIR")
         )
