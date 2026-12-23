@@ -1832,3 +1832,18 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - Correction affinée sur la branche PR : `Supervisor.kill()` conserve `wait()` et son chemin normal de récolte; il ne tolère que `WorkerExitStatusUnavailableError`, puis exige `wait_for_empty()` (unité terminale ET cgroup vide) avant de libérer les réservations. Les timeouts et autres erreurs restent bloquants. `wait_all()` continue à propager l'absence de code de sortie.
 - Régression ciblée : le test simule `ExecMainCode=0`, vérifie que `wait()` est bien appelé, puis que le repli n'est accepté que si le confinement est vide. Les tests de contrat de cycle de vie conservent leurs assertions Popen.
 - Statut : correction à valider par CI complète et nouvelle sonde WSL2. C1-C-07 reste ouvert; aucune acceptation production ni fusion de PR #12.
+
+
+## C1-C-07 — preuve runtime WSL2 finale et clôture du point de validation (23 décembre 2026)
+
+- Branche de code : `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`.
+- SHA exact validé localement par l'utilisateur : `abdc69ae7de2ee33e7086cd3a068205bf65d8986`.
+- Synchronisation WSL2 : branche `validation/t008-c1c-worker-runtime-20261223`, arbre de travail propre avant synchronisation, fetch de `refs/pull/12/head` et vérification stricte du SHA distant avant `git reset --hard`.
+- Contrôles locaux : `uv run ruff format --check` — 173 fichiers déjà formatés ; `uv run ruff check` — aucune erreur ; 8 modules de tests ciblés systemd/lifecycle/supervisor/runtime probe — **135 passed en 1,08 s**.
+- Sonde réelle WSL2 : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe` — `result=success`, `cleanup_errors=[]`, gestionnaire systemd utilisateur.
+- Arrêt normal : superviseur `Result=success`, `ExecMainCode=1`, `ExecMainStatus=0`, puis unité `inactive/dead`, `MainPID=0`, superviseur absent. Worker confirmé vivant avant arrêt, puis unité `inactive/dead`, `MainPID=0`, worker absent et `worker_cgroup_processes_after_stop=0`.
+- SIGKILL du superviseur : `Result=signal`, `ExecMainCode=2`, `ExecMainStatus=9`; superviseur absent. Worker confirmé vivant avant le signal, puis unité `inactive/dead`, `MainPID=0`, worker absent et `worker_cgroup_processes_after_sigkill=0`.
+- Les deux scénarios rapportent les métadonnées de génération, unité, PID et cgroup. La limite mémoire observée est de 536870912 octets (512 MiB) ; le rapport indique `memory_source=cgroup_memory_current`.
+- CI GitHub Actions sur le même SHA : run `51393626262`, conclusion `success`, **4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. URL : https://github.com/Izahba80/SENSORIQ/actions/runs/51393626262.
+- **Décision : C1-C-07 est clos pour le périmètre de preuve runtime du backend systemd worker** : démarrage réel, arrêt normal, SIGKILL du superviseur, disparition des workers et vidange des cgroups sont démontrés sur WSL2. L'anomalie `ExecMainCode=0` pendant le nettoyage est traitée par `WorkerExitStatusUnavailableError`, sans supprimer l'appel `wait()` et sans relâcher le contrôle `wait_for_empty()`.
+- Cette clôture ne vaut ni acceptation globale de C1/T-008, ni acceptation de l'ADR-007 en production. Les autres constats et gates restent ouverts selon leur statut propre. PR #12 reste draft, ouverte et non fusionnée ; `main` n'a pas été modifiée.
