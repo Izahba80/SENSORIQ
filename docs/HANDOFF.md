@@ -1339,3 +1339,15 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Commits de correction : `14a1578` (source), `23a7655` (premier ajout des tests), `6f64aa8` (assertion NUL corrigée).
 - À exécuter sur le nouveau HEAD : Ruff format/check, `pytest benchmarks/s2_executions/tests/test_supervisor.py -q`, attendre CI complète 4/4, puis relancer la sonde runtime WSL2.
 - C1-C-07 reste ouvert jusqu'à preuve d'un vrai service worker actif/readiness authentifiée, contrôles MemoryMax/cgroup, arrêt normal, SIGKILL et cgroup vide. PR #12 reste en brouillon/non fusionnée ; aucun changement de `main` ou PR #14.
+
+
+## Passation — deuxième blocage runtime systemd WSL2 : JobTimeoutSec (23 décembre 2026)
+
+- Test effectué sur `6a41cc4b634fe1fb520b0c9e212b073c01a8187f`. L'argument vide `--preimport ""` est résolu : le backend atteint désormais `systemd-run`.
+- Nouvelle erreur exacte : `Cannot set property JobTimeoutUSec, or unknown property.`
+- Cause confirmée dans le code upstream systemd v255.4 : `src/core/dbus-unit.c` ne retourne pas le résultat du setter dans le bloc `JobTimeoutUSec`; il tombe dans la branche générique d'une propriété non supportée. Le bloc `JobRunningTimeoutUSec`, lui, retourne correctement. Source : https://github.com/systemd/systemd/blob/v255.4/src/core/dbus-unit.c#L2195-L2206.
+- Correctif sur PR #12 : enlever uniquement `--property=JobTimeoutSec=...`. Conserver `JobRunningTimeoutSec` et `TimeoutStartSec` pour les délais de démarrage. Le contrôleur garde ses propres délais stricts de commande et de nettoyage via `cleanup_timeout`.
+- Fichiers : `benchmarks/s2_executions/systemd_controller.py` et `benchmarks/s2_executions/tests/test_systemd_controller.py`. Test ajouté pour le contrat d'arguments.
+- Commits : `7842016` et `cf9d7cf`.
+- Après synchronisation locale : Ruff format/check et tests `test_systemd_controller.py`, `test_systemd_worker_backend.py`, `test_supervisor.py`. Attendre CI 4/4, puis relancer une seule fois la sonde WSL2.
+- C1-C-07 reste ouvert jusqu'à validation du worker réel, readiness authentifiée, MemoryMax/cgroup, arrêt normal et SIGKILL avec cgroup vide. PR #12 reste brouillon/non fusionnée ; aucun changement de `main` ni PR #14.
