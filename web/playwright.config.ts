@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:8000",
-    browserName: "chromium",
+    browserName: process.env.SENSORIQ_E2E_BROWSER === "firefox" ? "firefox" : "chromium",
     locale: "fr-FR",
     headless: true,
     trace: "retain-on-failure",
