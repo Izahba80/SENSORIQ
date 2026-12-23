@@ -132,9 +132,9 @@ class SystemdSupervisorHandle:
 class SystemdSupervisorLauncher:
     """Create a private systemd service and wait for its authenticated RPC endpoint.
 
-    The daemon runs in the foreground as the service MainPID. This launcher does
-    not replace the current Popen worker backend; it only owns the Supervisor
-    process and its control socket.
+    The daemon runs in the foreground as the service MainPID. Worker creation
+    uses Popen by default; the per-worker systemd backend is an explicit opt-in
+    requiring a positive MemoryMax value in bytes.
     """
 
     _STOP_PROPERTIES: ClassVar[set[str]] = {
@@ -355,8 +355,6 @@ class SystemdSupervisorLauncher:
             mem_limit_mb=mem_limit_mb,
             memory_budget_bytes=memory_budget_bytes,
             memory_max_heavy=memory_max_heavy,
-            worker_backend_mode=worker_backend_mode,
-            systemd_worker_memory_max_bytes=systemd_worker_memory_max_bytes,
         )
         if worker_backend_mode not in {"popen", "systemd"}:
             raise ValueError("worker_backend_mode doit être popen ou systemd")
@@ -397,6 +395,8 @@ class SystemdSupervisorLauncher:
             synchronous=synchronous,
             memory_budget_bytes=memory_budget_bytes,
             memory_max_heavy=memory_max_heavy,
+            worker_backend_mode=worker_backend_mode,
+            systemd_worker_memory_max_bytes=systemd_worker_memory_max_bytes,
         )
 
         try:
