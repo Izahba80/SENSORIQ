@@ -4,6 +4,7 @@
 
 import os
 import stat
+from pathlib import Path
 
 import pytest
 from benchmarks.s2_executions import systemd_runtime_probe_utils as probe_utils
@@ -31,7 +32,7 @@ def _identity(main_pid: int = 4321) -> SupervisorIdentity:
     )
 
 
-def test_private_worker_log_is_created_with_mode_0600(tmp_path) -> None:
+def test_private_worker_log_is_created_with_mode_0600(tmp_path: Path) -> None:
     private_directory = tmp_path / "private"
     private_directory.mkdir(mode=0o700)
     private_directory.chmod(0o700)
@@ -42,7 +43,7 @@ def test_private_worker_log_is_created_with_mode_0600(tmp_path) -> None:
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-def test_private_worker_log_refuses_a_broadly_accessible_parent(tmp_path) -> None:
+def test_private_worker_log_refuses_a_broadly_accessible_parent(tmp_path: Path) -> None:
     public_directory = tmp_path / "public"
     public_directory.mkdir(mode=0o700)
     public_directory.chmod(0o755)
@@ -51,7 +52,7 @@ def test_private_worker_log_refuses_a_broadly_accessible_parent(tmp_path) -> Non
         probe_utils.prepare_private_worker_log(public_directory / "worker.log")
 
 
-def test_private_worker_log_does_not_follow_or_replace_symlink(tmp_path) -> None:
+def test_private_worker_log_does_not_follow_or_replace_symlink(tmp_path: Path) -> None:
     private_directory = tmp_path / "private"
     private_directory.mkdir(mode=0o700)
     private_directory.chmod(0o700)
