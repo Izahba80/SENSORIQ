@@ -137,6 +137,7 @@ def _launcher(
     *,
     identity_inspector: Any | None = None,
     startup_timeout_s: float = 0.1,
+    python_executable: Path | None = None,
 ) -> systemd_supervisor_launcher.SystemdSupervisorLauncher:
     def inspect(generation_id: str) -> SupervisorIdentity:
         if identity_inspector is not None:
@@ -159,6 +160,7 @@ def _launcher(
 
     return systemd_supervisor_launcher.SystemdSupervisorLauncher(
         runner=runner,
+        python_executable=python_executable,
         cgroup_root=tmp_path / "cgroup",
         generation_id_factory=lambda: GENERATION_ID,
         working_directory=tmp_path,
@@ -169,6 +171,38 @@ def _launcher(
         identity_inspector=inspect,
         client_factory=make_client,
     )
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="liens symboliques Python testés sous Linux",
+)
+def test_start_preserves_virtualenv_python_symlink_in_systemd_command(
+    tmp_path: Path,
+) -> None:
+    python_link = tmp_path / ".venv" / "bin" / "python"
+    python_link.parent.mkdir(parents=True)
+    python_link.symlink_to(Path(sys.executable).resolve())
+
+    runner = FakeRunner()
+    client = FakeClient(GENERATION_ID)
+    launcher = _launcher(
+        tmp_path,
+        runner,
+        client,
+        python_executable=python_link,
+    )
+    handle = launcher.start(
+        db=tmp_path / "queue.db",
+        workdir=tmp_path / "work",
+        runtime_dir=_runtime_directory(tmp_path),
+    )
+
+    command = runner.commands[0]
+    expected_python = os.path.abspath(os.fspath(python_link))
+    assert command[command.index("--") + 1] == expected_python
+    assert expected_python != str(python_link.resolve())
+    handle.stop()
 
 
 @pytest.mark.skipif(

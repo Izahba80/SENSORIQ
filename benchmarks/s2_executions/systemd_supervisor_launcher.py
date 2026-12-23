@@ -183,9 +183,10 @@ class SystemdSupervisorLauncher:
         self.runner = runner or SubprocessSystemdRunner()
         self.systemd_run = systemd_run
         self.systemctl = systemctl
-        self.python_executable = str(
-            Path(python_executable or sys.executable).expanduser().resolve()
-        )
+        python_path = Path(python_executable or sys.executable).expanduser()
+        # Keep the virtual-environment entry point: resolving it follows the
+        # .venv/bin/python symlink and bypasses pyvenv.cfg at runtime.
+        self.python_executable = os.path.abspath(os.fspath(python_path))
         default_working_directory = Path(__file__).resolve().parents[2]
         self.working_directory = (
             Path(working_directory or default_working_directory).expanduser().resolve()
