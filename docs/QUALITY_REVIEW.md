@@ -1319,3 +1319,46 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Le probe couvre le daemon systemd propriétaire et un worker Popen enfant dans le cgroup de ce daemon. Il ne valide pas les unités systemd individuelles par worker.
 - **C1-C, readiness v3 du vrai worker, C9/C10 et acceptation production ADR-007 restent ouverts.** `Supervisor.spawn()` conserve le backend Popen/containment et le chemin Windows Job Object reste inchangé.
 - PR #12 reste ouverte, en brouillon et non fusionnée ; `main` et PR #14 n'ont pas été modifiées.
+
+
+## C1-H / DOC-12 — preuve runtime WSL2 obtenue (23 décembre 2026)
+
+### Référence et correction préalable
+
+- Branche : fix/t008-adr007-controlled-integration, PR #12 ouverte, en brouillon, non fusionnée ; base spike/t-008-s2-v2-review.
+- Baseline du probe défaillant : d5fa0d9360f91abce596d04c1a4130e8857c313a.
+- Cause racine : SystemdSupervisorLauncher.__init__() construisait python_executable avec Path(...).resolve(). Lorsque sys.executable était .venv/bin/python (symlink vers /usr/bin/python3.12), la résolution supprimait le chemin du virtualenv. Le service systemd lançait Python système et échouait sur ModuleNotFoundError: No module named 'psutil'.
+- Correction : commit 96cbd769484cfe3b1eb568423ac748039af5e979, constructeur SystemdSupervisorLauncher.__init__() dans benchmarks/s2_executions/systemd_supervisor_launcher.py. Le chemin est normalisé avec os.path.abspath(os.fspath(python_path)) sans suivre le lien symbolique.
+- Régression : benchmarks/s2_executions/tests/test_systemd_supervisor_launcher.py::test_start_preserves_virtualenv_python_symlink_in_systemd_command vérifie que l'argv systemd contient le chemin d'entrée du virtualenv et non la cible résolue.
+- CI run 51270566336 : completed / success, 4/4 jobs. Ubuntu T-008 S2 : 491 passed / 4 skipped ; Windows T-008 S2 : 431 passed / 64 skipped (le test POSIX du symlink est ignoré sous Windows). PostgreSQL et diagnostic Linux parent-death réussis. Run : https://github.com/Izahba80/SENSORIQ/actions/runs/51270566336.
+
+### Preuve runtime réelle sous WSL2
+
+- Environnement : Ubuntu 24.04.5 LTS / WSL2, systemd utilisateur 255.4-1ubuntu8.17, UID 1000, cgroup v2, XDG_RUNTIME_DIR=/run/user/1000.
+- HEAD local vérifié : 96cbd769484cfe3b1eb568423ac748039af5e979. Interpréteur : /home/dell/SENSORIQ_T008_LINUX/.venv/bin/python ; psutil=7.2.2.
+- Commande : uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe.
+- Rapport : result=success, cleanup_errors=[], preflight=prérequis Linux/systemd disponibles, environment=wsl2, manager=user.
+
+#### Scénario 1 — arrêt gracieux
+
+- Génération : 6d5143cf318c48cd9791774455b0e421.
+- Unité : sensoriq-supervisor-6d5143cf318c48cd9791774455b0e421.service.
+- MainPID : 14237 ; worker PID : 14244 ; worker vivant avant l'arrêt.
+- État systemd final : inactive/dead, MainPID=0, ControlGroup vide.
+- Identités vérifiées : supervisor_gone=true, worker_gone=true.
+
+#### Scénario 2 — SIGKILL du MainPID
+
+- Génération : c7acfeab858a4338bb9bcb4d16372f15.
+- Unité : sensoriq-supervisor-c7acfeab858a4338bb9bcb4d16372f15.service.
+- MainPID : 14250 ; worker PID : 14257 ; worker vivant avant SIGKILL.
+- État systemd final : failed/failed, résultat attendu après SIGKILL du MainPID ; MainPID=0, ControlGroup vide.
+- Identités vérifiées : supervisor_gone=true, worker_gone=true.
+
+### Conclusion, portée et statuts
+
+- C1-H — preuve runtime du launcher/daemon sous WSL2 : validée pour les deux scénarios couverts. Le vrai launcher a démarré deux générations via systemd-run --user ; la readiness RPC ping a réussi ; le worker de test a appartenu au cgroup du daemon ; l'arrêt normal et le SIGKILL ont éliminé superviseur et worker ; le nettoyage n'a signalé aucune erreur.
+- L'état systemd failed après SIGKILL est attendu et ne constitue pas un échec : le processus principal a été tué de force. Les preuves de terminaison sont MainPID=0, ControlGroup vide et les deux identités de processus disparues.
+- Portée limitée à Ubuntu 24.04.5 / WSL2 et au prototype exécuté. Le worker reste lancé par le backend Popen dans le cgroup de l'unité daemon ; aucun service systemd distinct par worker n'a été testé.
+- Ne pas fermer C1-C, readiness v3 du vrai worker.py, AUD-01 à AUD-06, ni les gates C9/C10 de production : Supervisor.spawn() n'est pas encore raccordé au backend worker systemd.
+- Le correctif d'interpréteur et la sonde runtime ne constituent pas l'acceptation finale d'ADR-007. PR #12 reste ouverte, en brouillon et non fusionnée ; main et PR #14 restent inchangées.

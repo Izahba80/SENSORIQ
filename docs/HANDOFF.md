@@ -1088,3 +1088,16 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Le CI GitHub valide l'analyse statique et les tests simulés du launcher, mais il ne remplace pas ce test d'intégration au gestionnaire systemd utilisateur de la machine WSL2.
 - Tant que cette probe n'a pas retourné `result: success`, le raccordement du backend worker `.service` à `Supervisor.spawn()` reste bloqué. Le backend Popen/Job Object Windows demeure inchangé.
 - Action locale requise : exécuter la commande ci-dessus dans WSL2 et transmettre le JSON complet ainsi que le SHA local ; enregistrer ensuite la preuve observée dans le registre.
+
+## Enregistrement de la preuve runtime WSL2 — 23 décembre 2026
+
+- Révision testée : 96cbd769484cfe3b1eb568423ac748039af5e979, branche locale validation/t008-runtime-probe-20261223.
+- Environnement : Ubuntu 24.04.5 LTS sous WSL2, systemd utilisateur 255.4-1ubuntu8.17, UID 1000, cgroup v2, XDG_RUNTIME_DIR=/run/user/1000.
+- Correctif de prérequis Python : uv run python utilise /home/dell/SENSORIQ_T008_LINUX/.venv/bin/python ; psutil 7.2.2 est importable. Le launcher conserve maintenant l'entrypoint du virtualenv au lieu de résoudre son symlink vers /usr/bin/python3.12.
+- CI associée au correctif : run 51270566336, completed / success, 4/4 jobs. Ubuntu T-008 S2 : 491 passed / 4 skipped ; Windows T-008 S2 : 431 passed / 64 skipped. PostgreSQL et diagnostic Linux parent-death réussis.
+- Résultat exact de la commande uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe : result=success, cleanup_errors=[].
+- Scénario arrêt gracieux : génération 6d5143cf318c48cd9791774455b0e421, unité sensoriq-supervisor-6d5143cf318c48cd9791774455b0e421.service, MainPID initial 14237, worker PID 14244. Le worker était vivant avant shutdown ; après shutdown, unité inactive/dead, MainPID=0, ControlGroup vide, supervisor_gone=true et worker_gone=true.
+- Scénario SIGKILL : génération c7acfeab858a4338bb9bcb4d16372f15, unité sensoriq-supervisor-c7acfeab858a4338bb9bcb4d16372f15.service, MainPID initial 14250, worker PID 14257. Le worker était vivant avant SIGKILL ; après le signal, unité failed/failed (état systemd attendu après mort forcée), MainPID=0, ControlGroup vide, supervisor_gone=true et worker_gone=true.
+- cleanup_errors=[] ; le script a supprimé le dossier temporaire après les vérifications réussies.
+- Portée : preuve expérimentale du launcher systemd réel, du daemon, du RPC et de son worker Popen enfant dans le cgroup du daemon sous cet environnement WSL2. Elle ne teste pas un service systemd distinct par worker et ne traverse pas le chemin de production Supervisor.spawn().
+- Statut : preuve C1-H du prototype validée pour les deux scénarios WSL2 couverts. C1-C, readiness v3 du vrai worker, AUD-01 à AUD-06, C9/C10 de production et acceptation ADR-007 restent ouverts. PR #12 demeure ouverte/en brouillon/non fusionnée ; main et PR #14 inchangées.
