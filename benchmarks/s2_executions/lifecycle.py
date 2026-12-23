@@ -19,6 +19,10 @@ class ContainmentNotEmptyError(RuntimeError):
     """Le confinement contient encore au moins un processus actif."""
 
 
+class WorkerExitStatusUnavailable(RuntimeError):
+    """Le worker est terminé, mais le backend ne peut pas fournir son code de sortie."""
+
+
 class WorkerLifecycle(Protocol):
     """Opérations requises par le superviseur, indépendantes du backend."""
 

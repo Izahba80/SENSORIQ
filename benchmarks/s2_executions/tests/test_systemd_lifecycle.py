@@ -9,7 +9,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from benchmarks.s2_executions.lifecycle import ContainmentNotEmptyError
+from benchmarks.s2_executions.lifecycle import (
+    ContainmentNotEmptyError,
+    WorkerExitStatusUnavailable,
+)
 from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
     SystemdServiceWorkerLifecycle,
@@ -493,15 +496,19 @@ def test_systemd_lifecycle_maps_signal_termination_to_negative_returncode(
 
 
 @pytest.mark.parametrize(
-    ("exec_code", "exec_status", "expected_message"),
+    ("exec_code", "exec_status", "expected_message", "expected_exception"),
     [
-        ("0", "0", "aucun code de terminaison"),
-        ("8", "0", "non pris en charge"),
-        ("2", "0", "signal positif"),
+        ("0", "0", "aucun code de terminaison", WorkerExitStatusUnavailable),
+        ("8", "0", "non pris en charge", SystemdCommandError),
+        ("2", "0", "signal positif", SystemdCommandError),
     ],
 )
 def test_systemd_lifecycle_rejects_unusable_termination_metadata(
-    tmp_path: Path, exec_code: str, exec_status: str, expected_message: str
+    tmp_path: Path,
+    exec_code: str,
+    exec_status: str,
+    expected_message: str,
+    expected_exception: type[Exception],
 ) -> None:
     lifecycle = make_lifecycle(
         tmp_path,
@@ -517,7 +524,7 @@ def test_systemd_lifecycle_rejects_unusable_termination_metadata(
         ),
     )
 
-    with pytest.raises(SystemdCommandError, match=expected_message):
+    with pytest.raises(expected_exception, match=expected_message):
         _ = lifecycle.returncode
 
 

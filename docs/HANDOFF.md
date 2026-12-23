@@ -1433,7 +1433,8 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 ## Mise à jour C1-C-07 — fermeture worker après diagnostic WSL2 — 23 décembre 2026
 
 - Résultat utilisateur sur `0b83bfd9ca723cbed0936c69be588b093da83e9b` : Ruff format/check réussis, 131 tests ciblés passés. La sonde a échoué au shutdown normal.
-- Le traceback établit : `Supervisor.kill()` → `SystemdServiceWorkerLifecycle.wait()` → `_popen_returncode()` → `SystemdCommandError: ExecMainCode=0`. L'erreur de nettoyage du worker remonte et force le daemon superviseur à retourner 1.
-- Correction : `Supervisor.kill()` ne demande plus un code de sortie. Il attend la preuve backend-neutre `wait_for_empty()` (état terminal + cgroup vide) et retente une fois l'arrêt si le confinement n'est pas vidé. `wait_all()` conserve l'attente du code de retour pour les fins naturelles.
-- Test de régression : vérifie qu'un backend dont `wait()` ne peut pas fournir de code de sortie est quand même nettoyé seulement si le confinement est confirmé vide.
-- CI et exécution réelle WSL2 restent requises. C1-C-07 ouvert; PR #12 non fusionnée; `main` inchangée.
+- Le traceback établit : `Supervisor.kill()` → `SystemdServiceWorkerLifecycle.wait()` → `_popen_returncode()` → erreur `ExecMainCode=0`. Cette erreur de nettoyage du worker remonte et force le daemon superviseur à retourner 1.
+- Conception retenue : conserver `wait()` pour récolter le processus racine sous Popen. Le backend systemd lève désormais `WorkerExitStatusUnavailable` seulement lorsque l'unité est terminale mais que `ExecMainCode=0` ne fournit aucun code exploitable.
+- `Supervisor.kill()` intercepte exclusivement cette exception spécialisée, puis exige `wait_for_empty()` (unité terminale ET cgroup vide). Les timeouts, erreurs de commande et autres métadonnées invalides restent bloquants; `wait_all()` ne masque pas l'absence de code.
+- Test de régression : simule l'absence de code de sortie tout en vérifiant que `wait()` reste appelé et que le repli n'est accepté qu'après preuve de confinement vide.
+- CI et nouvelle exécution WSL2 restent requises. C1-C-07 ouvert; PR #12 non fusionnée; `main` inchangée.

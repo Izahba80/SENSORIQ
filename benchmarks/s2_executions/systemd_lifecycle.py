@@ -16,7 +16,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
-from benchmarks.s2_executions.lifecycle import ContainmentNotEmptyError
+from benchmarks.s2_executions.lifecycle import (
+    ContainmentNotEmptyError,
+    WorkerExitStatusUnavailable,
+)
 from benchmarks.s2_executions.systemd_properties import (
     SystemdPropertyError,
     SystemdUnitProperties,
@@ -31,6 +34,10 @@ class SystemdCommandError(RuntimeError):
 
 class SystemdInvocationError(SystemdCommandError):
     """Raised when systemctl itself returns a non-zero exit status."""
+
+
+class SystemdExitStatusUnavailable(SystemdCommandError, WorkerExitStatusUnavailable):
+    """The systemd unit is terminal, but ExecMainCode has no termination record."""
 
 
 class SystemdCommandRunner(Protocol):
@@ -267,7 +274,9 @@ class SystemdServiceWorkerLifecycle:
                 raise SystemdCommandError("ExecMainStatus doit être un numéro de signal positif")
             return -properties.exec_main_status
         if properties.exec_main_code == 0:
-            raise SystemdCommandError("ExecMainCode=0 : aucun code de terminaison disponible")
+            raise SystemdExitStatusUnavailable(
+                "ExecMainCode=0 : aucun code de terminaison disponible"
+            )
         raise SystemdCommandError(f"ExecMainCode non pris en charge: {properties.exec_main_code}")
 
     @property
