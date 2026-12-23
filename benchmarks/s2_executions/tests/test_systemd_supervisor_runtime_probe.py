@@ -1,6 +1,8 @@
 # ruff: noqa: S101
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     _parse_proc_stat,
     _parse_unit_properties,
     _process_cgroup,
+    _verify_worker_log_stdio,
 )
 
 
@@ -88,3 +91,82 @@ def test_process_cgroup_requires_one_unified_entry(tmp_path: Path) -> None:
     )
 
     assert _process_cgroup(tmp_path, 123) == "/user.slice/sensoriq.service"
+
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux")
+def test_verify_worker_log_stdio_accepts_private_append_descriptors(tmp_path: Path) -> None:
+    worker_pid = 12345
+    log_path = tmp_path / "worker.log"
+    log_path.touch(mode=0o600)
+    log_path.chmod(0o600)
+    proc_root = tmp_path / "proc"
+    fd_dir = proc_root / str(worker_pid) / "fd"
+    fdinfo_dir = proc_root / str(worker_pid) / "fdinfo"
+    fd_dir.mkdir(parents=True)
+    fdinfo_dir.mkdir(parents=True)
+
+    for descriptor in (1, 2):
+        os.link(log_path, fd_dir / str(descriptor))
+        (fdinfo_dir / str(descriptor)).write_text(
+            f"pos:\t0\nflags:\t{0o102001:o}\n",
+            encoding="ascii",
+        )
+
+    _verify_worker_log_stdio(proc_root=proc_root, worker_pid=worker_pid, log_path=log_path)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux")
+@pytest.mark.parametrize(
+    ("wrong_descriptor", "flags", "message"),
+    [
+        (1, 0o102001, "fd 1 du worker ne pointe pas vers son log_path"),
+        (None, 0o100001, "fd 2 du worker n'est pas ouvert en append"),
+        (None, 0o102000, "fd 2 du worker n'est pas ouvert en écriture"),
+    ],
+)
+def test_verify_worker_log_stdio_rejects_wrong_target_or_flags(
+    tmp_path: Path,
+    wrong_descriptor: int | None,
+    flags: int,
+    message: str,
+) -> None:
+    worker_pid = 12345
+    log_path = tmp_path / "worker.log"
+    log_path.touch(mode=0o600)
+    log_path.chmod(0o600)
+    proc_root = tmp_path / "proc"
+    fd_dir = proc_root / str(worker_pid) / "fd"
+    fdinfo_dir = proc_root / str(worker_pid) / "fdinfo"
+    fd_dir.mkdir(parents=True)
+    fdinfo_dir.mkdir(parents=True)
+
+    for descriptor in (1, 2):
+        target = log_path
+        if descriptor == wrong_descriptor:
+            target = tmp_path / f"other-{descriptor}.log"
+            target.touch(mode=0o600)
+        os.link(target, fd_dir / str(descriptor))
+        descriptor_flags = flags if descriptor == 2 else 0o102001
+        (fdinfo_dir / str(descriptor)).write_text(
+            f"pos:\t0\nflags:\t{descriptor_flags:o}\n",
+            encoding="ascii",
+        )
+
+    with pytest.raises(RuntimeError, match=message):
+        _verify_worker_log_stdio(proc_root=proc_root, worker_pid=worker_pid, log_path=log_path)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="fdinfo /proc propre à Linux")
+def test_verify_worker_log_stdio_rejects_non_private_log(tmp_path: Path) -> None:
+    worker_pid = 12345
+    log_path = tmp_path / "worker.log"
+    log_path.touch(mode=0o644)
+    log_path.chmod(0o644)
+
+    with pytest.raises(RuntimeError, match="permissions différentes de 0600"):
+        _verify_worker_log_stdio(
+            proc_root=tmp_path / "proc",
+            worker_pid=worker_pid,
+            log_path=log_path,
+        )

@@ -218,6 +218,59 @@ def _process_cgroup(proc_root: Path, pid: int) -> str | None:
     return groups[0]
 
 
+def _verify_worker_log_stdio(*, proc_root: Path, worker_pid: int, log_path: Path) -> None:
+    """Verify stdout/stderr target the private append-only worker log."""
+    try:
+        expected = log_path.lstat()
+    except OSError as error:
+        raise RuntimeError(f"fichier log worker absent ou inaccessible: {log_path}") from error
+    if (
+        not stat.S_ISREG(expected.st_mode)
+        or expected.st_uid != os.geteuid()
+        or stat.S_IMODE(expected.st_mode) != 0o600
+    ):
+        raise RuntimeError("fichier log worker non régulier ou permissions différentes de 0600")
+
+    for descriptor in (1, 2):
+        descriptor_path = proc_root / str(worker_pid) / "fd" / str(descriptor)
+        descriptor_info_path = proc_root / str(worker_pid) / "fdinfo" / str(descriptor)
+        try:
+            observed = descriptor_path.stat()
+            descriptor_info = descriptor_info_path.read_text(encoding="ascii")
+        except OSError as error:
+            raise RuntimeError(
+                f"impossible de vérifier fd {descriptor} du worker {worker_pid}"
+            ) from error
+
+        if not stat.S_ISREG(observed.st_mode):
+            raise RuntimeError(f"fd {descriptor} du worker ne pointe pas vers un fichier régulier")
+        if (observed.st_dev, observed.st_ino) != (expected.st_dev, expected.st_ino):
+            raise RuntimeError(f"fd {descriptor} du worker ne pointe pas vers son log_path")
+
+        flags_value = next(
+            (
+                line.partition(":")[2].strip()
+                for line in descriptor_info.splitlines()
+                if line.partition(":")[0] == "flags"
+            ),
+            None,
+        )
+        if flags_value is None:
+            raise RuntimeError(f"flags fdinfo absents pour fd {descriptor} du worker")
+        try:
+            descriptor_flags = int(flags_value, 8)
+        except ValueError as error:
+            raise RuntimeError(
+                f"flags fdinfo invalides pour fd {descriptor} du worker"
+            ) from error
+
+        # Linux /proc/<pid>/fdinfo reports open flags in octal.
+        if (descriptor_flags & 0o2000) == 0:
+            raise RuntimeError(f"fd {descriptor} du worker n'est pas ouvert en append")
+        if (descriptor_flags & 0o3) != 0o1:
+            raise RuntimeError(f"fd {descriptor} du worker n'est pas ouvert en écriture")
+
+
 def _wait_until(predicate: Callable[[], bool], timeout: float) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -407,11 +460,17 @@ def _start_generation(
     if handle.unit_name not in worker_properties["After"].split():
         raise RuntimeError("l'unité worker ne déclare pas After vers le daemon")
     log_path = workdir / f"{worker_uuid}.log"
-    expected_log_target = f"append:{log_path}"
-    if worker_properties["StandardOutput"] != expected_log_target:
-        raise RuntimeError("StandardOutput worker ne cible pas son log_path")
-    if worker_properties["StandardError"] != expected_log_target:
-        raise RuntimeError("StandardError worker ne cible pas son log_path")
+    # systemd 255 exposes only the output mode through StandardOutput/Error.
+    # Verify the actual target independently through the live process descriptors.
+    if worker_properties["StandardOutput"] != "append":
+        raise RuntimeError("StandardOutput worker doit être en mode append")
+    if worker_properties["StandardError"] != "append":
+        raise RuntimeError("StandardError worker doit être en mode append")
+    _verify_worker_log_stdio(
+        proc_root=proc_root,
+        worker_pid=worker_pid,
+        log_path=log_path,
+    )
     if not worker_cgroup or worker_cgroup == handle.identity.control_group:
         raise RuntimeError("le worker doit posséder un cgroup distinct de celui du daemon")
     process_cgroup = _process_cgroup(proc_root, worker_pid)
@@ -434,17 +493,6 @@ def _start_generation(
         raise RuntimeError("lecture memory.current du worker impossible") from error
     if memory_current_bytes <= 0:
         raise RuntimeError("memory.current worker doit être strictement positif")
-    try:
-        log_info = log_path.lstat()
-    except OSError as error:
-        raise RuntimeError("fichier log worker absent ou inaccessible") from error
-    if (
-        not stat.S_ISREG(log_info.st_mode)
-        or log_info.st_uid != os.geteuid()
-        or stat.S_IMODE(log_info.st_mode) != 0o600
-    ):
-        raise RuntimeError("fichier log worker non régulier ou permissions différentes de 0600")
-
     return handle, GenerationProbe(
         generation_id=handle.generation_id,
         unit_name=handle.unit_name,
