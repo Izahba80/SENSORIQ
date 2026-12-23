@@ -231,10 +231,11 @@ Le contrat a désormais une implémentation **dans le prototype T-008** :
 
 ### Portée et gates non clôturés
 
-- Le backend systemd est opt-in dans le prototype; Popen reste le défaut. AUD-02 reste ouvert (P1) : la CLI distribuée `sensoriq` ne démarre pas le launcher/daemon, le wheel n'inclut pas `benchmarks/s2_executions` et `psutil` reste dev-only malgré ses imports obligatoires dans Supervisor/worker. Extraire le runtime vers `src/sensoriq/execution` avant l'intégration CLI.
+- Le backend systemd est opt-in dans le prototype; Popen reste le défaut. **AUD-02 reste ouvert (P1)** : le runtime est extrait dans src/sensoriq/execution et psutil est une dépendance runtime, mais la CLI distribuée ne fournit pas encore les commandes de gestion/récupération du daemon ni le contrat API vers la file de travaux. L’inspection de l’archive wheel construite reste à faire.
 - AUD-05 reste partiel : la dépendance worker → unité daemon et la mort du daemon ont été démontrées pour un worker; perte du client launcher, récupération d'une génération abandonnée et arrêt du gestionnaire/session restent non démontrés.
 - AUD-07 est corrigé avec portée limitée : accept/poll séparés du budget transactionnel et budgets client/serveur par opération validés pour les appels individuels/séquentiels; la concurrence multi-clients demeure un gap C9/C10.
 - AUD-08 est clôturé avec portée limitée : trois probes runtime readiness/controller/SIGKILL alignées, Ruff/tests/CI validés et trois exécutions WSL2 `status=AVAILABLE` sur le SHA 025cb7e.
+- **Lot 1 AUD-02 :** 28 modules runtime résident maintenant sous src/sensoriq/execution/; 28 chemins de compatibilité restent sous benchmarks/s2_executions/; probes/scénarios/rapports restent dans benchmarks. psutil est une dépendance runtime. CI HEAD 6c716322, run 51432592900, success 4/4.
 - C9/C10 restent partiellement démontrés, non clôturés : multi-workers/concurrence via le vrai daemon/RPC, descendant du vrai worker, générations simultanées et arrêt user-manager/session à exécuter.
 - CI du HEAD documentaire 421aa906 : run 51425199670, success 4/4. AUD-03 et AUD-08 sont clôturés avec portée limitée selon le registre QUALITY_REVIEW.
 - Windows Job Object doit rester inchangé. L'acceptation globale de production ADR-007/T-008 n'est pas accordée; aucun merge vers `main`.
@@ -242,3 +243,8 @@ Le contrat a désormais une implémentation **dans le prototype T-008** :
 ### Statut
 
 Le présent document décrit un contrat de référence partiellement réalisé dans le prototype et ses gates résiduels. Il ne constitue pas une déclaration d'intégration ou d'acceptation de production du produit SensorIQ distribué.
+### Lot 1 AUD-02 — runtime empaquetable (23 décembre 2026)
+
+Le premier lot d’extraction est livré dans src/sensoriq/execution/ (28 modules runtime et __init__.py). Les 28 modules benchmark correspondants sont des alias de compatibilité; probes, scénarios et rapports restent dans benchmarks/s2_executions/. Les entrypoints worker/daemon pointent vers le paquet produit. Les répertoires de travail par défaut sont basés sur le chemin du paquet, tandis que les scénarios gardent leur racine dépôt. psutil est une dépendance runtime et uv.lock est mis à jour.
+
+CI du HEAD 6c716322bc751bb755f5f94efaa1bb8241fe1987, run 51432592900 : **success 4/4**, y compris Windows et tests T-008 S2. Cette CI ne remplace pas l’inspection d’une archive wheel construite. AUD-02 reste ouvert tant que la commande CLI de gestion, la persistance/reconnexion et le contrat API/file ne sont pas définis et validés.

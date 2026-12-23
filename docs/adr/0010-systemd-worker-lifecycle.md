@@ -197,14 +197,20 @@ Cette section actualise les états historiques datés plus haut dans cet ADR. Le
 
 ### Frontières toujours ouvertes
 
-- **Produit distribué :** AUD-02 reste ouvert (P1), revalidé sur le HEAD 421aa906. La CLI `sensoriq` ne démarre pas le launcher/daemon; le wheel n'inclut pas `benchmarks/s2_executions/`; `psutil` est dev-only malgré ses imports obligatoires dans Supervisor/worker. Extraire le runtime vers `src/sensoriq/execution` avant l'intégration CLI.
+- **Produit distribué :** AUD-02 reste ouvert (P1). Le lot 1 extrait le runtime vers src/sensoriq/execution/, conserve probes/scénarios/rapports dans benchmarks/ et place psutil en dépendance runtime. La CLI sensoriq ne possède pas encore les commandes de gestion/récupération du daemon; le contrat API vers la file et l’inspection du wheel construit restent ouverts.
 - **Propriété client/daemon :** AUD-05 reste partiel. BindsTo/After et nettoyage du worker à la mort du daemon sont démontrés pour un worker; la politique de disparition brutale du client launcher, l'adoption et la récupération d'une génération abandonnée restent à définir/tester.
 - **RPC :** AUD-07 est corrigé avec portée limitée (P1). Les budgets par opération sont alignés côté client/serveur pour les requêtes individuelles et séquentielles; la concurrence multi-clients et l'attente dans la file restent ouvertes au titre de C9/C10.
 - **Probes :** AUD-08 est clôturé avec portée limitée (P2). Les trois probes readiness/controller/SIGKILL ont été actualisées; Ruff, 55 tests ciblés, CI 4/4 et les trois scénarios WSL2 sont validés sur le code `025cb7e`.
 - **C9/C10 :** partiellement démontrés, non clôturés. Restent multi-workers et concurrence par le vrai RPC, descendants du vrai worker, générations simultanées, arrêt du gestionnaire utilisateur/session et politique de récupération du client launcher.
 - **AUD-01 et AUD-03 :** clôturés avec portée limitée; **AUD-04 :** clôturé avec portée limitée au prototype, un worker par génération; **AUD-06 :** clôturé au niveau de la séparation des backends dans le prototype.
 - Les probes readiness/controller/SIGKILL actuelles valident les scénarios isolés documentés; elles ne valent pas preuve end-to-end du multi-worker via RPC réel ni arrêt du user-manager/session.
+- **Lot 1 AUD-02 :** runtime déplacé vers src/sensoriq/execution/; alias de compatibilité dans benchmarks; psutil ajouté aux dépendances runtime; CI 51432592900 sur HEAD 6c716322, success 4/4. CLI de gestion, récupération/reconnexion et contrat API/file restent à réaliser; inspection wheel installée à faire.
 
 ### Décision de statut
 
 L'ADR-0010 est **implémenté partiellement dans le prototype T-008** et validé par des preuves ciblées. L'intégration de ce backend au point d'entrée/packaging du produit distribué, les gates C9/C10 résiduels et l'acceptation globale de production restent ouverts. Le backend Popen demeure le défaut; le chemin Windows Job Object n'est pas modifié. Aucun merge vers `main` ni acceptation production n'est autorisé par ces preuves seules.
+### Lot 1 AUD-02 — extraction du runtime produit (23 décembre 2026)
+
+Le runtime est désormais empaquetable sous src/sensoriq/execution/; les aliases de compatibilité conservent les imports benchmarks.s2_executions.*. Probes/scénarios/rapports restent dans benchmarks. Le worker et le daemon utilisent leurs nouveaux entrypoints de paquet; les chemins de travail par défaut sont ancrés au répertoire du paquet et le benchmark conserve son calcul de racine du dépôt. psutil est une dépendance runtime. CI sur HEAD 6c716322bc751bb755f5f94efaa1bb8241fe1987, run 51432592900, **success 4/4**.
+
+Cela ne clôt pas AUD-02 : commandes CLI start/status/stop, stockage de génération et récupération/reconnexion, relation entre API métier et file d’exécution et inspection de l’archive wheel restent à définir/valider. Backend systemd reste opt-in; Popen demeure le défaut; Windows Job Object est inchangé.

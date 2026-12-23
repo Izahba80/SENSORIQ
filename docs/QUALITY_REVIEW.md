@@ -1,19 +1,20 @@
 # Registre de revue qualité — T-008 S2
 
 ## Référence
-- **Branche de correction :** fix/t008-adr007-controlled-integration; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire courant :** 421aa906a1381f204c717f10712169c151fd1073; CI run `51425199670`, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
-- **HEAD de code testé pour AUD-08 :** `025cb7ed9bf800eb2ad55ccde154293447c84891`; WSL2 : Ruff format 175 fichiers, Ruff check réussi, 55 tests ciblés réussis; CI run `51423872155`, success 4/4.
-- **AUD-08 :** trois probes WSL2 réussies (readiness, contrôleur multi-workers/isolation, SIGKILL worker); clôturé avec portée limitée aux scénarios exercés.
-- **AUD-03 :** MemoryMax/OOM WSL2 sur `7c2185a74076ff63fd148dba47172a2dd4830d1d`; watchdog applicatif par source mémoire testé sur `37db6933e645548720fd5ec3e574ca2223025ca5`; clôturé avec portée limitée.
-- **main :** `339f0598287432ad65ba05babea389a684a764b3`, inchangée.
-- Les sections historiques datées ci-dessous sont conservées comme journal; le registre et les réactualisations datées les plus récentes déterminent le statut courant.
+- **Branche de correction :** fix/t008-adr007-controlled-integration; PR #12 vers spike/t-008-s2-v2-review, ouverte, en brouillon et non fusionnée.
+- **HEAD documentaire courant :** 6c716322bc751bb755f5f94efaa1bb8241fe1987; CI run 51432592900, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
+- **HEAD de code du lot d’extraction :** 5feba02069cbede28039489f7555e09002d268d1, CI 51431508508 success 4/4. Ajustements package-root/benchmark et test de packaging validés ensemble sur 6c716322bc751bb755f5f94efaa1bb8241fe1987, CI 51432592900 success 4/4.
+- **AUD-08 :** trois probes WSL2 réussies sur 025cb7e (readiness, contrôleur multi-workers/isolation, SIGKILL worker); clôturé avec portée limitée.
+- **AUD-03 :** MemoryMax/OOM WSL2 sur 7c2185a74076ff63fd148dba47172a2dd4830d1d; watchdog applicatif cgroup/RSS testé sur 37db6933e645548720fd5ec3e574ca2223025ca5; clôturé avec portée limitée.
+- **AUD-02 : ouvert (P1).** Lot 1 d’extraction runtime vers src/sensoriq/execution publié et CI validée; commande CLI de gestion, persistance/récupération du daemon, lien de soumission API/file et inspection du wheel installé restent à faire.
+- **main :** 339f0598287432ad65ba05babea389a684a764b3, inchangée.
+- Les sections historiques datées sont conservées; le registre et les mises à jour les plus récentes déterminent le statut courant.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
 |---|---|---|---|---|
 | AUD-01 | P1 | WorkerHandle, DTO RPC et unité systemd doivent conserver une identité concordante (génération, worker UUID, MainPID, unit_name, ControlGroup). | Capturer et valider l'identité owner ainsi que la concordance WorkerHandle/DTO/systemd. | Clôturé avec portée limitée |
-| AUD-02 | P1 | Le launcher/daemon systemd du prototype n'est pas démarré par la CLI distribuée `sensoriq`; `benchmarks/s2_executions/` n'est pas inclus dans le wheel déclaré. | Définir intégration produit et packaging avant activation distribuée. | Ouvert |
+| AUD-02 | P1 | Runtime extrait dans src/sensoriq/execution; CLI de gestion/récupération, persistance de génération, contrat API/file et vérification du wheel installé restent absents. | Lot 1 livré (runtime/aliases/psutil); lot CLI + reconnexion + contrat de soumission et inspection wheel à réaliser. | Ouvert |
 | AUD-03 | P1 | MemoryMax/OOM runtime, source métrique cgroup et déclenchement du watchdog cgroup/RSS doivent être validés séparément. | Sonde MemoryMax/OOM et tests du seuil logiciel pour chaque source. | Clôturé avec portée limitée |
 | AUD-04 | P1 | La chaîne runtime du prototype doit être vérifiée jusqu'au vrai worker via daemon/RPC/Supervisor.spawn(). | Sonde WSL2, un worker par génération, arrêt normal et SIGKILL. | Clôturé avec portée limitée |
 | AUD-05 | P1 | BindsTo/After et mort du daemon sont prouvés pour un worker; politique de perte du client launcher, récupération de génération et arrêt user-manager restent ouverts. | Définir l'adoption/cleanup et tester manager/session + multi-workers. | Partiel / ouvert |
@@ -2386,3 +2387,31 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
   5. Ajouter un test d'installation wheel et des tests CLI/launcher, puis une preuve WSL2 du cycle CLI → systemd daemon → RPC → arrêt; conserver Windows Job Object et Popen par défaut.
 - La soumission de travaux par l'API et la relation entre la base metadata et la file d'exécution restent à spécifier séparément; démarrer un daemon sans contrat de soumission ne constituerait pas une intégration fonctionnelle.
 - Revue read-only : aucune modification du code applicatif, aucun changement de main, aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
+## AUD-02 — lot 1 : extraction du runtime dans le paquet produit (23 décembre 2026)
+
+### Changements publiés
+
+- Branche fix/t008-adr007-controlled-integration; HEAD validé : 6c716322bc751bb755f5f94efaa1bb8241fe1987.
+- Le runtime d’exécution est maintenant sous src/sensoriq/execution/ : 28 modules Python runtime plus __init__.py. Cela inclut Supervisor, worker, stockage, gouverneur de ressources, cycle de vie POSIX/Windows, backends Popen/systemd, contrôleur, launcher, readiness, identité et RPC.
+- Les 28 chemins de compatibilité correspondants sous benchmarks/s2_executions/ réexportent les modules sensoriq.execution.*; probes, scénarios, rapports et tests restent dans l’espace benchmark.
+- Les entrypoints exécutés par subprocess sont maintenant sensoriq.execution.worker et sensoriq.execution.supervisor_daemon.
+- psutil>=7.2.2 a été déplacé dans les dépendances runtime de pyproject.toml; uv.lock a été actualisé. DuckDB reste dans le groupe dev; aucun extra/runtime DuckDB n’a été défini dans ce lot.
+- Les répertoires de travail par défaut du Supervisor et du launcher sont dérivés du chemin du paquet installé, pas du répertoire courant. Le calcul de racine du dépôt est gardé dans le module benchmark scenarios.py.
+- Les accès POSIX optionnels AF_UNIX, geteuid et fchmod sont vérifiés par capacité avant utilisation, préservant les imports et le typage Windows. Le chemin Windows Popen/Job Object reste inchangé.
+- tests/test_execution_packaging.py vérifie la localisation du module produit, l’identité des alias de compatibilité, l’import des entrypoints et les chemins par défaut ancrés au paquet. Les attentes des tests Worker/launcher ont été alignées sur les nouveaux entrypoints.
+
+### Preuves
+
+- CI GitHub Actions sur le HEAD 6c716322bc751bb755f5f94efaa1bb8241fe1987, run 51432592900 : **success 4/4**.
+- Ubuntu : Format, Ruff, mypy, contrats d’architecture, tests généraux et tests T-008 S2 réussis.
+- Windows : Format, Ruff, mypy, contrats d’architecture, tests généraux et tests T-008 S2 réussis.
+- PostgreSQL integration : succès.
+- T-008 Linux parent-death diagnostic : succès. Le probe cgroup et la sonde parent-death ont terminé avec succès après séparation de la racine benchmark et de la racine du paquet.
+
+### Limites et statut
+
+- **Décision : lot 1 d’AUD-02 livré et validé par CI; AUD-02 reste ouvert (P1).** La commande CLI explicite start/status/stop, la persistance et la reconnexion à une génération existante, l’adoption/récupération après crash du client, ainsi que le contrat de soumission API vers la file ne sont pas implémentés.
+- Le wheel n’a pas encore fait l’objet d’une inspection de son archive installée par l’utilisateur. La CI prouve le build et l’import du paquet dans son environnement, mais ne remplace pas la vérification locale uv build --wheel puis l’inventaire des fichiers ZIP.
+- DuckDB n’est pas promu en dépendance runtime; un extra d’exécution devra être défini si la capacité duckdb_bounded entre dans le produit.
+- Ne pas démarrer le daemon implicitement via sensoriq serve; le contrat de soumission des travaux et le lien entre la base metadata et la file sont préalables.
+- Aucune modification de main, aucun merge. Windows Job Object et Popen par défaut sont préservés. Aucune acceptation globale de production ADR-007/T-008.
