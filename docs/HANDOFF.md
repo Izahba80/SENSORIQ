@@ -1506,3 +1506,12 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - **AUD-01 / C1-C-01 est fermé** sur cette preuve. Ne pas étendre cette clôture aux autres constats T-008 ni à l'acceptation production.
 - Prochaine correction à traiter : **AUD-03**, mesurer et valider le comportement réel de `MemoryMax`/OOM et distinguer la limite noyau du watchdog applicatif.
 - PR #12 reste draft/open/unmerged; `main` n'a pas été modifiée.
+
+## Reprise — AUD-03 / sonde MemoryMax (23 décembre 2026)
+
+- Le HEAD documentaire `6e7e276449f5f85bd731a99a0395818dcca55019` est validé par CI run `51400647697` (success).
+- Le test WSL2 antérieur sur ce HEAD a passé Ruff format/check et 73 tests ciblés, mais la sonde `systemd_memory_max_runtime_probe` a échoué avant le démarrage worker : trois arguments obligatoires absents de l'appel `start_worker`.
+- Correction code : `b13e869fe0db3212a7dc8bf441b77121338a290b`; test de contrat : `012817df408f83aa2d04f2b4965b817a71021e0c`. La sonde inspecte désormais l'identité systemd réelle du superviseur et transmet `working_directory`/`log_path`; le test AST protège l'ensemble des arguments requis.
+- **À faire dans WSL2** : synchroniser exactement sur le HEAD distant actuel de `fix/t008-adr007-controlled-integration`; vérifier l'arbre propre; exécuter Ruff format/check et les quatre suites ciblées indiquées ci-dessous; si elles passent, lancer une seule fois la sonde MemoryMax et transmettre le JSON complet ainsi que le code de sortie.
+- Ne pas fermer AUD-03 si le résultat n'est pas `status=AVAILABLE`, avec `memory_max_verified=true`, `memory_swap_max_verified=true`, `systemd_oom_kill_confirmed=true`, `worker_terminated_by_memory_limit=true` et `supervisor_stopped=true`. En cas d'échec, conserver le dossier de diagnostic et analyser les propriétés/cgroup avant toute nouvelle exécution.
+- PR #12 reste draft/open/unmerged; `main` inchangée; aucune acceptation production d'ADR-007 implicite.
