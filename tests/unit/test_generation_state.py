@@ -1,8 +1,8 @@
 """Tests for durable Supervisor generation state."""
 
 import os
-import stat
 from pathlib import Path
+import stat
 
 import pytest
 
