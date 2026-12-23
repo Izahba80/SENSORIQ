@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from importlib.resources import files
 from pathlib import Path
-import time
 from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
