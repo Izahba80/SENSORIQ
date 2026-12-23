@@ -2,8 +2,8 @@
 
 ## Référence
 - **Branche de correction actuelle :** `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte/en brouillon/non fusionnée.
-- **HEAD documentaire de référence avant cette mise à jour :** `95210350b6edc0679cd326e998942d3021452e3e`; CI run `51412842656`, success 4/4.
-- **HEAD code/tests validé :** `37db6933e645548720fd5ec3e574ca2223025ca5`; WSL2 : Ruff format (173 fichiers), Ruff check, 79 tests ciblés réussis; CI run `51408120767`, success 4/4.
+- **HEAD documentaire de référence avant la clôture AUD-07 :** `cf9ff2f98cda15ee5e88f555586638108502fc45`; CI run `51414051820`, success 4/4.
+- **HEAD code/tests validé :** `60df9c24f6ddc30ba35352a972be6b6b74af2f45`; WSL2 : Ruff format (173 fichiers), Ruff check et 22 tests IPC/daemon réussis; CI run `51415741959`, success 4/4.
 - **main :** `339f0598287432ad65ba05babea389a684a764b3`, inchangée.
 - READINESS-05 : codec validé localement sur Windows et Ubuntu; 20/20 tests ciblés sur chaque plateforme.
 - READINESS-06A : transport Unix validé par confirmation explicite de l'utilisateur après les contrôles locaux et la CI. Le transport 06A ne contrôlait pas encore l'identité du pair.
@@ -19,7 +19,7 @@
 | AUD-04 | P1 | La chaîne runtime du prototype doit être vérifiée jusqu'au vrai worker via daemon/RPC/Supervisor.spawn(). | Sonde WSL2, un worker par génération, arrêt normal et SIGKILL. | Clôturé avec portée limitée |
 | AUD-05 | P1 | BindsTo/After et mort du daemon sont prouvés pour un worker; politique de perte du client launcher, récupération de génération et arrêt user-manager restent ouverts. | Définir l'adoption/cleanup et tester manager/session + multi-workers. | Partiel / ouvert |
 | AUD-06 | P1 | Le backend systemd ne doit pas être représenté par le PID client Popen; les deux chemins exigent une abstraction lifecycle dédiée. | Séparer PopenWorkerBackend et SystemdWorkerBackend derrière WorkerBackend/WorkerLifecycle. | Clôturé dans le prototype |
-| AUD-07 | P1 | Le délai de polling IPC (0,5 s) borne aussi l'exécution du handler et l'envoi de réponse; un démarrage worker peut réussir sans que le client reçoive son DTO. | Séparer délai accept/poll et délai transaction RPC; aligner budget client/serveur sur startup/cleanup; tests handler lent et clients concurrents. | Ouvert |
+| AUD-07 | P1 | L'ancien délai de polling IPC (0,5 s) bornait le handler et l'envoi de réponse; un démarrage worker pouvait réussir sans DTO reçu. | Séparer accept/poll et transaction; délais client/serveur par opération; test handler lent et budgets spawn/kill/wait. | Corrigé avec portée limitée (requêtes individuelles/séquentielles validées; concurrence C9/C10 ouverte) |
 | AUD-08 | P2 | Les probes runtime multi-worker/readiness/controller appellent encore l'ancienne signature `start_worker()` et ne transmettent pas l'identité owner, le workdir et le log requis. | Actualiser les probes et ajouter un garde-fou de contrat; revalider WSL2 sur le contrôleur actuel. | Ouvert |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
@@ -2241,7 +2241,7 @@ L'appel provoquera un `TypeError` avant le démarrage de l'unité worker. Pour l
 | SIGKILL du MainPID daemon réel et nettoyage de son worker | Même sonde WSL2 `7d94a71`, Result=signal / ExecMainStatus=9, worker absent, cgroup vide. | **Démontré** pour un worker par génération. |
 | SIGKILL d'un worker A, son enfant détaché disparaît, worker B survit | Probe synthétique `systemd_worker_sigkill_runtime_probe`, résultat WSL2 historique `status=AVAILABLE` sur `2be0cfd`. | **Historique contrôleur seulement**; le probe direct est obsolète sur le HEAD actuel (AUD-08). |
 | Arrêt d'un seul worker sans affecter les autres via le vrai daemon/RPC | Aucune sonde runtime actuelle ne lance deux workers par RPC dans la même génération. | **Non démontré end-to-end.** |
-| Créations RPC simultanées/concurrentes | `UnixSupervisorRpcServer` accepte puis traite une requête à la fois; `SupervisorRpcDispatcher` sérialise aussi par `RLock`. Aucun test de plusieurs clients concurrents ou de délai de file. | **Non démontré**; AUD-07 rend le scénario actuellement vulnérable aux expirations et aux réponses perdues. |
+| Créations RPC simultanées/concurrentes | `UnixSupervisorRpcServer` accepte puis traite une requête à la fois; `SupervisorRpcDispatcher` sérialise aussi par `RLock`. Les délais par opération sont désormais distincts du poll d'acceptation, mais plusieurs clients simultanés et le temps d'attente en file ne sont pas testés. | **Non démontré**; reste un gap C9/C10 distinct de la correction du délai de transaction AUD-07. |
 | Descendant créé par le vrai `worker.py` nettoyé via l'unité worker réelle | Le hook `--spawn-child-first` existe dans `worker.py:177-181,281-286,450-456` et `Supervisor.spawn()` accepte `spawn_child_first` (`supervisor.py:178-193,268-269`), mais le schéma RPC (`supervisor_rpc.py:143-158`) ne l'autorise pas et le dispatcher (`supervisor_dispatcher.py:149-164`) ne le transmet pas. | **Non démontré dans le vrai chemin daemon/RPC.** Le probe synthétique actuel emploie son propre script worker/child et ne passe pas par `worker.py`. |
 | Générations successives | La sonde réelle démarre puis arrête une génération normale, puis démarre une seconde génération pour SIGKILL. | **Démontré séquentiellement**; pas de générations simultanées ni de redémarrage/récupération avec état résiduel. |
 | Arrêt du gestionnaire systemd utilisateur / session | Aucun scénario WSL2 actuel trouvé dans les probes ou dans le workflow CI. | **Non démontré.** |
@@ -2267,3 +2267,40 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Correction documentaire :** les deux documents portent maintenant un statut consolidé daté du 23 décembre 2026 qui distingue explicitement l'implémentation opt-in du prototype T-008, les preuves runtime/CI de portée limitée, l'absence d'intégration dans la CLI/wheel distribués, et les gates AUD-02/AUD-05/AUD-07/AUD-08/C9/C10 qui restent ouvertes.
 - **Historique préservé :** les sections de revue datées ne sont pas supprimées; le nouvel état consolidé les supersède lorsqu'elles décrivent un stade antérieur.
 - **Décision : DOC-03 corrigé.** Aucun code applicatif modifié; aucune acceptation production ADR-007/T-008 n'est déclarée.
+
+
+## Correction et validation AUD-07 — délais RPC (23 décembre 2026)
+
+### Baseline, branche et publication
+
+- Baseline documentaire/code avant le lot : `cf9ff2f98cda15ee5e88f555586638108502fc45`; CI run `51414051820`, success 4/4.
+- Branche : `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, toujours ouverte/en brouillon/non fusionnée.
+- Correctif final : commit `60df9c24f6ddc30ba35352a972be6b6b74af2f45`. Diff net depuis la baseline : quatre fichiers.
+- Historique de publication : `672ea163a81bce06ee0b206d16f713f833a89ea5` a introduit le correctif initial, mais sa CI `51415328547` a échoué à l'étape Ruff format (assertions à reformater); commits suivants annulés/supersédés. Le HEAD final `60df9c2` réapplique le correctif avec le formatage conforme. CI finale à retenir : run `51415741959`, success 4/4.
+
+### Modifications code
+
+- `benchmarks/s2_executions/supervisor_daemon.py` — `SupervisorDaemon.serve_forever()` transmet désormais `accept_timeout=0.5` au poll du socket; il ne réduit plus le budget de transaction RPC à 0,5 s.
+- `benchmarks/s2_executions/supervisor_ipc.py` — `UnixSupervisorRpcServer.serve_once()` sépare le délai d'acceptation du délai de lecture de requête et de réponse. L'échéance de réponse est calculée après décodage de l'opération.
+- Même module — `_rpc_timeout_for_request()` applique des budgets identiques côté client et serveur : spawn 30 s (15 s startup + 10 s cleanup + 5 s de marge), kill 15 s (10 s cleanup + 5 s), wait_all = `timeout_s + 5 s`; les autres opérations conservent le délai par défaut.
+- Le contrat de retry dépend toujours d'un `request_id` stable fourni explicitement lors des appels répétés. Le dispatcher garde en cache le résultat `spawn_worker` par génération et refuse la réutilisation d'un identifiant pour une commande différente. Aucun retry automatique n'est ajouté.
+
+### Fichiers et tests
+
+- `benchmarks/s2_executions/tests/test_supervisor_ipc.py` : test des budgets par opération et test d'un handler `spawn_worker` de 0,1 s, supérieur au poll d'acceptation de 0,01 s, avec réponse corrélée et `request_id` conservé.
+- `benchmarks/s2_executions/tests/test_supervisor_daemon.py` : vérifie que le daemon transmet bien le budget du poll via `accept_timeout`.
+- Les tests existants `test_supervisor_dispatcher.py::test_spawn_retry_with_same_request_id_returns_cached_result` et le test de conflit d'identifiant couvrent le cache idempotent du spawn; pour le transport, l'appelant doit transmettre le même identifiant explicite au retry.
+
+### Preuves de validation
+
+- WSL2, SHA exact `60df9c24f6ddc30ba35352a972be6b6b74af2f45` : `uv run ruff format --check` — 173 fichiers déjà formatés; `uv run ruff check` — tous les contrôles réussis; tests `test_supervisor_ipc.py` + `test_supervisor_daemon.py` — **22 passés en 0,34 s**.
+- GitHub Actions run `51415741959` sur le même SHA : **success 4/4** — Ubuntu, Windows, T-008 Linux parent-death diagnostic, PostgreSQL integration.
+- Décision : **défaut de budget RPC corrigé et vérifié pour les transactions individuelles/séquentielles et les opérations spawn/kill/wait couvertes**.
+
+### Limites et statut résiduel
+
+- Le serveur accepte et traite toujours les connexions séquentiellement; le dispatcher conserve son verrou de sérialisation. Le temps d'attente en file et plusieurs clients réellement concurrents restent à tester.
+- Pas de preuve WSL2 d'un démarrage worker systemd réel retardé au-delà de 0,5 s sur ce nouveau HEAD; le test IPC utilise un handler lent simulé. La CI standard ne constitue pas une sonde runtime multi-workers.
+- **Statut AUD-07 : corrigé avec portée limitée.** Ne pas clôturer C9/C10 : concurrence multi-clients, multi-workers par RPC, descendants du vrai worker, générations simultanées et arrêt user-manager/session restent ouverts.
+- Aucun changement de `main`, du backend Popen par défaut ou du chemin Windows Job Object. PR #12 reste draft/open/unmerged; ADR-007/T-008 n'est pas accepté globalement en production.
+- Prochaine correction : **AUD-08**, actualiser les trois probes directes du contrôleur à la signature de `SystemdWorkerController.start_worker()` et ajouter les garde-fous de contrat avant leur validation WSL2.

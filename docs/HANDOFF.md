@@ -3,15 +3,15 @@
 ## État courant — PR #12 / T-008 (actualisé au 23 décembre 2026)
 
 - **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire précédent :** `cc37320c5e49578c65eb27810eff658911f7f6ba`; CI run `51413409634`, success 4/4. Code/tests : `37db6933e645548720fd5ec3e574ca2223025ca5`.
+- **HEAD documentaire précédent la clôture AUD-07 :** `cf9ff2f98cda15ee5e88f555586638108502fc45`; CI run `51414051820`, success 4/4. Code/tests actuel : `60df9c24f6ddc30ba35352a972be6b6b74af2f45`.
 - **DOC-03 : corrigé.** L'ADR-0010 et le contrat backend décrivent maintenant l'état actuel du prototype et séparent explicitement sa portée de l'intégration/acceptation production.
-- **Validation du code/tests :** WSL2 sur `37db693` : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis; CI run `51408120767`, success 4/4.
+- **Validation du code/tests :** WSL2 sur `60df9c2` : Ruff format (173 fichiers), Ruff check et 22 tests IPC/daemon réussis; CI run `51415741959`, success 4/4.
 - **Preuve AUD-01/C1-C-01 :** sonde runtime WSL2 exécutée sur code `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, résultat `result=success`, `cleanup_errors=[]`, CI run `51398677521` success 4/4. Le compare vers `37db693` ne montre pas de changement ultérieur du chemin de lancement worker systemd.
 - **Preuves AUD-03 :** MemoryMax/OOM WSL2 sur `7c2185a`; déclenchement watchdog cgroup/RSS testé sous WSL2 et CI sur `37db693`.
 - **AUD-02 : ouvert.** La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions`.
 - **AUD-04 : clôturé avec portée limitée** (prototype, un worker par génération, arrêt normal et SIGKILL via WSL2 sur `7d94a71`). **AUD-05 : partiel/ouvert** (politique de perte du client launcher et récupération d'une génération abandonnée non démontrées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
-- **AUD-07 : ouvert (P1)** — l'échéance IPC de 0,5 s borne le handler et l'envoi de réponse; un effet de bord peut réussir sans DTO reçu. **AUD-08 : ouvert (P2)** — trois probes directes du controller utilisent une ancienne signature `start_worker()`.
-- **C9/C10 : partiellement démontrés, non clôturés.** Les anciens résultats multi-workers/descendants sont des preuves historiques du contrôleur isolé; les probes actuelles sont obsolètes par rapport au contrat controller. La preuve réelle intégrée couvre un worker; restent concurrence/multi-workers via RPC, descendant du vrai worker, générations simultanées, arrêt user-manager/session et récupération client/daemon.
+- **AUD-07 : corrigé avec portée limitée** — poll d'acceptation indépendant, budgets par opération client/serveur (spawn 30 s, kill 15 s, wait_all dynamique), 22 tests locaux WSL2 et CI 4/4. La concurrence multi-clients reste un gap C9/C10. **AUD-08 : ouvert (P2)** — trois probes directes du controller utilisent une ancienne signature `start_worker()`.
+- **C9/C10 : partiellement démontrés, non clôturés.** Les délais RPC individuels sont corrigés, mais le serveur demeure séquentiel; restent concurrence/multi-workers via RPC, descendant du vrai worker, générations simultanées, arrêt user-manager/session et récupération client/daemon. Les trois probes obsolètes restent AUD-08.
 - Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
 
@@ -1643,3 +1643,15 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Séquencement : corriger AUD-07 avant concurrence; actualiser AUD-08 et ajouter des garde-fous AST; construire une probe intégrée multi-workers sur le vrai daemon/RPC et un mécanisme contrôlé pour le descendant réel; tester session/manager et récupération; seulement ensuite reconsidérer C9/C10/AUD-05.
 - Aucun code changé; PR #12 draft/open/unmerged; main inchangée; aucune acceptation production ADR-007/T-008.
 
+
+
+## Clôture partielle — AUD-07 / budgets RPC (23 décembre 2026)
+
+- Commit code final : `60df9c24f6ddc30ba35352a972be6b6b74af2f45`, basé sur la baseline `cf9ff2f98cda15ee5e88f555586638108502fc45`.
+- Le poll socket (0,5 s) est indépendant de la transaction. Les délais par défaut côté client et serveur sont calculés par opération : `spawn_worker=30 s`, `kill_worker=15 s`, `wait_all=timeout_s + 5 s`; les opérations simples gardent le délai par défaut.
+- Tests WSL2 sur le SHA exact : Ruff format (173 fichiers), Ruff check et **22 tests ciblés** (`test_supervisor_ipc.py`, `test_supervisor_daemon.py`) réussis.
+- CI run `51415741959` sur ce SHA : **success 4/4** (Ubuntu, Windows, Linux parent-death, PostgreSQL).
+- Pour un retry de spawn, l'appelant doit réutiliser explicitement le même `request_id`; le dispatcher met en cache le DTO et refuse les identifiants réutilisés avec des arguments différents. Pas de retry automatique.
+- **AUD-07 corrigé avec portée limitée** pour les transactions individuelles/séquentielles. Les multiples clients simultanés, la latence d'attente dans la file, les multi-workers réels via RPC et la preuve runtime retardée sur systemd restent non démontrés; ne pas fermer C9/C10.
+- PR #12 reste draft/open/unmerged; `main` inchangée au SHA `339f0598287432ad65ba05babea389a684a764b3`; Windows Job Object et backend Popen par défaut préservés; ADR-007/T-008 non accepté globalement en production.
+- **Prochaine correction : AUD-08** — corriger les appels des trois probes runtime à la signature actuelle de `SystemdWorkerController.start_worker()`, ajouter un test de contrat et planifier leur exécution WSL2.
