@@ -47,3 +47,37 @@ def test_rejects_systemd_oom_without_cgroup_evidence() -> None:
     terminal = {"ActiveState": "failed", "Result": "oom-kill"}
 
     assert not memory_limit_termination_confirmed(baseline, final, terminal)
+
+def test_runtime_probe_supplies_complete_start_worker_contract() -> None:
+    """Keep the live probe aligned with the controller's mandatory API."""
+    import ast
+    from pathlib import Path
+
+    source_path = (
+        Path(__file__).parents[1] / "systemd_memory_max_runtime_probe.py"
+    )
+    tree = ast.parse(source_path.read_text(encoding="utf-8"))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "start_worker"
+    ]
+
+    assert len(calls) == 1
+    supplied = {keyword.arg for keyword in calls[0].keywords}
+    assert {
+        "unit_name",
+        "supervisor_unit",
+        "supervisor_identity",
+        "command",
+        "working_directory",
+        "log_path",
+        "memory_max_bytes",
+        "readiness_server",
+        "generation_id",
+        "worker_uuid",
+        "expected_instance_id",
+        "expected_token",
+    } <= supplied
