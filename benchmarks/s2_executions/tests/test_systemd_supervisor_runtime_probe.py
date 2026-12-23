@@ -57,10 +57,7 @@ def test_parse_unit_properties_rejects_incomplete_or_ambiguous_output(
 
 def test_parse_unit_properties_accepts_core_state_without_exit_metadata() -> None:
     values = _parse_unit_properties(
-        "ActiveState=inactive\n"
-        "SubState=dead\n"
-        "MainPID=0\n"
-        "ControlGroup=\n"
+        "ActiveState=inactive\nSubState=dead\nMainPID=0\nControlGroup=\n"
     )
 
     assert values == {

@@ -130,15 +130,9 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
     values = _parse_unit_properties(result.stdout)
     try:
         main_pid = int(values["MainPID"], 10)
-        exec_main_code = (
-            int(values["ExecMainCode"], 10)
-            if values.get("ExecMainCode")
-            else None
-        )
+        exec_main_code = int(values["ExecMainCode"], 10) if values.get("ExecMainCode") else None
         exec_main_status = (
-            int(values["ExecMainStatus"], 10)
-            if values.get("ExecMainStatus")
-            else None
+            int(values["ExecMainStatus"], 10) if values.get("ExecMainStatus") else None
         )
     except ValueError as error:
         raise ValueError(f"propriété numérique invalide pour {unit_name}") from error
@@ -385,9 +379,7 @@ def _wait_unit_exited(
                 return last_state
         time.sleep(_POLL_INTERVAL_S)
     detail = asdict(last_state) if last_state is not None else "aucun état systemd lisible"
-    raise TimeoutError(
-        f"unité {unit_name} sans sortie retenue après {timeout:.1f}s: {detail}"
-    )
+    raise TimeoutError(f"unité {unit_name} sans sortie retenue après {timeout:.1f}s: {detail}")
 
 
 def _require_result(
