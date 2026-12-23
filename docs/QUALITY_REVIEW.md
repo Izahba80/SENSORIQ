@@ -1705,3 +1705,41 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - Correctif code et tests validés par CI 4/4, mais la sonde runtime WSL2 doit être rejouée sur ce nouveau code.
 - C1-C-07 reste **ouvert** jusqu'à la preuve du service worker actif, du handshake readiness réel, des propriétés systemd/cgroup, des fd de journal, de l'arrêt normal et du nettoyage après SIGKILL.
 - PR #12 reste ouverte/en brouillon/non fusionnée ; aucun merge ; `main` et PR #14 restent inchangées ; ADR-007 n'est pas accepté en production.
+
+## Diagnostic runtime WSL2 — sonde utilisant un ancien format de StandardOutput (23 décembre 2026)
+
+### Baseline et reproduction
+
+- SHA exécuté en WSL2 : `a5e421dc68913c63e0119dcae39ac711248904de`.
+- Environnement déclaré par la sonde : `wsl2`, gestionnaire `user`; prérequis Linux/systemd acceptés.
+- Résultat JSON : `result=failure`, `reason=RuntimeError: StandardOutput worker ne cible pas son log_path`, `cleanup_errors=[]`; les objets `normal_shutdown` et `supervisor_sigkill` sont restés vides.
+- La sonde avait déjà appelé `spawn_worker` et récupéré un worker vivant avec son identité ; l'échec est survenu lors de la vérification indépendante des propriétés systemd, avant les deux scénarios d'arrêt. `cleanup_errors=[]` ne valide donc pas ici les deux chemins de nettoyage.
+
+### Cause racine confirmée
+
+- `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py`, dans `_start_generation()`, comparait `systemctl show --property=StandardOutput` à `append:<log_path>`.
+- systemd 255.4 ne renvoie dans cette propriété que le mode `append`, pas le chemin de destination. Le même contrat avait déjà été corrigé dans `SystemdWorkerController._worker_properties()`, mais la sonde indépendante conservait l'ancienne hypothèse.
+- Il s'agit d'un défaut de la sonde et de son assertion, pas d'une preuve que le worker écrit dans un mauvais fichier. La sonde doit néanmoins vérifier elle-même les descripteurs réels avant de poursuivre.
+
+### Correction implémentée sur PR #12
+
+- `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py` : comparer `StandardOutput=append` et `StandardError=append` aux valeurs de mode exposées par systemd.
+- Nouvelle fonction indépendante `_verify_worker_log_stdio()` : exige un fichier régulier, possédé par l'utilisateur courant et de mode `0600`; compare `st_dev`/`st_ino` des fd 1 et 2 de `/proc/<pid>/fd` au fichier attendu ; lit `/proc/<pid>/fdinfo/{1,2}` et exige `O_APPEND` ainsi qu'un accès en écriture.
+- Appel de cette vérification dans `_start_generation()` avant de déclarer la génération valide et avant les scénarios d'arrêt normal/SIGKILL.
+- `benchmarks/s2_executions/tests/test_systemd_supervisor_runtime_probe.py` : 5 cas Linux ajoutés (acceptation du journal privé append, mauvaise cible, absence d'append, absence d'accès écriture, permissions non privées).
+- Commits de code/tests et ajustements de formatage : `e3b6a5cb74bba8c09e6d86a79ecbe4d6b2a4b642`, `e9583d7996c5a8307ff3bf151059d90300ecf499`, `05bf72110ab726b54d61b9403e68841cd4d4a555`, `bde13af3b1cf193d33d350c2bcc2ea4e07be48b0`.
+
+### Tests et CI
+
+- Run GitHub Actions final `51377663394`, sur HEAD `bde13af3b1cf193d33d350c2bcc2ea4e07be48b0` : **succès 4/4**.
+- Ubuntu : 503 tests passés, 4 ignorés ; formatage, Ruff, types, contrats, tests généraux et tests T-008 S2 réussis.
+- Windows : 425 tests passés, 82 ignorés ; formatage, analyse statique, types, contrats, tests généraux et tests T-008 S2 réussis. Les 5 cas /proc Linux ajoutés sont ignorés sous Windows.
+- PostgreSQL integration : succès ; diagnostic Linux parent-death : succès.
+- Les runs intermédiaires `51377130542` et `51377440066` ont échoué uniquement à `ruff format --check`; les écarts ont été corrigés avant le run final vert. Le run `51377278471` a été interrompu pendant cette séquence de reprise.
+
+### Statut / prochaine preuve
+
+- La correction de la sonde est validée par CI ; elle n'a pas encore été exécutée en WSL2 sur le nouveau HEAD.
+- Prochaine étape : synchroniser WSL2 sur le HEAD courant de PR #12, refaire `uv run ruff format --check`, `uv run ruff check`, les tests ciblés du contrôleur/backend/superviseur et `test_systemd_supervisor_runtime_probe.py`, puis relancer la sonde runtime.
+- C1-C-07 reste **ouvert** jusqu'au JSON `result=success`, `cleanup_errors=[]`, et vérification détaillée de `normal_shutdown` et `supervisor_sigkill` (unité worker terminale, MainPID nul, PID absent, cgroup vide).
+- PR #12 reste ouverte/en brouillon/non fusionnée ; aucun merge ; `main` et PR #14 restent inchangées ; ADR-007 n'est pas accepté en production.

@@ -1363,3 +1363,15 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - CI du code HEAD `ea6b1ec8144220f54ba806079942d0cd8806de94`, run `51375090352` : succès 4/4. Ubuntu 498 passed / 4 skipped ; Windows 425 passed / 77 skipped ; PostgreSQL integration et Linux parent-death diagnostic : success.
 - Étape suivante : synchroniser le dépôt WSL2 sur le HEAD de PR #12, refaire Ruff format/check et les tests ciblés `test_systemd_controller.py`, `test_systemd_worker_backend.py`, `test_supervisor.py`, puis lancer une fois la sonde `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
 - C1-C-07 reste ouvert jusqu'à `result=success`, `cleanup_errors=[]` et inspection des deux chemins d'arrêt (normal et SIGKILL) dans les détails JSON ; ne pas interpréter CI 4/4 comme validation du runtime WSL2. PR #12 reste draft/non fusionnée ; `main` et PR #14 inchangées ; ADR-007 non accepté en production.
+
+## Passation — correction de l'assertion de journal dans la sonde runtime WSL2 (23 décembre 2026)
+
+- Exécution WSL2 sur SHA `a5e421dc68913c63e0119dcae39ac711248904de` : prérequis systemd acceptés, le worker est lancé et le RPC renvoie un worker vivant ; la sonde échoue ensuite avec `RuntimeError: StandardOutput worker ne cible pas son log_path`.
+- `normal_shutdown={}` et `supervisor_sigkill={}` : les scénarios d'arrêt n'ont pas été exécutés. `cleanup_errors=[]` ne prouve donc pas ici le nettoyage normal/SIGKILL.
+- Cause confirmée : la sonde comparait `systemctl show StandardOutput` à `append:<log_path>`, alors que systemd 255.4 expose seulement le mode `append`. Le contrôleur avait déjà été adapté au mode, mais la sonde conservait son ancienne assertion.
+- Correction PR #12 : `systemd_supervisor_runtime_probe.py` compare les modes `append`, puis vérifie indépendamment que les fd 1/2 du PID worker pointent vers le fichier attendu (device/inode), sont ouverts en `O_APPEND` et en écriture ; le fichier est régulier, possédé par l'utilisateur et en mode `0600`.
+- Tests ajoutés dans `tests/test_systemd_supervisor_runtime_probe.py` : cible de log correcte, cible erronée, absence de `O_APPEND`, absence d'accès écriture et permissions non privées.
+- Commits code/tests/formatage : `e3b6a5c`, `e9583d7`, `05bf721`, `bde13af`.
+- CI finale sur HEAD `bde13af3b1cf193d33d350c2bcc2ea4e07be48b0`, run `51377663394` : **4/4 succès**. Ubuntu 503 passed / 4 skipped ; Windows 425 passed / 82 skipped ; PostgreSQL integration et Linux parent-death diagnostic : success.
+- À faire maintenant dans WSL2 : synchroniser depuis `refs/pull/12/head` vers le SHA distant vérifié ; exécuter Ruff format/check, les tests ciblés (contrôleur, backend, superviseur, sonde runtime) ; relancer `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
+- Ne fermer C1-C-07 qu'après `result=success`, `cleanup_errors=[]`, et inspection de tous les champs des deux scénarios `normal_shutdown` et `supervisor_sigkill`. Ne pas assimiler la CI 4/4 à une preuve de runtime WSL2. PR #12 demeure ouverte/en brouillon/non fusionnée ; aucun merge ; `main` et PR #14 inchangées ; ADR-007 non accepté en production.
