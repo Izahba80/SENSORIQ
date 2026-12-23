@@ -1,11 +1,23 @@
 import { useEffect, useState } from "react";
+import { FolderOpen, LayoutGrid, LogOut, Moon, Sun } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "./api/client";
 import { exchangeLaunchToken } from "./api/bootstrap";
+import { sessionCoordinator } from "./api/session";
 import type { components } from "./api/schema";
+import { SessionNotice } from "./api/session-notice.mjs";
+import { persistLanguagePreference, persistThemePreference, readThemePreference } from "./preferences.mjs";
 
 type Theme = "light" | "dark";
 type Workspace = components["schemas"]["WorkspaceResponse"];
+
+const PROBLEM_TRANSLATION_KEYS: Record<string, string> = {
+  "auth.required": "session.required",
+  "auth.identity_invalid": "session.identityInvalid",
+  "auth.identity_inactive": "session.identityInactive",
+  "storage.temporarily_unavailable": "workspaces.storageUnavailable",
+  "session.logoutFailed": "session.logoutFailed",
+};
 
 function problemCode(error: unknown): string | undefined {
   if (
@@ -21,16 +33,16 @@ function problemCode(error: unknown): string | undefined {
 
 function App() {
   const { t, i18n } = useTranslation();
-  const [theme, setTheme] = useState<Theme>(() =>
-    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-  );
-  const [session, setSession] = useState<"opening" | "ready" | "failed">("opening");
+  const [theme, setTheme] = useState<Theme>(() => readThemePreference());
+  const [session, setSession] = useState<"opening" | "ready" | "failed" | "closed">("opening");
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string>();
+  const [workspaceRetry, setWorkspaceRetry] = useState(0);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    persistThemePreference(theme);
   }, [theme]);
 
   useEffect(() => {
@@ -44,10 +56,37 @@ function App() {
         if (active) setSession("ready");
       })
       .catch(() => {
-        if (active) setSession("failed");
+        if (active) {
+          setSession("failed");
+          setLoading(false);
+        }
       });
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const invalidateSession = () => {
+      setWorkspaces([]);
+      setSession("closed");
+      setLoading(false);
+      setErrorCode(undefined);
+    };
+    const recordSessionProblem = (event: Event) => {
+      const detail = (event as CustomEvent<{ code?: unknown }>).detail;
+      if (typeof detail?.code === "string") setErrorCode(detail.code);
+    };
+    const checkSessionExpiry = () => {
+      if (document.visibilityState === "visible") sessionCoordinator.checkExpiry();
+    };
+    window.addEventListener("sensoriq:session-invalidated", invalidateSession);
+    window.addEventListener("sensoriq:session-problem", recordSessionProblem);
+    document.addEventListener("visibilitychange", checkSessionExpiry);
+    return () => {
+      window.removeEventListener("sensoriq:session-invalidated", invalidateSession);
+      window.removeEventListener("sensoriq:session-problem", recordSessionProblem);
+      document.removeEventListener("visibilitychange", checkSessionExpiry);
     };
   }, []);
 
@@ -78,19 +117,49 @@ function App() {
         }
       });
     return () => controller.abort();
-  }, [session]);
+  }, [session, workspaceRetry]);
 
+  const closeSession = async () => {
+    try {
+      const response = await fetch("/api/v1/local/session", {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("session.logoutFailed");
+      sessionCoordinator.invalidate();
+    } catch {
+      setErrorCode("session.logoutFailed");
+    }
+  };
+
+  const errorTranslationKey = errorCode
+    ? (PROBLEM_TRANSLATION_KEYS[errorCode] ?? "workspaces.loadFailed")
+    : undefined;
   const errorMessage =
     session === "failed"
       ? t("session.bootstrapFailed")
-      : errorCode === "auth.required"
-        ? t("session.required")
-        : errorCode
-          ? t("workspaces.loadFailed")
+      : session === "closed"
+        ? t(errorTranslationKey ?? "session.closed")
+        : errorTranslationKey
+          ? t(errorTranslationKey)
           : undefined;
+  const errorTitleKey =
+    session === "failed"
+      ? "session.bootstrapErrorTitle"
+      : session === "closed" &&
+          (errorCode === "auth.identity_invalid" || errorCode === "auth.identity_inactive")
+        ? "session.identityErrorTitle"
+        : session === "closed"
+          ? "session.closedErrorTitle"
+          : errorCode === "session.logoutFailed"
+            ? "session.logoutErrorTitle"
+            : "workspaces.errorTitle";
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        {t("navigation.skipToContent")}
+      </a>
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="SensorIQ">
           <span className="brand-mark" aria-hidden="true">
@@ -103,15 +172,22 @@ function App() {
 
         <p className="nav-caption">{t("navigation.workspace")}</p>
         <nav aria-label={t("navigation.main")}>
-          <a className="nav-item active" href="#workspaces" aria-current="page">
-            <span className="nav-symbol" aria-hidden="true">▦</span>
+          <a
+            className="nav-item active"
+            href="#workspaces"
+            aria-current="page"
+            title={t("navigation.workspaces")}
+          >
+            <span className="nav-symbol" aria-hidden="true">
+              <LayoutGrid size={18} strokeWidth={1.7} />
+            </span>
             {t("navigation.workspaces")}
           </a>
         </nav>
 
         <div className="sidebar-footer">
           <span className="connection-dot" aria-hidden="true" />
-          <span>{t("navigation.localMode")}</span>
+          <span className="local-mode-label">{t("navigation.localMode")}</span>
         </div>
       </aside>
 
@@ -126,31 +202,57 @@ function App() {
             <div className="language-switch" role="group" aria-label={t("settings.language")}>
               <button
                 type="button"
+                aria-label={t("settings.french")}
                 aria-pressed={i18n.resolvedLanguage === "fr"}
-                onClick={() => void i18n.changeLanguage("fr")}
+                onClick={() => {
+                  persistLanguagePreference("fr");
+                  void i18n.changeLanguage("fr");
+                }}
               >
                 FR
               </button>
               <button
                 type="button"
+                aria-label={t("settings.english")}
                 aria-pressed={i18n.resolvedLanguage === "en"}
-                onClick={() => void i18n.changeLanguage("en")}
+                onClick={() => {
+                  persistLanguagePreference("en");
+                  void i18n.changeLanguage("en");
+                }}
               >
                 EN
               </button>
             </div>
+            {session === "ready" && (
+              <button
+                className="theme-button"
+                type="button"
+                aria-label={t("session.logout")}
+                title={t("session.logout")}
+                onClick={() => void closeSession()}
+              >
+                <LogOut size={16} strokeWidth={1.8} aria-hidden="true" />
+                {t("session.logout")}
+              </button>
+            )}
             <button
               className="theme-button"
               type="button"
+              aria-label={t(theme === "light" ? "settings.darkMode" : "settings.lightMode")}
+              title={t(theme === "light" ? "settings.darkMode" : "settings.lightMode")}
               onClick={() => setTheme((current) => (current === "light" ? "dark" : "light"))}
             >
-              <span aria-hidden="true">{theme === "light" ? "◐" : "☼"}</span>
+              {theme === "light" ? (
+                <Moon size={16} strokeWidth={1.8} aria-hidden="true" />
+              ) : (
+                <Sun size={16} strokeWidth={1.8} aria-hidden="true" />
+              )}
               {t(theme === "light" ? "settings.darkMode" : "settings.lightMode")}
             </button>
           </div>
         </header>
 
-        <main id="main-content">
+        <main id="main-content" tabIndex={-1}>
           <section className="page-heading" aria-labelledby="page-title">
             <p className="eyebrow">{t("workspace.eyebrow")}</p>
             <h1 id="page-title">{t("workspace.title")}</h1>
@@ -170,30 +272,46 @@ function App() {
               )}
             </div>
 
-            {loading && (
-              <p className="status-panel" role="status">
-                <span className="spinner" aria-hidden="true" />
-                {t("workspaces.loading")}
-              </p>
-            )}
-
             {errorMessage && (
-              <div className="status-panel error-panel" role="alert">
-                <span className="status-icon" aria-hidden="true">!</span>
-                <div>
-                  <strong>{t("workspaces.errorTitle")}</strong>
-                  <p>{errorMessage}</p>
-                </div>
-              </div>
+              <>
+                <SessionNotice
+                  title={t(errorTitleKey)}
+                  message={errorMessage}
+                />
+                {session === "ready" && errorCode !== "session.logoutFailed" && (
+                  <button
+                    className="theme-button retry-button"
+                    type="button"
+                    onClick={() => {
+                      setLoading(true);
+                      setErrorCode(undefined);
+                      setWorkspaceRetry((attempt) => attempt + 1);
+                    }}
+                  >
+                    {t("workspaces.retry")}
+                  </button>
+                )}
+              </>
             )}
 
-            {!loading && !errorMessage && workspaces.length === 0 && (
+            <div
+              className="workspace-results"
+              role="region"
+              aria-label={t("workspace.listTitle")}
+              aria-live="polite"
+              aria-busy={loading}
+            >
+              {loading && (
+                <p className="status-panel">
+                  <span className="spinner" aria-hidden="true" />
+                  {t("workspaces.loading")}
+                </p>
+              )}
+
+              {!loading && !errorMessage && workspaces.length === 0 && (
               <div className="empty-panel">
                 <span className="empty-icon" aria-hidden="true">
-                  <svg viewBox="0 0 48 48" fill="none">
-                    <path d="M7 15.5A3.5 3.5 0 0 1 10.5 12h9l4 4h14A3.5 3.5 0 0 1 41 19.5v17a3.5 3.5 0 0 1-3.5 3.5h-27A3.5 3.5 0 0 1 7 36.5v-21Z" />
-                    <path d="M8 22h32" />
-                  </svg>
+                  <FolderOpen size={30} strokeWidth={1.7} />
                 </span>
                 <h3>{t("workspaces.emptyTitle")}</h3>
                 <p>{t("workspaces.emptyDescription")}</p>
@@ -204,7 +322,9 @@ function App() {
               <ul className="workspace-list">
                 {workspaces.map((workspace) => (
                   <li className="workspace-card" key={workspace.id}>
-                    <span className="workspace-card-icon" aria-hidden="true">▦</span>
+                    <span className="workspace-card-icon" aria-hidden="true">
+                      <LayoutGrid size={20} strokeWidth={1.7} />
+                    </span>
                     <div className="workspace-card-copy">
                       <h3>{workspace.name}</h3>
                       <p>{workspace.description || t("workspaces.noDescription")}</p>
@@ -216,6 +336,7 @@ function App() {
                 ))}
               </ul>
             )}
+            </div>
           </section>
         </main>
         <footer className="app-footer">

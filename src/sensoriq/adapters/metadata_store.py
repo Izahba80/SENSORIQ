@@ -26,7 +26,9 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sess
 
 from sensoriq.adapters.db_types import JSONDocument, UTCDateTime, UUIDText
 from sensoriq.application.metadata_store import (
+    DEFAULT_WORKSPACE_PAGE_SIZE,
     MetadataStore,
+    MetadataStoreUnavailableError,
     WorkspaceNameConflictError,
     WorkspaceOwnerNotFoundError,
 )
@@ -197,12 +199,22 @@ class SQLAlchemyMetadataStore(MetadataStore):
                 )
             )
 
+    def get_user_by_id(self, user_id: UUID) -> User | None:
+        with self._read_session() as session:
+            row = session.get(UserRow, user_id)
+            return None if row is None else _to_user(row)
+
     def get_user_by_username(self, username: str) -> User | None:
         with self._read_session() as session:
             row = session.scalar(select(UserRow).where(UserRow.username == username))
             return None if row is None else _to_user(row)
 
-    def create_workspace(self, workspace: Workspace) -> None:
+    def create_workspace_with_audit_event(
+        self,
+        workspace: Workspace,
+        event: AuditEvent,
+    ) -> None:
+        """Crée un espace et son événement d'audit dans la même transaction."""
         try:
             with self._write_session() as session:
                 session.add(
@@ -218,6 +230,19 @@ class SQLAlchemyMetadataStore(MetadataStore):
                         updated_at=workspace.updated_at,
                     )
                 )
+                session.add(
+                    AuditEventRow(
+                        id=event.id,
+                        ts=event.ts,
+                        actor=event.actor,
+                        workspace_id=event.workspace_id,
+                        action=event.action,
+                        resource_kind=event.resource_kind,
+                        resource_id=event.resource_id,
+                        outcome=event.outcome,
+                        context=event.context,
+                    )
+                )
                 session.flush()
         except DBAPIError as error:
             constraint_name = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
@@ -229,6 +254,12 @@ class SQLAlchemyMetadataStore(MetadataStore):
             ):
                 raise WorkspaceNameConflictError from error
             if (
+                self._engine.dialect.name == "sqlite"
+                and isinstance(error.orig, sqlite3.OperationalError)
+                and "locked" in message.casefold()
+            ):
+                raise MetadataStoreUnavailableError from error
+            if (
                 constraint_name == "workspace_owner_id_fkey"
                 or "workspace_owner_id_fkey" in message
                 or "FOREIGN KEY constraint failed" in message
@@ -236,13 +267,23 @@ class SQLAlchemyMetadataStore(MetadataStore):
                 raise WorkspaceOwnerNotFoundError from error
             raise
 
-    def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
+    def list_workspaces(
+        self,
+        owner_id: UUID,
+        *,
+        limit: int = DEFAULT_WORKSPACE_PAGE_SIZE,
+        offset: int = 0,
+    ) -> tuple[Workspace, ...]:
+        """Liste les espaces du propriétaire avec un ordre stable et une pagination facultative."""
+        statement = (
+            select(WorkspaceRow)
+            .where(WorkspaceRow.owner_id == owner_id)
+            .order_by(WorkspaceRow.created_at, WorkspaceRow.id)
+            .offset(offset)
+        )
+        statement = statement.limit(limit)
         with self._read_session() as session:
-            rows = session.scalars(
-                select(WorkspaceRow)
-                .where(WorkspaceRow.owner_id == owner_id)
-                .order_by(WorkspaceRow.created_at, WorkspaceRow.id)
-            )
+            rows = session.scalars(statement)
             return tuple(_to_workspace(row) for row in rows)
 
     def append_audit_event(self, event: AuditEvent) -> None:

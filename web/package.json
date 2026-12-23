@@ -6,19 +6,24 @@
   "scripts": {
     "dev": "vite",
     "api:generate": "uv run python ../scripts/export_openapi.py && openapi-typescript openapi.json --output src/api/schema.d.ts",
-    "build": "npm run api:generate && npm run typecheck && vite build",
+    "api:check": "npm run api:generate && git diff --exit-code -- src/api/schema.d.ts",
+    "build": "npm run api:check && npm run typecheck && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "typecheck": "tsc -b --pretty false"
+    "typecheck": "tsc -b --pretty false",
+    "test": "node --test src/api/bootstrap-core.test.mjs src/api/session-coordination.test.mjs src/api/session-notice.test.mjs src/preferences.test.mjs src/theme-contrast.test.mjs",
+    "test:e2e": "playwright test --config playwright.config.ts"
   },
   "dependencies": {
     "i18next": "27.2.11",
+    "lucide-react": "1.77.0",
     "openapi-fetch": "0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "18.0.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

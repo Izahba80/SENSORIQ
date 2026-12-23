@@ -22,14 +22,30 @@ class UnusedMetadataStore:
     def create_user(self, user: User) -> None:
         raise AssertionError(f"Accès inattendu pour {user.username}.")
 
+    def get_user_by_id(self, user_id: UUID) -> User | None:
+        raise AssertionError(f"Accès inattendu pour {user_id}.")
+
     def get_user_by_username(self, username: str) -> User | None:
         raise AssertionError(f"Accès inattendu pour {username}.")
 
     def create_workspace(self, workspace: Workspace) -> None:
         raise AssertionError(f"Accès inattendu pour {workspace.id}.")
 
-    def list_workspaces(self, owner_id: UUID) -> tuple[Workspace, ...]:
-        raise AssertionError(f"Accès inattendu pour {owner_id}.")
+    def create_workspace_with_audit_event(
+        self,
+        workspace: Workspace,
+        event: AuditEvent,
+    ) -> None:
+        raise AssertionError(f"Accès inattendu pour {workspace.id} / {event.id}.")
+
+    def list_workspaces(
+        self,
+        owner_id: UUID,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> tuple[Workspace, ...]:
+        raise AssertionError(f"Accès inattendu pour {owner_id}, limit={limit}, offset={offset}.")
 
     def append_audit_event(self, event: AuditEvent) -> None:
         raise AssertionError(f"Accès inattendu pour {event.id}.")
@@ -96,3 +112,51 @@ def test_local_request_guards_reject_untrusted_host_and_origin() -> None:
     assert mismatched_origin.json()["code"] == "request.origin_invalid"
     assert invalid_origin.headers["x-content-type-options"] == "nosniff"
     assert "access-control-allow-origin" not in invalid_origin.headers
+    assert UUID(invalid_host.headers["x-correlation-id"])
+    assert UUID(invalid_origin.headers["x-correlation-id"])
+    assert invalid_host.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "localhost:8001",
+        "localhost@attacker.example",
+        "localhost/path",
+        "localhost?query=1",
+        "localhost:invalid",
+    ],
+)
+def test_local_request_guard_rejects_malformed_or_nonlocal_hosts(host: str) -> None:
+    app = create_app(UnusedMetadataStore())
+
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        response = client.get("/api/v1/workspaces", headers={"host": host})
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "request.host_invalid"
+    assert UUID(response.headers["x-correlation-id"])
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://localhost:8000",
+        "http://localhost:8001",
+        "null",
+        "http://localhost:8000/path",
+        "http://user@localhost:8000",
+        "http://localhost:8000?query=1",
+    ],
+)
+def test_local_request_guard_rejects_invalid_origins(origin: str) -> None:
+    app = create_app(UnusedMetadataStore())
+
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        response = client.get("/api/v1/workspaces", headers={"origin": origin})
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "request.origin_invalid"
+    assert UUID(response.headers["x-correlation-id"])
+    assert response.headers["x-content-type-options"] == "nosniff"

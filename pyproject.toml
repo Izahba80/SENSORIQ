@@ -41,6 +41,9 @@ dev = [
 [tool.hatch.version]
 path = "src/sensoriq/__init__.py"
 
+[tool.hatch.build.targets.sdist]
+artifacts = ["src/sensoriq/_web/**"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/sensoriq", "migrations"]
 artifacts = ["src/sensoriq/_web/**"]
@@ -49,7 +52,7 @@ artifacts = ["src/sensoriq/_web/**"]
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config"
+addopts = "-ra --strict-markers --strict-config --cov-fail-under=95"
 filterwarnings = ["error"]
 markers = [
     "integration: test avec des adaptateurs ou services externes locaux",
