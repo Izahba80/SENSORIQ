@@ -1411,3 +1411,11 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - CI run `51384492627` sur `a18c7f9` : **4/4 succès** (Ubuntu, Windows, PostgreSQL, Linux parent-death). Les tests complets T-008 S2 réussissent sur les deux plateformes.
 - À faire dans WSL2 : synchroniser sur le HEAD actuel de PR #12, refaire Ruff format/check et les tests ciblés ; relancer `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`. Vérifier que le superviseur en arrêt normal a `Result=success`, `ExecMainStatus=0), et que SIGKILL conserve `ExecMainCode=2` / `ExecMainStatus=9`. Confirmer `cleanup_errors=[]`, les workers absents et les cgroups nettoyés.
 - C1-C-07 reste ouvert jusqu'à cette preuve runtime. PR #12 reste en brouillon, ouverte et non fusionnée ; aucun merge vers `main`.
+
+
+## Passation — preuve du code de sortie systemd (23 décembre 2026)
+
+- WSL2 HEAD `78fddbf61089ceaabbb20cfb4a2ba1b034e2b12b) : Ruff format 173 fichiers, Ruff check vert, 106 tests ciblés passés ; sonde `result=success), `cleanup_errors=[]). Les deux workers et leurs cgroups sont nettoyés ; l'unité du superviseur normal est `inactive/dead), celle du superviseur SIGKILL est `failed/failed).
+- La sonde précédente n'exposait pas les propriétés `Result`, `ExecMainCode), `ExecMainStatus). On ne peut donc pas encore conclure à `ExecMainStatus=0) sur l'arrêt normal à partir du JSON seul.
+- Renforcement demandé dans `systemd_supervisor_runtime_probe.py` : lire ces propriétés sur les deux superviseurs et vérifier normal = `success/1/0), SIGKILL = `signal/2/9). Toute divergence doit faire échouer la sonde avec un diagnostic précis.
+- Après CI, synchroniser WSL2, exécuter les tests, puis relancer une fois la sonde renforcée. Ne clore C1-C-07 qu'après vérification explicite des codes de sortie et de `cleanup_errors=[]).

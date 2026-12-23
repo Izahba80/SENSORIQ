@@ -1802,3 +1802,11 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - CI GitHub Actions run `51384492627`, HEAD `a18c7f9f179fc568d35cfc191baebf95f6ee9b3f` : **succès 4/4** — Ubuntu, Windows, PostgreSQL integration et diagnostic Linux parent-death. Format, analyse statique, types, contrats d'architecture, tests généraux et tests T-008 S2 réussis sous Ubuntu et Windows.
 - Le run précédent `51384183219` a échoué uniquement parce que Ruff demandait un reformatage dans `test_systemd_lifecycle.py`; ce point est corrigé dans `a18c7f9` et le run final 4/4 confirme le formatage.
 - Statut : parsing/correctif et CI validés ; **preuve runtime WSL2 après correction encore en attente**. Ne pas clôturer C1-C-07 avant que l'arrêt normal du superviseur retourne `Result=success`, `ExecMainCode=1`, `ExecMainStatus=0`, et que le scénario SIGKILL reste `ExecMainCode=2`, `ExecMainStatus=9`. Les workers doivent être absents, leurs unités terminales et leurs cgroups nettoyés.
+
+
+### Preuve runtime WSL2 — nettoyage confirmé, validation des codes de sortie à renforcer (23 décembre 2026)
+
+- Sur HEAD `78fddbf61089ceaabbb20cfb4a2ba1b034e2b12b`, synchronisation WSL2 exacte ; Ruff format : 173 fichiers déjà formatés ; Ruff check : succès ; tests ciblés : 106 passed en 0,94 s.
+- Nouvelle sonde : `result=success`, `cleanup_errors=[]). Arrêt normal : superviseur `inactive/dead`, `MainPID=0), processus absent ; worker `inactive/dead`, `MainPID=0), processus absent et `worker_cgroup_processes_after_stop=0). SIGKILL : superviseur `failed/failed), processus absent ; worker `inactive/dead), processus absent et cgroup vide.
+- Limite de cette sonde constatée lors de la revue : `UnitState` ne capturait que ActiveState/SubState/MainPID/ControlGroup. Le JSON ne contenait pas `Result`, `ExecMainCode) ni `ExecMainStatus`; il ne permettait donc pas de confirmer le code de sortie normal.
+- Renforcement engagé : la sonde doit maintenant lire et valider explicitement `Result`, `ExecMainCode) et `ExecMainStatus) : arrêt normal = `success / 1 / 0) ; SIGKILL = `signal / 2 / 9). Tests unitaires positifs/négatifs ajoutés. C1-C-07 reste ouvert jusqu'à l'exécution WSL2 de cette sonde renforcée.

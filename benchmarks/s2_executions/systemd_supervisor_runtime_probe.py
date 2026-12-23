@@ -35,12 +35,15 @@ _POLL_INTERVAL_S = 0.1
 
 @dataclass(frozen=True, slots=True)
 class UnitState:
-    """État systemd minimal utilisé comme preuve externe au launcher."""
+    """État systemd et code de sortie vérifiés hors du launcher."""
 
     active_state: str
     sub_state: str
     main_pid: int
     control_group: str
+    result: str
+    exec_main_code: int
+    exec_main_status: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +99,15 @@ def _parse_unit_properties(output: str) -> dict[str, str]:
         if not separator or not name or name in values:
             raise ValueError(f"sortie systemctl invalide à la ligne {line_number}")
         values[name] = value.strip()
-    required = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
+    required = {
+        "ActiveState",
+        "SubState",
+        "MainPID",
+        "ControlGroup",
+        "Result",
+        "ExecMainCode",
+        "ExecMainStatus",
+    }
     missing = sorted(required - values.keys())
     if missing:
         raise ValueError("propriétés systemctl absentes : " + ", ".join(missing))
@@ -116,6 +127,9 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
             "--property=SubState",
             "--property=MainPID",
             "--property=ControlGroup",
+            "--property=Result",
+            "--property=ExecMainCode",
+            "--property=ExecMainStatus",
         ]
     )
     if result.returncode != 0:
@@ -123,16 +137,45 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
     values = _parse_unit_properties(result.stdout)
     try:
         main_pid = int(values["MainPID"], 10)
+        exec_main_code = int(values["ExecMainCode"], 10)
+        exec_main_status = int(values["ExecMainStatus"], 10)
     except ValueError as error:
-        raise ValueError(f"MainPID invalide pour {unit_name}") from error
+        raise ValueError(f"propriété numérique invalide pour {unit_name}") from error
     if main_pid < 0:
         raise ValueError(f"MainPID négatif pour {unit_name}")
+    if exec_main_code < 0 or exec_main_status < 0:
+        raise ValueError(f"métadonnée de sortie négative pour {unit_name}")
     return UnitState(
         active_state=values["ActiveState"],
         sub_state=values["SubState"],
         main_pid=main_pid,
         control_group=values["ControlGroup"],
+        result=values["Result"],
+        exec_main_code=exec_main_code,
+        exec_main_status=exec_main_status,
     )
+
+
+def _require_unit_exit_state(
+    state: UnitState,
+    *,
+    scenario: str,
+    expected_result: str,
+    expected_exec_main_code: int,
+    expected_exec_main_status: int,
+) -> None:
+    """Refuse a runtime probe result unless systemd reports the expected exit."""
+    observed = (state.result, state.exec_main_code, state.exec_main_status)
+    expected = (expected_result, expected_exec_main_code, expected_exec_main_status)
+    if observed != expected:
+        raise RuntimeError(
+            f"code de sortie inattendu pour {scenario}: "
+            f"Result={state.result}, ExecMainCode={state.exec_main_code}, "
+            f"ExecMainStatus={state.exec_main_status}; "
+            f"attendu Result={expected_result}, "
+            f"ExecMainCode={expected_exec_main_code}, "
+            f"ExecMainStatus={expected_exec_main_status}"
+        )
 
 
 def _cgroup_directory(cgroup_root: Path, control_group: str) -> Path:
@@ -600,6 +643,13 @@ def main() -> int:
             cgroup_root=cgroup_root,
             timeout=20.0,
         )
+        _require_unit_exit_state(
+            normal_state,
+            scenario="arrêt normal du superviseur",
+            expected_result="success",
+            expected_exec_main_code=1,
+            expected_exec_main_status=0,
+        )
         normal_worker_state = _wait_unit_terminated(
             systemctl=systemctl,
             unit_name=normal.worker.unit_name,
@@ -667,6 +717,13 @@ def main() -> int:
             expected_control_group=killed.control_group,
             cgroup_root=cgroup_root,
             timeout=20.0,
+        )
+        _require_unit_exit_state(
+            killed_state,
+            scenario="SIGKILL du superviseur",
+            expected_result="signal",
+            expected_exec_main_code=2,
+            expected_exec_main_status=9,
         )
         killed_worker_state = _wait_unit_terminated(
             systemctl=systemctl,

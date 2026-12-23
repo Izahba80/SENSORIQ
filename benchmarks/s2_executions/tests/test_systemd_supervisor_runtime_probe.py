@@ -13,6 +13,8 @@ from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     _parse_unit_properties,
     _process_cgroup,
     _verify_worker_log_stdio,
+    UnitState,
+    _require_unit_exit_state,
 )
 
 
@@ -29,6 +31,9 @@ def test_parse_unit_properties_is_order_independent() -> None:
         "MainPID": "123",
         "SubState": "running",
         "ActiveState": "active",
+        "Result": "success",
+        "ExecMainCode": "0",
+        "ExecMainStatus": "0",
     }
 
 
@@ -45,6 +50,51 @@ def test_parse_unit_properties_rejects_incomplete_or_ambiguous_output(
 ) -> None:
     with pytest.raises(ValueError, match=r"invalide|absentes"):
         _parse_unit_properties(payload)
+
+
+@pytest.mark.parametrize(
+    ("state", "expected_result", "expected_code", "expected_status"),
+    [
+        (UnitState("inactive", "dead", 0, "", "success", 1, 0), "success", 1, 0),
+        (UnitState("failed", "failed", 0, "", "signal", 2, 9), "signal", 2, 9),
+    ],
+)
+def test_require_unit_exit_state_accepts_expected_normal_and_signal_exits(
+    state: UnitState,
+    expected_result: str,
+    expected_code: int,
+    expected_status: int,
+) -> None:
+    _require_unit_exit_state(
+        state,
+        scenario="test",
+        expected_result=expected_result,
+        expected_exec_main_code=expected_code,
+        expected_exec_main_status=expected_status,
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "expected_result", "expected_code", "expected_status"),
+    [
+        (UnitState("failed", "failed", 0, "", "exit-code", 1, 1), "success", 1, 0),
+        (UnitState("failed", "failed", 0, "", "signal", 2, 15), "signal", 2, 9),
+    ],
+)
+def test_require_unit_exit_state_rejects_unexpected_exit_metadata(
+    state: UnitState,
+    expected_result: str,
+    expected_code: int,
+    expected_status: int,
+) -> None:
+    with pytest.raises(RuntimeError, match="code de sortie inattendu"):
+        _require_unit_exit_state(
+            state,
+            scenario="test",
+            expected_result=expected_result,
+            expected_exec_main_code=expected_code,
+            expected_exec_main_status=expected_status,
+        )
 
 
 def test_cgroup_directory_rejects_path_traversal(tmp_path: Path) -> None:
