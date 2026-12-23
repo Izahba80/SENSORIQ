@@ -8,10 +8,8 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from benchmarks.s2_executions import systemd_worker_backend
-
 import pytest
-
+from benchmarks.s2_executions import systemd_worker_backend
 from benchmarks.s2_executions.supervisor_identity import (
     SupervisorIdentity,
     supervisor_unit_name,
