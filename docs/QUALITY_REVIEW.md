@@ -1647,3 +1647,28 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - Le correctif est poussé sur la branche de PR, mais ses tests locaux et sa CI doivent encore être exécutés sur le nouveau HEAD.
 - Relancer ensuite la sonde WSL2. Le succès doit établir le démarrage du vrai service worker, la readiness v3 authentifiée, les propriétés systemd/MemoryMax, le cgroup distinct, puis l'arrêt normal et le SIGKILL du superviseur avec processus absent et cgroup vide.
 - C1-C-07 reste **ouvert** jusqu'à obtention de ces preuves. Le run CI vert sur la baseline `6b229a6` ne valide pas les nouveaux commits. Aucun merge ; `main` et PR #14 restent inchangées ; ADR-007 n'est pas accepté en production.
+
+
+## Diagnostic runtime WSL2 — rejet de JobTimeoutSec par systemd 255.4 (23 décembre 2026)
+
+### Baseline et preuve
+
+- SHA testé : `6a41cc4b634fe1fb520b0c9e212b073c01a8187f`; CI de ce SHA : run `51370523919`, succès 4/4.
+- Après correction de l'argument vide, le backend atteint `systemd-run`, mais celui-ci refuse la propriété `JobTimeoutSec` :
+  `Cannot set property JobTimeoutUSec, or unknown property.`
+- Le traceback provient de `systemd_controller.py` dans `SystemdWorkerController.start_worker()`, pendant `self._run(args)`. Aucun service worker n'est créé.
+- Vérification du code upstream systemd v255.4 : dans `src/core/dbus-unit.c`, le handler `JobTimeoutUSec` appelle `bus_set_transient_usec_fix_0()` mais ne retourne pas son résultat ; il tombe ensuite dans la voie générique « property read-only/unknown ». Le handler `JobRunningTimeoutUSec` retourne correctement son résultat. Référence : https://github.com/systemd/systemd/blob/v255.4/src/core/dbus-unit.c#L2195-L2206.
+- Il s'agit d'un défaut du traitement des propriétés transitoires dans systemd 255.4, pas d'une erreur de syntaxe propre au worker SensorIQ ni d'une délégation cgroup manquante.
+
+### Correction appliquée sur la branche PR #12
+
+- `benchmarks/s2_executions/systemd_controller.py` : suppression de `--property=JobTimeoutSec=...` du lancement transitoire.
+- Les délais de démarrage restent bornés par `JobRunningTimeoutSec` et `TimeoutStartSec`. Les délais de nettoyage restent imposés par le contrôleur via `cleanup_timeout`, `_cleanup_failed_start()` et ses attentes bornées.
+- `benchmarks/s2_executions/tests/test_systemd_controller.py` : test du contrat d'arguments vérifiant l'absence de `JobTimeoutSec` et la présence des deux délais de démarrage.
+- Commits : `78420161232db078297c5fec60cbb4f954dfeb86` (contrôleur), `cf9d7cf971a6d0edadd3cf00eb51321e183c4f1e` (test).
+
+### Statut
+
+- Correctif poussé ; tests locaux et CI sur le nouveau HEAD encore à exécuter.
+- La prochaine sonde WSL2 doit confirmer création de l'unité, readiness v3, MemoryMax, cgroup distinct, arrêt normal et nettoyage SIGKILL.
+- C1-C-07 reste **ouvert**. Aucun merge ; `main` et PR #14 inchangées ; ADR-007 n'est pas accepté en production.
