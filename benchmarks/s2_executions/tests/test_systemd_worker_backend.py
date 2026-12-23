@@ -163,9 +163,7 @@ def test_systemd_backend_rejects_job_object_memory_mechanisms(tmp_path: Path) ->
         controller=FakeController(),  # type: ignore[arg-type]
     )
     with pytest.raises(ValueError, match="Job Object"):
-        backend.launch(
-            _spec(tmp_path, os_mechanism="job_process_memory", os_limit_mb=128)
-        )
+        backend.launch(_spec(tmp_path, os_mechanism="job_process_memory", os_limit_mb=128))
 
 
 @pytest.mark.skipif(not hasattr(os, "geteuid"), reason="backend systemd Linux uniquement")

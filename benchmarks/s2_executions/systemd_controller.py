@@ -193,7 +193,9 @@ class SystemdWorkerController:
             or ".." in control_group.split("/")
             or control_group != expected_identity.control_group
         ):
-            raise SystemdCommandError("ControlGroup du superviseur différent de l'identité capturée")
+            raise SystemdCommandError(
+                "ControlGroup du superviseur différent de l'identité capturée"
+            )
         return control_group
 
     def _worker_properties(self, unit_name: str):

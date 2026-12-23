@@ -97,7 +97,10 @@ def _reset_fakes() -> None:
     FakeRpcServer.instances.clear()
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd daemon Linux uniquement",
+)
 def test_owner_identity_requires_the_current_process_and_exact_generation() -> None:
     identity = _identity()
     supervisor_daemon._require_current_owner_identity(identity, GENERATION_ID)

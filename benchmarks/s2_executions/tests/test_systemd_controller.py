@@ -758,9 +758,7 @@ def test_controller_rejects_supervisor_main_pid_that_differs_from_captured_ident
     tmp_path: Path,
 ) -> None:
     prepare_cgroup(tmp_path)
-    runner = FakeRunner(
-        supervisor_output=supervisor_properties(main_pid=SUPERVISOR_MAIN_PID + 1)
-    )
+    runner = FakeRunner(supervisor_output=supervisor_properties(main_pid=SUPERVISOR_MAIN_PID + 1))
     controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="MainPID du superviseur"):
@@ -779,9 +777,7 @@ def test_controller_rejects_supervisor_main_pid_that_differs_from_captured_ident
     tmp_path: Path,
 ) -> None:
     prepare_cgroup(tmp_path)
-    runner = FakeRunner(
-        supervisor_output=supervisor_properties(main_pid=SUPERVISOR_MAIN_PID + 1)
-    )
+    runner = FakeRunner(supervisor_output=supervisor_properties(main_pid=SUPERVISOR_MAIN_PID + 1))
     controller = make_controller(tmp_path, runner)
 
     with pytest.raises(SystemdCommandError, match="MainPID du superviseur"):

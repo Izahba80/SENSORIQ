@@ -166,9 +166,7 @@ class SystemdWorkerBackend:
                 except Exception:
                     lifecycle.terminate()
                     if not lifecycle.wait_for_empty(self.controller.cleanup_timeout):
-                        raise RuntimeError(
-                            "identité superviseur perdue et cgroup worker non vidé"
-                        )
+                        raise RuntimeError("identité superviseur perdue et cgroup worker non vidé")
                     lifecycle.close()
                     raise
                 return lifecycle
