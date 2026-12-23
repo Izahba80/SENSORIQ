@@ -48,7 +48,7 @@ def supervisor_properties(
     main_pid: int = SUPERVISOR_MAIN_PID,
     control_group: str = SUPERVISOR_CGROUP,
 ) -> str:
-    return "\\n".join(
+    return "\n".join(
         (
             f"MainPID={main_pid}",
             f"ActiveState={active_state}",
@@ -472,6 +472,9 @@ def test_controller_authenticates_readiness_before_returning_handle(
         supervisor_unit=SUPERVISOR,
         command=("python", "-m", "benchmarks.s2_executions.worker"),
         memory_max_bytes=MEMORY_LIMIT,
+        supervisor_identity=SUPERVISOR_IDENTITY,
+        working_directory=Path("/workspace/SENSORIQ"),
+        log_path=Path("/tmp/sensoriq-worker.log"),
         readiness_server=readiness_server,
         generation_id=GENERATION_ID,
         worker_uuid=WORKER_UUID,
@@ -749,6 +752,27 @@ def test_controller_uses_one_deadline_for_timeout_cleanup(
     ]
     assert [call[2] for call, _ in cleanup_calls] == ["show", "stop", "show"]
     assert all(timeout <= 2.0 for _, timeout in cleanup_calls)
+
+
+def test_controller_rejects_supervisor_main_pid_that_differs_from_captured_identity(
+    tmp_path: Path,
+) -> None:
+    prepare_cgroup(tmp_path)
+    runner = FakeRunner(
+        supervisor_output=supervisor_properties(main_pid=SUPERVISOR_MAIN_PID + 1)
+    )
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="MainPID du superviseur"):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            **readiness_kwargs(),
+        )
+
+    assert not any(call[0] == "systemd-run" for call in runner.calls)
 
 
 def test_controller_rejects_supervisor_main_pid_that_differs_from_captured_identity(
