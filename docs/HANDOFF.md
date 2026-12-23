@@ -1303,3 +1303,14 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - C1-C-07 : ouvert — pas encore de preuve runtime de bout en bout Supervisor.spawn() vers SystemdWorkerBackend vers vraie unité worker .service. Le probe C1-H couvre uniquement l'unité daemon et un worker Popen enfant.
 - Prochain test obligatoire : lancer le daemon WSL2 avec mode systemd opt-in et un MemoryMax explicite ; via RPC, démarrer le vrai worker ; vérifier MainPID/ControlGroup/MemoryMax/memory.swap.max/BindsTo/After, readiness peer PID, log, arrêt individuel, mort du daemon et cgroup vide. Tester plusieurs workers/générations et échecs de démarrage avant fermeture de C1-C-07.
 - AUD-01 à AUD-06 et C9/C10 production restent ouverts ; ADR-007 n'est pas accepté en production. PR #12 reste ouverte/en brouillon/non fusionnée ; main et PR #14 inchangées.
+
+
+## Passation — probe runtime des worker units systemd (23 décembre 2026)
+
+- Probe étendue : `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py`.
+- Commit code : `091af1058952bde542e0a29e38dbb368d3a4cbda`.
+- La probe lance le daemon en mode worker backend systemd opt-in avec `systemd_worker_memory_max_bytes=512 * 1024 * 1024`.
+- Elle démarre un vrai worker par RPC `spawn_worker`, puis vérifie l'unité systemd propre au worker, son MainPID, son ControlGroup distinct, MemoryMax, MemorySwapMax=0, KillMode=control-group, BindsTo/After, memory.current et le fichier log mode 0600.
+- Arrêt gracieux et SIGKILL du MainPID sont chacun suivis d'un contrôle de l'unité worker terminale, MainPID=0, processus absent et cgroup vide.
+- Commande WSL2 : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
+- Statut : probe modifiée, mais exécution WSL2 **encore requise**. C1-C-07 ne doit pas être déclaré clos avant un résultat JSON success et cleanup_errors vide. Le run CI associé `51363867023` est en cours à la date de cette note.
