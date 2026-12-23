@@ -332,9 +332,9 @@ def test_supervisor_start_validates_before_reserving_generation(
 
     monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", RejectingLauncher)
 
-    assert cli_main.main([
-        "supervisor", "start", "--runtime-dir", str(runtime_dir), "--json"
-    ]) == 2
+    assert cli_main.main(
+        ["supervisor", "start", "--runtime-dir", str(runtime_dir), "--json"]
+    ) == 2
     error = json.loads(capsys.readouterr().out)
     assert error["code"] == "execution.supervisor_start_failed"
     assert GenerationStateStore(state_path).get() is None

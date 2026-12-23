@@ -184,7 +184,9 @@ class GenerationStateStore:
         if (main_pid is None) != (control_group is None):
             raise GenerationStateError("identité persistée du Supervisor incomplète")
         if phase == "starting" and main_pid is not None:
-            raise GenerationStateError("une génération starting ne doit pas avoir d'identité active")
+            raise GenerationStateError(
+                "une génération starting ne doit pas avoir d'identité active"
+            )
         if phase == "running" and main_pid is None:
             raise GenerationStateError("une génération running doit avoir une identité active")
         return GenerationRecord(
