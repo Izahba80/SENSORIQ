@@ -266,9 +266,7 @@ def main() -> int:
                     ),
                     encoding="utf-8",
                 )
-                log_path = prepare_private_worker_log(
-                    root / f"worker-{worker_uuid}.log"
-                )
+                log_path = prepare_private_worker_log(root / f"worker-{worker_uuid}.log")
                 return controller.start_worker(
                     unit_name=unit_name,
                     supervisor_unit=supervisor_unit,
