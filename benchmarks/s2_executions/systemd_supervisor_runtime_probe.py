@@ -1,9 +1,9 @@
-"""Probe runtime du vrai launcher systemd et du daemon Supervisor T-008.
+"""Probe runtime du launcher, du daemon et des unités worker systemd T-008.
 
-La sonde crée uniquement des unités utilisateur temporaires au nom UUID, une base SQLite
-temporaire et un worker de test. Elle vérifie le RPC du daemon, l'arrêt gracieux, puis la
-mort SIGKILL du MainPID et la disparition du worker/cgroup. Aucune unité préexistante
-ni donnée scientifique n'est modifiée.
+La sonde crée uniquement des unités utilisateur temporaires au nom UUID et des workers
+dans des unités/cgroups indépendants. Elle vérifie readiness v3, MemoryMax, les dépendances
+BindsTo/After, les journaux et le nettoyage après arrêt gracieux ou SIGKILL du daemon.
+Aucune unité préexistante ni donnée scientifique n'est modifiée.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import cast
 
 from benchmarks.s2_executions.store import init_db
+from benchmarks.s2_executions.supervisor_identity import worker_unit_name
 from benchmarks.s2_executions.supervisor_rpc import JsonValue, SupervisorRpcResponse
 from benchmarks.s2_executions.systemd_supervisor_launcher import (
     SystemdSupervisorHandle,
@@ -43,12 +45,17 @@ class UnitState:
 
 @dataclass(frozen=True, slots=True)
 class WorkerProbe:
-    """Identité noyau du worker de test démarré par le vrai Supervisor."""
+    """Identité noyau, unité, mémoire et journal du worker systemd réel."""
 
     worker_uuid: str
+    unit_name: str
     pid: int
     start_time_ticks: int
     control_group: str
+    memory_max_bytes: int
+    memory_current_bytes: int
+    memory_source: str
+    log_path: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,9 +278,11 @@ def _start_generation(
     runtime_directory: Path,
     launcher: SystemdSupervisorLauncher,
     proc_root: Path,
+    cgroup_root: Path,
     active_units: dict[str, str],
+    worker_memory_max_bytes: int,
 ) -> tuple[SystemdSupervisorHandle, GenerationProbe]:
-    """Démarre le daemon réel, vérifie RPC et démarre un worker Popen de test."""
+    """Démarre le daemon réel et un worker systemd indépendant via Supervisor.spawn()."""
     database = temporary_root / f"{label}.sqlite"
     workdir = temporary_root / f"{label}-work"
     workdir.mkdir(mode=0o700)
@@ -285,6 +294,8 @@ def _start_generation(
         runtime_dir=runtime_directory,
         sample_ms=100,
         synchronous="NORMAL",
+        worker_backend_mode="systemd",
+        systemd_worker_memory_max_bytes=worker_memory_max_bytes,
     )
     active_units[handle.unit_name] = handle.identity.control_group
 
@@ -315,18 +326,126 @@ def _start_generation(
     )
     worker_uuid = worker_result.get("worker_uuid")
     worker_pid = worker_result.get("pid")
+    memory_source = worker_result.get("memory_source")
     if not isinstance(worker_uuid, str) or type(worker_pid) is not int or worker_pid <= 1:
         raise RuntimeError("le RPC spawn_worker n'a pas retourné une identité valide")
+    if worker_result.get("alive") is not True:
+        raise RuntimeError("le RPC spawn_worker ne confirme pas un worker vivant")
+    if memory_source != "cgroup_memory_current":
+        raise RuntimeError(f"source mémoire worker inattendue: {memory_source!r}")
 
     worker_start_time = _process_start_time(proc_root, worker_pid)
     if worker_start_time is None:
         raise RuntimeError("le processus worker a disparu immédiatement après spawn")
-    worker_cgroup = _process_cgroup(proc_root, worker_pid)
-    if worker_cgroup != handle.identity.control_group:
+    worker_unit = worker_unit_name(handle.generation_id, worker_uuid)
+    worker_show = _run(
+        [
+            launcher.systemctl,
+            "--user",
+            "show",
+            worker_unit,
+            "--no-pager",
+            "--property=ActiveState",
+            "--property=SubState",
+            "--property=MainPID",
+            "--property=ControlGroup",
+            "--property=MemoryMax",
+            "--property=MemorySwapMax",
+            "--property=KillMode",
+            "--property=BindsTo",
+            "--property=After",
+            "--property=StandardOutput",
+            "--property=StandardError",
+        ]
+    )
+    if worker_show.returncode != 0:
         raise RuntimeError(
-            "le worker n'appartient pas au cgroup du daemon "
-            f"(worker={worker_cgroup!r}, daemon={handle.identity.control_group!r})"
+            f"systemctl show a échoué pour {worker_unit}: {worker_show.stderr.strip()}"
         )
+    worker_properties = _parse_unit_properties(worker_show.stdout)
+    required_properties = {
+        "ActiveState",
+        "SubState",
+        "MainPID",
+        "ControlGroup",
+        "MemoryMax",
+        "MemorySwapMax",
+        "KillMode",
+        "BindsTo",
+        "After",
+        "StandardOutput",
+        "StandardError",
+    }
+    missing_properties = sorted(required_properties - worker_properties.keys())
+    if missing_properties:
+        raise RuntimeError(
+            "propriétés systemd worker absentes: " + ", ".join(missing_properties)
+        )
+    try:
+        worker_main_pid = int(worker_properties["MainPID"], 10)
+        actual_memory_max = int(worker_properties["MemoryMax"], 10)
+    except ValueError as error:
+        raise RuntimeError("MainPID/MemoryMax invalide pour l'unité worker") from error
+    worker_cgroup = worker_properties["ControlGroup"]
+    if (
+        worker_properties["ActiveState"] != "active"
+        or worker_properties["SubState"] not in {"running", "start"}
+        or worker_main_pid != worker_pid
+    ):
+        raise RuntimeError(
+            f"unité worker inattendue: {worker_properties['ActiveState']}/"
+            f"{worker_properties['SubState']} MainPID={worker_main_pid} PID={worker_pid}"
+        )
+    if actual_memory_max != worker_memory_max_bytes:
+        raise RuntimeError(
+            f"MemoryMax worker inattendu: {actual_memory_max} != {worker_memory_max_bytes}"
+        )
+    if worker_properties["MemorySwapMax"] != "0":
+        raise RuntimeError("MemorySwapMax worker doit être égal à zéro")
+    if worker_properties["KillMode"] != "control-group":
+        raise RuntimeError("KillMode worker doit être control-group")
+    if handle.unit_name not in worker_properties["BindsTo"].split():
+        raise RuntimeError("l'unité worker ne déclare pas BindsTo vers le daemon")
+    if handle.unit_name not in worker_properties["After"].split():
+        raise RuntimeError("l'unité worker ne déclare pas After vers le daemon")
+    log_path = workdir / f"{worker_uuid}.log"
+    expected_log_target = f"append:{log_path}"
+    if worker_properties["StandardOutput"] != expected_log_target:
+        raise RuntimeError("StandardOutput worker ne cible pas son log_path")
+    if worker_properties["StandardError"] != expected_log_target:
+        raise RuntimeError("StandardError worker ne cible pas son log_path")
+    if not worker_cgroup or worker_cgroup == handle.identity.control_group:
+        raise RuntimeError("le worker doit posséder un cgroup distinct de celui du daemon")
+    process_cgroup = _process_cgroup(proc_root, worker_pid)
+    if process_cgroup != worker_cgroup:
+        raise RuntimeError(
+            "le PID worker n'appartient pas à son cgroup systemd dédié "
+            f"(proc={process_cgroup!r}, unit={worker_cgroup!r})"
+        )
+    worker_cgroup_directory = _cgroup_directory(cgroup_root, worker_cgroup)
+    worker_process_count = _count_cgroup_processes(worker_cgroup_directory)
+    if worker_process_count is None:
+        raise RuntimeError("inventaire du cgroup worker indéterminé")
+    if worker_process_count < 1:
+        raise RuntimeError("le cgroup worker ne contient aucun processus actif")
+    try:
+        memory_current_bytes = int(
+            (worker_cgroup_directory / "memory.current").read_text(encoding="ascii").strip()
+        )
+    except (OSError, ValueError) as error:
+        raise RuntimeError("lecture memory.current du worker impossible") from error
+    if memory_current_bytes <= 0:
+        raise RuntimeError("memory.current worker doit être strictement positif")
+    try:
+        log_info = log_path.lstat()
+    except OSError as error:
+        raise RuntimeError("fichier log worker absent ou inaccessible") from error
+    if (
+        not stat.S_ISREG(log_info.st_mode)
+        or log_info.st_uid != os.geteuid()
+        or stat.S_IMODE(log_info.st_mode) != 0o600
+    ):
+        raise RuntimeError("fichier log worker non régulier ou permissions différentes de 0600")
 
     return handle, GenerationProbe(
         generation_id=handle.generation_id,
@@ -337,9 +456,14 @@ def _start_generation(
         initial_status=status,
         worker=WorkerProbe(
             worker_uuid=worker_uuid,
+            unit_name=worker_unit,
             pid=worker_pid,
             start_time_ticks=worker_start_time,
             control_group=worker_cgroup,
+            memory_max_bytes=actual_memory_max,
+            memory_current_bytes=memory_current_bytes,
+            memory_source=memory_source,
+            log_path=str(log_path),
         ),
     )
 
@@ -407,13 +531,16 @@ def main() -> int:
     exit_code = 1
 
     try:
+        worker_memory_max_bytes = 512 * 1024 * 1024
         normal_handle, normal = _start_generation(
             label="normal",
             temporary_root=temporary_root,
             runtime_directory=runtime_directory,
             launcher=launcher,
             proc_root=proc_root,
+            cgroup_root=cgroup_root,
             active_units=active_units,
+            worker_memory_max_bytes=worker_memory_max_bytes,
         )
         worker_before_stop = (
             _process_start_time(proc_root, normal.worker.pid) == normal.worker.start_time_ticks
@@ -429,9 +556,20 @@ def main() -> int:
             cgroup_root=cgroup_root,
             timeout=20.0,
         )
+        normal_worker_state = _wait_unit_terminated(
+            systemctl=systemctl,
+            unit_name=normal.worker.unit_name,
+            expected_control_group=normal.worker.control_group,
+            cgroup_root=cgroup_root,
+            timeout=20.0,
+        )
         normal_result = asdict(normal)
         normal_result["worker_alive_before_shutdown"] = worker_before_stop
         normal_result["unit_after_stop"] = asdict(normal_state)
+        normal_result["worker_unit_after_stop"] = asdict(normal_worker_state)
+        normal_result["worker_cgroup_processes_after_stop"] = _count_cgroup_processes(
+            _cgroup_directory(cgroup_root, normal.worker.control_group)
+        )
         normal_result["supervisor_gone"] = _wait_process_exit(
             proc_root,
             normal.supervisor_pid,
@@ -444,8 +582,15 @@ def main() -> int:
             normal.worker.start_time_ticks,
             5.0,
         )
-        if normal_result["supervisor_gone"] is not True or normal_result["worker_gone"] is not True:
-            raise RuntimeError("l'arrêt gracieux n'a pas supprimé le daemon et le worker")
+        if (
+            normal_result["supervisor_gone"] is not True
+            or normal_result["worker_gone"] is not True
+            or normal_worker_state.main_pid != 0
+            or normal_result["worker_cgroup_processes_after_stop"] != 0
+        ):
+            raise RuntimeError(
+                "l'arrêt gracieux n'a pas supprimé le daemon et l'unité worker indépendante"
+            )
         active_units.pop(normal_handle.unit_name, None)
         report["normal_shutdown"] = normal_result
 
@@ -455,7 +600,9 @@ def main() -> int:
             runtime_directory=runtime_directory,
             launcher=launcher,
             proc_root=proc_root,
+            cgroup_root=cgroup_root,
             active_units=active_units,
+            worker_memory_max_bytes=worker_memory_max_bytes,
         )
         if killed.generation_id == normal.generation_id:
             raise RuntimeError("deux démarrages ont réutilisé la même génération")
@@ -477,9 +624,20 @@ def main() -> int:
             cgroup_root=cgroup_root,
             timeout=20.0,
         )
+        killed_worker_state = _wait_unit_terminated(
+            systemctl=systemctl,
+            unit_name=killed.worker.unit_name,
+            expected_control_group=killed.worker.control_group,
+            cgroup_root=cgroup_root,
+            timeout=20.0,
+        )
         killed_result = asdict(killed)
         killed_result["worker_alive_before_sigkill"] = worker_before_kill
         killed_result["unit_after_sigkill"] = asdict(killed_state)
+        killed_result["worker_unit_after_sigkill"] = asdict(killed_worker_state)
+        killed_result["worker_cgroup_processes_after_sigkill"] = _count_cgroup_processes(
+            _cgroup_directory(cgroup_root, killed.worker.control_group)
+        )
         killed_result["supervisor_gone"] = _wait_process_exit(
             proc_root,
             killed.supervisor_pid,
@@ -492,8 +650,15 @@ def main() -> int:
             killed.worker.start_time_ticks,
             5.0,
         )
-        if killed_result["supervisor_gone"] is not True or killed_result["worker_gone"] is not True:
-            raise RuntimeError("SIGKILL du MainPID n'a pas supprimé le worker du cgroup")
+        if (
+            killed_result["supervisor_gone"] is not True
+            or killed_result["worker_gone"] is not True
+            or killed_worker_state.main_pid != 0
+            or killed_result["worker_cgroup_processes_after_sigkill"] != 0
+        ):
+            raise RuntimeError(
+                "SIGKILL du MainPID n'a pas supprimé le worker de son unité indépendante"
+            )
         active_units.pop(killed_handle.unit_name, None)
         report["supervisor_sigkill"] = killed_result
         report["result"] = "success"
