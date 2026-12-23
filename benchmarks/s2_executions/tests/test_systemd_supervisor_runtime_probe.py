@@ -13,7 +13,6 @@ from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
 )
 
 
-
 def test_parse_unit_properties_is_order_independent() -> None:
     values = _parse_unit_properties(
         "ControlGroup=/user.slice/sensoriq.service\n"
