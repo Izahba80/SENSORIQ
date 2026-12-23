@@ -2033,3 +2033,61 @@ Commande exécutée une seule fois par l'utilisateur :
 - C9/C10 partiellement couverts, mais toujours bloquants jusqu'à la preuve des scénarios résiduels et à la clarification de leur formulation sur le modèle `.service`.
 - AUD-04, AUD-05 et AUD-06 doivent faire l'objet de revues séparées; ne pas les clore par simple référence aux mêmes probes.
 - PR #12 reste ouverte/en brouillon/non fusionnée; aucun merge vers `main`. Aucun changement du chemin Windows Job Object. Aucune acceptation production ADR-007/T-008.
+
+
+## Revue read-only — AUD-04, AUD-05 et AUD-06 (23 décembre 2026)
+
+### Baseline et CI
+
+- HEAD documentaire de référence : `5de9c202f1bf2a4f539d52a91c210044d9ce2112`; CI run `51409644074`, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, T-008 Linux parent-death diagnostic).
+- Baseline code/runtime pertinente : C1-C-07 WSL2 validé sur SHA `abdc69ae7de2ee33e7086cd3a068205bf65d8986`; les commits qui suivent dans ce lot modifient le test du watchdog et les documents, pas le parcours de lancement du worker systemd.
+- Revue en lecture seule : aucun code applicatif ou confinement modifié.
+
+### AUD-04 — preuve end-to-end du prototype systemd
+
+**Constat initial réduit / clôturé pour le parcours ciblé.**
+
+- `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py::_start_generation()` démarre le daemon par `SystemdSupervisorLauncher.start()`, appelle le RPC `ping/status/spawn_worker`, et utilise `worker_backend_mode="systemd"`.
+- La sonde contrôle le DTO worker, le nom d'unité, MainPID, ControlGroup, appartenance `/proc/<pid>/cgroup`, propriétés `BindsTo`/`After`, `KillMode=control-group`, `MemoryMax`, `MemorySwapMax=0`, source `cgroup_memory_current` et destination réelle des descripteurs de log.
+- La validation WSL2 C1-C-07 documentée aux lignes précédentes (SHA `abdc69a`) a obtenu `result=success`, `cleanup_errors=[]`, sur le chemin réel launcher → daemon → RPC → `Supervisor.spawn()` → worker systemd. Elle couvre un worker par génération, l'arrêt normal et le SIGKILL du MainPID daemon, avec worker absent et cgroup vide.
+- Cette preuve corrige le constat initial « aucune sonde ne couvre la chaîne du prototype jusqu'au vrai worker ». Elle ne démontre pas l'intégration au point d'entrée distribué `sensoriq` (AUD-02), ni la totalité des scénarios multi-workers/concurrence/session (gates C9/C10).
+
+**Décision AUD-04 : clôturé pour la preuve end-to-end ciblée du prototype systemd.** Ne pas étendre cette clôture à l'intégration du produit distribué ou aux gates runtime supplémentaires.
+
+### AUD-05 — propriété du worker à la disparition de son superviseur / launcher
+
+**Partiellement corrigé, finding résiduel ouvert.**
+
+- Le modèle courant n'utilise plus le modèle de scope historique : le daemon possède une unité `.service` par génération et chaque worker une unité `.service` distincte.
+- `SystemdWorkerController.start_worker()` ajoute explicitement `BindsTo=<supervisor_unit>` et `After=<supervisor_unit>` (arguments systemd autour des lignes 515-516). La sonde réelle contrôle que ces deux propriétés sont présentes sur l'unité worker, puis SIGKILL le MainPID du daemon et observe l'unité worker terminale, MainPID=0 et cgroup vide.
+- Cela démontre le lien propriétaire **worker service → unité daemon** lors de la mort forcée du daemon dans le scénario runtime exécuté.
+- En revanche, `SystemdSupervisorLauncher.start()` est un client qui crée le service et retourne un `SystemdSupervisorHandle`. Le handle ne propose que `call()` et `stop()`; `stop()` effectue un shutdown RPC explicite. Aucun `atexit`, finalizer, context manager ou bail/lease observé ne lie la durée de vie du service au processus client. Le comportement après disparition brutale de ce processus n'est pas testé. Le service étant créé comme unité systemd autonome, il existe un risque de daemon résiduel si le client disparaît avant `handle.stop()`; ce risque doit être traité par une décision de propriété/récupération et un test dédié, pas affirmé comme un échec runtime déjà observé.
+- L'exigence historique « mort du launcher » doit être redéfinie : le launcher n'est plus le propriétaire de l'unité après son démarrage; systemd possède le daemon, et le daemon possède le cycle de vie des workers. Il faut décider explicitement si la perte du client doit arrêter le daemon ou si le daemon est volontairement persistant et récupérable.
+
+**Décision AUD-05 : ne pas clôturer entièrement.** Le lien worker/daemon et la mort du daemon sont prouvés pour un worker; la politique de disparition du client launcher et la récupération/nettoyage d'une génération abandonnée restent ouverts. C9/C10 restent bloquants sur ces scénarios et les scénarios runtime additionnels.
+
+### AUD-06 — dépendance du confinement à un PID Popen
+
+**Finding corrigé dans le prototype via séparation de backend.**
+
+- `benchmarks/s2_executions/worker_backend.py` définit le contrat `WorkerBackend.launch(WorkerLaunchSpec) -> WorkerLifecycle`.
+- `Supervisor.__init__()` accepte un backend injectable et choisit `PopenWorkerBackend` par défaut; `Supervisor.spawn()` appelle `self.worker_backend.launch(launch_spec)` puis utilise l'interface lifecycle, au lieu d'exiger un `Popen` comme handle commun.
+- `PopenWorkerBackend.launch()` conserve l'ancien chemin `confine.launch_confined()` et retourne `PopenWorkerLifecycle`.
+- `SystemdWorkerBackend.launch()` utilise `SystemdWorkerController.start_worker()` et retourne `SystemdServiceWorkerLifecycle`; le PID du client `systemd-run` n'est pas le PID worker. La sonde C1-C-07 confirme sur WSL2 le chemin backend systemd réel et l'identité du MainPID worker.
+- Le backend systemd reste opt-in dans le daemon de prototype; Popen est le défaut. L'absence de liaison au point d'entrée distribué demeure AUD-02.
+
+**Décision AUD-06 : clôturé pour la frontière d'abstraction et le backend systemd du prototype.** Cette clôture n'implique pas l'intégration du paquet distribué ni l'acceptation de production d'ADR-007.
+
+### Matrice d'état des constats après revue
+
+| ID | État actualisé | Portée / limite |
+|---|---|---|
+| AUD-01 | Clôturé avec portée limitée | Concordance WorkerHandle/DTO/systemd démontrée. |
+| AUD-02 | **Ouvert** | CLI distribuée `sensoriq` et wheel non raccordés au launcher/daemon systemd. |
+| AUD-03 | Clôturé avec portée limitée | MemoryMax/OOM WSL2, mesure cgroup et test logiciel watchdog par source validés. |
+| AUD-04 | Clôturé avec portée limitée | Parcours réel du prototype jusqu'au worker systemd, un worker par génération, deux chemins d'arrêt. |
+| AUD-05 | **Partiel / ouvert** | BindsTo/After et mort du daemon prouvés; perte du client launcher et récupération d'un daemon abandonné non démontrées. |
+| AUD-06 | Clôturé dans le prototype | Backend Popen conservé et backend systemd séparé par WorkerLifecycle. |
+
+- C9/C10 restent ouverts : clarifier leur formulation sur le modèle `.service`, tester la disparition du client/gestionnaire selon la politique retenue, plusieurs workers via RPC, créations simultanées, enfants détachés par le vrai worker et absence d'unités/cgroups résiduels.
+- Aucun changement de code dans cette revue. PR #12 ouverte/en brouillon/non fusionnée; `main` inchangée; Windows Job Object préservé; ADR-007/T-008 non accepté globalement en production.

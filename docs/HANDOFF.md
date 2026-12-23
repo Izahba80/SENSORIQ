@@ -1592,3 +1592,13 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - Le vocabulaire historique « scope/launcher » des gates doit être réconcilié avec l'architecture ADR-0010 actuelle : unité propriétaire `.service` par génération et unité worker `.service` par worker. Ne pas considérer les anciennes probes `.scope` comme preuve suffisante.
 - Décision : AUD-02 ouvert; C9/C10 partiellement démontrés, toujours ouverts. Les audits AUD-04, AUD-05 et AUD-06 restent séparés et à examiner en lecture seule.
 - PR #12 demeure draft/open/unmerged; `main` non modifiée; aucune acceptation production ADR-007/T-008.
+
+
+## Passation — AUD-04 à AUD-06 (23 décembre 2026)
+
+- Baseline auditée : `5de9c202f1bf2a4f539d52a91c210044d9ce2112`; CI de la baseline documentaire run `51409644074`, **success 4/4**.
+- **AUD-04 clôturé pour le prototype ciblé** : la probe WSL2 C1-C-07 couvre launcher → daemon → RPC → `Supervisor.spawn()` → worker systemd; un worker par génération, arrêt normal et SIGKILL daemon, PID absent et cgroup vide. Cela ne ferme pas AUD-02 ni C9/C10.
+- **AUD-05 partiel / ouvert** : `BindsTo`/`After` et la terminaison du worker après SIGKILL du daemon réel sont prouvés. Le processus client `SystemdSupervisorLauncher` n'est pas lié automatiquement à la durée de vie du service; seul `handle.stop()` déclenche l'arrêt explicite. Le cas de disparition brutale du client et la récupération du daemon restant sont à spécifier/tester.
+- **AUD-06 clôturé dans le prototype** : `WorkerBackend` découple `Supervisor.spawn()`; le backend Popen conserve `confine.launch_confined()`, le backend systemd retourne `SystemdServiceWorkerLifecycle` sans utiliser le PID Popen comme identité worker.
+- Matrice actuelle : AUD-01 fermé avec portée; AUD-02 ouvert; AUD-03 fermé avec portée; AUD-04 fermé avec portée; AUD-05 partiel/ouvert; AUD-06 fermé dans le prototype. C9/C10 restent ouverts pour la politique de disparition client/manager et les tests multi-workers/concurrence/descendants détachés dans le vrai chemin RPC.
+- Aucun changement code; PR #12 draft/open/unmerged; `main` inchangée; aucune acceptation globale de production.
