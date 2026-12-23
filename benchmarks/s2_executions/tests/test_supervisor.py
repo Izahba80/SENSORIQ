@@ -166,7 +166,9 @@ def test_supervisor_spawn_binds_systemd_worker_identity_to_handle(tmp_path: Path
     class SystemdMetadataBackend(CapturingWorkerBackend):
         def launch(self, spec: WorkerLaunchSpec) -> FakeLifecycle:
             self.lifecycle.unit_name = f"sensoriq-worker-{generation_id}-{spec.worker_id}.service"
-            self.lifecycle.control_group = f"/user.slice/sensoriq-worker-{generation_id}-{spec.worker_id}.service"
+            self.lifecycle.control_group = (
+                f"/user.slice/sensoriq-worker-{generation_id}-{spec.worker_id}.service"
+            )
             self.lifecycle.expected_supervisor_unit = owner_unit
             return super().launch(spec)
 
