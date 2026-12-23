@@ -1978,3 +1978,9 @@ Commande exécutée une seule fois par l'utilisateur :
 - Lacune confirmée : aucune régression de `Supervisor._loop()` ne vérifiait le franchissement du seuil, l'arrêt, la finalisation de la tâche et les métadonnées persistées par source mémoire.
 - Correctif de test publié dans le commit suivant : `benchmarks/s2_executions/tests/test_supervisor.py`. Le FakeLifecycle accepte maintenant une mesure et une source paramétrables; le test couvre les branches `cgroup_memory_current` → `cgroup_memory_watchdog` et `process_tree_rss` → `rss_watchdog`, le kill, l'erreur persistée, l'événement et la mesure de crête.
 - État : **test ajouté, validation locale WSL2 et CI en attente**. Ne pas considérer la lacune fermée avant ces résultats. La preuve runtime MemoryMax/OOM reste distincte et déjà clôturée dans l'environnement testé.
+
+
+## Suivi Ruff — test du watchdog cgroup (23 décembre 2026)
+
+- Premier contrôle WSL2 sur `e24a1e59254867780c95155bfce0bad9407caf18` : Ruff format a signalé deux détails dans `benchmarks/s2_executions/tests/test_supervisor.py` (ligne vide superflue avant le décorateur paramétré et expression lambda à parenthéser). Ruff check et pytest n'ont pas été exécutés lors de cette tentative.
+- Correction limitée au formatage du test; aucune logique de watchdog ni de production modifiée. Validation locale WSL2 et CI sur le nouveau HEAD restent requises.

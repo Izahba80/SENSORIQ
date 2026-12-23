@@ -1567,3 +1567,10 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - Test ajouté à `benchmarks/s2_executions/tests/test_supervisor.py` : deux cas paramétrés, cgroup et Popen/RSS; vérifie arrêt du worker, tâche passée à failed, mécanisme, portée, source, événement et mesure de crête.
 - Validation WSL2 et CI à effectuer sur le SHA exact du commit de cette passation; pas de nouvelle exécution de la sonde OOM nécessaire.
 - PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.
+
+
+## Passation Ruff — test watchdog cgroup (23 décembre 2026)
+
+- WSL2 a synchronisé le SHA `e24a1e59254867780c95155bfce0bad9407caf18`, mais `ruff format --check` a signalé une ligne vide superflue et la parenthésation d'une lambda dans `benchmarks/s2_executions/tests/test_supervisor.py`. Ruff check et pytest non exécutés.
+- Correctif publié : formatage uniquement du test paramétré; pas de changement du comportement applicatif. Synchroniser le nouveau HEAD puis relancer Ruff format/check et les cinq suites ciblées précédemment indiquées.
+- PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.

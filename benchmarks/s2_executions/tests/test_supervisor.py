@@ -229,7 +229,6 @@ def test_supervisor_spawn_passes_configured_preimport(tmp_path: Path) -> None:
     assert not any("\x00" in argument for argument in command)
 
 
-
 @pytest.mark.parametrize(
     ("memory_source", "expected_mechanism", "expected_scope", "expects_rss_field"),
     [
@@ -281,8 +280,10 @@ def test_monitor_enforces_memory_limit_using_backend_metric(
 
         supervisor.start_monitor()
         assert _wait_until(
-            lambda: handle.killed
-            and any(event.get("event") == "memory_exceeded" for event in handle.events)
+            lambda: (
+                handle.killed
+                and any(event.get("event") == "memory_exceeded" for event in handle.events)
+            )
         )
         supervisor.stop_monitor()
 
