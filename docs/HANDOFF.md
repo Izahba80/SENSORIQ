@@ -20,11 +20,12 @@
   `integration/pr2-pr3-stabilization` (PR #14). La configuration Compose de PR #2 et les
   contrôles/tests de PR #3 sont réunis depuis `main`. Les findings A3-112, A3-101, TEST-01,
   A3-119/120/121/122/125/126/127, A3-83, A3-133, A3-134 et A3-135 sont corrigés et consignés.
-  HEAD code validé : `15e5e899d3978780d98c3572313c6ea9d56fcac1`, CI run `51254329258`,
-  succès **4/4** ; Python 120 pass / 4 skip sur Windows et Ubuntu, couverture 97,91 %,
-  E2E Chromium 14 pass, PostgreSQL Compose 38 pass / 1 skip / 3 deselected.
-  PR #14 reste en brouillon/non fusionnée ; la vérification manuelle multi-navigateurs SEC-01
-  (notamment Firefox) reste à consigner.
+  HEAD code/doc validé : `c76190b4e83df358b2feca70b5c039f4c894ea1c`, CI run `51256148361`,
+  succès **5/5** ; Python 120 pass / 4 skip sur Windows et Ubuntu, couverture 97,91 %,
+  E2E Chromium 14 pass et Firefox 14 pass, PostgreSQL Compose 38 pass / 1 skip / 3 deselected.
+  SEC-01 est couvert automatiquement sur les deux moteurs ; l'essai manuel avec lecteur d'écran
+  et l'inspection sur appareils/navigateurs réellement utilisés restent à consigner.
+  PR #14 reste en brouillon/non fusionnée.
 - **T-008** : audit transversal terminé en lecture seule ; corrections à engager par lots contrôlés
   après la réconciliation PR #2/#3. PR #12 reste un spike d'architecture non accepté pour la
   production. Les limites d'intégration systemd dans `Supervisor.spawn()`, l'identité durable du
@@ -190,3 +191,13 @@ Le lot est réalisé sur la branche distincte `fix/t008-adr007-controlled-integr
 - Tests : réponse tardive/out-of-order au niveau unitaire, horloge avancée pendant la route au niveau API, réponse bloquée neuf secondes contre huit secondes d'inactivité au niveau E2E.
 - **CI run `51254329258` : succès 4/4**. Windows/Ubuntu : 120 tests pass / 4 skip et 97,91 % de couverture ; PostgreSQL : 38 pass / 1 skip / 3 deselected ; Chromium : 14 E2E pass.
 - PR #14 reste ouverte en brouillon, sans fusion. `main` et PR #12/T-008 restent inchangées. SEC-01 conserve la vérification manuelle Firefox/multi-navigateurs à effectuer.
+
+
+## Extension SEC-01 — Firefox en CI (23 décembre 2026)
+
+- **Baseline avant correction :** `31a16e26cf54ccdfeb352de07e663a1fa0467ccb`.
+- **SHA post-correction validé :** `c76190b4e83df358b2feca70b5c039f4c894ea1c`.
+- La configuration Playwright accepte désormais `SENSORIQ_E2E_BROWSER` ; Chromium reste le moteur par défaut. Le workflow exécute la même suite dans une matrice Chromium/Firefox avec `npx playwright install --with-deps`.
+- **CI run `51256148361` : succès 5/5** (Windows, Ubuntu, PostgreSQL Compose, Browser E2E Chromium et Browser E2E Firefox). Les deux moteurs exécutent **14 tests E2E réussis chacun**. Python : 120 pass / 4 skip sur Windows et Ubuntu, couverture 97,91 % ; PostgreSQL : 38 pass / 1 skip / 3 deselected.
+- Fichiers : `.github/workflows/ci.yml`, `web/playwright.config.ts`, `docs/SEC-01-browser-verification.md`.
+- La couverture automatisée Firefox est validée. SEC-01 reste partiellement ouvert pour les essais manuels sur appareils/navigateurs réels et lecteur d'écran. Aucune fusion vers `main`, aucun changement T-008/PR #12.
