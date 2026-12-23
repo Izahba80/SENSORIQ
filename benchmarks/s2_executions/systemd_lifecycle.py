@@ -29,6 +29,10 @@ class SystemdCommandError(RuntimeError):
     """Raised when a systemctl command fails or returns invalid state."""
 
 
+class SystemdInvocationError(SystemdCommandError):
+    """Raised when systemctl itself returns a non-zero exit status."""
+
+
 class SystemdCommandRunner(Protocol):
     def run(self, args: Sequence[str], *, timeout: float) -> subprocess.CompletedProcess[str]: ...
 
@@ -180,7 +184,7 @@ class SystemdServiceWorkerLifecycle:
         result = self.runner.run(args, timeout=self.command_timeout)
         if result.returncode != 0:
             detail = result.stderr.strip() or result.stdout.strip() or "erreur systemctl"
-            raise SystemdCommandError(f"{' '.join(args)}: {detail}")
+            raise SystemdInvocationError(f"{' '.join(args)}: {detail}")
         return result
 
     def _properties(self) -> SystemdUnitProperties:
@@ -215,6 +219,41 @@ class SystemdServiceWorkerLifecycle:
                 f"propriétés invalides pour {self.unit_name}: {error}"
             ) from error
 
+    def _unit_is_confirmed_gone(self) -> bool:
+        """Prove that systemd unloaded the unit and its cgroup no longer exists."""
+        cgroup_dir = self.cgroup_root / self.control_group.lstrip("/")
+        if count_cgroup_processes(cgroup_dir) is not None:
+            return False
+
+        args = [
+            "systemctl",
+            "--user",
+            "show",
+            self.unit_name,
+            "--no-pager",
+            "--property=LoadState",
+        ]
+        try:
+            result = self.runner.run(args, timeout=self.command_timeout)
+        except Exception:
+            # A failed confirmation is not evidence that the unit has disappeared.
+            return False
+        if result.returncode != 0 or result.stdout.strip() != "LoadState=not-found":
+            return False
+
+        # Recheck after the systemd query so a concurrently recreated cgroup is
+        # never mistaken for a completed cleanup.
+        return count_cgroup_processes(cgroup_dir) is None
+
+    def _properties_or_gone(self) -> SystemdUnitProperties | None:
+        """Return properties, or None only after proving an unloaded empty unit."""
+        try:
+            return self._properties()
+        except SystemdInvocationError:
+            if self._unit_is_confirmed_gone():
+                return None
+            raise
+
     @staticmethod
     def _is_terminal(properties: SystemdUnitProperties) -> bool:
         return properties.active_state in _TERMINAL_STATES
@@ -248,8 +287,8 @@ class SystemdServiceWorkerLifecycle:
         return self._popen_returncode(properties)
 
     def alive(self) -> bool:
-        properties = self._properties()
-        return not self._is_terminal(properties)
+        properties = self._properties_or_gone()
+        return properties is not None and not self._is_terminal(properties)
 
     def wait(self, timeout: float | None = None) -> int:
         if timeout is not None and (
@@ -276,8 +315,8 @@ class SystemdServiceWorkerLifecycle:
         try:
             self._run(["systemctl", "--user", "stop", self.unit_name])
         except SystemdCommandError:
-            properties = self._properties()
-            if not self._is_terminal(properties):
+            properties = self._properties_or_gone()
+            if properties is not None and not self._is_terminal(properties):
                 raise
 
     def contains(self, pid: int) -> bool:
@@ -313,7 +352,9 @@ class SystemdServiceWorkerLifecycle:
         return count
 
     def active_processes(self) -> int:
-        properties = self._properties()
+        properties = self._properties_or_gone()
+        if properties is None:
+            return 0
         return self._process_count(properties)
 
     def wait_for_empty(self, timeout: float) -> bool:
@@ -326,7 +367,9 @@ class SystemdServiceWorkerLifecycle:
             raise ValueError("timeout doit être un nombre fini positif ou nul")
         deadline = self._monotonic() + timeout
         while True:
-            properties = self._properties()
+            properties = self._properties_or_gone()
+            if properties is None:
+                return True
             active = self._process_count(properties)
             if self._is_terminal(properties) and active == 0:
                 return True
@@ -350,7 +393,10 @@ class SystemdServiceWorkerLifecycle:
         """Close only after a terminal unit and an empty (or destroyed) cgroup are proven."""
         if self._closed:
             return
-        properties = self._properties()
+        properties = self._properties_or_gone()
+        if properties is None:
+            self._closed = True
+            return
         if not self._is_terminal(properties):
             raise ContainmentNotEmptyError(
                 f"fermeture refusée : unité {self.unit_name} encore "

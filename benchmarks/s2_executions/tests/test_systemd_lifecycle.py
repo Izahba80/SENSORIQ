@@ -183,10 +183,79 @@ class FailingRunner:
         return subprocess.CompletedProcess(args, 1, "", "systemd user manager unavailable")
 
 
+class UnloadedUnitRunner:
+    def __init__(self, *, load_state: str = "not-found") -> None:
+        self.load_state = load_state
+        self.calls: list[list[str]] = []
+
+    def run(self, args: Sequence[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
+        command = list(args)
+        self.calls.append(command)
+        if "--property=LoadState" in command:
+            return subprocess.CompletedProcess(
+                command, 0, f"LoadState={self.load_state}\\n", ""
+            )
+        return subprocess.CompletedProcess(command, 1, "", "unit has been unloaded")
+
+
 def test_systemd_lifecycle_reports_systemctl_failure(tmp_path: Path) -> None:
     lifecycle = make_lifecycle(tmp_path, FailingRunner())
 
     with pytest.raises(SystemdCommandError, match="manager unavailable"):
+        lifecycle.alive()
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    [
+        ("alive", False),
+        ("active_processes", 0),
+        ("wait_for_empty", True),
+        ("close", None),
+    ],
+)
+def test_systemd_lifecycle_accepts_only_confirmed_unloaded_unit_with_absent_cgroup(
+    tmp_path: Path,
+    operation: str,
+    expected: object,
+) -> None:
+    runner = UnloadedUnitRunner()
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    if operation == "close":
+        lifecycle.close()
+        lifecycle.close()
+    elif operation == "wait_for_empty":
+        assert lifecycle.wait_for_empty(timeout=0) is expected
+    else:
+        assert getattr(lifecycle, operation)() is expected
+
+    assert len(runner.calls) == 2
+    assert runner.calls[1][-1] == "--property=LoadState"
+
+
+def test_systemd_lifecycle_does_not_accept_unloaded_unit_while_cgroup_exists(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
+    runner = UnloadedUnitRunner()
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="unit has been unloaded"):
+        lifecycle.alive()
+
+    assert cgroup_dir.is_dir()
+
+
+def test_systemd_lifecycle_does_not_accept_unknown_load_state(
+    tmp_path: Path,
+) -> None:
+    runner = UnloadedUnitRunner(load_state="loaded")
+    lifecycle = make_lifecycle(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match="unit has been unloaded"):
         lifecycle.alive()
 
 
