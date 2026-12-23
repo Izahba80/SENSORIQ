@@ -1,6 +1,6 @@
 # Protocole de vérification navigateur — SEC-01
 
-**Statut :** tests automatisés Chromium ajoutés dans la passe de stabilisation ; vérification manuelle multi-navigateurs complémentaire à exécuter.  
+**Statut :** tests E2E automatisés Chromium et Firefox exécutés en CI ; vérification manuelle avec lecteur d'écran et inspection sur appareils réels encore à consigner.  
 **Objectif :** vérifier le cycle de vie réel d'une session dans plusieurs onglets, notamment la propagation de déconnexion, l'expiration et l'effacement des données déjà affichées.
 
 ## Couverture automatisée disponible
@@ -11,7 +11,7 @@ La branche d'intégration déclare Playwright dans `web/package.json`, verrouill
 - `web/e2e/session-expiry.spec.ts` : expiration par inactivité, expiration absolue et retour au premier plan simulé ;
 - `web/e2e/accessibility.spec.ts` : contrôles d'accessibilité du parcours navigateur.
 
-La CI de la branche d'intégration a confirmé ces tests sur le SHA code `15e5e899d3978780d98c3572313c6ea9d56fcac1` (run `51254329258`, quatre jobs réussis ; 14 tests E2E Chromium réussis). La suite couvre également une réponse authentifiée retenue au-delà de l'expiration idle serveur : à sa réception, une échéance déjà passée ne réactive pas la session. Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels. La passe Firefox en CI complète les preuves multi-navigateurs automatisées. Elle ne remplace pas la vérification manuelle sur les navigateurs et appareils réellement utilisés, ni l'essai avec lecteur d'écran ; ces résultats restent à consigner.
+La CI de la branche d'intégration a confirmé les mêmes scénarios E2E sur le SHA `c76190b4e83df358b2feca70b5c039f4c894ea1c` (run `51256148361`, cinq jobs réussis) : **14 tests Chromium et 14 tests Firefox réussis**. La suite couvre la révocation multi-onglets, les réponses protégées retardées, l'expiration idle/absolue, les préférences, les libellés accessibles et l'absence de violation CSP. Le scénario de réponse authentifiée retenue au-delà de l'expiration idle serveur vérifie qu'une échéance passée ne réactive pas la session. Ces essais automatisés ne remplacent pas la vérification manuelle sur les navigateurs et appareils réellement utilisés, ni l'essai avec lecteur d'écran ; ces résultats restent à consigner.
 
 ## Préparation isolée
 
