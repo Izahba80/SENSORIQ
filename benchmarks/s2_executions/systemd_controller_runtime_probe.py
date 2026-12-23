@@ -25,6 +25,10 @@ from benchmarks.s2_executions.supervisor_identity import (
     worker_unit_name,
 )
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.systemd_runtime_probe_utils import (
+    inspect_running_supervisor_identity,
+    prepare_private_worker_log,
+)
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
@@ -250,6 +254,10 @@ def main() -> int:
         report["supervisor_unit"] = supervisor_unit
         report["supervisor_pid"] = supervisor_pid
         report["supervisor_properties"] = supervisor_props
+        supervisor_identity = inspect_running_supervisor_identity(
+            generation_id,
+            expected_main_pid=supervisor_pid,
+        )
 
         controller = SystemdWorkerController()
 
@@ -277,10 +285,16 @@ def main() -> int:
                     ),
                     encoding="utf-8",
                 )
+                log_path = prepare_private_worker_log(
+                    root / f"worker-{worker_uuid}.log"
+                )
                 return controller.start_worker(
                     unit_name=unit_name,
                     supervisor_unit=supervisor_unit,
+                    supervisor_identity=supervisor_identity,
                     command=(sys.executable, str(worker_file), str(config_path)),
+                    working_directory=pathlib.Path.cwd().resolve(),
+                    log_path=log_path,
                     memory_max_bytes=MEMORY_LIMIT_BYTES,
                     readiness_server=readiness_server,
                     generation_id=generation_id,

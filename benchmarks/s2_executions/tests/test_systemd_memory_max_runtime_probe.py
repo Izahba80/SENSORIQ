@@ -1,5 +1,9 @@
 # ruff: noqa: S101
 
+import ast
+from pathlib import Path
+
+import pytest
 from benchmarks.s2_executions.systemd_memory_max_runtime_probe import (
     memory_limit_termination_confirmed,
 )
@@ -49,12 +53,18 @@ def test_rejects_systemd_oom_without_cgroup_evidence() -> None:
     assert not memory_limit_termination_confirmed(baseline, final, terminal)
 
 
-def test_runtime_probe_supplies_complete_start_worker_contract() -> None:
-    """Keep the live probe aligned with the controller's mandatory API."""
-    import ast
-    from pathlib import Path
-
-    source_path = Path(__file__).parents[1] / "systemd_memory_max_runtime_probe.py"
+@pytest.mark.parametrize(
+    "probe_name",
+    [
+        "systemd_controller_runtime_probe.py",
+        "systemd_readiness_runtime_probe.py",
+        "systemd_worker_sigkill_runtime_probe.py",
+        "systemd_memory_max_runtime_probe.py",
+    ],
+)
+def test_runtime_probes_supply_complete_start_worker_contract(probe_name: str) -> None:
+    """Keep every direct runtime probe aligned with controller's mandatory API."""
+    source_path = Path(__file__).parents[1] / probe_name
     tree = ast.parse(source_path.read_text(encoding="utf-8"))
     calls = [
         node
@@ -80,3 +90,31 @@ def test_runtime_probe_supplies_complete_start_worker_contract() -> None:
         "expected_instance_id",
         "expected_token",
     } <= supplied
+
+    if probe_name == "systemd_memory_max_runtime_probe.py":
+        identity_helper = "inspect_supervisor_identity"
+        helper_calls = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == identity_helper
+        ]
+    else:
+        helper_calls = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "inspect_running_supervisor_identity"
+        ]
+        private_log_calls = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "prepare_private_worker_log"
+        ]
+        assert len(private_log_calls) == 1
+
+    assert len(helper_calls) == 1
