@@ -1370,8 +1370,8 @@ Ce lot a été développé **sur la branche T-008 distincte** `fix/t008-adr007-c
 - **Rôle / branche :** stabilisation de l'intégration PR #2 + PR #3, branche `integration/pr2-pr3-stabilization`.
 - **PR :** #14, base `main`, SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
 - **SHA de baseline auditée avant correction :** `2592fbf6d492a3f113838df09cad456574b5550b`.
-- **SHA post-correction :** à renseigner après création du commit et validation CI.
-- **Commits propres au lot :** à renseigner après création ; aucun cherry-pick ou commit commun de PR #12.
+- **SHA post-correction validé par CI :** `203c6374476cb7c57446510b36a0f51aeaab1c16`.
+- **Commit unique propre au lot :** `203c6374476cb7c57446510b36a0f51aeaab1c16` — `fix(stabilization): correct PostgreSQL CI environment export`. Aucun cherry-pick ou commit commun de PR #12.
 - **Fichiers modifiés :** `web/src/api/session-coordination.mjs`, `web/src/api/session-coordination.test.mjs`, `web/e2e/session.spec.ts`, `.github/workflows/ci.yml`, `deploy/README.md`, `docs/SEC-01-browser-verification.md`, `docs/QUALITY_REVIEW.md`, `docs/HANDOFF.md`.
 
 ### Findings confirmés avant correction
@@ -1389,6 +1389,10 @@ Ce lot a été développé **sur la branche T-008 distincte** `fix/t008-adr007-c
 
 - Tests unitaires ajoutés : invalidation globale reçue avant la première réponse authentifiée ; émission de l'invalidation globale sans `sessionId` ; propagation réelle BroadcastChannel d'un onglet sans identité vers un onglet authentifié.
 - E2E modifié : l'onglet dont la réponse protégée est retardée déclenche lui-même la déconnexion ; les autres onglets perdent les données affichées et la réponse retardée ne rétablit pas l'état.
-- Validation CI : en attente sur le nouveau SHA ; consigner le run, les jobs, les résultats et les éventuels ajustements après exécution.
-- **Anomalies restantes :** vérification manuelle multi-navigateurs SEC-01 encore à consigner. Aucune acceptation production de T-008 impliquée.
-- **Doublons / conflits :** aucun doublon connu à ce stade ; vérifier le statut de fusion après CI. `main` et PR #12 ne doivent pas être modifiées par ce lot.
+- **CI run `51250183150`**, SHA `203c6374476cb7c57446510b36a0f51aeaab1c16` : **completed / success, 4/4 jobs** (Windows, Ubuntu, Browser E2E Chromium, PostgreSQL integration). [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51250183150).
+- Windows et Ubuntu : **119 tests Python réussis, 4 ignorés**, couverture **97,99 %** ; contrôles Ruff, mypy, import-linter et build/smoke test du paquet réussis ; `npm audit` : **0 vulnérabilité** sur les deux plateformes.
+- E2E Chromium : **13 tests réussis**, dont le scénario multi-onglets où l'onglet initiateur n'a pas encore observé l'identifiant et où sa réponse protégée est retardée.
+- PostgreSQL Compose : conteneur `healthy`, publication `127.0.0.1:5432`, **37 tests réussis / 1 ignoré / 3 désélectionnés** ; downgrade/upgrade/current Alembic réussis ; nettoyage du conteneur et du volume réussi.
+- **A3-133 et A3-134 : corrigés et validés par cette CI 4/4.**
+- **Anomalie restante :** vérification manuelle multi-navigateurs SEC-01 (notamment Firefox) à consigner. Aucune acceptation production de T-008 impliquée.
+- **Doublons / conflits :** aucun doublon constaté ; aucun conflit de fusion signalé. PR #14 est ouverte, brouillon et fusionnable ; aucune fusion effectuée. `main` et PR #12 restent inchangées.

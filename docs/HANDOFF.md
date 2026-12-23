@@ -18,9 +18,12 @@
   PR : https://github.com/Izahba80/SENSORIQ/pull/13.
 - **Stabilisation PR #2 + PR #3** : réconciliation effectuée sur la branche isolée
   `integration/pr2-pr3-stabilization` (PR #14). La configuration Compose de PR #2 et les
-  contrôles/tests de PR #3 sont réunis depuis `main`. Le lot A3-112 / A3-101 / TEST-01 est
-  corrigé et validé par CI sur le HEAD `bcd6e5fe14b312895f057db8cb3dd8d7b95c9686`.
-  PR #14 reste en brouillon/non fusionnée ; les autres findings consignés restent à traiter.
+  contrôles/tests de PR #3 sont réunis depuis `main`. Les findings A3-112, A3-101, TEST-01,
+  A3-119/120/121/122/125/126/127, A3-83, A3-133 et A3-134 sont corrigés et consignés.
+  HEAD code validé : `203c6374476cb7c57446510b36a0f51aeaab1c16`, CI run `51250183150`,
+  succès **4/4** ; Python 119 pass / 4 skip, couverture 97,99 %, E2E Chromium 13 pass,
+  PostgreSQL Compose 37 pass / 1 skip / 3 deselected. PR #14 reste en brouillon/non fusionnée ;
+  seule la vérification manuelle multi-navigateurs SEC-01 reste à consigner.
 - **T-008** : audit transversal terminé en lecture seule ; corrections à engager par lots contrôlés
   après la réconciliation PR #2/#3. PR #12 reste un spike d'architecture non accepté pour la
   production. Les limites d'intégration systemd dans `Supervisor.spawn()`, l'identité durable du
@@ -172,5 +175,7 @@ Le lot est réalisé sur la branche distincte `fix/t008-adr007-controlled-integr
 - Tests : tests unitaires du coordinateur, BroadcastChannel natif et E2E depuis l'onglet initiateur à réponse retardée.
 - A3-134 : le job d'intégration PostgreSQL CI démarre le même `deploy/compose.yaml` que l'installation locale, vérifie son healthcheck, exécute les tests et migrations, puis nettoie le volume CI.
 - Documentation : ajout de commandes Bash/WSL PostgreSQL et correction du descriptif SEC-01.
-- **Statut CI :** en attente sur le nouveau HEAD ; ajouter les identifiants de run et résultats ici après exécution.
-- Aucun merge vers `main`. Ne pas modifier la branche T-008 PR #12.
+- **SHA post-correction validé :** `203c6374476cb7c57446510b36a0f51aeaab1c16`; commit unique du lot `203c6374476cb7c57446510b36a0f51aeaab1c16`.
+- **CI run `51250183150` :** succès **4/4** (Windows, Ubuntu, E2E Chromium, PostgreSQL Compose). Python 119 pass / 4 skip, couverture 97,99 %, E2E 13 pass ; job PostgreSQL Compose 37 pass / 1 skip / 3 deselected, migrations réussies.
+- A3-133 et A3-134 sont corrigés et validés. SEC-01 conserve une vérification manuelle multi-navigateurs à effectuer.
+- PR #14 reste ouverte, en brouillon et non fusionnée ; aucune fusion vers `main`. La branche T-008 PR #12 n'a pas été modifiée.
