@@ -1446,3 +1446,45 @@ Ce lot a été développé **sur la branche T-008 distincte** `fix/t008-adr007-c
 - Aucun conflit de fusion signalé dans ce lot ; aucun changement dans `main` ou dans la branche T-008.
 - PR #14 reste ouverte, en brouillon et non fusionnée.
 - **SEC-01 n'est pas entièrement clos :** la vérification manuelle multi-navigateurs, notamment Firefox, reste à consigner. Cette validation ne vaut pas acceptation production de T-008.
+
+
+## 28. PR #14 — matrice navigateur Chromium/Firefox (A3-136, 23 décembre 2026)
+
+### Registre de correction — état avant / après
+
+- **Rôle / branche :** stabilisation de l'intégration PR #2 + PR #3, branche `integration/pr2-pr3-stabilization`.
+- **PR :** #14, base `main`, SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
+- **SHA de baseline avant correction :** `31a16e26cf54ccdfeb352de07e663a1fa0467ccb`.
+- **SHA code post-correction :** `80867f8d8efc524593a3b9a2f6deffb2abcce189`.
+- **SHA documentaire final validé par CI :** `c76190b4e83df358b2feca70b5c039f4c894ea1c`.
+- **Commits propres au lot :**
+  - `ad2a04f76954b71ff3601da4efb20ffe08ab2be8` — sélection du moteur navigateur par variable d'environnement dans Playwright.
+  - `80867f8d8efc524593a3b9a2f6deffb2abcce189` — matrice CI Chromium/Firefox.
+  - `c76190b4e83df358b2feca70b5c039f4c894ea1c` — documentation SEC-01.
+  - Aucun commit commun ou cherry-pick de PR #12.
+- **Fichiers :** `web/playwright.config.ts`, `.github/workflows/ci.yml`, `docs/SEC-01-browser-verification.md`.
+
+### Finding confirmé avant correction
+
+- **A3-136 — P2 :** les scénarios Playwright de session, expiration et accessibilité étaient exécutés uniquement sur Chromium. Le protocole SEC-01 demandait aussi une preuve sur Firefox ; l'absence de couverture automatisée pour ce moteur laissait une lacune dans la validation de compatibilité navigateur.
+
+### Correction appliquée
+
+- `playwright.config.ts` sélectionne `firefox` si `SENSORIQ_E2E_BROWSER=firefox`, et garde Chromium par défaut.
+- `.github/workflows/ci.yml` exécute le même ensemble de scénarios avec une matrice `[chromium, firefox]`, en installant les navigateurs et leurs dépendances système dans le runner Ubuntu.
+- Le protocole SEC-01 distingue maintenant la couverture automatisée des deux moteurs des essais manuels sur appareils réels et avec lecteur d'écran.
+- Aucun code de production, contrat API, dépendance applicative, règle de session ou donnée utilisateur n'a été modifié.
+
+### Tests et preuves CI
+
+- **CI run `51256148361`**, SHA final `c76190b4e83df358b2feca70b5c039f4c894ea1c` : **completed / success, 5/5 jobs** (Windows, Ubuntu, PostgreSQL Compose, Browser E2E Chromium, Browser E2E Firefox). [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51256148361).
+- Chromium : **14 tests E2E réussis**.
+- Firefox : **14 tests E2E réussis**.
+- Windows et Ubuntu : **120 tests Python réussis / 4 ignorés** chacun, couverture **97,91 %** ; contrôles Format/Ruff, mypy, import-linter, build et smoke test du paquet réussis ; `npm audit` signale **0 vulnérabilité**.
+- PostgreSQL Compose : **38 tests réussis / 1 ignoré / 3 désélectionnés** ; migrations downgrade/upgrade/current et nettoyage réussis.
+
+### Statut
+
+- **A3-136 : corrigé et validé par CI 5/5.**
+- La couverture E2E automatisée Firefox est maintenant présente. **SEC-01 reste partiellement ouvert** pour l'essai manuel avec lecteur d'écran et l'inspection sur les navigateurs/appareils réellement utilisés.
+- Aucun conflit de fusion signalé. PR #14 reste ouverte, en brouillon et non fusionnée ; `main` et PR #12/T-008 restent inchangées.
