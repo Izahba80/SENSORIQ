@@ -51,19 +51,19 @@ function createHarness() {
   };
 }
 
-function response(sessionId, idleSeconds = "60", absoluteSeconds = "600") {
+function response(sessionId, idleExpiresAt = 61_000, absoluteExpiresAt = 601_000) {
   return {
     headers: new Headers({
       "X-SensorIQ-Session-Id": sessionId,
-      "X-SensorIQ-Session-Idle-Expires-In": idleSeconds,
-      "X-SensorIQ-Session-Absolute-Expires-In": absoluteSeconds,
+      "X-SensorIQ-Session-Idle-Expires-At": String(idleExpiresAt),
+      "X-SensorIQ-Session-Absolute-Expires-At": String(absoluteExpiresAt),
     }),
   };
 }
 
 test("expires locally at the earliest server-provided session deadline", () => {
   const harness = createHarness();
-  harness.coordinator.observeResponse(response("session-a", "20", "600"));
+  harness.coordinator.observeResponse(response("session-a", 21_000, 601_000));
 
   harness.advance(19_999);
   assert.equal(harness.invalidations, 0);
@@ -75,9 +75,9 @@ test("expires locally at the earliest server-provided session deadline", () => {
 
 test("accepts refreshed deadlines from a later authenticated response", () => {
   const harness = createHarness();
-  harness.coordinator.observeResponse(response("session-a", "20", "600"));
+  harness.coordinator.observeResponse(response("session-a", 21_000, 601_000));
   harness.advance(10_000);
-  harness.coordinator.observeResponse(response("session-a", "30", "600"));
+  harness.coordinator.observeResponse(response("session-a", 41_000, 601_000));
   harness.advance(20_000);
 
   assert.equal(harness.invalidations, 0);
@@ -87,7 +87,7 @@ test("accepts refreshed deadlines from a later authenticated response", () => {
 
 test("another tab's authenticated activity refreshes the idle deadline", () => {
   const harness = createHarness();
-  harness.coordinator.observeResponse(response("session-a", "20", "600"));
+  harness.coordinator.observeResponse(response("session-a", 21_000, 601_000));
   harness.advance(10_000);
   harness.channel.deliver({
     type: "session-deadline",
@@ -104,7 +104,7 @@ test("another tab's authenticated activity refreshes the idle deadline", () => {
 
 test("a deadline message cannot extend the absolute deadline", () => {
   const harness = createHarness();
-  harness.coordinator.observeResponse(response("session-a", "60", "20"));
+  harness.coordinator.observeResponse(response("session-a", 61_000, 21_000));
   harness.channel.deliver({
     type: "session-deadline",
     sessionId: "session-a",
