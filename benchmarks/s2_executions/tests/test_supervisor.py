@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from benchmarks.s2_executions import store
-from benchmarks.s2_executions.lifecycle import WorkerExitStatusUnavailable
+from benchmarks.s2_executions.lifecycle import WorkerExitStatusUnavailableError
 from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
 from benchmarks.s2_executions.worker_backend import WorkerLaunchSpec
 
@@ -303,7 +303,7 @@ def test_kill_requires_empty_containment_not_a_process_exit_code(
     lifecycle = FakeLifecycle(
         running=True,
         active=1,
-        wait_error=WorkerExitStatusUnavailable(
+        wait_error=WorkerExitStatusUnavailableError(
             "ExecMainCode=0 : aucun code de terminaison disponible"
         ),
     )

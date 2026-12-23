@@ -1434,7 +1434,7 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 
 - Résultat utilisateur sur `0b83bfd9ca723cbed0936c69be588b093da83e9b` : Ruff format/check réussis, 131 tests ciblés passés. La sonde a échoué au shutdown normal.
 - Le traceback établit : `Supervisor.kill()` → `SystemdServiceWorkerLifecycle.wait()` → `_popen_returncode()` → erreur `ExecMainCode=0`. Cette erreur de nettoyage du worker remonte et force le daemon superviseur à retourner 1.
-- Conception retenue : conserver `wait()` pour récolter le processus racine sous Popen. Le backend systemd lève désormais `WorkerExitStatusUnavailable` seulement lorsque l'unité est terminale mais que `ExecMainCode=0` ne fournit aucun code exploitable.
+- Conception retenue : conserver `wait()` pour récolter le processus racine sous Popen. Le backend systemd lève désormais `WorkerExitStatusUnavailableError` seulement lorsque l'unité est terminale mais que `ExecMainCode=0` ne fournit aucun code exploitable.
 - `Supervisor.kill()` intercepte exclusivement cette exception spécialisée, puis exige `wait_for_empty()` (unité terminale ET cgroup vide). Les timeouts, erreurs de commande et autres métadonnées invalides restent bloquants; `wait_all()` ne masque pas l'absence de code.
 - Test de régression : simule l'absence de code de sortie tout en vérifiant que `wait()` reste appelé et que le repli n'est accepté qu'après preuve de confinement vide.
 - CI et nouvelle exécution WSL2 restent requises. C1-C-07 ouvert; PR #12 non fusionnée; `main` inchangée.

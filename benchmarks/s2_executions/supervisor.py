@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 import sys
@@ -301,19 +302,14 @@ class Supervisor:
         handle.events.append({"event": "kill", "reason": reason, "t": time.time()})
         try:
             handle.lifecycle.terminate()
-            try:
-                handle.lifecycle.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                handle.lifecycle.terminate()
+            # Keep wait() for backends that reap their root process. Only the
+            # backend-declared unavailable-status case may fall back to containment.
+            with contextlib.suppress(lifecycle.WorkerExitStatusUnavailableError):
                 try:
                     handle.lifecycle.wait(timeout=5)
-                except lifecycle.WorkerExitStatusUnavailable:
-                    # Cleanup can still be proven by a terminal unit and empty cgroup.
-                    pass
-            except lifecycle.WorkerExitStatusUnavailable:
-                # Keep wait() for backends that reap their root process; only a
-                # backend-declared unavailable status may use the containment proof.
-                pass
+                except subprocess.TimeoutExpired:
+                    handle.lifecycle.terminate()
+                    handle.lifecycle.wait(timeout=5)
             if not handle.lifecycle.wait_for_empty(timeout=5):
                 raise TimeoutError("le confinement contient encore des processus après l'arrêt")
             self._release_reservations_after_death(handle)

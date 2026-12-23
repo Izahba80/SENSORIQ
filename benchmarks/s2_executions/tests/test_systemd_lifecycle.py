@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from benchmarks.s2_executions.lifecycle import (
     ContainmentNotEmptyError,
-    WorkerExitStatusUnavailable,
+    WorkerExitStatusUnavailableError,
 )
 from benchmarks.s2_executions.systemd_lifecycle import (
     SystemdCommandError,
@@ -498,7 +498,7 @@ def test_systemd_lifecycle_maps_signal_termination_to_negative_returncode(
 @pytest.mark.parametrize(
     ("exec_code", "exec_status", "expected_message", "expected_exception"),
     [
-        ("0", "0", "aucun code de terminaison", WorkerExitStatusUnavailable),
+        ("0", "0", "aucun code de terminaison", WorkerExitStatusUnavailableError),
         ("8", "0", "non pris en charge", SystemdCommandError),
         ("2", "0", "signal positif", SystemdCommandError),
     ],
