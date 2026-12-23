@@ -48,6 +48,7 @@ def test_rejects_systemd_oom_without_cgroup_evidence() -> None:
 
     assert not memory_limit_termination_confirmed(baseline, final, terminal)
 
+
 def test_runtime_probe_supplies_complete_start_worker_contract() -> None:
     """Keep the live probe aligned with the controller's mandatory API."""
     import ast
