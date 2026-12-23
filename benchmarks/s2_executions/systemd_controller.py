@@ -332,9 +332,7 @@ class SystemdWorkerController:
                 ) from error
             # Linux /proc/<pid>/fdinfo reports open flags in octal; O_APPEND is 02000.
             if (descriptor_flags & 0o2000) == 0:
-                raise SystemdCommandError(
-                    f"fd {descriptor} du worker n'est pas ouvert en append"
-                )
+                raise SystemdCommandError(f"fd {descriptor} du worker n'est pas ouvert en append")
 
     def _wait_for_terminal(self, unit_name: str, *, deadline: float) -> None:
         while True:
