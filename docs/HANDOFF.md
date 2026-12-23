@@ -1678,3 +1678,15 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Correction limitée : l'appel `pytest.raises(SystemdExitStatusUnavailableError, ...)` est remis sur une seule ligne conformément à la sortie Ruff.
 - Attendre la nouvelle validation locale et la CI complète avant de relancer les probes runtime.
 
+### Résultat final — AUD-08 / probes runtime WSL2 (23 décembre 2026)
+
+- SHA de code testé : 025cb7ed9bf800eb2ad55ccde154293447c84891.
+- WSL2 : Ruff format check OK (175 fichiers), Ruff check OK, **55 tests ciblés passés**.
+- CI de ce SHA : run 51423872155, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death).
+- Les trois probes runtime retournent status=AVAILABLE :
+  - **Readiness :** authentification réussie, SO_PEERCRED correspond au MainPID, worker et superviseur arrêtés.
+  - **Contrôleur :** workers A/B isolés dans des cgroups distincts; A arrêté indépendamment; B survit; SIGKILL du superviseur supprime B et son enfant.
+  - **SIGKILL worker :** A et son enfant disparaissent, B survit; remplacement dans un cgroup distinct puis arrêté; arrêt normal du superviseur supprime B et son enfant.
+- **AUD-08 : corrigé et validé pour ces trois scénarios WSL2 avec le user-manager systemd.** Cette clôture est limitée aux comportements exercés par ces probes.
+- C9/C10 et les scénarios non exercés (session/user-manager, concurrence multi-clients et descendants réels via daemon/RPC) restent ouverts. Aucune acceptation production T-008/ADR-007 n'est prononcée.
+- PR #12 reste draft/open/unmerged; main inchangée (339f0598287432ad65ba05babea389a684a764b3). Le nouveau commit documentaire doit recevoir sa propre CI.

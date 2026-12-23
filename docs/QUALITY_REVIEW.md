@@ -2343,3 +2343,14 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Correction limitée au formatage de ce test. Aucun changement du comportement applicatif.
 - Nouvelle CI et revalidation locale du SHA correctif : en attente. AUD-08 reste ouvert.
 
+### Validation finale WSL2 — AUD-08 (23 décembre 2026)
+
+- HEAD testé : 025cb7ed9bf800eb2ad55ccde154293447c84891; branche fix/t008-adr007-controlled-integration; PR #12 vers spike/t-008-s2-v2-review.
+- Validation locale rapportée sur ce SHA : ruff format --check — 175 fichiers déjà formatés; ruff check — tous les contrôles réussis; test_systemd_lifecycle.py + test_systemd_controller.py — **55 tests passés**.
+- CI GitHub Actions sur le même SHA : run 51423872155, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, T-008 Linux parent-death diagnostic).
+- Probe systemd_readiness_runtime_probe : status=AVAILABLE; readiness authentifiée; PID du pair Unix égal au MainPID; worker et superviseur démarrés puis arrêtés (worker_stopped=true, supervisor_stopped=true).
+- Probe systemd_controller_runtime_probe : status=AVAILABLE; deux workers authentifiés dans des cgroups distincts; arrêt indépendant de A; B survit à l'arrêt de A; le SIGKILL du superviseur rend l'unité inactive et supprime B ainsi que son enfant.
+- Probe systemd_worker_sigkill_runtime_probe : status=AVAILABLE; SIGKILL de A supprime A et son enfant sans affecter B; un worker de remplacement est authentifié dans un cgroup distinct puis arrêté; l'arrêt normal du superviseur supprime B et son enfant.
+- **Décision : AUD-08 corrigé et validé pour les trois scénarios runtime exercés sous WSL2 avec le gestionnaire systemd utilisateur.** La distinction entre statut de sortie inconnu après déchargement et preuve de nettoyage du cgroup est conservée; les probes utilisent wait_for_empty() pour les assertions de nettoyage.
+- **Portée non étendue :** ces résultats ne clôturent pas C9/C10, ne prouvent pas la perte/récupération de session ou du user-manager, la concurrence multi-clients, ni les scénarios de descendants réels via le daemon/RPC. Ils ne constituent pas une acceptation de T-008/ADR-007 en production.
+- PR #12 reste ouverte/en brouillon/non fusionnée; aucun merge n'est effectué. main reste inchangée au SHA 339f0598287432ad65ba05babea389a684a764b3. Le changement documentaire déclenche une nouvelle CI, à enregistrer séparément.
