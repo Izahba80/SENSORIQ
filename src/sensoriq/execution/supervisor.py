@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from sensoriq.execution.worker_backend import WorkerBackend
 
 
-REPO_ROOT = Path.cwd().resolve()
+EXECUTION_PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 
 
 @dataclass
@@ -130,8 +130,8 @@ class Supervisor:
                 raise ValueError("supervisor_unit_name ne correspond pas à generation_id")
         self.generation_id = generation_id
         self.supervisor_unit_name = supervisor_unit_name
-        # Worker processes run with REPO_ROOT as cwd, so all queue/work paths
-        # must be absolute and independent of the caller's working directory.
+        # Worker processes run from the installed package root. All queue/work paths
+        # remain absolute and independent of the caller's working directory.
         self.db = Path(db).expanduser().absolute()
         self.workdir = Path(workdir).expanduser().absolute()
         self.objects_dir = workdir / "objects"
@@ -272,7 +272,7 @@ class Supervisor:
             worker_id=worker_instance_id,
             worker_label=worker_label,
             command=tuple(cmd),
-            cwd=REPO_ROOT,
+            cwd=EXECUTION_PACKAGE_ROOT,
             stats_path=stats_path,
             log_path=log_path,
             os_limit_mb=os_limit_mb,

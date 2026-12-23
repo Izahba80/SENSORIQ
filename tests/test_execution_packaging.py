@@ -28,3 +28,13 @@ def test_packaged_runtime_entrypoints_are_importable() -> None:
 
     assert callable(worker.main)
     assert callable(daemon.main)
+
+def test_packaged_runtime_uses_its_package_root_as_default_working_directory() -> None:
+    supervisor = import_module("sensoriq.execution.supervisor")
+    launcher_module = import_module("sensoriq.execution.systemd_supervisor_launcher")
+    assert supervisor.__file__ is not None
+    package_root = Path(supervisor.__file__).resolve().parents[2]
+
+    assert supervisor.EXECUTION_PACKAGE_ROOT == package_root
+    launcher = launcher_module.SystemdSupervisorLauncher()
+    assert launcher.working_directory == package_root
