@@ -7,6 +7,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 from uuid import UUID
 
 import pytest
@@ -511,8 +512,9 @@ def test_launch_token_authenticates_the_persisted_local_owner(
         assert authenticated.status_code == 200
         assert authenticated.json() == []
         assert authenticated.headers["x-sensoriq-session-id"]
-        assert float(authenticated.headers["x-sensoriq-session-idle-expires-in"]) > 0
-        assert float(authenticated.headers["x-sensoriq-session-absolute-expires-in"]) > 0
+        now_ms = time.time_ns() // 1_000_000
+        assert int(authenticated.headers["x-sensoriq-session-idle-expires-at"]) > now_ms
+        assert int(authenticated.headers["x-sensoriq-session-absolute-expires-at"]) > now_ms
         assert logged_out.status_code == 204
         assert "max-age=0" in logged_out.headers["set-cookie"].lower()
         assert after_logout.status_code == 401
@@ -880,7 +882,7 @@ def test_session_deadline_headers_are_recomputed_after_route_execution(
     store = _create_store(tmp_path, monkeypatch)
     owner = _user("session-deadline-owner")
     store.create_user(owner)
-    launch_token = "bootstrap-value-for-deadline-test"
+    launch_token = secrets.token_urlsafe(32)
     app = create_app(
         store,
         launch_token=launch_token,
@@ -894,9 +896,9 @@ def test_session_deadline_headers_are_recomputed_after_route_execution(
     session_token = manager.exchange(launch_token)
     assert session_token is not None
 
-    @app.get("/__test__/advance-session-clock")
+    @app.get("/api/v1/__test__/advance-session-clock")
     def advance_session_clock(
-        owner_id: UUID = Depends(get_current_owner_id),
+        owner_id: Annotated[UUID, Depends(get_current_owner_id)],
     ) -> dict[str, bool]:
         nonlocal monotonic_time
         assert owner_id == owner.id
@@ -911,7 +913,7 @@ def test_session_deadline_headers_are_recomputed_after_route_execution(
                 domain="127.0.0.1",
                 path="/api/v1",
             )
-            response = client.get("/__test__/advance-session-clock")
+            response = client.get("/api/v1/__test__/advance-session-clock")
             received_at_ms = time.time_ns() // 1_000_000
 
         assert response.status_code == 200
