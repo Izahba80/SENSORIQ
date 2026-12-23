@@ -3,9 +3,10 @@
 ## État courant — PR #12 / T-008 (actualisé au 23 décembre 2026)
 
 - **Branche / PR :** fix/t008-adr007-controlled-integration, PR #12 vers spike/t-008-s2-v2-review, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire courant :** 6c716322bc751bb755f5f94efaa1bb8241fe1987; CI run 51432592900, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
+- **HEAD de code avant cette mise à jour documentaire :** af6596800c0b41b07e8bee7466d9c85ddb56cd8a; CI run 51433263894, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
 - **AUD-02 — lot 1 :** runtime déplacé dans src/sensoriq/execution/; 28 alias de compatibilité restent sous benchmarks/s2_executions/; probes/scénarios/rapports restent dans benchmarks. psutil est désormais une dépendance runtime.
 - **Validation d’extraction :** CI 51431508508 success 4/4 sur le runtime typé; ajustements package-root/benchmark et test de packaging validés sur HEAD 6c716322, CI 51432592900 success 4/4.
+- **Revalidation WSL2 sur af659680 :** Ruff format (205 fichiers), Ruff check et mypy (69 fichiers) réussis; tests ciblés 539 passés / 4 ignorés / 2 échoués à cause de littéraux SQL SQLite `10_000`/`6_000` dans un fixture. Correctif de portabilité limité au fixture inclus dans le présent lot; rerun local et CI sur le nouveau SHA requis.
 - **AUD-02 reste ouvert (P1).** La commande CLI start/status/stop, la persistance/reconnexion de génération, l’adoption/récupération du daemon et le contrat API/file de travaux restent à faire. L’inspection réelle du wheel construit reste également à exécuter dans WSL2.
 - **AUD-03 : clôturé avec portée limitée.** MemoryMax/OOM WSL2 sur 7c2185a; watchdog applicatif cgroup/RSS testé sur 37db693; aucun delta positif de memory.events n’est revendiqué.
 - **AUD-08 : clôturé avec portée limitée.** Trois probes runtime WSL2 readiness/controller/SIGKILL sur 025cb7e.
@@ -1704,3 +1705,12 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - CI sur HEAD 6c716322bc751bb755f5f94efaa1bb8241fe1987 : run 51432592900, success 4/4 (Ubuntu, Windows, PostgreSQL, Linux parent-death).
 - **AUD-02 reste ouvert** : commande CLI de gestion, persistance/récupération et reconnexion daemon, contrat de soumission API/file et inspection de l’archive wheel installée restent à exécuter.
 - Aucun merge; main inchangée; aucune acceptation production ADR-007/T-008.
+
+## Revalidation WSL2 — lot 1 AUD-02 (23 décembre 2026)
+
+- Dépôt local synchronisé sur `af6596800c0b41b07e8bee7466d9c85ddb56cd8a`, arbre propre.
+- Ruff format : **205 fichiers déjà formatés**; Ruff check : **OK**; mypy : **OK, 69 fichiers**.
+- Tests ciblés : **539 passed, 4 skipped, 2 failed**. Les deux échecs sont dus à un fixture SQL utilisant `10_000` et `6_000`, non acceptés comme littéraux numériques par SQLite dans le WSL2. Les valeurs du fixture sont ramenées à `10000` et `6000` dans le correctif de portabilité; aucune logique runtime n'est modifiée.
+- Wheel : `uv build --wheel` réussi. Son contenu n'est pas encore validé : la tentative d'inspection avec `python` s'est arrêtée car cette commande n'est pas installée. Utiliser `uv run python`.
+- CI du SHA précédent `af659680`, run `51433263894` : **success 4/4**; nouvelle CI attendue après le présent lot.
+- **AUD-02 ouvert (P1)** jusqu'à rerun local vert, inspection ZIP du wheel et validations d'intégration ultérieures. PR #12 reste draft/open/unmerged; `main` inchangée; aucune acceptation production.

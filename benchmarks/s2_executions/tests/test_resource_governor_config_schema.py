@@ -31,7 +31,7 @@ def test_configuration_initialization_rejects_unsupported_schema_without_data_lo
     setup.execute(
         "INSERT INTO resource_governor_config "
         "(singleton, available_memory_bytes, budget_bytes, max_heavy) "
-        "VALUES (1, 10_000, 6_000, 2)"
+        "VALUES (1, 10000, 6000, 2)"
     )
     setup.commit()
     before_sql = setup.execute(

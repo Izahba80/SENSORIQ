@@ -2,7 +2,7 @@
 
 ## Référence
 - **Branche de correction :** fix/t008-adr007-controlled-integration; PR #12 vers spike/t-008-s2-v2-review, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire courant :** 6c716322bc751bb755f5f94efaa1bb8241fe1987; CI run 51432592900, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
+- **HEAD de code avant cette mise à jour documentaire :** af6596800c0b41b07e8bee7466d9c85ddb56cd8a; CI run 51433263894, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
 - **HEAD de code du lot d’extraction :** 5feba02069cbede28039489f7555e09002d268d1, CI 51431508508 success 4/4. Ajustements package-root/benchmark et test de packaging validés ensemble sur 6c716322bc751bb755f5f94efaa1bb8241fe1987, CI 51432592900 success 4/4.
 - **AUD-08 :** trois probes WSL2 réussies sur 025cb7e (readiness, contrôleur multi-workers/isolation, SIGKILL worker); clôturé avec portée limitée.
 - **AUD-03 :** MemoryMax/OOM WSL2 sur 7c2185a74076ff63fd148dba47172a2dd4830d1d; watchdog applicatif cgroup/RSS testé sur 37db6933e645548720fd5ec3e574ca2223025ca5; clôturé avec portée limitée.
@@ -2415,3 +2415,13 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - DuckDB n’est pas promu en dépendance runtime; un extra d’exécution devra être défini si la capacité duckdb_bounded entre dans le produit.
 - Ne pas démarrer le daemon implicitement via sensoriq serve; le contrat de soumission des travaux et le lien entre la base metadata et la file sont préalables.
 - Aucune modification de main, aucun merge. Windows Job Object et Popen par défaut sont préservés. Aucune acceptation globale de production ADR-007/T-008.
+
+## Revalidation WSL2 — extraction runtime / archive wheel (23 décembre 2026)
+
+- Synchronisation locale confirmée sur le SHA de code `af6596800c0b41b07e8bee7466d9c85ddb56cd8a`; `git status` ne signalait aucune modification locale.
+- Contrôles locaux : `uv run ruff format --check` réussi (205 fichiers), `uv run ruff check` réussi, `uv run mypy` réussi (69 fichiers).
+- Tests ciblés (`benchmarks/s2_executions/tests` et `tests/test_execution_packaging.py`) : **539 passés, 4 ignorés, 2 échoués**. Les deux échecs sont les paramètres de `test_configuration_initialization_rejects_unsupported_schema_without_data_loss` dans `test_resource_governor_config_schema.py`; l'insertion SQL utilise les littéraux `10_000` et `6_000`, rejetés par la version SQLite du WSL2 (`unrecognized token: "10_000"`). Le correctif du présent lot remplace seulement ces littéraux du fixture par `10000` et `6000`; il ne modifie pas le runtime.
+- `uv build --wheel` a construit `dist/sensoriq-0.0.0-py3-none-any.whl`. L'inspection ZIP n'a pas été exécutée : la commande système `python` est absente dans WSL2. Elle doit être reprise avec `uv run python` pour vérifier les modules runtime, l'absence du package benchmark et la déclaration de `psutil`.
+- La CI sur le SHA précédent `af659680` (run `51433263894`) est verte 4/4; elle ne remplace pas la revalidation locale sur le correctif de portabilité.
+- **AUD-02 reste ouvert (P1)**. La clôture du lot 1 attend le rerun local des tests, l'inspection réelle du wheel et la CI sur le nouveau commit. CLI de gestion, persistance/récupération/reconnexion et contrat API/file restent hors de ce lot.
+- PR #12 reste draft/open/unmerged; `main` reste inchangée; aucune acceptation production ADR-007/T-008.
