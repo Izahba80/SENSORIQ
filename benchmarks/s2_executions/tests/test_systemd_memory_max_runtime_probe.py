@@ -53,9 +53,7 @@ def test_runtime_probe_supplies_complete_start_worker_contract() -> None:
     import ast
     from pathlib import Path
 
-    source_path = (
-        Path(__file__).parents[1] / "systemd_memory_max_runtime_probe.py"
-    )
+    source_path = Path(__file__).parents[1] / "systemd_memory_max_runtime_probe.py"
     tree = ast.parse(source_path.read_text(encoding="utf-8"))
     calls = [
         node
