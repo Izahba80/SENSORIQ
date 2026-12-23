@@ -443,7 +443,10 @@ class SystemdWorkerController:
             "--property=Type=exec",
             "--property=Restart=no",
             "--property=KillMode=control-group",
-            f"--property=JobTimeoutSec={self.cleanup_timeout}s",
+            # systemd 255.4 rejects JobTimeoutSec on transient units: its
+            # JobTimeoutUSec setter falls through to the unsupported-property
+            # path. Startup remains bounded by JobRunningTimeoutSec and
+            # TimeoutStartSec; cleanup is bounded by this controller.
             f"--property=JobRunningTimeoutSec={self.startup_timeout}s",
             f"--property=TimeoutStartSec={self.startup_timeout}s",
             f"--property=MemoryMax={memory_max_bytes}",
