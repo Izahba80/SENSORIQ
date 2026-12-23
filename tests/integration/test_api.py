@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -12,6 +13,7 @@ import pytest
 import structlog
 from alembic import command
 from alembic.config import Config
+from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, text
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -867,5 +869,57 @@ def test_api_remains_available_without_a_complete_web_bundle(
         assert openapi.status_code == 200
         assert web_index.status_code == 404
         assert web_asset.status_code == 404
+    finally:
+        store.close()
+
+
+def test_session_deadline_headers_are_recomputed_after_route_execution(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("session-deadline-owner")
+    store.create_user(owner)
+    launch_token = "bootstrap-value-for-deadline-test"
+    app = create_app(
+        store,
+        launch_token=launch_token,
+        local_owner_id=owner.id,
+        session_idle_timeout_seconds=30,
+        session_absolute_timeout_seconds=90,
+    )
+    manager = app.state.local_session_manager
+    monotonic_time = 0.0
+    manager._clock = lambda: monotonic_time
+    session_token = manager.exchange(launch_token)
+    assert session_token is not None
+
+    @app.get("/__test__/advance-session-clock")
+    def advance_session_clock(
+        owner_id: UUID = Depends(get_current_owner_id),
+    ) -> dict[str, bool]:
+        nonlocal monotonic_time
+        assert owner_id == owner.id
+        monotonic_time += 10.0
+        return {"advanced": True}
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            client.cookies.set(
+                "sensoriq_launch",
+                session_token,
+                domain="127.0.0.1",
+                path="/api/v1",
+            )
+            response = client.get("/__test__/advance-session-clock")
+            received_at_ms = time.time_ns() // 1_000_000
+
+        assert response.status_code == 200
+        idle_expires_at = int(response.headers["x-sensoriq-session-idle-expires-at"])
+        absolute_expires_at = int(response.headers["x-sensoriq-session-absolute-expires-at"])
+        assert 19_000 <= idle_expires_at - received_at_ms <= 20_000
+        assert 79_000 <= absolute_expires_at - received_at_ms <= 80_000
+        assert "x-sensoriq-session-idle-expires-in" not in response.headers
+        assert "x-sensoriq-session-absolute-expires-in" not in response.headers
     finally:
         store.close()
