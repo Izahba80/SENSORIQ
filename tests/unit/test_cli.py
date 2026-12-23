@@ -261,7 +261,6 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
     assert active["stopped"] is True
 
 
-
 def test_supervisor_status_refuses_persisted_owner_identity_change(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

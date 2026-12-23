@@ -495,7 +495,6 @@ def _supervisor_start(args: argparse.Namespace) -> int:
         )
 
 
-
 def _supervisor_status(args: argparse.Namespace) -> int:
     if not sys.platform.startswith("linux"):
         return _print_supervisor_error(
