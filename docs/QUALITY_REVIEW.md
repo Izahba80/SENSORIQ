@@ -1446,3 +1446,48 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - C1-C-02 à C1-C-07 restent ouverts. Le vrai worker ne publie pas readiness v3 ; aucun service systemd par worker n'est encore testé dans le chemin Supervisor.spawn().
 - Comportement Popen/containment par défaut conservé ; Windows Job Object inchangé.
 - PR #12 ouverte/en brouillon/non fusionnée ; main, PR #14, AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 inchangés.
+
+
+## Correction C1-C-02 — readiness v3 du vrai worker (23 décembre 2026)
+
+### Baseline avant correction
+
+- SHA code/docs de départ : 9d3b5ef58a52e88d2586edbaeea0cccfd8fb665a.
+- Le codec readiness v3, readiness_systemd.py et readiness_transport.py existaient déjà, mais worker.py ne transmettait pas de trame readiness. Le contrôleur attendait un handshake que le vrai worker ne pouvait pas fournir.
+
+### Implémentation et fichiers
+
+- c62533aff213182e79bade4207908af864a24ca1 — worker.py accepte six options readiness optionnelles ; ajoute validation tout-ou-rien, vérification unité canonique, lecture d'un token file privé, encodage et envoi readiness v3. Ajout de tests/test_worker_readiness.py.
+- 4c7d7d558ea36a69dc57c22893477c2fa49c2051 — format Ruff des décorateurs de tests.
+- 80d49b2328a17516cb2f870e73f5e539802de265 — correction lint S105/RUF043/I001.
+- be8a4a88a67b488456bbe075b0115401bc694467 — getattr(..., None) pour garder les anciennes fixtures Namespace compatibles.
+- Fichiers : benchmarks/s2_executions/worker.py ; benchmarks/s2_executions/tests/test_worker_readiness.py (nouveau).
+
+### Sécurité et ordre de readiness
+
+- Paramètres tous absents = comportement Popen actuel inchangé ; dès qu'un paramètre readiness apparaît, les six doivent être fournis.
+- UUID worker doit correspondre à worker_id ; worker_unit doit être exactement le nom canonique calculé depuis generation_id et worker_uuid.
+- Le token ne passe pas sur argv. Il est lu depuis un fichier regular, possédé par EUID, permissions 0600 strictes, dans un répertoire 0700 possédé par EUID. O_NOFOLLOW refuse symlink ; inode/dev sont revalidés avant suppression du fichier.
+- Le worker envoie la trame v3 contenant génération, UUID worker, instance, token, PID noyau déclaré et unité canonique.
+- Le send_readiness a lieu après préimports, gouverneur, ouverture DB et mesure RSS de base ; avant l'entrée dans la boucle de claim et avant le premier store.claim().
+- Cinq tests : handshake réel et ordre avant claim ; token file consommé/supprimé ; refus fichier trop ouvert ; refus symlink ; rejet configuration incomplète et unité incohérente.
+
+### Historique des anomalies intermédiaires
+
+- Run 51354251225 / c62533a : échec Ruff format sur fichier test.
+- Run 51354528355 / 4c7d7d5 : échecs Ruff S105, RUF043, I001.
+- Run 51354803693 / 80d49b2 : échec d'un test existant worker_startup car son SimpleNamespace n'avait pas les nouveaux attributs optionnels. Corrigé par getattr avec défaut None.
+- Ces runs restent documentés comme échecs intermédiaires.
+
+### Validation finale
+
+- SHA : be8a4a88a67b488456bbe075b0115401bc694467.
+- CI run 51355116464 : **completed / success, 4/4 jobs**. Ubuntu T-008 S2 **497 passed / 4 skipped** ; Windows **434 passed / 67 skipped**. PostgreSQL et diagnostic Linux parent-death réussis.
+- Les trois tests Linux-only sont skip sous Windows ; les deux tests de validation CLI readiness passent sur Windows.
+- Run CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51355116464.
+
+### Statut
+
+- C1-C-02 **partiellement corrigé** : capacité readiness v3 du vrai worker implémentée et testée ; pas encore raccordée au contrôleur ni appelée par un backend systemd.
+- C1-C-01 partiel ; C1-C-03 à C1-C-07 ouverts. Aucun worker systemd distinct n'a été lancé par Supervisor.spawn() dans cette tranche.
+- Popen et Windows Job Object restent les chemins par défaut. PR #12 non fusionnée ; main/PR #14 inchangées ; AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 restent ouverts.

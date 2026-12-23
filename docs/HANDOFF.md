@@ -3,13 +3,13 @@
 ## État courant — PR #12 / T-008 (23 décembre 2026)
 
 - **Branche de correction :** `fix/t008-adr007-controlled-integration` ; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
-- **HEAD code/tests :** `334fee55dbb2650d68fc168f3f905b1792f480f7` ; ce commit contient le point d'injection du backend worker et le backend Popen par défaut.
-- **CI sur le HEAD exact :** run `51352834219`, **completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **492 passed / 4 skipped** ; Windows : **432 passed / 64 skipped**. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51352834219).
+- **HEAD code/tests :** `be8a4a88a67b488456bbe075b0115401bc694467` ; point d'injection WorkerBackend présent et readiness v3 optionnelle ajoutée au vrai worker.
+- **CI sur le HEAD exact :** run `51355116464`, **completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **497 passed / 4 skipped** ; Windows : **434 passed / 67 skipped**. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51355116464).
 - **DOC-12 / C1-H :** sonde réelle WSL2 exécutée avec `result: success` : arrêt gracieux et SIGKILL du MainPID validés ; superviseur et worker Popen disparus, cgroup vidé et aucune erreur de nettoyage.
-- **Correction C1-C-01 partielle :** `Supervisor.spawn()` accepte un `WorkerBackend` injectable. `PopenWorkerBackend` conserve le comportement par défaut et la séquence containment → lancement suspendu → reprise, sous Windows et POSIX. Le backend systemd n'est pas encore injecté dans `SupervisorDaemon`.
-- **Limite de portée :** le probe WSL2 prouve le daemon et son worker Popen enfant, pas une unité `.service` par worker. Le vrai `worker.py` n'envoie pas encore readiness v3.
-- **Prochaine correction :** propagation de `SupervisorIdentity` dans le daemon/backend, puis handshake readiness v3 du vrai worker, avant l'activation du backend systemd.
-- **Gates production restantes :** C1-C-01 (raccordement effectif), C1-C-02 à C1-C-07, AUD-01 à AUD-06 et C9/C10. Aucune acceptation production ADR-007.
+- **C1-C-01 partiellement corrigé :** `Supervisor.spawn()` accepte un `WorkerBackend` injectable ; `PopenWorkerBackend` reste le backend par défaut. Aucun backend systemd n'est encore instancié dans `SupervisorDaemon`.
+- **C1-C-02 partiellement corrigé :** le vrai `worker.py` peut publier readiness v3 lorsqu'il reçoit les six paramètres requis. Il lit puis supprime un fichier de jeton privé `0600`, et publie la trame après initialisation/DB/gouverneur, avant le premier `store.claim()`. Aucun backend n'invoque encore ce chemin.
+- **Prochaine correction :** propager et revalider `SupervisorIdentity`, puis connecter un `SystemdWorkerBackend` à `SupervisorDaemon` et au contrôleur, sans modifier le backend Popen par défaut.
+- **Gates production restantes :** C1-C-01 et C1-C-02 (raccordement effectif), C1-C-03 à C1-C-07, AUD-01 à AUD-06 et C9/C10. Aucune acceptation production ADR-007.
 - `main` et PR #14 restent inchangées ; aucune fusion n'a été effectuée.
 
 
@@ -1187,3 +1187,54 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - C1-C-02 à C1-C-07 restent ouverts : readiness v3 du vrai worker, propriété d'identité, MemoryMax, sémantique métrique, journaux et test end-to-end.
 - Aucun changement de comportement par défaut sous Windows/Linux. Le backend systemd n'est pas activé.
 - PR #12 ouverte/en brouillon/non fusionnée ; main et PR #14 inchangées. AUD-01 à AUD-06, C9/C10 et acceptation production ADR-007 restent ouverts.
+
+
+## Correction C1-C-02 — readiness v3 du vrai worker (23 décembre 2026)
+
+### Baseline avant correction
+
+- Branche fix/t008-adr007-controlled-integration ; PR #12 ouverte/en brouillon/non fusionnée.
+- Baseline code avant la readiness worker : 9d3b5ef58a52e88d2586edbaeea0cccfd8fb665a.
+- Finding confirmé dans l'audit C1-C : le codec v3, le transport Unix et SystemdWorkerController existaient, mais worker.py n'acceptait aucun paramètre readiness et n'appelait pas send_readiness().
+
+### Correction / fichiers / commits
+
+- c62533aff213182e79bade4207908af864a24ca1 — ajout des six paramètres readiness optionnels dans worker.py, validation tout-ou-rien, lecture sécurisée du token et publication v3 avant le premier claim ; ajout de tests test_worker_readiness.py.
+- 4c7d7d558ea36a69dc57c22893477c2fa49c2051 — formatage Ruff des décorateurs Linux-only.
+- 80d49b2328a17516cb2f870e73f5e539802de265 — correction des diagnostics Ruff S105/RUF043/I001.
+- be8a4a88a67b488456bbe075b0115401bc694467 — compatibilité avec les Namespace de tests/appels existants, lecture des champs optionnels via getattr(..., None).
+- Fichiers modifiés : benchmarks/s2_executions/worker.py ; benchmarks/s2_executions/tests/test_worker_readiness.py (nouveau).
+
+### Contrat post-correction
+
+- La readiness est désactivée si aucun paramètre readiness n'est fourni ; le chemin Popen existant reste inchangé.
+- Si un des six paramètres est fourni, les six doivent l'être : generation_id, worker_uuid, worker_unit, instance_id, socket_path et token_file.
+- worker_uuid doit égaler l'identité interne worker_id ; le nom d'unité est reconstruit/validé par worker_unit_name(generation_id, worker_uuid). Les chemins socket et token doivent être absolus.
+- Le jeton n'est pas fourni sur argv : le worker lit un fichier régulier Linux, propriétaire EUID, mode strict 0600, dans un parent répertoire réel, propriétaire EUID, mode strict 0700. O_NOFOLLOW refuse les liens symboliques ; l'identité inode/device est vérifiée avant unlink.
+- La trame readiness v3 est encodée avec generation_id, worker_uuid, instance_id, token, os.getpid() et worker_unit ; send_readiness transmet le payload vers le socket Unix.
+- La publication se produit après préimports, initialisation du gouverneur, ouverture DB et mesure du RSS de base, mais avant ready_at et avant le premier store.claim(). Toute erreur de lecture/validation/envoi provoque l'échec du worker avant réclamation de tâche.
+- Cinq tests couvrent : message réel et ordre readiness-before-claim ; consommation/suppression du token ; permissions trop ouvertes ; symlink ; cohérence/complétude des paramètres.
+
+### Anomalies intermédiaires et corrections
+
+- Run 51354251225 sur c62533a : format Ruff demandé dans le nouveau fichier test.
+- Run 51354528355 sur 4c7d7d5 : Ruff S105 sur constante de test, RUF043 sur regex pytest et I001 sur l'ordre des imports.
+- Run 51354803693 sur 80d49b2 : un test existant test_worker_startup.py utilisait un SimpleNamespace dépourvu des nouveaux champs optionnels ; le worker a été corrigé pour utiliser getattr(..., None), préservant la compatibilité des appels existants.
+- Les erreurs précédentes sont conservées comme anomalies intermédiaires, pas comme validations.
+
+### Validation finale
+
+- SHA code/tests : be8a4a88a67b488456bbe075b0115401bc694467.
+- CI run 51355116464 : completed / success, 4/4 jobs.
+- Ubuntu T-008 S2 : 497 passed / 4 skipped ; les cinq nouveaux tests readiness passent.
+- Windows T-008 S2 : 434 passed / 67 skipped ; trois tests exigeant les primitives Linux sont ignorés comme prévu, deux tests de configuration passent.
+- PostgreSQL integration : succès ; diagnostic Linux parent-death : succès.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51355116464.
+
+### Statut et limites restantes
+
+- **C1-C-02 : partiellement corrigé.** Le worker réel sait émettre readiness v3 et la CI couvre ce comportement ; aucun SystemdWorkerBackend/contrôleur n'ajoute encore les paramètres, ne crée le socket/token file ou n'attend la trame du vrai worker.
+- C1-C-01 reste partiel : point d'injection présent mais pas de backend systemd raccordé au SupervisorDaemon.
+- C1-C-03 à C1-C-07 restent ouverts : identité propriétaire, mapping MemoryMax, métriques, logs et test end-to-end/runtime.
+- Pas de test WSL2 d'unité worker distincte dans ce lot ; C1-H couvre encore seulement le daemon et un Popen enfant.
+- Popen/containment et Windows Job Object restent le comportement par défaut. Aucun merge ; PR #12 ouverte/en brouillon, main et PR #14 inchangées ; AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 restent ouverts.
