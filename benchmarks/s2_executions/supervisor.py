@@ -203,9 +203,11 @@ class Supervisor:
             str(os_limit_mb),
             "--mem-mechanism",
             os_mechanism,
-            "--preimport",
-            preimport,
         ]
+        # The worker parser already defaults --preimport to ""; omit the option
+        # when no imports are requested so systemd receives no empty argv entry.
+        if preimport:
+            cmd += ["--preimport", preimport]
         if self.memory_budget_bytes is not None:
             cmd += [
                 "--memory-budget-bytes",
