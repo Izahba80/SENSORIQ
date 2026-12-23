@@ -1977,10 +1977,21 @@ Commande exécutée une seule fois par l'utilisateur :
 - Revue read-only sur `fc7938530ebdf14212a7fef8753ae6dbb7ffff1b` : le chemin systemd lit bien `memory.current` et le monitor compare la mesure de lifecycle à `mem_limit_mb`; le chemin Popen reste sur `process_tree_rss`.
 - Lacune confirmée : aucune régression de `Supervisor._loop()` ne vérifiait le franchissement du seuil, l'arrêt, la finalisation de la tâche et les métadonnées persistées par source mémoire.
 - Correctif de test publié dans le commit suivant : `benchmarks/s2_executions/tests/test_supervisor.py`. Le FakeLifecycle accepte maintenant une mesure et une source paramétrables; le test couvre les branches `cgroup_memory_current` → `cgroup_memory_watchdog` et `process_tree_rss` → `rss_watchdog`, le kill, l'erreur persistée, l'événement et la mesure de crête.
-- État : **test ajouté, validation locale WSL2 et CI en attente**. Ne pas considérer la lacune fermée avant ces résultats. La preuve runtime MemoryMax/OOM reste distincte et déjà clôturée dans l'environnement testé.
+- État au moment de cette note : test ajouté, validation WSL2/CI encore en attente. **Mise à jour ultérieure : validation terminée et lacune de couverture fermée**, voir « Clôture de validation — watchdog mémoire par source » ci-dessous. La preuve runtime MemoryMax/OOM est distincte.
 
 
 ## Suivi Ruff — test du watchdog cgroup (23 décembre 2026)
 
 - Premier contrôle WSL2 sur `e24a1e59254867780c95155bfce0bad9407caf18` : Ruff format a signalé deux détails dans `benchmarks/s2_executions/tests/test_supervisor.py` (ligne vide superflue avant le décorateur paramétré et expression lambda à parenthéser). Ruff check et pytest n'ont pas été exécutés lors de cette tentative.
 - Correction limitée au formatage du test; aucune logique de watchdog ni de production modifiée. Validation locale WSL2 et CI sur le nouveau HEAD restent requises.
+
+
+## Clôture de validation — watchdog mémoire par source (23 décembre 2026)
+
+- SHA de code/tests validé sur WSL2 et CI : `37db6933e645548720fd5ec3e574ca2223025ca5` (branche `fix/t008-adr007-controlled-integration`, PR #12).
+- Fichier de test modifié : `benchmarks/s2_executions/tests/test_supervisor.py`. Le FakeLifecycle reçoit désormais une mesure et une source configurables. Le test paramétré vérifie les deux chemins : `cgroup_memory_current` → `cgroup_memory_watchdog` et `process_tree_rss` → `rss_watchdog`; il vérifie le kill, l'état final de la tâche, les métadonnées d'erreur persistées, l'événement et la mesure de crête.
+- WSL2 sur ce SHA : Ruff format — 173 fichiers déjà formatés; Ruff check — tous les contrôles réussis; **79 tests réussis** sur les quatre fichiers ciblés exécutés.
+- Le test ciblé local n'incluait pas `test_systemd_controller.py`; la CI lance toutefois la suite complète `uv run pytest -vv -s benchmarks/s2_executions/tests`, qui inclut ce fichier.
+- CI GitHub run `51408120767` sur le même SHA : **success 4/4** — Ubuntu, Windows, PostgreSQL integration et T-008 Linux parent-death diagnostic.
+- **Décision : gap de couverture du déclenchement logiciel du watchdog mémoire fermé**, pour les deux sources mesurées et les métadonnées correspondantes. Cette clôture est une preuve de test; elle ne remplace pas la preuve runtime MemoryMax/OOM déjà clôturée sur WSL2 et ne ferme pas à elle seule les autres gates T-008/AUD-03 ni l'intégration/production.
+- Aucun changement du comportement applicatif dans ce lot de validation. PR #12 reste draft/open/unmerged; aucun merge vers `main`; ADR-007/T-008 n'est pas accepté globalement en production.

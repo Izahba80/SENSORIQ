@@ -1565,12 +1565,21 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - Baseline : `fc7938530ebdf14212a7fef8753ae6dbb7ffff1b`; audit read-only confirmé : le lifecycle systemd lit `memory.current`, le monitor compare à `mem_limit_mb`, et `_enforce_memory()` distingue cgroup/RSS. Aucun défaut fonctionnel n'était démontré.
 - Gap : absence de test sur le déclenchement du watchdog et les métadonnées persistées selon la source.
 - Test ajouté à `benchmarks/s2_executions/tests/test_supervisor.py` : deux cas paramétrés, cgroup et Popen/RSS; vérifie arrêt du worker, tâche passée à failed, mécanisme, portée, source, événement et mesure de crête.
-- Validation WSL2 et CI à effectuer sur le SHA exact du commit de cette passation; pas de nouvelle exécution de la sonde OOM nécessaire.
+- État au moment de cette passation : validation locale/CI en attente. Résultats confirmés ensuite sur le SHA `37db6933e645548720fd5ec3e574ca2223025ca5`; voir la clôture ci-dessous. Pas de nouvelle exécution de la sonde OOM nécessaire.
 - PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.
 
 
 ## Passation Ruff — test watchdog cgroup (23 décembre 2026)
 
 - WSL2 a synchronisé le SHA `e24a1e59254867780c95155bfce0bad9407caf18`, mais `ruff format --check` a signalé une ligne vide superflue et la parenthésation d'une lambda dans `benchmarks/s2_executions/tests/test_supervisor.py`. Ruff check et pytest non exécutés.
-- Correctif publié : formatage uniquement du test paramétré; pas de changement du comportement applicatif. Synchroniser le nouveau HEAD puis relancer Ruff format/check et les cinq suites ciblées précédemment indiquées.
+- Correctif publié : formatage uniquement du test paramétré; pas de changement du comportement applicatif. La validation a ensuite été exécutée sur le SHA `37db6933e645548720fd5ec3e574ca2223025ca5`; résultats consignés dans la clôture ci-dessous.
 - PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.
+
+
+## Clôture de validation — watchdog mémoire par source (23 décembre 2026)
+
+- SHA exact synchronisé/testé : `37db6933e645548720fd5ec3e574ca2223025ca5`.
+- WSL2 : `uv run ruff format --check` réussi (173 fichiers déjà formatés); `uv run ruff check` réussi; **79 tests ciblés passés** dans `test_supervisor.py`, `test_systemd_lifecycle.py`, `test_systemd_worker_backend.py` et `test_systemd_memory_max_runtime_probe.py`.
+- CI run `51408120767` sur ce même SHA : **success 4/4** (Ubuntu, Windows, PostgreSQL integration, T-008 Linux parent-death diagnostic). La CI exécute l'ensemble de `benchmarks/s2_executions/tests`, incluant les tests du contrôleur systemd.
+- Décision : gap de test du watchdog logiciel clos pour les chemins cgroup et Popen/RSS. Ce résultat ne doit pas être confondu avec l'application de `MemoryMax` par systemd; aucune relance de la sonde OOM n'est requise.
+- Aucun changement fonctionnel de production dans cette mise à jour; PR #12 reste en brouillon, ouverte et non fusionnée. `main` reste inchangée; T-008/ADR-007 n'est pas accepté globalement en production.
