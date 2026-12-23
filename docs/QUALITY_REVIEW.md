@@ -2448,3 +2448,10 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Tests ajoutés : persistance entre instances du store, exclusion des démarrages concurrents, transitions d'état, permissions/symlink, reconnexion launcher et cycle CLI start/status/stop. Les contrôles locaux WSL2 et CI sur le nouveau commit sont en attente.
 - **AUD-02 reste ouvert (P1)** jusqu'à validation CI + WSL2 du lot 2 et définition/implémentation du contrat API/file. La gestion CLI ne constitue pas une acceptation de production ADR-007/T-008.
 - PR #12 reste draft/open/unmerged; main inchangée; aucun merge.
+
+## AUD-02 lot 2 — résultat CI initial et correction de format (23 décembre 2026)
+
+- Commit d'implémentation initial : ed1735ef395d720ce8514e4fc2fb2cb7365ee509; run 51447340406.
+- Ubuntu et Windows ont échoué uniquement à l'étape Ruff format --check sur quatre fichiers. Les étapes Ruff check, mypy et pytest de ces deux jobs n'ont donc pas été exécutées. PostgreSQL integration et T-008 Linux parent-death diagnostic ont réussi.
+- Correction de formatage sans modification de comportement portée par 66fb29f5519b3e8ff0938fd720df50ada92428a5.
+- Les contrôles du nouveau HEAD restent à obtenir; aucune validation CI du lot 2 n'est revendiquée à ce stade.

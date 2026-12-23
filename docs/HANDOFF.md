@@ -1735,3 +1735,9 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Le chemin Popen/Job Object reste inchangé sur Windows. sensoriq serve ne démarre pas le daemon. L'interface API de soumission vers la file reste hors périmètre.
 - Tests unitaires store/CLI/launcher ajoutés; CI et exécution WSL2 du nouveau SHA restent à effectuer. En cas d'échec de démarrage ou d'arrêt, conserver l'enregistrement et ne pas forcer sa suppression.
 - AUD-02 global reste P1/ouvert jusqu'à validation complète du lot 2 et définition du contrat API/file. Aucun merge ni acceptation production.
+
+## AUD-02 lot 2 — CI et correction de format
+
+- CI run 51447340406 sur le commit d'implémentation ed1735ef395d720ce8514e4fc2fb2cb7365ee509 : Ubuntu et Windows se sont arrêtés à Ruff format --check (quatre fichiers non formatés); Ruff check, mypy et pytest n'ont pas tourné dans ces jobs.
+- PostgreSQL integration et diagnostic Linux parent-death : réussis.
+- Correction de formatage pure, commit 66fb29f5519b3e8ff0938fd720df50ada92428a5. Le nouveau HEAD doit encore passer les vérifications locales WSL2 et CI avant validation du lot.
