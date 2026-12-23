@@ -2476,3 +2476,14 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - CI run 51450206029 sur le HEAD précédent : Ubuntu success, PostgreSQL success, diagnostic Linux parent-death success. Windows : 62 passed, 4 skipped, 1 failed.
 - L'unique échec est un test de persistance qui comparait des chemins POSIX littéraux à des chemins normalisés par pathlib sous Windows. Les attentes comparent désormais les valeurs persistées aux conversions Path(...).absolute() de la plateforme courante.
 - Aucune modification du runtime n'est associée à ce correctif; la nouvelle matrice CI reste requise.
+
+## AUD-02 lot 2 — validation CI multiplateforme (23 décembre 2026)
+
+- HEAD de code validé : 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05; CI run **51450658763 : success 4/4**.
+- Ubuntu : tests généraux **65 passed / 2 skipped**; tests T-008 S2 **541 passed / 4 skipped**.
+- Windows : tests généraux **63 passed / 4 skipped**; tests T-008 S2 **451 passed / 94 skipped** (scénarios POSIX/systemd ignorés sur Windows).
+- Ruff format, Ruff check, mypy et contrats d'architecture : réussis sur Ubuntu et Windows. PostgreSQL integration : réussite. Diagnostic Linux parent-death : réussite.
+- Les corrections de tests portables sont closes : assertion de chemin adaptée à Path.absolute() et monkeypatch sys.platform typé. Aucun changement de logique runtime Windows/Popen/Job Object.
+- **Statut : AUD-02 lot 2 validé par CI; validation WSL2 avec systemd réel encore requise.** Exécuter la CLI réelle start/status/stop et confirmer l'état durable après reconnexion avant de clôturer le lot.
+- AUD-02 global reste P1/ouvert : contrat d'intégration API vers file de travaux toujours non défini/implémenté. Aucune acceptation de production.
+- PR #12 demeure ouverte, draft et non fusionnée; main inchangée.

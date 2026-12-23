@@ -260,3 +260,9 @@ Les commandes suivantes forment le plan de contrôle local du daemon systemd :
 L'état est stocké dans une base SQLite distincte de la metadata applicative et de la base de file. SQLite BEGIN IMMEDIATE sérialise les réservations concurrentes. Le store conserve generation_id, phase (starting/running/stopping/stopped), runtime_dir, chemins de base/workdir et dernier MainPID/ControlGroup. Sous POSIX, le répertoire est privé (0700) et la base (0600). Les états starting/running/stopping ne peuvent pas être remplacés par un nouveau lancement.
 
 La commande est disponible uniquement sur Linux avec un user manager systemd et un XDG_RUNTIME_DIR privé. Cela ne modifie pas le backend Popen par défaut ni les Job Objects Windows. Le processus API sensoriq serve ne lance pas le daemon. Aucun branchement API → file de travaux n'est défini par ce lot.
+
+### Validation CI du plan de contrôle durable — 23 décembre 2026
+
+La CLI sensoriq supervisor start/status/stop, le store SQLite et les fonctions de reconnexion/arrêt vérifié sont validés par CI sur le commit 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05, run 51450658763 (success 4/4). Résultats : Ubuntu 65 tests généraux + 541 tests T-008 S2 réussis; Windows 63 tests généraux + 451 tests T-008 S2 réussis; tests ignorés spécifiques à la plateforme documentés. Ruff, mypy, contrats d'architecture, PostgreSQL et diagnostic Linux parent-death réussis.
+
+La CI ne prouve pas encore le cycle réel via le user manager systemd de WSL2. La validation WSL2 doit confirmer la réservation durable, la reconnexion entre invocations de CLI, puis l'arrêt et la vidange du cgroup. AUD-02 reste ouvert jusqu'à cette preuve; le contrat API vers file de travaux demeure séparé.

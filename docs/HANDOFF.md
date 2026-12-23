@@ -1760,3 +1760,13 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - CI run 51450206029 : Ubuntu, PostgreSQL et diagnostic Linux parent-death réussis. Windows : 62 tests réussis, 4 ignorés, 1 échec dû à des chemins POSIX figés dans les attentes du test de persistance.
 - Les assertions runtime_dir/database_path/workdir sont adaptées à Path.absolute() sur la plateforme testée. Le comportement du produit n'est pas modifié.
 - Nouveau HEAD à revalider sous Windows, Ubuntu et WSL2.
+
+## État lot 2 AUD-02 — CI verte, WSL2 runtime à faire
+
+- HEAD code : 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05; run CI **51450658763, success 4/4**.
+- Ubuntu : 65 tests généraux passés / 2 ignorés; T-008 S2 : 541 passés / 4 ignorés.
+- Windows : 63 tests généraux passés / 4 ignorés; T-008 S2 : 451 passés / 94 ignorés. Ruff format/check, mypy et contrats d'architecture réussis sur les deux OS.
+- PostgreSQL integration et diagnostic Linux parent-death réussis.
+- La CLI durable est implémentée et couverte par des tests unitaires : start/status/stop, persistance SQLite, reconnexion/authentification RPC, refus d'un double lancement, transitions validées, fallback d'arrêt vérifié.
+- **Prochaine gate** : validation locale dans WSL2 avec systemd utilisateur : état initial, démarrage CLI, statut après nouvelle invocation, arrêt authentifié, confirmation finale stopped/cgroup vide. Ne pas démarrer une nouvelle génération si l'état initial est unresolved.
+- AUD-02 reste P1/ouvert jusqu'à cette preuve WSL2 et jusqu'à la définition/implémentation du contrat API/file. sensoriq serve ne lance pas le daemon; aucun merge ni acceptation production.

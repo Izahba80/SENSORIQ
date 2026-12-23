@@ -222,3 +222,9 @@ Le produit expose désormais une CLI explicite sensoriq supervisor start/status/
 Le démarrage n'est confirmé qu'après le ping RPC authentifié. L'arrêt n'est confirmé qu'après l'état systemd terminal et la vidange/absence du cgroup. Si RPC est indisponible, le fallback utilise le nom d'unité canonique dérivé de l'identifiant persistant et conserve un état non résolu en cas de doute. L'API ne démarre pas le daemon implicitement; la relation soumission API → file reste un gate séparé.
 
 Cette implémentation ne change pas Popen par défaut ni Windows Job Object. Elle reste soumise à la validation CI et WSL2; elle ne vaut pas acceptation globale de production ADR-007/T-008.
+
+### AUD-02 lot 2 — résultat CI (23 décembre 2026)
+
+La mise en œuvre du plan de contrôle durable est validée par CI sur le commit 48da7e5e46f5b895e9c58f2e4dc14d4285ef2b05, run 51450658763, success 4/4 : Ubuntu et Windows, PostgreSQL integration et diagnostic Linux parent-death. Les suites générales et T-008 S2 passent sur les deux OS; les scénarios POSIX non applicables à Windows sont ignorés. Ruff format/check, mypy et contrats d'architecture sont verts.
+
+Cette validation CI ne remplace pas encore le test de cycle de vie réel dans WSL2/systemd utilisateur. Il reste à exécuter la CLI start/status/stop et vérifier la persistance/reconnexion d'une invocation à l'autre. La clôture globale AUD-02 attend également le contrat API vers file de travaux; aucune acceptation de production n'est revendiquée.
