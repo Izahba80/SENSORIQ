@@ -1515,3 +1515,12 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - **À faire dans WSL2** : synchroniser exactement sur le HEAD distant actuel de `fix/t008-adr007-controlled-integration`; vérifier l'arbre propre; exécuter Ruff format/check et les quatre suites ciblées indiquées ci-dessous; si elles passent, lancer une seule fois la sonde MemoryMax et transmettre le JSON complet ainsi que le code de sortie.
 - Ne pas fermer AUD-03 si le résultat n'est pas `status=AVAILABLE`, avec `memory_max_verified=true`, `memory_swap_max_verified=true`, `systemd_oom_kill_confirmed=true`, `worker_terminated_by_memory_limit=true` et `supervisor_stopped=true`. En cas d'échec, conserver le dossier de diagnostic et analyser les propriétés/cgroup avant toute nouvelle exécution.
 - PR #12 reste draft/open/unmerged; `main` inchangée; aucune acceptation production d'ADR-007 implicite.
+
+
+## Passation — AUD-03 journal privé et diagnostics persistants (23 décembre 2026)
+
+- Dernier test WSL2 exécuté par l'utilisateur sur `f407c71cc68f679b668307c1c088cc31b053accb` : Ruff format 173 fichiers OK, Ruff check OK, 74 tests ciblés passés. La sonde échoue avec `SystemdCommandError: le journal du worker doit rester privé (mode 0600)`; superviseur démarré puis arrêté. Pas de preuve OOM.
+- Le dossier `/tmp/sensoriq-memory-probe-upvwzyig` annoncé par la sonde n'existait plus après réouverture de WSL2. Ne pas tenter de l'inspecter à nouveau et ne pas conclure que les diagnostics initiaux étaient absents au moment de l'échec.
+- Correction sur PR #12, commit `e8a78e716ab51b09e98a85d773d40c5d00aa02c0` : précréation explicite du journal par `os.open(... O_CREAT | O_EXCL | O_WRONLY, 0o600)` et `fchmod(0600)` sur POSIX; diagnostics désormais sous `~/.cache/sensoriq/diagnostics` avec permissions `0700`. Le contrôle strict du contrôleur reste inchangé.
+- Prochaine étape : synchroniser exactement ce SHA, vérifier Ruff format/check et les quatre suites ciblées; si tout passe, attendre/contrôler la CI et lancer une seule fois `uv run python -m benchmarks.s2_executions.systemd_memory_max_runtime_probe`. Si échec, conserver le chemin de diagnostic sous le cache utilisateur et analyser son contenu avant tout nouvel essai.
+- Ne pas clore AUD-03 sans `status=AVAILABLE`, `memory_max_verified=true`, `memory_swap_max_verified=true`, `systemd_oom_kill_confirmed=true`, `worker_terminated_by_memory_limit=true`, `supervisor_stopped=true`. PR #12 draft/open/unmerged; aucun merge; `main` inchangée.
