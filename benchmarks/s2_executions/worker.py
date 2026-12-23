@@ -194,7 +194,7 @@ _READINESS_FIELDS = (
 
 def _validate_readiness_configuration(args: argparse.Namespace) -> bool:
     """Require an all-or-nothing, generation-bound systemd readiness configuration."""
-    values = [getattr(args, field) for field in _READINESS_FIELDS]
+    values = [getattr(args, field, None) for field in _READINESS_FIELDS]
     if all(value is None for value in values):
         return False
     if any(not isinstance(value, str) or not value for value in values):
