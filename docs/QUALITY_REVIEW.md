@@ -1672,3 +1672,36 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - Correctif poussé ; tests locaux et CI sur le nouveau HEAD encore à exécuter.
 - La prochaine sonde WSL2 doit confirmer création de l'unité, readiness v3, MemoryMax, cgroup distinct, arrêt normal et nettoyage SIGKILL.
 - C1-C-07 reste **ouvert**. Aucun merge ; `main` et PR #14 inchangées ; ADR-007 n'est pas accepté en production.
+
+## Diagnostic runtime WSL2 — propriétés StandardOutput/StandardError systemd 255.4 (23 décembre 2026)
+
+### Reproduction et cause racine confirmée
+
+- Baseline reproduite : SHA `f17e355923837b452dcdf393c07152c7b76c4694`, WSL2 Ubuntu 24.04 avec systemd `255.4-1ubuntu8.18`.
+- Le daemon lance l'unité transitoire worker ; le journal systemd affiche successivement `Started sensoriq-worker-...` puis son arrêt immédiat.
+- Traceback du dispatcher : `benchmarks/s2_executions/systemd_controller.py`, `SystemdWorkerController.start_worker()` → `_worker_properties()`, rejet de `StandardOutput` car la valeur observée diffère de la configuration demandée.
+- Cause : sous systemd 255.4, les propriétés D-Bus `StandardOutput` et `StandardError` exposent le mode de sortie (ici `append`), pas le chemin du fichier. Le contrôleur comparait incorrectement le résultat à `append:/chemin/worker.log`.
+- Confirmation dans le code upstream systemd v255.4 : `src/core/dbus-execute.c`, vtable `StandardOutput` / `StandardError` liée à `bus_property_get_exec_output`. La configuration de chemin est stockée séparément. Référence : https://github.com/systemd/systemd/blob/v255.4/src/core/dbus-execute.c#L1014-L1018.
+- L'échec n'indique donc ni un refus de création de l'unité, ni un défaut du fichier journal : il provient du contrat de vérification du contrôleur.
+
+### Correction implémentée sur PR #12
+
+- `benchmarks/s2_executions/systemd_controller.py`, `_worker_properties()` : vérifier `StandardOutput=append` et `StandardError=append`, valeurs de mode effectivement fournies par systemd.
+- Le chemin effectif n'est pas abandonné : nouvelle méthode `_verify_worker_stdio()`, appelée après l'authentification readiness v3 et avant de publier le handle.
+- `_verify_worker_stdio()` vérifie que le journal existe et est un fichier régulier, que ses permissions restent `0600` sous POSIX, puis que les fd 1 et 2 du PID worker pointent vers le même fichier (comparaison `st_dev`/`st_ino`) et possèdent le bit `O_APPEND` d'après `/proc/<pid>/fdinfo/{1,2}`.
+- `benchmarks/s2_executions/tests/test_systemd_controller.py` : la fixture `systemctl show` représente désormais les propriétés comme `append`; tests positifs du chemin configuré et du contrôle des descripteurs ; cas négatifs pour mauvaise cible de fd et absence de `O_APPEND`.
+- Commits sur PR #12 : `073c7569e182b68615a45a617568713f604f3659` (contrôleur et tests), `c9eaf06b8617d6e36c6659c95528822cba9f5f29` (format Ruff), `ea6b1ec8144220f54ba806079942d0cd8806de94` (fixture systemd corrigée : `StandardOutput=append`, sans préfixer une seconde fois par `append:`).
+
+### Tests et CI sur le correctif
+
+- Run GitHub Actions `51375090352` : succès 4/4 sur le code HEAD `ea6b1ec8144220f54ba806079942d0cd8806de94`.
+- Ubuntu : 498 tests passés, 4 ignorés ; formatage, Ruff, types, contrats d'architecture et tests généraux passés.
+- Windows : 425 tests passés, 77 ignorés ; formatage, analyse statique, types, contrats d'architecture et tests passés. Les scénarios systemd/Linux-only sont ignorés sur Windows.
+- PostgreSQL integration : succès ; Linux parent-death diagnostic : succès.
+- Le test CI parent-death n'est pas le test runtime WSL2 complet de l'unité worker systemd.
+
+### Statut / preuve restante
+
+- Correctif code et tests validés par CI 4/4, mais la sonde runtime WSL2 doit être rejouée sur ce nouveau code.
+- C1-C-07 reste **ouvert** jusqu'à la preuve du service worker actif, du handshake readiness réel, des propriétés systemd/cgroup, des fd de journal, de l'arrêt normal et du nettoyage après SIGKILL.
+- PR #12 reste ouverte/en brouillon/non fusionnée ; aucun merge ; `main` et PR #14 restent inchangées ; ADR-007 n'est pas accepté en production.

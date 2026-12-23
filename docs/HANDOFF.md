@@ -1351,3 +1351,15 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Commits : `7842016` et `cf9d7cf`.
 - Après synchronisation locale : Ruff format/check et tests `test_systemd_controller.py`, `test_systemd_worker_backend.py`, `test_supervisor.py`. Attendre CI 4/4, puis relancer une seule fois la sonde WSL2.
 - C1-C-07 reste ouvert jusqu'à validation du worker réel, readiness authentifiée, MemoryMax/cgroup, arrêt normal et SIGKILL avec cgroup vide. PR #12 reste brouillon/non fusionnée ; aucun changement de `main` ni PR #14.
+
+## Passation — correction StandardOutput/StandardError sur systemd 255.4 (23 décembre 2026)
+
+- Reproduction sur SHA `f17e355923837b452dcdf393c07152c7b76c4694`, système WSL2 Ubuntu 24.04 / systemd `255.4-1ubuntu8.18`.
+- Le service worker transitoire est effectivement créé puis arrêté. Le traceback identifie `SystemdWorkerController._worker_properties()` : comparaison invalide de `StandardOutput` avec `append:<chemin>`.
+- Cause racine confirmée dans systemd v255.4 : les propriétés D-Bus `StandardOutput` et `StandardError` renvoient le mode `append`, pas le chemin cible. Code upstream : https://github.com/systemd/systemd/blob/v255.4/src/core/dbus-execute.c#L1014-L1018.
+- Correctif sur PR #12 : contrôleur compare les modes `append`; nouvelle méthode `_verify_worker_stdio()` compare le couple device/inode des fd 1/2 au journal attendu, vérifie `O_APPEND` dans `/proc/<pid>/fdinfo` et exige un journal régulier de mode privé `0600` sous POSIX. Ce contrôle intervient après readiness v3.
+- Tests : fixture `systemctl show` corrigée pour renvoyer `append`, tests positifs et négatifs des fd. Fichiers touchés : `benchmarks/s2_executions/systemd_controller.py`, `benchmarks/s2_executions/tests/test_systemd_controller.py`.
+- Commits : `073c7569e182b68615a45a617568713f604f3659`, `c9eaf06b8617d6e36c6659c95528822cba9f5f29`, `ea6b1ec8144220f54ba806079942d0cd8806de94`.
+- CI du code HEAD `ea6b1ec8144220f54ba806079942d0cd8806de94`, run `51375090352` : succès 4/4. Ubuntu 498 passed / 4 skipped ; Windows 425 passed / 77 skipped ; PostgreSQL integration et Linux parent-death diagnostic : success.
+- Étape suivante : synchroniser le dépôt WSL2 sur le HEAD de PR #12, refaire Ruff format/check et les tests ciblés `test_systemd_controller.py`, `test_systemd_worker_backend.py`, `test_supervisor.py`, puis lancer une fois la sonde `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
+- C1-C-07 reste ouvert jusqu'à `result=success`, `cleanup_errors=[]` et inspection des deux chemins d'arrêt (normal et SIGKILL) dans les détails JSON ; ne pas interpréter CI 4/4 comme validation du runtime WSL2. PR #12 reste draft/non fusionnée ; `main` et PR #14 inchangées ; ADR-007 non accepté en production.
