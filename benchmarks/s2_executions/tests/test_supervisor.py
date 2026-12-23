@@ -24,12 +24,15 @@ class FakeLifecycle:
         alive_error: Exception | None = None,
         alive_entered: threading.Event | None = None,
         alive_release: threading.Event | None = None,
+        wait_error: Exception | None = None,
     ) -> None:
         self.running = running
         self.active = active
         self.alive_error = alive_error
         self.alive_entered = alive_entered
         self.alive_release = alive_release
+        self.wait_error = wait_error
+        self.wait_calls = 0
         self.terminate_calls = 0
         self.close_calls = 0
         self.empty_wait_calls = 0
@@ -51,6 +54,9 @@ class FakeLifecycle:
         return self.running
 
     def wait(self, timeout: float | None = None) -> int:
+        self.wait_calls += 1
+        if self.wait_error is not None:
+            raise self.wait_error
         self.running = False
         return 0
 
@@ -288,6 +294,26 @@ def test_kill_does_not_signal_group_after_root_exit_when_containment_is_empty(
     assert lifecycle.empty_wait_calls == 0
     assert handle.killed
     assert handle.events[-1]["already_empty"] is True
+
+
+def test_kill_requires_empty_containment_not_a_process_exit_code(
+    tmp_path: Path,
+) -> None:
+    lifecycle = FakeLifecycle(
+        running=True,
+        active=1,
+        wait_error=RuntimeError("ExecMainCode=0 : aucun code de terminaison disponible"),
+    )
+    handle = _handle(tmp_path, lifecycle)
+    supervisor = Supervisor(tmp_path / "unused.db", tmp_path / "work")
+
+    supervisor.kill(handle, reason="systemd-missing-exit-metadata")
+
+    assert lifecycle.wait_calls == 0
+    assert lifecycle.terminate_calls == 1
+    assert lifecycle.empty_wait_calls == 1
+    assert lifecycle.active == 0
+    assert handle.killed
 
 
 def test_kill_releases_owner_only_after_root_exit_and_empty_containment(

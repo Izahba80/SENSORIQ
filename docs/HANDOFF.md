@@ -1428,3 +1428,12 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Cause : le probe appelait `normal_handle.stop()` avant de collecter les métadonnées de sortie. L'unité transient peut être déchargée après son arrêt normal.
 - Correctif : l'option `retain_exit_metadata` active `systemd-run --remain-after-exit` uniquement pour la sonde. Celle-ci lit les codes pendant l'état `active/exited`, puis arrête explicitement le service et vérifie l'absence de processus/cgroup. Les métadonnées restent obligatoires pour la validation du superviseur.
 - Statut : correction soumise à la CI et à une nouvelle exécution WSL2. C1-C-07 demeure ouvert; PR #12 reste non fusionnée et `main` inchangée.
+
+
+## Mise à jour C1-C-07 — fermeture worker après diagnostic WSL2 — 23 décembre 2026
+
+- Résultat utilisateur sur `0b83bfd9ca723cbed0936c69be588b093da83e9b` : Ruff format/check réussis, 131 tests ciblés passés. La sonde a échoué au shutdown normal.
+- Le traceback établit : `Supervisor.kill()` → `SystemdServiceWorkerLifecycle.wait()` → `_popen_returncode()` → `SystemdCommandError: ExecMainCode=0`. L'erreur de nettoyage du worker remonte et force le daemon superviseur à retourner 1.
+- Correction : `Supervisor.kill()` ne demande plus un code de sortie. Il attend la preuve backend-neutre `wait_for_empty()` (état terminal + cgroup vide) et retente une fois l'arrêt si le confinement n'est pas vidé. `wait_all()` conserve l'attente du code de retour pour les fins naturelles.
+- Test de régression : vérifie qu'un backend dont `wait()` ne peut pas fournir de code de sortie est quand même nettoyé seulement si le confinement est confirmé vide.
+- CI et exécution réelle WSL2 restent requises. C1-C-07 ouvert; PR #12 non fusionnée; `main` inchangée.

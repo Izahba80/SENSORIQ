@@ -301,13 +301,16 @@ class Supervisor:
         handle.events.append({"event": "kill", "reason": reason, "t": time.time()})
         try:
             handle.lifecycle.terminate()
-            try:
-                handle.lifecycle.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                handle.lifecycle.terminate()
-                handle.lifecycle.wait(timeout=5)
+            # Cleanup needs a proof that the owned containment is empty, not a
+            # process exit code. In particular, systemd may expose no usable
+            # ExecMainCode for a stopped transient worker while its cgroup is
+            # already empty; wait_for_empty is the backend-neutral contract.
             if not handle.lifecycle.wait_for_empty(timeout=5):
-                raise TimeoutError("le confinement contient encore des processus après l'arrêt")
+                handle.lifecycle.terminate()
+                if not handle.lifecycle.wait_for_empty(timeout=5):
+                    raise TimeoutError(
+                        "le confinement contient encore des processus après l'arrêt"
+                    )
             self._release_reservations_after_death(handle)
         except Exception as exc:
             handle.events.append(

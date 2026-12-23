@@ -1821,3 +1821,14 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - Correction : option opt-in `retain_exit_metadata` qui ajoute `systemd-run --remain-after-exit`; la sonde vérifie `Result/ExecMainCode/ExecMainStatus` à l'état `active/exited`, puis arrête explicitement l'unité et vérifie séparément le cgroup vide. Les propriétés de sortie restent obligatoires pour le superviseur; elles ne sont facultatives que dans les instantanés génériques d'unités workers.
 - Le comportement par défaut du launcher reste inchangé (`retain_exit_metadata=False`). Aucun changement à `main`, aucun merge de PR #12.
 - Validation encore requise sur le nouveau HEAD : CI complète, puis WSL2 Ruff, tests ciblés étendus et sonde runtime. C1-C-07 reste **ouvert / non accepté en production** jusque-là.
+
+
+## C1-C-07 — Échec de fermeture worker et correction du contrat de kill — 23 décembre 2026
+
+- HEAD de validation utilisateur : `0b83bfd9ca723cbed0936c69be588b093da83e9b`. WSL2 : Ruff format/check réussis; 131 tests ciblés réussis.
+- La sonde runtime a montré `Result=exit-code`, `ExecMainCode=1`, `ExecMainStatus=1` pour le superviseur.
+- Le journal du superviseur révèle la cause directe : `Supervisor.kill()` (supervisor.py) appelle `handle.lifecycle.wait(timeout=5)`; `SystemdServiceWorkerLifecycle.wait()` (systemd_lifecycle.py) observe une unité terminale mais `ExecMainCode=0`; `_popen_returncode()` lève `SystemdCommandError`. Cette erreur remonte par `Supervisor.close()` puis `SupervisorDaemon.close()`, ce qui fait sortir le daemon avec le code 1.
+- Le nettoyage n'a pas besoin du code de sortie du processus. Le contrat backend-neutre `wait_for_empty()` exige déjà état terminal systemd ET cgroup vide; il prouve la condition nécessaire au release des réservations et à la fermeture du lifecycle. Le code de retour reste requis pour le chemin `wait_all()`, qui attend l'achèvement naturel d'un worker.
+- Correction sur la branche PR uniquement : `Supervisor.kill()` demande l'arrêt puis utilise `wait_for_empty()`, avec une seconde tentative bornée si le confinement reste non vide. Aucun code de sortie inconnu n'est converti en succès.
+- Régression ajoutée dans `tests/test_supervisor.py` : un lifecycle dont `wait()` échoue avec le diagnostic `ExecMainCode=0` doit quand même être nettoyé si `terminate()` rend le confinement vide et que `wait_for_empty()` le confirme.
+- Statut : à valider par CI complète et nouvelle exécution WSL2 de la sonde. C1-C-07 reste ouvert; aucune acceptation production ni fusion de PR #12.
