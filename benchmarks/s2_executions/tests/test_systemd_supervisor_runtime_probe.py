@@ -48,9 +48,19 @@ def test_parse_unit_properties_is_order_independent() -> None:
         "ActiveState=active\nSubState=running\nMainPID\nControlGroup=/x\n",
     ],
 )
+def test_parse_unit_properties_rejects_incomplete_or_ambiguous_output(
+    payload: str,
+) -> None:
+    with pytest.raises(ValueError, match=r"invalide|absentes"):
+        _parse_unit_properties(payload)
+
+
 def test_parse_unit_properties_accepts_core_state_without_exit_metadata() -> None:
     values = _parse_unit_properties(
-        "ActiveState=inactive\\nSubState=dead\\nMainPID=0\\nControlGroup=\\n"
+        "ActiveState=inactive\n"
+        "SubState=dead\n"
+        "MainPID=0\n"
+        "ControlGroup=\n"
     )
 
     assert values == {
@@ -59,13 +69,6 @@ def test_parse_unit_properties_accepts_core_state_without_exit_metadata() -> Non
         "MainPID": "0",
         "ControlGroup": "",
     }
-
-
-def test_parse_unit_properties_rejects_incomplete_or_ambiguous_output(
-    payload: str,
-) -> None:
-    with pytest.raises(ValueError, match=r"invalide|absentes"):
-        _parse_unit_properties(payload)
 
 
 @pytest.mark.parametrize(
