@@ -1888,3 +1888,13 @@ Cette section remplace explicitement le statut « preuve runtime WSL2 en attente
 - CI du HEAD code `7d94a71`, run `51398677521` : **success, 4/4 jobs**.
 - **Décision : AUD-01 / C1-C-01 fermé** pour la propagation et la concordance d'identité WorkerHandle/DTO RPC/systemd sur les SHA ci-dessus. Cette clôture ne vaut pas acceptation de production de T-008/ADR-007 et ne ferme pas AUD-02 à AUD-06 ni C9/C10.
 - PR #12 reste ouverte et en brouillon; aucun merge vers `main`.
+
+## AUD-03 — défaut confirmé de la sonde MemoryMax (23 décembre 2026)
+
+- Baseline examinée : HEAD documentaire `6e7e276449f5f85bd731a99a0395818dcca55019`; sonde `systemd_memory_max_runtime_probe.py` au blob `a26f58bf0cd106feed1888df8286caa486dc9a06`; contrôleur `systemd_controller.py` au blob `9dbcdfd22a753a71cc8fc223bde714bbf9de209e`.
+- Contrôles locaux rapportés par l'utilisateur sur la baseline : Ruff format/check réussis; 73 tests systemd ciblés réussis.
+- Exécution runtime interrompue avant création du worker : `TypeError` car l'appel à `SystemdWorkerController.start_worker()` omettait `supervisor_identity`, `working_directory` et `log_path`. Il s'agit d'un défaut confirmé de la sonde et d'une incompatibilité avec le contrat API; aucune conclusion sur l'application effective de MemoryMax/OOM n'est possible.
+- Correction publiée sur PR #12 : commit `b13e869fe0db3212a7dc8bf441b77121338a290b`. La sonde obtient désormais l'identité réelle via `inspect_supervisor_identity(generation_id)` (systemd + `/proc`), fournit le répertoire de travail absolu et un journal dédié. Les exceptions inattendues sont rapportées dans le JSON et le nettoyage final reste exécuté.
+- Test de régression publié : commit `012817df408f83aa2d04f2b4965b817a71021e0c`, vérifiant par AST que l'appel runtime transmet tous les paramètres obligatoires du contrôleur.
+- État : **correction de code soumise, non encore validée localement ni par CI**. La sonde MemoryMax n'a pas encore démontré OOM réel. AUD-03 reste ouvert jusqu'à une exécution WSL2 complète avec `status=AVAILABLE`, limites cgroup confirmées, `Result=oom-kill`, worker terminé par la limite et superviseur arrêté proprement.
+- PR #12 reste draft/open/unmerged; aucun merge vers `main`.
