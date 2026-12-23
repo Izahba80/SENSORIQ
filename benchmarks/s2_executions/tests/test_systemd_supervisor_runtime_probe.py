@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     _cgroup_directory,
     _count_cgroup_processes,
@@ -9,8 +10,6 @@ from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     _parse_unit_properties,
     _process_cgroup,
 )
-
-import pytest  # noqa: E402
 
 
 # The repository intentionally uses pytest's assertion introspection in this test module.
@@ -44,7 +43,7 @@ def test_parse_unit_properties_is_order_independent() -> None:
 def test_parse_unit_properties_rejects_incomplete_or_ambiguous_output(
     payload: str,
 ) -> None:
-    with pytest.raises(ValueError, match="invalide|absentes"):
+    with pytest.raises(ValueError, match=r"invalide|absentes"):
         _parse_unit_properties(payload)
 
 
