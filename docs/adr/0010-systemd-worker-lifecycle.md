@@ -197,13 +197,13 @@ Cette section actualise les états historiques datés plus haut dans cet ADR. Le
 
 ### Frontières toujours ouvertes
 
-- **Produit distribué :** AUD-02 reste ouvert. La CLI `sensoriq` ne démarre pas `SystemdSupervisorLauncher`/daemon et le wheel déclaré n'inclut pas `benchmarks/s2_executions/`. Il n'y a donc pas d'intégration démontrée à la distribution produit.
+- **Produit distribué :** AUD-02 reste ouvert (P1), revalidé sur le HEAD 421aa906. La CLI `sensoriq` ne démarre pas le launcher/daemon; le wheel n'inclut pas `benchmarks/s2_executions/`; `psutil` est dev-only malgré ses imports obligatoires dans Supervisor/worker. Extraire le runtime vers `src/sensoriq/execution` avant l'intégration CLI.
 - **Propriété client/daemon :** AUD-05 reste partiel. BindsTo/After et nettoyage du worker à la mort du daemon sont démontrés pour un worker; la politique de disparition brutale du client launcher, l'adoption et la récupération d'une génération abandonnée restent à définir/tester.
-- **RPC :** AUD-07 reste ouvert (P1). Le délai de polling serveur de 0,5 s est actuellement réutilisé pour l'exécution du handler et l'envoi de la réponse; un spawn retardé peut réussir sans DTO reçu par le client.
-- **Probes :** AUD-08 reste ouvert (P2). Les probes directes controller/readiness/worker-SIGKILL utilisent encore l'ancienne signature `start_worker()` et omettent `supervisor_identity`, `working_directory` et `log_path`.
+- **RPC :** AUD-07 est corrigé avec portée limitée (P1). Les budgets par opération sont alignés côté client/serveur pour les requêtes individuelles et séquentielles; la concurrence multi-clients et l'attente dans la file restent ouvertes au titre de C9/C10.
+- **Probes :** AUD-08 est clôturé avec portée limitée (P2). Les trois probes readiness/controller/SIGKILL ont été actualisées; Ruff, 55 tests ciblés, CI 4/4 et les trois scénarios WSL2 sont validés sur le code `025cb7e`.
 - **C9/C10 :** partiellement démontrés, non clôturés. Restent multi-workers et concurrence par le vrai RPC, descendants du vrai worker, générations simultanées, arrêt du gestionnaire utilisateur/session et politique de récupération du client launcher.
 - **AUD-01 et AUD-03 :** clôturés avec portée limitée; **AUD-04 :** clôturé avec portée limitée au prototype, un worker par génération; **AUD-06 :** clôturé au niveau de la séparation des backends dans le prototype.
-- Les probes historiques multi-workers/descendants au niveau du contrôleur ne valent pas preuve end-to-end actuelle : leur source n'est pas à jour avec la signature controller actuelle.
+- Les probes readiness/controller/SIGKILL actuelles valident les scénarios isolés documentés; elles ne valent pas preuve end-to-end du multi-worker via RPC réel ni arrêt du user-manager/session.
 
 ### Décision de statut
 

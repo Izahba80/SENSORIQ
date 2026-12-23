@@ -231,11 +231,12 @@ Le contrat a désormais une implémentation **dans le prototype T-008** :
 
 ### Portée et gates non clôturés
 
-- Le backend systemd est opt-in dans le prototype; Popen reste le défaut. Le paquet/CLI distribué `sensoriq` n'intègre pas le launcher/daemon; AUD-02 reste ouvert.
+- Le backend systemd est opt-in dans le prototype; Popen reste le défaut. AUD-02 reste ouvert (P1) : la CLI distribuée `sensoriq` ne démarre pas le launcher/daemon, le wheel n'inclut pas `benchmarks/s2_executions` et `psutil` reste dev-only malgré ses imports obligatoires dans Supervisor/worker. Extraire le runtime vers `src/sensoriq/execution` avant l'intégration CLI.
 - AUD-05 reste partiel : la dépendance worker → unité daemon et la mort du daemon ont été démontrées pour un worker; perte du client launcher, récupération d'une génération abandonnée et arrêt du gestionnaire/session restent non démontrés.
-- AUD-07 reste ouvert : le délai de polling IPC de 0,5 s borne actuellement l'exécution du handler et l'envoi de réponse, ce qui est incompatible avec des démarrages worker pouvant attendre la readiness systemd.
-- AUD-08 reste ouvert : trois probes runtime directes du contrôleur appellent encore l'ancienne signature et doivent être actualisées avant de servir de preuve actuelle.
+- AUD-07 est corrigé avec portée limitée : accept/poll séparés du budget transactionnel et budgets client/serveur par opération validés pour les appels individuels/séquentiels; la concurrence multi-clients demeure un gap C9/C10.
+- AUD-08 est clôturé avec portée limitée : trois probes runtime readiness/controller/SIGKILL alignées, Ruff/tests/CI validés et trois exécutions WSL2 `status=AVAILABLE` sur le SHA 025cb7e.
 - C9/C10 restent partiellement démontrés, non clôturés : multi-workers/concurrence via le vrai daemon/RPC, descendant du vrai worker, générations simultanées et arrêt user-manager/session à exécuter.
+- CI du HEAD documentaire 421aa906 : run 51425199670, success 4/4. AUD-03 et AUD-08 sont clôturés avec portée limitée selon le registre QUALITY_REVIEW.
 - Windows Job Object doit rester inchangé. L'acceptation globale de production ADR-007/T-008 n'est pas accordée; aucun merge vers `main`.
 
 ### Statut

@@ -2,18 +2,16 @@
 
 ## État courant — PR #12 / T-008 (actualisé au 23 décembre 2026)
 
-- **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire précédent la clôture AUD-07 :** `cf9ff2f98cda15ee5e88f555586638108502fc45`; CI run `51414051820`, success 4/4. Code/tests actuel : `60df9c24f6ddc30ba35352a972be6b6b74af2f45`.
-- **DOC-03 : corrigé.** L'ADR-0010 et le contrat backend décrivent maintenant l'état actuel du prototype et séparent explicitement sa portée de l'intégration/acceptation production.
-- **Validation du code/tests :** WSL2 sur `60df9c2` : Ruff format (173 fichiers), Ruff check et 22 tests IPC/daemon réussis; CI run `51415741959`, success 4/4.
-- **Preuve AUD-01/C1-C-01 :** sonde runtime WSL2 exécutée sur code `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, résultat `result=success`, `cleanup_errors=[]`, CI run `51398677521` success 4/4. Le compare vers `37db693` ne montre pas de changement ultérieur du chemin de lancement worker systemd.
-- **Preuves AUD-03 :** MemoryMax/OOM WSL2 sur `7c2185a`; déclenchement watchdog cgroup/RSS testé sous WSL2 et CI sur `37db693`.
-- **AUD-02 : ouvert.** La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions`.
-- **AUD-04 : clôturé avec portée limitée** (prototype, un worker par génération, arrêt normal et SIGKILL via WSL2 sur `7d94a71`). **AUD-05 : partiel/ouvert** (politique de perte du client launcher et récupération d'une génération abandonnée non démontrées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
-- **AUD-07 : corrigé avec portée limitée** — poll d'acceptation indépendant, budgets par opération client/serveur (spawn 30 s, kill 15 s, wait_all dynamique), 22 tests locaux WSL2 et CI 4/4. La concurrence multi-clients reste un gap C9/C10. **AUD-08 : ouvert (P2)** — trois probes directes du controller utilisent une ancienne signature `start_worker()`.
-- **C9/C10 : partiellement démontrés, non clôturés.** Les délais RPC individuels sont corrigés, mais le serveur demeure séquentiel; restent concurrence/multi-workers via RPC, descendant du vrai worker, générations simultanées, arrêt user-manager/session et récupération client/daemon. Les trois probes obsolètes restent AUD-08.
-- Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
-- **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
+- **Branche / PR :** fix/t008-adr007-controlled-integration, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
+- **HEAD documentaire courant :** 421aa906a1381f204c717f10712169c151fd1073; CI run `51425199670`, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
+- **Code/tests local WSL2 :** SHA `025cb7ed9bf800eb2ad55ccde154293447c84891`; Ruff format 175 fichiers, Ruff check réussi, 55 tests ciblés réussis; CI du code run `51423872155`, success 4/4.
+- **AUD-08 : clôturé avec portée limitée.** Trois probes WSL2 sur `025cb7e` : readiness authentifiée et arrêt worker/superviseur; contrôleur avec deux workers/cgroups distincts, arrêt indépendant et SIGKILL superviseur; SIGKILL worker avec enfant supprimé, worker B préservé, remplacement et arrêt propre.
+- **AUD-03 : clôturé avec portée limitée.** MemoryMax/OOM systemd démontré sous WSL2 sur `7c2185a`; watchdog applicatif cgroup/RSS couvert par tests WSL2 et CI sur `37db693`. Aucun delta positif de memory.events n'est revendiqué.
+- **AUD-02 : ouvert (P1), confirmé sur 421aa906a1381f204c717f10712169c151fd1073.** CLI distribuée et wheel ne contiennent pas le host d'exécution; audit read-only enregistré dans QUALITY_REVIEW. Ne pas ajouter directement benchmarks/ au wheel.
+- **AUD-04 : clôturé avec portée limitée** au prototype et à un worker par génération. **AUD-05 : partiel/ouvert** — politique de perte du client launcher et récupération d'une génération abandonnée à définir. **AUD-06 : clôturé** au niveau de la séparation des backends dans le prototype.
+- **AUD-07 : corrigé avec portée limitée** — budgets RPC individuels/séquentiels validés; concurrence multi-clients toujours ouverte. **C9/C10 : partiellement démontrés, non clôturés** — restent multi-workers via RPC réel, concurrence, descendants du vrai worker, générations simultanées et arrêt user-manager/session.
+- **T-008/ADR-007 demeure un prototype opt-in, non accepté en production.** Popen reste le défaut et Windows Job Object est préservé.
+- **main :** `339f0598287432ad65ba05babea389a684a764b3`, inchangée. Aucun merge.
 
 
 ## État de référence
@@ -1690,3 +1688,11 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - **AUD-08 : corrigé et validé pour ces trois scénarios WSL2 avec le user-manager systemd.** Cette clôture est limitée aux comportements exercés par ces probes.
 - C9/C10 et les scénarios non exercés (session/user-manager, concurrence multi-clients et descendants réels via daemon/RPC) restent ouverts. Aucune acceptation production T-008/ADR-007 n'est prononcée.
 - PR #12 reste draft/open/unmerged; main inchangée (339f0598287432ad65ba05babea389a684a764b3). Le nouveau commit documentaire doit recevoir sa propre CI.
+
+## Réactualisation read-only — AUD-02 (23 décembre 2026)
+
+- HEAD examiné : 421aa906a1381f204c717f10712169c151fd1073. La CLI `sensoriq` expose seulement `info` et `serve`; le wheel n'inclut pas `benchmarks/s2_executions`; le launcher lance encore `python -m benchmarks.s2_executions.supervisor_daemon`.
+- `psutil` est une dépendance dev alors qu'il est importé au niveau module par Supervisor et worker. La tâche DuckDB utilise un import dynamique et exige une dépendance runtime si elle est activée.
+- L'API `serve` ne crée pas de file d'exécution et ne pilote pas le daemon. Ne pas démarrer le daemon implicitement tant que la soumission des travaux et le lien entre bases ne sont pas spécifiés.
+- **AUD-02 reste ouvert (P1).** Correction à traiter en lot : extraire le runtime vers `src/sensoriq/execution`, définir les extras/dépendances runtime, ajouter une commande CLI explicite avec politique de persistance/récupération et tests d'installation wheel + runtime WSL2.
+- Aucun code applicatif ni main modifié dans cette revue read-only.

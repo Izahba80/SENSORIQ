@@ -1,14 +1,13 @@
 # Registre de revue qualité — T-008 S2
 
 ## Référence
-- **Branche de correction actuelle :** `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte/en brouillon/non fusionnée.
-- **HEAD documentaire de référence avant la clôture AUD-07 :** `cf9ff2f98cda15ee5e88f555586638108502fc45`; CI run `51414051820`, success 4/4.
-- **HEAD code/tests validé :** `60df9c24f6ddc30ba35352a972be6b6b74af2f45`; WSL2 : Ruff format (173 fichiers), Ruff check et 22 tests IPC/daemon réussis; CI run `51415741959`, success 4/4.
+- **Branche de correction :** fix/t008-adr007-controlled-integration; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
+- **HEAD documentaire courant :** 421aa906a1381f204c717f10712169c151fd1073; CI run `51425199670`, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
+- **HEAD de code testé pour AUD-08 :** `025cb7ed9bf800eb2ad55ccde154293447c84891`; WSL2 : Ruff format 175 fichiers, Ruff check réussi, 55 tests ciblés réussis; CI run `51423872155`, success 4/4.
+- **AUD-08 :** trois probes WSL2 réussies (readiness, contrôleur multi-workers/isolation, SIGKILL worker); clôturé avec portée limitée aux scénarios exercés.
+- **AUD-03 :** MemoryMax/OOM WSL2 sur `7c2185a74076ff63fd148dba47172a2dd4830d1d`; watchdog applicatif par source mémoire testé sur `37db6933e645548720fd5ec3e574ca2223025ca5`; clôturé avec portée limitée.
 - **main :** `339f0598287432ad65ba05babea389a684a764b3`, inchangée.
-- READINESS-05 : codec validé localement sur Windows et Ubuntu; 20/20 tests ciblés sur chaque plateforme.
-- READINESS-06A : transport Unix validé par confirmation explicite de l'utilisateur après les contrôles locaux et la CI. Le transport 06A ne contrôlait pas encore l'identité du pair.
-- Les trois tests ignorés dans la suite pytest locale sont liés au bundle web non construit (1) et à l'absence de SENSORIQ_TEST_POSTGRES_URL (2); le job PostgreSQL CI dédié constitue le contrôle séparé.
-- Dernier HEAD de référence avant 06B : c3de7af1acd430154f3f4d0ce601533541472796.
+- Les sections historiques datées ci-dessous sont conservées comme journal; le registre et les réactualisations datées les plus récentes déterminent le statut courant.
 
 ## Registre des constats
 | ID | Priorité | Constat | Action | Statut |
@@ -20,7 +19,7 @@
 | AUD-05 | P1 | BindsTo/After et mort du daemon sont prouvés pour un worker; politique de perte du client launcher, récupération de génération et arrêt user-manager restent ouverts. | Définir l'adoption/cleanup et tester manager/session + multi-workers. | Partiel / ouvert |
 | AUD-06 | P1 | Le backend systemd ne doit pas être représenté par le PID client Popen; les deux chemins exigent une abstraction lifecycle dédiée. | Séparer PopenWorkerBackend et SystemdWorkerBackend derrière WorkerBackend/WorkerLifecycle. | Clôturé dans le prototype |
 | AUD-07 | P1 | L'ancien délai de polling IPC (0,5 s) bornait le handler et l'envoi de réponse; un démarrage worker pouvait réussir sans DTO reçu. | Séparer accept/poll et transaction; délais client/serveur par opération; test handler lent et budgets spawn/kill/wait. | Corrigé avec portée limitée (requêtes individuelles/séquentielles validées; concurrence C9/C10 ouverte) |
-| AUD-08 | P2 | Les probes runtime multi-worker/readiness/controller appellent encore l'ancienne signature `start_worker()` et ne transmettent pas l'identité owner, le workdir et le log requis. | Actualiser les probes et ajouter un garde-fou de contrat; revalider WSL2 sur le contrôleur actuel. | Ouvert |
+| AUD-08 | P2 | Les probes runtime readiness/controller/SIGKILL devaient être alignées sur le contrat actuel du contrôleur et sur le déchargement des unités. | Correction du chargement `LoadState`, probes actualisées, Ruff/tests/CI et trois scénarios WSL2 validés. | Clôturé avec portée limitée |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
 | DOC-03 | P2 | ADR-0010 et contrat T-008 conservaient des statuts pré-implémentation après l'intégration opt-in du backend dans le prototype; distinction prototype/produit distribué insuffisamment visible. | Ajouter un état consolidé daté et aligner les statuts sans supprimer l'historique. | Corrigé |
@@ -2354,3 +2353,36 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Décision : AUD-08 corrigé et validé pour les trois scénarios runtime exercés sous WSL2 avec le gestionnaire systemd utilisateur.** La distinction entre statut de sortie inconnu après déchargement et preuve de nettoyage du cgroup est conservée; les probes utilisent wait_for_empty() pour les assertions de nettoyage.
 - **Portée non étendue :** ces résultats ne clôturent pas C9/C10, ne prouvent pas la perte/récupération de session ou du user-manager, la concurrence multi-clients, ni les scénarios de descendants réels via le daemon/RPC. Ils ne constituent pas une acceptation de T-008/ADR-007 en production.
 - PR #12 reste ouverte/en brouillon/non fusionnée; aucun merge n'est effectué. main reste inchangée au SHA 339f0598287432ad65ba05babea389a684a764b3. Le changement documentaire déclenche une nouvelle CI, à enregistrer séparément.
+
+## Réactualisation read-only — AUD-02 / intégration au produit distribué (23 décembre 2026)
+
+### Baseline et vérification de non-régression
+
+- HEAD examiné : 421aa906a1381f204c717f10712169c151fd1073; branche fix/t008-adr007-controlled-integration; PR #12 vers spike/t-008-s2-v2-review.
+- Le constat AUD-02 déjà relevé sur le HEAD documentaire d8ab650 est toujours présent. Les blobs de pyproject.toml, src/sensoriq/cli/main.py, src/sensoriq/__main__.py, tests/integration/test_cli_serve.py et benchmarks/s2_executions/systemd_supervisor_launcher.py sont identiques à ceux du HEAD d8ab650.
+- Aucun fichier applicatif n'a été modifié pendant cette revue.
+
+### Constats confirmés
+
+- pyproject.toml:25-26 : le seul script console est sensoriq = sensoriq.cli.main:main.
+- pyproject.toml:44-46 : la cible wheel ne contient que src/sensoriq et migrations; benchmarks/s2_executions n'est pas empaqueté.
+- src/sensoriq/cli/main.py:54-75 : les sous-commandes sont seulement info et serve. main() (lignes 241-263) ne sélectionne aucun launcher ni daemon systemd.
+- src/sensoriq/cli/main.py:172-238 : serve prépare la base metadata, crée l'application FastAPI et lance Uvicorn sur loopback; aucun superviseur d'exécution n'est démarré ou arrêté par ce chemin.
+- benchmarks/s2_executions/systemd_supervisor_launcher.py:254-285 : le launcher exécute le module benchmarks.s2_executions.supervisor_daemon avec python -m. Ce module est absent du wheel actuel.
+- benchmarks/s2_executions/supervisor_daemon.py:14-27 importe directement les modules du prototype sous benchmarks.s2_executions.
+- benchmarks/s2_executions/supervisor.py:16 et worker.py:27 importent psutil au niveau module; pyproject.toml:35 place psutil dans le groupe dev, pas dans les dépendances de runtime. Le module tasks.py importe DuckDB dynamiquement pour les tâches duckdb_bounded; DuckDB est également dans le groupe dev seulement.
+- tests/integration/test_cli_serve.py:18-79 couvre migrations, création du propriétaire local, API et serveur loopback; aucun test ne vérifie le démarrage/arrêt du daemon ou du backend systemd depuis la CLI.
+- La frontière produit/prototype est donc réelle : la chaîne systemd fonctionne dans le prototype, mais elle n'est ni empaquetée ni sélectionnée par l'application distribuée. Cela ne remet pas en cause les preuves runtime du prototype.
+
+### Décision
+
+- **AUD-02 reste ouvert (P1), confirmé sur le HEAD 421aa906a1381f204c717f10712169c151fd1073.** Il s'agit d'un gap d'intégration et de distribution, pas d'un défaut du prototype systemd.
+- Ne pas ajouter simplement benchmarks/ au wheel : cela publierait une arborescence de banc/probes comme runtime produit et ne résoudrait pas la dépendance psutil.
+- Proposition de correction à instruire en lot dédié :
+  1. Extraire les modules runtime nécessaires vers un paquet produit, par exemple src/sensoriq/execution; conserver les probes, fixtures et outils d'audit dans benchmarks/.
+  2. Définir les dépendances runtime de l'exécution : psutil doit être fourni explicitement par le paquet ou un extra d'exécution; DuckDB doit être un extra/runtime dependency si la tâche duckdb_bounded est activée.
+  3. Ajouter une commande CLI explicite de gestion du host d'exécution (démarrage, inspection, arrêt/récupération) sans démarrage implicite depuis sensoriq serve.
+  4. Définir le stockage privé de l'identité de génération et la politique de récupération du daemon entre deux invocations CLI; le handle courant du launcher est en mémoire.
+  5. Ajouter un test d'installation wheel et des tests CLI/launcher, puis une preuve WSL2 du cycle CLI → systemd daemon → RPC → arrêt; conserver Windows Job Object et Popen par défaut.
+- La soumission de travaux par l'API et la relation entre la base metadata et la file d'exécution restent à spécifier séparément; démarrer un daemon sans contrat de soumission ne constituerait pas une intégration fonctionnelle.
+- Revue read-only : aucune modification du code applicatif, aucun changement de main, aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
