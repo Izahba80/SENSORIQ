@@ -69,14 +69,22 @@ class FakeRpcServer:
         self.timeout = timeout
         self.closed = False
         self.calls = 0
+        self.accept_timeouts: list[float | None] = []
         self.__class__.instances.append(self)
 
     @property
     def socket_path(self) -> Path:
         return Path("fake-supervisor-control.sock")
 
-    def serve_once(self, handler: Any, *, timeout: float | None = None) -> None:
+    def serve_once(
+        self,
+        handler: Any,
+        *,
+        timeout: float | None = None,
+        accept_timeout: float | None = None,
+    ) -> None:
         self.calls += 1
+        self.accept_timeouts.append(accept_timeout)
         handler(
             SupervisorRpcRequest(
                 generation_id=self.generation_id,
@@ -157,6 +165,9 @@ def test_daemon_owns_supervisor_and_closes_after_shutdown_rpc(
 
     assert daemon.shutdown_requested
     assert FakeRpcServer.instances[0].calls == 1
+    assert FakeRpcServer.instances[0].accept_timeouts == [
+        supervisor_daemon._RPC_ACCEPT_POLL_TIMEOUT_SECONDS
+    ]
     assert FakeRpcServer.instances[0].closed
     assert FakeSupervisor.instances[0].close_calls == 1
 

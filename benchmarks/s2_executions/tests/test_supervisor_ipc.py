@@ -289,6 +289,96 @@ def test_server_timeout_is_bounded(tmp_path: Path) -> None:
         server.close()
 
 
+def test_rpc_operation_timeouts_cover_worker_lifecycle_and_wait_all() -> None:
+    spawn_request = SupervisorRpcRequest(
+        GENERATION_ID,
+        REQUEST_ID,
+        "spawn_worker",
+        {"worker_label": "worker"},
+    )
+    kill_request = SupervisorRpcRequest(
+        GENERATION_ID,
+        REQUEST_ID,
+        "kill_worker",
+        {"worker_uuid": "c" * 32},
+    )
+    wait_request = SupervisorRpcRequest(
+        GENERATION_ID,
+        REQUEST_ID,
+        "wait_all",
+        {"timeout_s": 120.5},
+    )
+    status_request = SupervisorRpcRequest(
+        GENERATION_ID,
+        REQUEST_ID,
+        "status",
+        {},
+    )
+
+    assert supervisor_ipc._rpc_timeout_for_request(
+        spawn_request,
+        default_timeout=0.05,
+    ) == 30.0
+    assert supervisor_ipc._rpc_timeout_for_request(
+        kill_request,
+        default_timeout=0.05,
+    ) == 15.0
+    assert supervisor_ipc._rpc_timeout_for_request(
+        wait_request,
+        default_timeout=0.05,
+    ) == 125.5
+    assert supervisor_ipc._rpc_timeout_for_request(
+        status_request,
+        default_timeout=0.05,
+    ) == 0.05
+
+
+def test_slow_spawn_handler_outlives_accept_poll_without_losing_response(
+    tmp_path: Path,
+) -> None:
+    server = UnixSupervisorRpcServer(
+        GENERATION_ID,
+        runtime_dir=_private_runtime_root(tmp_path / "runtime"),
+        timeout=0.05,
+    )
+    outcomes: list[object] = []
+
+    def handler(request, _peer):
+        time.sleep(0.1)
+        return {"request_id": request.request_id}
+
+    def serve() -> None:
+        try:
+            outcomes.append(server.serve_once(handler, accept_timeout=0.01))
+        except BaseException as error:
+            outcomes.append(error)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        client = UnixSupervisorRpcClient(
+            server.socket_path,
+            supervisor_identity=_identity(),
+            timeout=0.05,
+        )
+        response = client.call(
+            "spawn_worker",
+            {"worker_label": "delayed-worker"},
+            request_id=REQUEST_ID,
+        )
+        thread.join(timeout=2)
+
+        assert not thread.is_alive()
+        assert response.error is None
+        assert response.result == {"request_id": REQUEST_ID}
+        assert len(outcomes) == 1
+        exchange = outcomes[0]
+        assert isinstance(exchange, supervisor_ipc.SupervisorRpcExchange)
+        assert exchange.request.request_id == REQUEST_ID
+    finally:
+        server.close()
+
+
 def test_server_refuses_symlink_at_socket_path(tmp_path: Path) -> None:
     runtime_root = _private_runtime_root(tmp_path / "runtime")
     app_directory = runtime_root / "sensoriq"
