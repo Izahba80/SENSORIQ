@@ -18,6 +18,7 @@ import uuid
 
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
 from benchmarks.s2_executions.supervisor_identity import (
+    inspect_supervisor_identity,
     supervisor_unit_name,
     worker_unit_name,
 )
@@ -239,6 +240,9 @@ def main() -> int:
         report["supervisor_pid"] = int(supervisor_marker.read_text(encoding="utf-8"))
 
         controller = SystemdWorkerController()
+        # Discover and verify the actual systemd MainPID/cgroup/UID/start time;
+        # never synthesize a SupervisorIdentity from the marker PID.
+        supervisor_identity = inspect_supervisor_identity(generation_id)
         instance_id = f"memory-attempt-{suffix}"
         readiness_token = uuid.uuid4().hex
         with UnixReadinessServer(timeout=10) as readiness_server:
@@ -260,12 +264,15 @@ def main() -> int:
             worker = controller.start_worker(
                 unit_name=worker_unit,
                 supervisor_unit=supervisor_unit,
+                supervisor_identity=supervisor_identity,
                 command=(
                     sys.executable,
                     str(worker_script),
                     str(worker_config),
                     str(root / "allocation.trigger"),
                 ),
+                working_directory=pathlib.Path.cwd(),
+                log_path=root / "worker.log",
                 memory_max_bytes=MEMORY_LIMIT_BYTES,
                 readiness_server=readiness_server,
                 generation_id=generation_id,
@@ -395,13 +402,7 @@ def main() -> int:
         )
         preserve_diagnostics = False
         return emit(report, 0)
-    except (
-        OSError,
-        RuntimeError,
-        subprocess.SubprocessError,
-        ValueError,
-        KeyError,
-    ) as error:
+    except Exception as error:
         report["reason"] = f"{type(error).__name__}: {error}"
         for unit in reversed(active_units):
             run([systemctl, "--user", "stop", unit], timeout=15)
