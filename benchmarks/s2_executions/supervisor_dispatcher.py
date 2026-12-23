@@ -201,6 +201,8 @@ class SupervisorRpcDispatcher:
             "alive": handle.alive(),
             "spawned_at": handle.spawned_at,
             "peak_rss_mb": handle.peak_rss_mb,
+            "peak_memory_mb": handle.peak_memory_mb,
+            "memory_source": handle.memory_usage_source,
             "killed": handle.killed,
             "pool_slot": handle.pool_slot,
         }

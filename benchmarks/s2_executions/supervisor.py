@@ -41,6 +41,12 @@ class WorkerHandle:
     reservations_released: bool = False
     pool_slot: int | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
+    memory_usage_source: str = "process_tree_rss"
+
+    @property
+    def peak_memory_mb(self) -> float:
+        """Backend-neutral peak memory; peak_rss_mb remains for wire compatibility."""
+        return self.peak_rss_mb
 
     def alive(self) -> bool:
         return self.lifecycle.alive()
@@ -230,6 +236,11 @@ class Supervisor:
             spawned_at,
             stats_path,
             log_path,
+            memory_usage_source=getattr(
+                worker_lifecycle,
+                "memory_usage_source",
+                "process_tree_rss",
+            ),
         )
         self.handles.append(handle)
         return handle
@@ -503,10 +514,14 @@ class Supervisor:
             while not self._stop.wait(self.sample_ms / 1000):
                 for handle in list(self.handles):
                     if handle.alive():
-                        rss = handle.lifecycle.memory_usage_mb()
-                        handle.peak_rss_mb = max(handle.peak_rss_mb, rss)
-                        if self.mem_limit_mb and rss > self.mem_limit_mb and not handle.killed:
-                            self._enforce_memory(conn, handle, rss)
+                        memory_mb = handle.lifecycle.memory_usage_mb()
+                        handle.peak_rss_mb = max(handle.peak_rss_mb, memory_mb)
+                        if (
+                            self.mem_limit_mb
+                            and memory_mb > self.mem_limit_mb
+                            and not handle.killed
+                        ):
+                            self._enforce_memory(conn, handle, memory_mb)
                     elif self.watch_deaths and not handle.handled_death:
                         active = handle.lifecycle.active_processes()
                         if type(active) is not int or active < 0:
@@ -538,29 +553,42 @@ class Supervisor:
                 except Exception as exc:
                     self._monitor_error = self._monitor_error or (f"{type(exc).__name__}: {exc}")
 
-    def _enforce_memory(self, conn: Any, handle: WorkerHandle, rss: float) -> None:
+    def _enforce_memory(self, conn: Any, handle: WorkerHandle, memory_mb: float) -> None:
         detected_at = time.time()
         self.kill(handle, reason="memory_watchdog")
+        process_tree_rss = handle.memory_usage_source == "process_tree_rss"
+        mechanism = "rss_watchdog" if process_tree_rss else "cgroup_memory_watchdog"
+        scope = (
+            "somme RSS de l'arbre, échantillonnée"
+            if process_tree_rss
+            else "mémoire courante du cgroup worker (memory.current)"
+        )
+        metadata: dict[str, Any] = {
+            "code": "resource.memory_exceeded",
+            "mechanism": mechanism,
+            "scope": scope,
+            "memory_mb": round(memory_mb),
+            "memory_source": handle.memory_usage_source,
+            "limit_mb": self.mem_limit_mb,
+        }
+        if process_tree_rss:
+            metadata["rss_mb"] = round(memory_mb)
         store.force_finish_for_worker(
             conn,
             handle.worker_id,
             "failed",
-            {
-                "code": "resource.memory_exceeded",
-                "mechanism": "rss_watchdog",
-                "scope": "somme RSS de l'arbre, échantillonnée",
-                "rss_mb": round(rss),
-                "limit_mb": self.mem_limit_mb,
-            },
+            metadata,
         )
-        handle.events.append(
-            {
-                "event": "memory_exceeded",
-                "t": detected_at,
-                "rss_mb": round(rss, 1),
-                "limit_mb": self.mem_limit_mb,
-            }
-        )
+        event: dict[str, Any] = {
+            "event": "memory_exceeded",
+            "t": detected_at,
+            "memory_mb": round(memory_mb, 1),
+            "memory_source": handle.memory_usage_source,
+            "limit_mb": self.mem_limit_mb,
+        }
+        if process_tree_rss:
+            event["rss_mb"] = round(memory_mb, 1)
+        handle.events.append(event)
 
     def close(self) -> None:
         """Arrête la surveillance et libère uniquement les backends prouvés vides."""
