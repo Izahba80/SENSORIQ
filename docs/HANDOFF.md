@@ -3,13 +3,14 @@
 ## État courant — PR #12 / T-008 (actualisé au 23 décembre 2026)
 
 - **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire actuel :** `d8ab6505000742ef282c26578801cfd0337abe25`. Dernier SHA code/tests validé localement : `37db6933e645548720fd5ec3e574ca2223025ca5`.
-- **CI du HEAD code/tests :** run `51408120767`, success 4/4. WSL2 sur ce SHA : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis.
-- **CI du HEAD documentaire actuel :** run `51408643995`, success 4/4 — Ubuntu, Windows, PostgreSQL integration et T-008 Linux parent-death diagnostic. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51408643995).
-- **Preuves clôturées avec portée limitée :** C1-C-07 (runtime daemon/worker systemd WSL2, SHA `abdc69ae7de2ee33e7086cd3a068205bf65d8986`); AUD-01/C1-C-01 (identité WSL2, docs SHA `d4320cfc26183b017e4e5bdf38b9428c4aa8d88f`); AUD-03 MemoryMax/OOM (WSL2, SHA `7c2185a74076ff63fd148dba47172a2dd4830d1d`); couverture du watchdog logiciel cgroup/RSS (WSL2 + CI, SHA `37db6933e645548720fd5ec3e574ca2223025ca5`). Aucune de ces clôtures n'emporte acceptation globale de T-008.
-- **AUD-02 : ouvert.** Le launcher/daemon systemd reste sous `benchmarks/s2_executions/`; la CLI distribuée `sensoriq` ne le démarre pas et le wheel déclaré n'inclut pas ce package.
-- **C9/C10 : partiellement démontrés, non clôturés.** Arrêt normal/SIGKILL du daemon réel et nettoyage d'un worker sont testés; multi-workers/enfants détachés sont couverts par une probe distincte au niveau contrôleur synthétique. Les scénarios résiduels et le recalage des gates sur le modèle `.service` restent requis.
-- **À auditer ensuite :** AUD-04, AUD-05 et AUD-06 séparément. Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
+- **HEAD documentaire précédent :** `a711edf12c17a1e6e2586b27f068add2fe6ceee5`; code/tests : `37db6933e645548720fd5ec3e574ca2223025ca5`.
+- **Validation du code/tests :** CI run `51408120767`, success 4/4. WSL2 sur le SHA code `37db693` : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis.
+- **CI documentaire précédent :** run `51410230374`, success 4/4 sur `a711edf`.
+- **Preuves avec portée limitée :** AUD-01/C1-C-01, AUD-03 MemoryMax/OOM et watchdog logiciel cgroup/RSS ont leurs preuves respectives consignées. La preuve runtime C1-C-07 sur `abdc69a` est historique et précède des modifications fonctionnelles d'identité/DTO; la sonde complète doit être rejouée sur le code `37db693` avant de considérer AUD-04/AUD-05 runtime actuels validés.
+- **AUD-02 : ouvert.** La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions`.
+- **AUD-04 : partiel/ouvert** jusqu'à la nouvelle sonde WSL2 sur le code renforcé. **AUD-05 : partiel/ouvert** (perte du client launcher et revalidation runtime identité). **AUD-06 : clôturé au niveau abstraction/code/tests du prototype**, pas comme acceptation produit.
+- **C9/C10 : partiellement démontrés, non clôturés.** Reste : multi-workers/concurrence/enfants détachés sur le vrai chemin RPC, arrêt du gestionnaire/session et comportement en cas de disparition du client launcher.
+- Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
 
 
@@ -1602,3 +1603,9 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - **AUD-06 clôturé dans le prototype** : `WorkerBackend` découple `Supervisor.spawn()`; le backend Popen conserve `confine.launch_confined()`, le backend systemd retourne `SystemdServiceWorkerLifecycle` sans utiliser le PID Popen comme identité worker.
 - Matrice actuelle : AUD-01 fermé avec portée; AUD-02 ouvert; AUD-03 fermé avec portée; AUD-04 fermé avec portée; AUD-05 partiel/ouvert; AUD-06 fermé dans le prototype. C9/C10 restent ouverts pour la politique de disparition client/manager et les tests multi-workers/concurrence/descendants détachés dans le vrai chemin RPC.
 - Aucun changement code; PR #12 draft/open/unmerged; `main` inchangée; aucune acceptation globale de production.
+
+## Erratum — revalidation runtime après changements d'identité (23 décembre 2026)
+
+La preuve WSL2 C1-C-07 sur `abdc69ae7de2ee33e7086cd3a068205bf65d8986` précède les commits fonctionnels `43dbbb64607f1158f4a60f70ade0001a424ec7d9` et `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, qui renforcent l'identité WorkerHandle/MainPID et les métadonnées du DTO RPC. Le code `37db6933e645548720fd5ec3e574ca2223025ca5` a passé Ruff, 79 tests ciblés sous WSL2 et CI 4/4, mais la sonde runtime systemd complète n'a pas été rejouée après ces changements. Les commits documentaires `d8ab650`, `5de9c20` et `a711edf` ne changent pas le code runtime.
+
+**Décision rectifiée : AUD-04 partiel/ouvert**, **AUD-05 partiel/ouvert**, en attente de revalidation de la chaîne runtime actuelle; la perte du client launcher reste à spécifier/tester. AUD-06 reste clôturé seulement au niveau séparation de backend dans le prototype. C9/C10 restent ouverts. Aucun résultat runtime courant n'est revendiqué.
