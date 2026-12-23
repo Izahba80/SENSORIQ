@@ -104,8 +104,12 @@ jobs:
         run: docker compose --env-file deploy/.env.example -f deploy/compose.yaml down --volumes --remove-orphans
 
   browser-e2e:
-    name: Browser E2E (Chromium)
+    name: Browser E2E (${{ matrix.browser }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -126,9 +130,11 @@ jobs:
       - name: Construire le bundle de production
         run: npm run build
         working-directory: web
-      - name: Installer Chromium et ses dépendances système
-        run: npx playwright install --with-deps chromium
+      - name: Installer le navigateur et ses dépendances système
+        run: npx playwright install --with-deps ${{ matrix.browser }}
         working-directory: web
       - name: Tests navigateur multi-onglets
+        env:
+          SENSORIQ_E2E_BROWSER: ${{ matrix.browser }}
         run: npm run test:e2e
         working-directory: web
