@@ -1591,3 +1591,30 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - Le HEAD de la branche inclut ensuite les mises à jour documentaires de cette fiche ; le run `51364366808` valide exactement le SHA code `9229be3a076183bbb756fa73f0563bdbcdf2d42a`, antérieur aux seuls commits de documentation.
 - **Limite non levée :** la sonde runtime worker-systemd n'est pas exécutée dans les jobs CI. Elle doit être lancée sur Ubuntu 24.04.5 / WSL2 afin de prouver readiness v3 réelle, unité worker distincte, MemoryMax, cgroup et nettoyage après arrêt normal/SIGKILL.
 - Statut : C1-C-01 à C1-C-06 disposent maintenant du branchement code et de tests CI, dont la vérification effective des propriétés d'unité ; C1-C-07 reste **ouvert jusqu'à la preuve WSL2**. Le backend systemd reste opt-in, Popen reste le défaut. Aucun merge ; PR #12 ouverte/en brouillon, `main` et PR #14 inchangées. AUD-01 à AUD-06, C9/C10 et l'acceptation production ADR-007 restent ouverts.
+
+
+## Diagnostic runtime WSL2 C1-C-07 — premier échec du worker systemd (23 décembre 2026)
+
+### Référence du test et environnement observé
+
+- Branche locale de validation : `validation/t008-c1c-worker-runtime-20261223`.
+- SHA testé : `9892703f7a978a9509e4515c3ae9e2213fe1fd37` (HEAD de `fix/t008-adr007-controlled-integration` au moment du test).
+- Commandes Ruff : `uv run ruff format --check` et `uv run ruff check` réussies.
+- La sonde a passé le préflight Linux/systemd, démarré le daemon et réussi les RPC ping/status, puis reçu `worker.spawn_failed` pour le premier `spawn_worker`.
+- Le daemon de cette génération a été démarré à 16:14:05.763541 et arrêté à 16:14:05.916726 le 23 décembre 2026 ; cette chronologie indique un échec rapide, sans établir à elle seule la commande ou l'étape fautive.
+
+### Preuves et limites
+
+- Fichier `normal-work/2a17802a3e4f4837a3c321dea5db4dc5.log` créé avec le mode `0600`, mais vide (0 octet).
+- `journalctl` ne contient aucune entrée pour l'unité worker attendue `sensoriq-worker-b7405359fa254e439ff4473b4639c28b-2a17802a3e4f4837a3c321dea5db4.service` ; `systemctl --user list-units` ne retourne aucune unité worker correspondante.
+- Le RPC ne renvoie que le code générique `worker.spawn_failed`. Avant cette correction, `SupervisorRpcDispatcher._spawn_worker()` mettait en cache et renvoyait l'erreur générique sans journaliser l'exception originale ; la cause racine n'était donc pas observable dans le journal du daemon.
+- Le contrôleur `memory` est délégué : `cgroup.controllers` inclut `memory` et `cgroup.subtree_control` inclut `memory` jusqu'à `user@1000.service/app.slice`. Cela écarte l'absence totale de délégation mémoire, mais ne prouve pas que toutes les propriétés du service transitoire sont acceptées.
+- L'unité échouée `sensoriq-supervisor-c7acfeab858a4338bb9bcb4d16372f15.service` appartient au scénario SIGKILL précédent (14:54:20, `Result=signal`, `ExecMainStatus=9`) ; elle n'est pas l'unité de la génération du test courant.
+- `cleanup_errors=[]` de la sonde ne constitue pas une preuve de nettoyage du worker lors de cet échec : son registre local `active_units` ne suit que les unités daemon dont le démarrage a abouti.
+
+### Instrumentation ajoutée pour la prochaine exécution
+
+- `benchmarks/s2_executions/supervisor_dispatcher.py` : l'exception interne de `spawn_worker` est désormais journalisée au niveau ERROR avec traceback, `generation_id` et `request_id`. Le message transmis par RPC demeure générique et ne révèle pas le détail interne.
+- `benchmarks/s2_executions/tests/test_supervisor_dispatcher.py` : le test d'échec vérifie que le détail interne apparaît dans les logs, reste absent de l'erreur RPC, et qu'une répétition idempotente ne relance pas le spawn.
+- La cause racine reste **à confirmer**. La prochaine exécution WSL2 doit lire le journal de l'unité daemon immédiatement après l'échec afin d'identifier l'exception d'origine.
+- C1-C-07 reste **ouvert** : aucune preuve de service worker actif, de readiness v3 réelle ou de nettoyage cgroup après échec n'est acquise. Aucun merge ; `main` et PR #14 inchangées ; ADR-007 n'est pas accepté en production.

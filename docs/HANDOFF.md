@@ -1314,3 +1314,16 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Arrêt gracieux et SIGKILL du MainPID sont chacun suivis d'un contrôle de l'unité worker terminale, MainPID=0, processus absent et cgroup vide.
 - Commande WSL2 : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
 - Statut : probe modifiée, mais exécution WSL2 **encore requise**. C1-C-07 ne doit pas être déclaré clos avant un résultat JSON success et cleanup_errors vide. Le run CI associé `51363867023` est en cours à la date de cette note.
+
+
+## Passation — diagnostic de l'échec initial du worker systemd WSL2 (23 décembre 2026)
+
+- SHA testé : `9892703f7a978a9509e4515c3ae9e2213fe1fd37`, sur `validation/t008-c1c-worker-runtime-20261223`.
+- La sonde a démarré le daemon, réussi ping/status, puis reçu `worker.spawn_failed`. Le fichier log worker est présent en mode 0600 mais vide ; aucune entrée journal et aucune unité worker ne subsistent.
+- Le contrôleur mémoire est bien délégué jusqu'à `user@1000.service/app.slice`. L'unité failed `sensoriq-supervisor-c7ac...` correspond au SIGKILL précédent et non à la génération ayant échoué.
+- Cause racine non déterminée : le dispatcher masquait l'exception de `Supervisor.spawn()` sans la journaliser.
+- Instrumentation ajoutée dans `supervisor_dispatcher.py` : traceback de l'erreur interne au niveau ERROR avec génération et request_id ; le message RPC reste volontairement générique. Test ajouté pour vérifier la journalisation et la conservation de l'idempotence.
+- Après récupération du nouveau commit et vérification Ruff/CI, relancer la sonde WSL2 une seule fois. En cas de nouvel échec, collecter immédiatement :
+  `journalctl --user -u sensoriq-supervisor-<generation_id>.service --no-pager -o short-precise`
+  ainsi que le log worker et l'état des unités/cgroups. Ne pas interpréter `cleanup_errors=[]` comme une preuve de nettoyage worker pour ce chemin d'échec.
+- C1-C-07 reste ouvert jusqu'à un lancement réel confirmé et aux contrôles d'arrêt normal, SIGKILL et cgroup vide. Aucun merge vers `main`.

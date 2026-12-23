@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 import threading
 from dataclasses import dataclass
 from typing import cast
@@ -21,6 +22,8 @@ from benchmarks.s2_executions.supervisor_rpc import (
     encode_request,
     encode_response,
 )
+
+_LOG = logging.getLogger("sensoriq.supervisor_dispatcher")
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +173,11 @@ class SupervisorRpcDispatcher:
                 )
             )
         except Exception as error:
+            _LOG.exception(
+                "Échec interne du démarrage worker (generation_id=%s, request_id=%s)",
+                self._generation_id,
+                request.request_id,
+            )
             record = _SpawnRecord(
                 fingerprint=fingerprint,
                 result=None,

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from pathlib import Path
 from typing import Any, cast
@@ -223,14 +224,21 @@ def test_spawn_request_id_cannot_be_reused_for_different_arguments() -> None:
     assert len(supervisor.spawn_calls) == 1
 
 
-def test_spawn_failure_is_cached_and_does_not_retry_side_effect() -> None:
+def test_spawn_failure_is_logged_cached_and_does_not_retry_side_effect(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     fake = FakeSupervisor()
     fake.spawn_error = RuntimeError("internal details must not escape")
     dispatcher, _ = _dispatcher(fake)
-    with pytest.raises(SupervisorRpcCommandError, match="Impossible de démarrer"):
-        _call(dispatcher, "spawn_worker", {"worker_label": "pool-1"})
-    with pytest.raises(SupervisorRpcCommandError, match="Impossible de démarrer"):
-        _call(dispatcher, "spawn_worker", {"worker_label": "pool-1"})
+    with caplog.at_level(logging.ERROR, logger="sensoriq.supervisor_dispatcher"):
+        with pytest.raises(SupervisorRpcCommandError, match="Impossible de démarrer") as raised:
+            _call(dispatcher, "spawn_worker", {"worker_label": "pool-1"})
+        with pytest.raises(SupervisorRpcCommandError, match="Impossible de démarrer"):
+            _call(dispatcher, "spawn_worker", {"worker_label": "pool-1"})
+    assert "internal details must not escape" in caplog.text
+    assert GENERATION_ID in caplog.text
+    assert REQUEST_ID in caplog.text
+    assert "internal details must not escape" not in str(raised.value)
     assert len(fake.spawn_calls) == 1
 
 
