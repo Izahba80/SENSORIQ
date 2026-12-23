@@ -1524,3 +1524,13 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - Correction sur PR #12, commit `e8a78e716ab51b09e98a85d773d40c5d00aa02c0` : précréation explicite du journal par `os.open(... O_CREAT | O_EXCL | O_WRONLY, 0o600)` et `fchmod(0600)` sur POSIX; diagnostics désormais sous `~/.cache/sensoriq/diagnostics` avec permissions `0700`. Le contrôle strict du contrôleur reste inchangé.
 - Prochaine étape : synchroniser exactement ce SHA, vérifier Ruff format/check et les quatre suites ciblées; si tout passe, attendre/contrôler la CI et lancer une seule fois `uv run python -m benchmarks.s2_executions.systemd_memory_max_runtime_probe`. Si échec, conserver le chemin de diagnostic sous le cache utilisateur et analyser son contenu avant tout nouvel essai.
 - Ne pas clore AUD-03 sans `status=AVAILABLE`, `memory_max_verified=true`, `memory_swap_max_verified=true`, `systemd_oom_kill_confirmed=true`, `worker_terminated_by_memory_limit=true`, `supervisor_stopped=true`. PR #12 draft/open/unmerged; aucun merge; `main` inchangée.
+
+
+## Passation — AUD-03, correction Ruff et import os (23 décembre 2026)
+
+- Le test WSL2 sur `0885f689fe95131e20efe21385eae6012ea4115b` a synchronisé le bon SHA, puis s'est arrêté sur `ruff format --check` : une seule ligne était à reformater dans `benchmarks/s2_executions/systemd_memory_max_runtime_probe.py:151`. Ruff check et pytest n'ont pas été atteints.
+- La revue du source a découvert que la sonde utilise `os.name`, `os.open` et `os.fchmod` sans `import os`. La correction regroupe les deux points.
+- Commit correctif sur la branche PR #12 : `023bc10af631d253757aa5734f9c37ce81950cf5` — fichier `benchmarks/s2_executions/systemd_memory_max_runtime_probe.py` seulement. `main` n'a pas été touchée.
+- **Étape WSL2 suivante** : vérifier d'abord que le dépôt est propre, synchroniser `refs/pull/12/head` et comparer au SHA `023bc10af631d253757aa5734f9c37ce81950cf5`; exécuter Ruff format/check et les quatre suites pytest déjà indiquées dans la conversation. Transmettre la sortie complète.
+- La sonde `uv run python -m benchmarks.s2_executions.systemd_memory_max_runtime_probe` ne doit être lancée qu'après réussite des contrôles locaux et confirmation de la CI sur ce HEAD. En cas d'échec runtime, conserver le dossier sous `~/.cache/sensoriq/diagnostics` et l'inspecter avant toute nouvelle exécution.
+- AUD-03 reste ouvert jusqu'à une preuve complète de l'application des limites mémoire et de l'arrêt OOM par systemd. PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée; ADR-007 non accepté en production.

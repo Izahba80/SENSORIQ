@@ -1908,3 +1908,12 @@ Cette section remplace explicitement le statut « preuve runtime WSL2 en attente
 - Correction publiée sur PR #12 : commit `e8a78e716ab51b09e98a85d773d40c5d00aa02c0`, fichier `benchmarks/s2_executions/systemd_memory_max_runtime_probe.py`. La sonde précrée désormais `worker.log` avec `os.open(O_CREAT | O_EXCL | O_WRONLY, 0600)`, applique `fchmod(0600)` sur POSIX, puis transmet ce chemin au contrôleur. Les diagnostics sont placés sous `~/.cache/sensoriq/diagnostics`, avec répertoires en mode `0700`, afin de survivre à la suppression de `/tmp` tout en restant privés.
 - État : correction de code publiée, **non encore validée localement ni par CI**. Le test runtime MemoryMax doit être relancé une seule fois après Ruff/tests et CI. En cas de nouvel échec, le dossier diagnostique persistant doit être conservé et examiné avant toute autre exécution.
 - AUD-03 reste **ouvert** : aucune preuve `MemoryMax`, `MemorySwapMax=0`, authentification readiness, ni OOM systemd n'est acquise. PR #12 reste draft/open/unmerged; `main` inchangée; aucune acceptation production d'ADR-007.
+
+
+## AUD-03 — correction du formatage et de l'import système (23 décembre 2026)
+
+- Validation WSL2 tentée par l'utilisateur sur le HEAD `0885f689fe95131e20efe21385eae6012ea4115b` : la synchronisation était correcte, mais `ruff format --check` a échoué sur une seule ligne de `benchmarks/s2_executions/systemd_memory_max_runtime_probe.py:151`. Ruff check et les tests ciblés n'ont donc pas été exécutés sur ce HEAD.
+- Revue du fichier : la sonde appelle `os.name`, `os.open` et `os.fchmod` sans importer le module `os`. Ce défaut additionnel aurait été signalé par l'analyse statique après correction du formatage.
+- Correctif publié sur la branche PR #12, commit `023bc10af631d253757aa5734f9c37ce81950cf5` : ajout de `import os` et application du format Ruff à la construction du chemin de diagnostics. Seul le fichier de la sonde est modifié dans ce commit.
+- État : correction publiée, **non encore validée localement ni par CI**. La prochaine validation doit commencer par Ruff format/check et les quatre suites ciblées; ne lancer la sonde runtime qu'après réussite de ces contrôles et vérification de la CI.
+- AUD-03 reste **ouvert** : aucune preuve runtime de `MemoryMax`, `MemorySwapMax=0` ou d'un OOM systemd n'est acquise. PR #12 reste draft/open/unmerged; `main` inchangée; aucune acceptation production d'ADR-007.
