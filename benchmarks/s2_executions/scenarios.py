@@ -20,7 +20,9 @@ import psutil
 from benchmarks.s2_executions import limits, objects, platform_ops, store
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
 from benchmarks.s2_executions.submission import SubmissionService
-from benchmarks.s2_executions.supervisor import REPO_ROOT, Supervisor
+from benchmarks.s2_executions.supervisor import Supervisor
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 @dataclass(frozen=True)
