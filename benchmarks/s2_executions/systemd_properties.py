@@ -24,7 +24,7 @@ class SystemdUnitProperties:
     control_group: str
     kill_mode: str
     memory_max_bytes: int | None
-    memory_swap_max_bytes: int
+    memory_swap_max_bytes: int | None
     binds_to: frozenset[str]
     after: frozenset[str]
     result: str
@@ -83,14 +83,18 @@ def _positive_or_zero_int(name: str, value: str) -> int:
     return parsed
 
 
+def _nonnegative_int_or_infinity(name: str, value: str) -> int | None:
+    """Parse a systemd resource limit, preserving infinity as an unbounded value."""
+    if value == "infinity":
+        return None
+    return _positive_or_zero_int(name, value)
+
+
 def parse_unit_properties(output: str) -> SystemdUnitProperties:
     """Convert a complete systemctl property response into a typed snapshot."""
     values = parse_show_output(output)
-    memory_value = values["MemoryMax"]
-    memory_max = (
-        None if memory_value == "infinity" else _positive_or_zero_int("MemoryMax", memory_value)
-    )
-    memory_swap_max = _positive_or_zero_int("MemorySwapMax", values["MemorySwapMax"])
+    memory_max = _nonnegative_int_or_infinity("MemoryMax", values["MemoryMax"])
+    memory_swap_max = _nonnegative_int_or_infinity("MemorySwapMax", values["MemorySwapMax"])
     control_group = values["ControlGroup"]
     if control_group and (not control_group.startswith("/") or ".." in control_group.split("/")):
         raise SystemdPropertyError(f"ControlGroup invalide: {control_group!r}")

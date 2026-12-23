@@ -1781,3 +1781,13 @@ Après l'arrêt du worker, systemd peut décharger l'unité transitoire avant la
 - C1-C-07 reste **ouvert** jusqu'à une nouvelle sonde WSL2 confirmant, pour l'arrêt normal, une sortie propre du superviseur (`ExecMainCode=1`, `ExecMainStatus=0`, `Result=success`), et, pour SIGKILL, la terminaison attendue par signal. Dans les deux cas : worker absent, unité/cgroup nettoyés et `cleanup_errors=[]`.
 - La CI 4/4 ne remplace pas cette preuve runtime systemd utilisateur.
 - PR #12 reste ouverte/en brouillon/non fusionnée ; aucun merge vers `main`. ADR-007 n'est pas accepté en production.
+
+
+## C1-C-07 — métadonnée systemd MemorySwapMax après arrêt (23 décembre 2026)
+
+- Nouvelle preuve runtime WSL2 sur HEAD documentaire `af42930e501ac323f16dffcb0bd429308b34e587` : format 173 fichiers, Ruff sans erreur, 82 tests ciblés réussis en 0,85 s ; sonde globale `result=success`, `cleanup_errors=[]`, worker arrêté et cgroup vide dans les deux scénarios.
+- L'unité du superviseur après arrêt normal reste toutefois `Result=exit-code`, `ExecMainCode=1`, `ExecMainStatus=1`. Le journal fournit la cause exacte : `SystemdPropertyError: MemorySwapMax n'est pas un entier: 'infinity'`, pendant `SystemdServiceWorkerLifecycle.active_processes()`, appelé par `Supervisor.kill()` et `Supervisor.close()`.
+- Le scénario SIGKILL est conforme : `Result=signal`, `ExecMainCode=2`, `ExecMainStatus=9`; worker absent et cgroup vide.
+- Correction requise : parser `MemorySwapMax=infinity` comme absence de limite (`None`) dans les métadonnées, comme pour `MemoryMax`, tout en conservant l'exigence stricte `MemorySwapMax=0` pour tout worker actif dans `validate_worker_properties()`. Un worker actif avec `infinity` doit toujours échouer fermé.
+- Tests de non-régression ajoutés : parsing de `infinity`, rejet d'un worker actif non borné, et nettoyage d'un worker terminal qui expose `MemorySwapMax=infinity`.
+- Cette correction sera validée par CI puis par une nouvelle sonde WSL2. C1-C-07 reste ouvert jusqu'à ce que l'unité superviseur s'arrête normalement avec `Result=success`, `ExecMainStatus=0`, tout en gardant le résultat SIGKILL attendu.

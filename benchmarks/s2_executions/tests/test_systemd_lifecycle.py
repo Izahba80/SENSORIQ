@@ -326,6 +326,35 @@ def test_systemd_lifecycle_missing_cgroup_is_unknown_while_unit_is_active(
         lifecycle.active_processes()
 
 
+def test_systemd_lifecycle_accepts_unbounded_swap_metadata_after_worker_stops(
+    tmp_path: Path,
+) -> None:
+    terminal = properties(
+        active_state="inactive",
+        sub_state="dead",
+        exec_code="1",
+        exec_status="0",
+    ).replace(f"ControlGroup={CGROUP}", "ControlGroup=").replace(
+        "MemorySwapMax=0", "MemorySwapMax=infinity"
+    )
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([terminal]))
+
+    assert not lifecycle.alive()
+    assert lifecycle.active_processes() == 0
+    assert lifecycle.wait_for_empty(timeout=0)
+    lifecycle.close()
+
+
+def test_systemd_lifecycle_rejects_unbounded_swap_limit_while_worker_is_active(
+    tmp_path: Path,
+) -> None:
+    output = properties().replace("MemorySwapMax=0", "MemorySwapMax=infinity")
+    lifecycle = make_lifecycle(tmp_path, FakeRunner([output]))
+
+    with pytest.raises(SystemdCommandError, match="MemorySwapMax"):
+        lifecycle.alive()
+
+
 def test_systemd_lifecycle_missing_cgroup_is_empty_only_after_terminal_state(
     tmp_path: Path,
 ) -> None:

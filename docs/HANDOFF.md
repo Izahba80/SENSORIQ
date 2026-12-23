@@ -1389,3 +1389,14 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Synchroniser maintenant WSL2 sur le SHA `9415f8fbdeefe68e818fb8f82ed20dbcdc8d0de6`, exécuter Ruff et les tests ciblés, puis relancer une fois `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
 - Ne pas fermer C1-C-07 avant inspection du JSON runtime : arrêt normal du superviseur avec `ExecMainStatus=0`, SIGKILL attendu par signal, worker et cgroup absents, `cleanup_errors=[]`. La CI 4/4 ne constitue pas la preuve WSL2.
 - PR #12 demeure draft, ouverte et non fusionnée ; aucun merge vers `main` ; ADR-007 non accepté en production.
+
+
+## Passation — métadonnée MemorySwapMax=infinity après arrêt (23 décembre 2026)
+
+- Exécution WSL2 sur HEAD `af42930e501ac323f16dffcb0bd429308b34e587) : 82 tests ciblés réussis ; la sonde retourne `result=success`, `cleanup_errors=[]`, les workers et leurs cgroups sont arrêtés dans les deux cas.
+- L'arrêt normal du superviseur échoue encore (`ExecMainCode=1`, `ExecMainStatus=1`). Le journal attribue l'échec à `MemorySwapMax=infinity`, rejeté par `systemd_properties._positive_or_zero_int()` pendant le nettoyage du worker.
+- Le SIGKILL est conforme (`ExecMainCode=2`, `ExecMainStatus=9`).
+- Correction : étendre le champ typé `memory_swap_max_bytes` à `int | None`, parser `infinity` comme `None), mais laisser `validate_worker_properties()` exiger exactement zéro pour un worker actif. Le parseur seul ne doit pas rendre acceptable une limite swap infinie en phase active.
+- Fichiers prévus : `benchmarks/s2_executions/systemd_properties.py`, `benchmarks/s2_executions/tests/test_systemd_properties.py`, `benchmarks/s2_executions/tests/test_systemd_lifecycle.py`.
+- Contrôles précédents : Ruff format 173 fichiers, Ruff check vert, 82 tests ciblés ; prochaine vérification après correction : Ruff format/check, suites systemd ciblées, CI 4/4, puis sonde WSL2.
+- Ne pas clore C1-C-07 avant un arrêt normal propre (`Result=success`, `ExecMainCode=1`, `ExecMainStatus=0)) et un SIGKILL cohérent avec le signal 9. PR #12 demeure draft, ouverte et non fusionnée ; aucune modification de `main`.

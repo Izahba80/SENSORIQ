@@ -77,6 +77,19 @@ def test_memory_max_infinity_is_not_mistaken_for_a_numeric_limit() -> None:
     assert properties.memory_max_bytes is None
 
 
+def test_memory_swap_max_infinity_is_preserved_as_unbounded_metadata() -> None:
+    properties = parse_unit_properties(
+        show_output(
+            ActiveState="inactive",
+            SubState="dead",
+            ControlGroup="",
+            MemorySwapMax="infinity",
+        )
+    )
+
+    assert properties.memory_swap_max_bytes is None
+
+
 @pytest.mark.parametrize(
     "control_group",
     ["relative/path", "/safe/../escape", "safe/path"],
@@ -105,6 +118,7 @@ def test_worker_properties_pass_only_when_all_ownership_checks_match() -> None:
         ({"KillMode": "process"}, "KillMode"),
         ({"MemoryMax": "infinity"}, "MemoryMax"),
         ({"MemorySwapMax": "67108864"}, "memory.swap.max"),
+        ({"MemorySwapMax": "infinity"}, "memory.swap.max"),
         ({"BindsTo": "other.service"}, "BindsTo"),
         ({"After": "basic.target"}, "After"),
         ({"ControlGroup": ""}, "ControlGroup"),
