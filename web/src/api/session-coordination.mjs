@@ -104,35 +104,40 @@ export function createSessionCoordinator({
       if (invalidated) return;
 
       const nextSessionId = response.headers.get("X-SensorIQ-Session-Id");
-      const idleSeconds = Number(response.headers.get("X-SensorIQ-Session-Idle-Expires-In"));
-      const absoluteSeconds = Number(
-        response.headers.get("X-SensorIQ-Session-Absolute-Expires-In"),
+      const nextIdleExpiresAt = Number(
+        response.headers.get("X-SensorIQ-Session-Idle-Expires-At"),
+      );
+      const nextAbsoluteExpiresAt = Number(
+        response.headers.get("X-SensorIQ-Session-Absolute-Expires-At"),
       );
       if (
         !nextSessionId ||
-        !Number.isFinite(idleSeconds) ||
-        !Number.isFinite(absoluteSeconds) ||
-        idleSeconds <= 0 ||
-        absoluteSeconds <= 0
+        !Number.isFinite(nextIdleExpiresAt) ||
+        !Number.isFinite(nextAbsoluteExpiresAt) ||
+        nextIdleExpiresAt <= 0 ||
+        nextAbsoluteExpiresAt <= 0
       ) {
         return;
       }
       if (retiredSessionIds.has(nextSessionId)) return;
 
-      const observedAt = now();
-      const nextIdleExpiresAt = observedAt + idleSeconds * 1000;
-      const nextAbsoluteExpiresAt = observedAt + absoluteSeconds * 1000;
       if (sessionId !== nextSessionId) {
         if (sessionId !== undefined) retiredSessionIds.add(sessionId);
         sessionId = nextSessionId;
         idleExpiresAt = nextIdleExpiresAt;
         absoluteExpiresAt = nextAbsoluteExpiresAt;
       } else {
+        // Les réponses peuvent arriver dans le désordre : une échéance absolue
+        // plus ancienne ne doit jamais repousser la date réellement connue.
         idleExpiresAt = Math.max(idleExpiresAt ?? 0, nextIdleExpiresAt);
         absoluteExpiresAt = Math.min(
           absoluteExpiresAt ?? Number.POSITIVE_INFINITY,
           nextAbsoluteExpiresAt,
         );
+      }
+      if (Math.min(idleExpiresAt, absoluteExpiresAt) <= now()) {
+        invalidate();
+        return;
       }
       invalidated = false;
       scheduleExpiry();
