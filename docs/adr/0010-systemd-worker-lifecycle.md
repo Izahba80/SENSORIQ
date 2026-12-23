@@ -162,3 +162,13 @@ Le commit `43dbbb6` a déclenché le run CI `51397830679`; Ubuntu a d'abord arr�
 - La sonde `systemd_supervisor_runtime_probe.py` compare le DTO RPC à systemd : `generation_id`, unité propriétaire, unité worker, MainPID et ControlGroup. Un écart fait échouer la sonde.
 - CI run `51398677521`, sur ce SHA : **success 4/4**. Ubuntu : 523 tests passés / 4 ignorés dans la suite S2 ; Windows : 444 passés / 83 ignorés ; tests généraux : 54 passés / 2 ignorés ; PostgreSQL integration et Linux parent-death diagnostic réussis. Ruff format (173 fichiers), Ruff check, types et contrats d'architecture réussis.
 - **Statut C1-C-01 : implémentation et CI validées ; preuve runtime WSL2 de la nouvelle comparaison DTO/systemd encore requise.** La validation WSL2 antérieure de C1-C-07 sur SHA `abdc69a` ne doit pas être présentée comme une exécution de la nouvelle sonde sur `7d94a71`.
+
+
+## Clôture C1-C-01 — concordance d'identité validée sous WSL2 (23 décembre 2026)
+
+- Révision testée : `d4320cfc26183b017e4e5bdf38b9428c4aa8d88f` (code : `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`).
+- Contrôles locaux : Ruff format 173 fichiers, Ruff check réussi, **51 tests ciblés réussis**.
+- `systemd_supervisor_runtime_probe` exécuté sous WSL2 : `result=success`, `cleanup_errors=[]`.
+- Les deux voies de terminaison ont été observées : arrêt normal et SIGKILL du superviseur. Dans les deux cas, le worker a disparu et le cgroup worker est vide (0 processus).
+- CI HEAD documentaire `d4320cfc` : run `51399384918`, succès; CI code `7d94a71` : run `51398677521`, succès 4/4.
+- **C1-C-01 est clos** pour l'identité stable du handle et sa propagation/concordance dans le DTO RPC face aux propriétés systemd. Cela ne constitue ni une acceptation production de l'ADR-007 ni la clôture des autres gates.
