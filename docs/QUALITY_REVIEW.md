@@ -1511,6 +1511,11 @@ Ce lot a été développé **sur la branche T-008 distincte** `fix/t008-adr007-c
 ### Validation et statut
 
 - La CI `51256648227` prouve l'état automatisé de la baseline avant ce lot ; elle n'est pas présentée comme la validation du commit DOC-11.
-- **DOC-11 : corrigé dans les documents ; validation CI du nouveau HEAD requise avant clôture définitive du lot.**
+- **CI run `51258395803`**, SHA testé `b890de11ed4eec04880f4f920e05dff495d6fd46` : **completed / success, 5/5 jobs** (Windows, Ubuntu, PostgreSQL Compose, Browser E2E Chromium, Browser E2E Firefox). [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51258395803).
+- Windows et Ubuntu : **120 tests Python réussis / 4 ignorés** chacun ; couverture **97,91 %** ; npm audit : **0 vulnérabilité** ; build/smoke test de la roue et contrôles statiques réussis.
+- PostgreSQL Compose : **38 tests réussis / 1 ignoré / 3 désélectionnés** ; démarrage/healthcheck, migrations downgrade/upgrade/current et nettoyage réussis.
+- E2E Chromium : **14 tests réussis** ; E2E Firefox : **14 tests réussis**.
+- **DOC-11 : corrigé et validé par CI 5/5** sur le SHA `b890de11ed4eec04880f4f920e05dff495d6fd46`.
+- Le présent commit ajoute uniquement cette preuve et synchronise `HANDOFF.md` ; il n'introduit aucun changement applicatif, de dépendance ou de workflow CI.
 - Commit propre au lot : un commit documentaire unique sur la branche PR #14 ; aucun cherry-pick et aucun commit de PR #12.
 - Aucun conflit de fusion signalé. `main` et la branche T-008 / PR #12 restent inchangées ; PR #14 demeure ouverte, en brouillon et non fusionnée.

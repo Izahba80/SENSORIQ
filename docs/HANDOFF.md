@@ -28,7 +28,7 @@
   `1a0c01c703b396c31a445dbfe42a87a536e6f18b` ; la CI de ce HEAD exact, run `51256648227`,
   est également **completed / success, 5/5** (Windows, Ubuntu, PostgreSQL Compose, Chromium, Firefox).
   Le lot DOC-11 ci-dessous corrige le résumé de passation ; il ne modifie aucun code applicatif.
-  La nouvelle CI de confirmation du HEAD post-DOC-11 doit être contrôlée avant clôture du lot.
+  CI de validation DOC-11 : run `51258395803`, completed / success, **5/5 jobs** sur le SHA `b890de11ed4eec04880f4f920e05dff495d6fd46` ; détails dans `docs/QUALITY_REVIEW.md`, section 29. Le présent commit met à jour le registre à partir de cette preuve et reste documentaire uniquement.
   SEC-01 est couvert automatiquement sur les deux moteurs ; l'essai manuel avec lecteur d'écran
   et l'inspection sur appareils/navigateurs réellement utilisés restent à consigner.
   PR #14 reste en brouillon/non fusionnée.
