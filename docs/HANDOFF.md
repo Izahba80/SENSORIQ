@@ -1,5 +1,18 @@
 # Note de passation — T-008 S2
 
+## État courant — PR #12 / T-008 (23 décembre 2026)
+
+- **Branche de correction :** `fix/t008-adr007-controlled-integration` ; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
+- **HEAD code/tests :** `ed4f6e42b1dbed577c8bb1be1f6ee7448fd068bf`.
+- **CI sur le SHA exact :** run `51261090797`, **completed / success, 4/4 jobs** : Windows, Ubuntu, PostgreSQL integration et diagnostic Linux parent-death. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51261090797).
+- **Suite T-008 S2 :** Ubuntu **490 passed / 4 skipped** ; Windows **431 passed / 63 skipped**. PostgreSQL : **11 passed / 1 skipped / 3 deselected**. Les dix tests unitaires du parseur et des contrôles `/proc`/cgroup de la nouvelle sonde passent sur Windows et Ubuntu.
+- **DOC-12 corrigé :** `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py` et `benchmarks/s2_executions/tests/test_systemd_supervisor_runtime_probe.py` sont désormais présents dans la branche.
+- **Exécution manuelle WSL2 toujours requise :** depuis la racine de cette branche, exécuter `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`. Le script crée deux générations temporaires, passe par `SystemdSupervisorLauncher` et le RPC réel, crée un worker Popen de test, vérifie l'arrêt gracieux puis le SIGKILL du MainPID et exige la disparition des processus et le vidage du cgroup. Il produit un rapport JSON.
+- **Limite de portée :** le probe valide le daemon Supervisor et le worker Popen enfant dans son cgroup ; il ne prouve pas encore un service `.service` distinct par worker. `Supervisor.spawn()` utilise encore Popen/containment, le vrai `worker.py` n'envoie pas readiness v3 et le backend systemd worker n'est pas raccordé.
+- **Gates restant ouvertes :** C1-C / raccordement réel de `Supervisor.spawn()`, readiness v3 du worker, C9/C10 et preuve runtime WSL2. Le run CI n'exécute pas le probe systemd manuel et ne vaut pas acceptation production ADR-007.
+- `main` et PR #14 restent inchangées ; aucune fusion n'a été effectuée.
+
+
 ## État de référence
 - Branche : spike/t-008-s2-v2-review.
 - READINESS-05 : validé localement Windows et Ubuntu, 20/20 tests ciblés sur chaque OS.
@@ -1066,7 +1079,7 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Commande depuis la racine du dépôt, dans la distribution WSL2 : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
 - Prérequis contrôlés par le script : Linux/WSL2 (`WSL_INTEROP`), `XDG_RUNTIME_DIR` réel, cgroup v2 unifié et gestionnaire systemd utilisateur disponible.
 - Scénario 1 : crée une base SQLite temporaire, démarre le daemon avec `SystemdSupervisorLauncher`, vérifie les propriétés systemd du MainPID/ControlGroup, effectue `ping` et `status`, crée un worker Popen de longue durée, demande `shutdown` gracieux et exige `MainPID=0` et cgroup vide.
-- Scénario 2 : démarre une seconde génération avec un worker Popen dont `die_with_parent=False`, vérifie que le cgroup contient le daemon et le worker, envoie SIGKILL au MainPID par `systemctl kill`, puis exige que systemd termine l'unité et vide le cgroup.
+- Scénario 2 : démarre une seconde génération avec un worker Popen dont `die_with_parent=False`, vérifie que le cgroup contient le daemon et le worker, envoie SIGKILL directement au PID du MainPID avec `os.kill(..., signal.SIGKILL)`, puis exige que systemd termine l'unité et vide le cgroup.
 - Le script produit un rapport JSON `success`/`failure`, avec les deux générations, les unités, MainPID, worker UUID et compteurs cgroup. Il nettoie les répertoires temporaires après les vérifications.
 
 ### État de la preuve

@@ -1282,3 +1282,40 @@ Constats encore ouverts : C1-01, C1-02, C1-03 et C1-05. C1-04 et C1-06 sont part
 - Le CI GitHub valide l'analyse statique et les tests simulés du launcher, mais il ne remplace pas ce test d'intégration au gestionnaire systemd utilisateur de la machine WSL2.
 - Tant que cette probe n'a pas retourné `result: success`, le raccordement du backend worker `.service` à `Supervisor.spawn()` reste bloqué. Le backend Popen/Job Object Windows demeure inchangé.
 - Après exécution, joindre le JSON complet de la probe et enregistrer le SHA exact du dépôt local ainsi que le résultat système observé dans le registre d'audit.
+
+## DOC-12 / C1-H — ajout vérifié de la sonde runtime WSL2 (23 décembre 2026)
+
+### Finding confirmé avant correction
+
+- **Branche :** `fix/t008-adr007-controlled-integration`, PR #12, base `spike/t-008-s2-v2-review`.
+- **Baseline avant correction :** `18316732dc11d3db78e27fa39446d524bdc46e9f`.
+- **DOC-12 — P2 :** `docs/HANDOFF.md` et `docs/QUALITY_REVIEW.md` annonçaient une sonde `systemd_supervisor_runtime_probe.py` et donnaient sa commande, mais le fichier était absent de l'arbre Git. La sonde `systemd_supervisor_dependency_probe.py` existante ne remplaçait pas ce test : elle vérifiait une topologie supervisor/worker synthétique, pas le vrai `SystemdSupervisorLauncher`, le daemon et le socket RPC.
+
+### Correction et fichiers
+
+- Ajout de `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py` : prérequis Linux/cgroup v2/systemd utilisateur, base SQLite et workdir temporaires, démarrage du vrai daemon par `SystemdSupervisorLauncher`, vérification RPC `ping`/`status`, création d'un worker Popen de test et contrôle de son appartenance au cgroup du daemon.
+- Scénario d'arrêt gracieux : demande RPC `shutdown`, vérifie l'unité inactive/failed, `MainPID=0`, cgroup vide et disparition des identités de processus initiales.
+- Scénario SIGKILL : seconde génération, worker avec `die_with_parent=False`, SIGKILL du MainPID via `os.kill`, puis contrôle indépendant de l'état systemd, du cgroup vide et de la disparition du worker et du superviseur.
+- Ajout de dix cas unitaires dans `benchmarks/s2_executions/tests/test_systemd_supervisor_runtime_probe.py` pour le parsing des propriétés systemd, la validation des chemins cgroup, le comptage récursif, `/proc/<pid>/stat` et l'identification cgroup.
+- **Fichiers du lot :** `benchmarks/s2_executions/systemd_supervisor_runtime_probe.py`, `benchmarks/s2_executions/tests/test_systemd_supervisor_runtime_probe.py`, puis `docs/HANDOFF.md` et `docs/QUALITY_REVIEW.md` pour ce registre.
+- Aucun changement de `src/sensoriq`, du backend worker, des dépendances, des migrations ou des workflows CI.
+
+### Commits code/tests et validation
+
+- Commits du lot :
+  - `a23dd570d24aae7a2f993cba8088146d0cfc9b1b` — ajout de la sonde et des tests ;
+  - `0be6467d41b2fba19df8ec4d90dd2d189f9d2f32` — format Ruff de la sonde ;
+  - `af96d5216153572922ff0c8aab0b61da3cedbeef`, `9101bf50fb3f5ab582b702700c71765d054cc78a`, `32fce0f24a0b840221cb0156de6884d7da7c71db`, `ed4f6e42b1dbed577c8bb1be1f6ee7448fd068bf` — corrections Ruff des tests et finalisation du lot.
+- **SHA code/tests validé :** `ed4f6e42b1dbed577c8bb1be1f6ee7448fd068bf`.
+- **CI run `51261090797` : completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL et diagnostic Linux parent-death). [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51261090797).
+- Suite T-008 S2 : Ubuntu **490 passed / 4 skipped** ; Windows **431 passed / 63 skipped**. Les nouveaux tests `test_systemd_supervisor_runtime_probe.py` passent sur les deux OS. PostgreSQL : **11 passed / 1 skipped / 3 deselected**.
+- Le diagnostic Linux parent-death a réussi ; il demeure distinct du probe runtime systemd utilisateur.
+
+### Statut et preuve encore attendue
+
+- **DOC-12 : corrigé dans le dépôt et validé par CI 4/4.** La commande documentée correspond maintenant à un fichier présent et testé.
+- **Le probe réel WSL2 n'a pas encore été exécuté.** Aucun résultat `result: success` n'est revendiqué pour systemd utilisateur ; le CI n'exécute pas ce script.
+- Commande à exécuter depuis la racine de la branche dans WSL2 : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`. Conserver le JSON complet et le SHA local avec la preuve.
+- Le probe couvre le daemon systemd propriétaire et un worker Popen enfant dans le cgroup de ce daemon. Il ne valide pas les unités systemd individuelles par worker.
+- **C1-C, readiness v3 du vrai worker, C9/C10 et acceptation production ADR-007 restent ouverts.** `Supervisor.spawn()` conserve le backend Popen/containment et le chemin Windows Job Object reste inchangé.
+- PR #12 reste ouverte, en brouillon et non fusionnée ; `main` et PR #14 n'ont pas été modifiées.
