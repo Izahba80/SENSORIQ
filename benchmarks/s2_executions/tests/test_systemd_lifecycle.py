@@ -208,9 +208,8 @@ class UnloadedUnitRunner:
                 ).replace(f"ControlGroup={CGROUP}", "ControlGroup=")
             else:
                 snapshot = properties()
-            return subprocess.CompletedProcess(
-                command, 0, snapshot + f"\nLoadState={self.load_state}\n", ""
-            )
+            snapshot = snapshot.replace("LoadState=loaded", f"LoadState={self.load_state}")
+            return subprocess.CompletedProcess(command, 0, snapshot + "\n", "")
         return subprocess.CompletedProcess(command, 1, "", "unit has been unloaded")
 
 
