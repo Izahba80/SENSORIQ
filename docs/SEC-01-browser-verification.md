@@ -5,13 +5,13 @@
 
 ## Couverture automatisée disponible
 
-La branche d'intégration déclare Playwright dans `web/package.json`, verrouille la dépendance dans `web/package-lock.json` et exécute Chromium dans le job `Browser E2E (Chromium)` de `.github/workflows/ci.yml`. Les scénarios automatisés sont répartis dans :
+La branche d'intégration déclare Playwright dans `web/package.json`, verrouille la dépendance dans `web/package-lock.json` et exécute les mêmes scénarios sur Chromium et Firefox via la matrice `Browser E2E` de `.github/workflows/ci.yml`. `SENSORIQ_E2E_BROWSER` sélectionne le moteur ; Chromium reste la valeur par défaut hors CI. Les scénarios automatisés sont répartis dans :
 
 - `web/e2e/session.spec.ts` : déconnexion multi-onglets, invalidation avec réponse protégée retardée et erreurs de session ;
 - `web/e2e/session-expiry.spec.ts` : expiration par inactivité, expiration absolue et retour au premier plan simulé ;
 - `web/e2e/accessibility.spec.ts` : contrôles d'accessibilité du parcours navigateur.
 
-La CI de la branche d'intégration a confirmé ces tests sur le SHA code `15e5e899d3978780d98c3572313c6ea9d56fcac1` (run `51254329258`, quatre jobs réussis ; 14 tests E2E Chromium réussis). La suite couvre également une réponse authentifiée retenue au-delà de l'expiration idle serveur : à sa réception, une échéance déjà passée ne réactive pas la session. Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels. Cette validation automatisée ne clôt pas à elle seule SEC-01 : la vérification manuelle multi-navigateurs reste à consigner.
+La CI de la branche d'intégration a confirmé ces tests sur le SHA code `15e5e899d3978780d98c3572313c6ea9d56fcac1` (run `51254329258`, quatre jobs réussis ; 14 tests E2E Chromium réussis). La suite couvre également une réponse authentifiée retenue au-delà de l'expiration idle serveur : à sa réception, une échéance déjà passée ne réactive pas la session. Le protocole manuel ci-dessous reste utile pour une vérification exploratoire sur Chromium et Firefox réels. La passe Firefox en CI complète les preuves multi-navigateurs automatisées. Elle ne remplace pas la vérification manuelle sur les navigateurs et appareils réellement utilisés, ni l'essai avec lecteur d'écran ; ces résultats restent à consigner.
 
 ## Préparation isolée
 
@@ -76,4 +76,4 @@ Pour chaque scénario, noter le navigateur et sa version, le système, le résul
 
 Arrêter le serveur avec `Ctrl+C`. Le répertoire `.sensoriq-sec01-browser-test` contient uniquement la base temporaire de ce protocole ; ne le supprimer qu'après avoir vérifié son chemin exact et confirmé qu'il ne contient aucune donnée utile.
 
-**Limites :** les tests automatisés Chromium couvrent désormais les expirations idle/absolue, le retour au premier plan simulé et une réponse protégée retardée pendant la révocation. La vérification manuelle multi-navigateurs (notamment Firefox) reste à consigner avant la clôture complète de SEC-01.
+**Limites :** les tests automatisés Chromium couvrent désormais les expirations idle/absolue, le retour au premier plan simulé et une réponse protégée retardée pendant la révocation. La vérification manuelle sur les navigateurs et appareils réellement utilisés, ainsi que l'essai avec lecteur d'écran, restent à consigner avant la clôture complète de SEC-01.
