@@ -1396,3 +1396,53 @@ Ce lot a été développé **sur la branche T-008 distincte** `fix/t008-adr007-c
 - **A3-133 et A3-134 : corrigés et validés par cette CI 4/4.**
 - **Anomalie restante :** vérification manuelle multi-navigateurs SEC-01 (notamment Firefox) à consigner. Aucune acceptation production de T-008 impliquée.
 - **Doublons / conflits :** aucun doublon constaté ; aucun conflit de fusion signalé. PR #14 est ouverte, brouillon et fusionnable ; aucune fusion effectuée. `main` et PR #12 restent inchangées.
+
+
+## 27. PR #14 — échéances absolues de session (A3-135, 23 décembre 2026)
+
+### Registre de correction — état avant / après
+
+- **Rôle / branche :** intégration et stabilisation PR #2 + PR #3, branche `integration/pr2-pr3-stabilization`.
+- **PR :** #14, base `main`, SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
+- **SHA de baseline avant correction :** `db0598305ed307823bf9917459e13dd5b6ad35b9`.
+- **SHA post-correction code validé :** `15e5e899d3978780d98c3572313c6ea9d56fcac1`.
+- **Commits uniques du lot sur la branche :**
+  - `42fb9c4fcb0e90b35ce9fb9379ee0ee5adb6cda8`
+  - `7748751af574cec096a5cfa323547443ece922bc`
+  - `0283e681ddbc0ca3976facd07120a92ab018b578`
+  - `f070b3a9915456f5d38ed3f4b5eb2509cff90f01`
+  - `6ca8e743f6eda01d4db2200b9f814aad3a0337f4`
+  - `3783afcbf2ec9d568db9274f5229641349037d30`
+  - `ded96959143ad0e6fcb37daaf272eb2ce1afb168`
+  - `58df4acca7a69185960c4067931f1ac84cfa3672`
+  - `15e5e899d3978780d98c3572313c6ea9d56fcac1`
+  - Aucun cherry-pick ni commit commun issu de PR #12.
+- **Fichiers code/tests :** `src/sensoriq/api/dependencies.py`, `src/sensoriq/api/app.py`, `web/src/api/session-coordination.mjs`, `web/src/api/session-coordination.test.mjs`, `tests/integration/test_api.py`, `web/e2e/session-expiry.spec.ts`.
+
+### Anomalie confirmée avant correction
+
+- **A3-135 — P2 :** les durées idle/absolue étaient capturées pendant l'authentification dans `src/sensoriq/api/dependencies.py`, puis copiées après la route dans `src/sensoriq/api/app.py`. Le client ajoutait les secondes à l'heure de réception dans `web/src/api/session-coordination.mjs`. Une réponse réseau lente pouvait donc repousser l'expiration côté navigateur ; une réponse ancienne reçue après une réponse plus récente pouvait également étendre artificiellement l'échéance locale.
+
+### Corrections appliquées
+
+- `dependencies.py` ne conserve plus les durées relatives dans l'état de requête ; il conserve l'identifiant de session authentifié.
+- `app.py` relit `LocalSessionManager.status()` après l'exécution de la route et émet les échéances absolues en millisecondes Unix dans `X-SensorIQ-Session-Idle-Expires-At` et `X-SensorIQ-Session-Absolute-Expires-At`. Aucune échéance n'est émise si la session a été révoquée ou expirée avant la fin de la route.
+- Le coordinateur navigateur compare maintenant des timestamps absolus : il conserve la date idle la plus tardive connue et le plafond absolu le plus proche. Une réponse reçue après sa propre échéance ne peut pas créer une nouvelle session locale valide ; une réponse plus ancienne ne peut pas prolonger une échéance plus récente.
+- Aucun heartbeat ni polling périodique n'a été ajouté.
+
+### Tests et validation
+
+- Tests unitaires du coordinateur : réponse hors ordre ne prolongeant pas une échéance plus récente ; première réponse authentifiée reçue après expiration rejetée immédiatement.
+- Test d'intégration API : horloge monotone du gestionnaire avancée de dix secondes pendant l'exécution de la route ; vérification que les échéances émises ne reflètent que les vingt/quatre-vingts secondes restantes.
+- Test E2E Chromium : réponse authentifiée retenue neuf secondes alors que l'inactivité serveur est réglée à huit secondes ; l'interface ferme la session à la réception tardive et ne restitue aucune donnée protégée.
+- **CI run `51254329258`**, SHA code `15e5e899d3978780d98c3572313c6ea9d56fcac1` : **completed / success, 4/4 jobs** (Windows, Ubuntu, Browser E2E Chromium, PostgreSQL Compose). [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51254329258).
+- Windows et Ubuntu : **120 tests Python réussis / 4 ignorés** chacun ; couverture **97,91 %** ; Ruff format/check, mypy, import-linter, build et smoke test du paquet réussis ; audits et contrôles web réussis.
+- PostgreSQL Compose : **38 tests réussis / 1 ignoré / 3 désélectionnés** ; démarrage/healthcheck, migrations downgrade/upgrade/current et nettoyage réussis.
+- E2E Chromium : **14 tests réussis**, incluant le nouveau scénario de réponse retardée.
+
+### Statut
+
+- **A3-135 : corrigé et validé par CI 4/4** sur le SHA code indiqué.
+- Aucun conflit de fusion signalé dans ce lot ; aucun changement dans `main` ou dans la branche T-008.
+- PR #14 reste ouverte, en brouillon et non fusionnée.
+- **SEC-01 n'est pas entièrement clos :** la vérification manuelle multi-navigateurs, notamment Firefox, reste à consigner. Cette validation ne vaut pas acceptation production de T-008.
