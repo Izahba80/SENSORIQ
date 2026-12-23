@@ -232,6 +232,11 @@ class SystemdServiceWorkerLifecycle:
         raise SystemdCommandError(f"ExecMainCode non pris en charge: {properties.exec_main_code}")
 
     @property
+    def memory_usage_source(self) -> str:
+        """Identify memory.current as the source returned by memory_usage_mb()."""
+        return "cgroup_memory_current"
+
+    @property
     def pid(self) -> int:
         return self._properties().main_pid
 

@@ -17,6 +17,7 @@ from typing import Protocol
 from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_readiness
 from benchmarks.s2_executions.readiness_transport import ReadinessFrame
 from benchmarks.s2_executions.supervisor_identity import (
+    SupervisorIdentity,
     supervisor_unit_name,
     worker_unit_name,
 )
@@ -164,10 +165,14 @@ class SystemdWorkerController:
         ):
             raise ValueError(f"{field} readiness invalide")
 
-    def _supervisor_cgroup(self, supervisor_unit: str) -> str:
+    def _supervisor_cgroup(
+        self,
+        supervisor_unit: str,
+        expected_identity: SupervisorIdentity,
+    ) -> str:
         values = self._show(
             supervisor_unit,
-            ("ActiveState", "SubState", "ControlGroup"),
+            ("MainPID", "ActiveState", "SubState", "ControlGroup"),
         )
         if values["ActiveState"] != "active" or values["SubState"] not in {
             "running",
@@ -176,9 +181,22 @@ class SystemdWorkerController:
             raise SystemdCommandError(
                 f"unité superviseur non active: {values['ActiveState']}/{values['SubState']}"
             )
+        try:
+            main_pid = int(values["MainPID"], 10)
+        except ValueError as error:
+            raise SystemdCommandError("MainPID du superviseur invalide") from error
+        if (
+            expected_identity.unit_name != supervisor_unit
+            or expected_identity.main_pid != main_pid
+        ):
+            raise SystemdCommandError("MainPID du superviseur différent de l'identité capturée")
         control_group = values["ControlGroup"]
-        if not control_group.startswith("/") or ".." in control_group.split("/"):
-            raise SystemdCommandError("ControlGroup du superviseur invalide")
+        if (
+            not control_group.startswith("/")
+            or ".." in control_group.split("/")
+            or control_group != expected_identity.control_group
+        ):
+            raise SystemdCommandError("ControlGroup du superviseur différent de l'identité capturée")
         return control_group
 
     def _worker_properties(self, unit_name: str):
@@ -351,7 +369,10 @@ class SystemdWorkerController:
         *,
         unit_name: str,
         supervisor_unit: str,
+        supervisor_identity: SupervisorIdentity,
         command: Sequence[str],
+        working_directory: Path,
+        log_path: Path,
         memory_max_bytes: int,
         readiness_server: ReadinessReceiver,
         generation_id: str,
@@ -373,6 +394,18 @@ class SystemdWorkerController:
             raise ValueError("l'unité worker ne correspond pas à generation_id et worker_uuid")
         if unit_name == supervisor_unit:
             raise ValueError("l'unité worker et l'unité superviseur doivent être distinctes")
+        if (
+            not isinstance(supervisor_identity, SupervisorIdentity)
+            or supervisor_identity.generation_id != generation_id
+            or supervisor_identity.unit_name != supervisor_unit
+        ):
+            raise ValueError("identité propriétaire du superviseur incohérente")
+        if not working_directory.is_absolute():
+            raise ValueError("working_directory doit être absolu")
+        if not log_path.is_absolute():
+            raise ValueError("log_path doit être absolu")
+        if "\\x00" in str(working_directory) or "\\x00" in str(log_path):
+            raise ValueError("chemin worker invalide")
         if memory_max_bytes <= 0:
             raise ValueError("memory_max_bytes doit être strictement positif")
         if not command or any(not part or "\x00" in part for part in command):
@@ -380,7 +413,7 @@ class SystemdWorkerController:
         self._validate_readiness_value(expected_instance_id, "instance_id", maximum=256)
         self._validate_readiness_value(expected_token, "token", maximum=512)
 
-        supervisor_cgroup = self._supervisor_cgroup(supervisor_unit)
+        supervisor_cgroup = self._supervisor_cgroup(supervisor_unit, supervisor_identity)
         args = [
             self.systemd_run,
             "--user",
@@ -395,6 +428,9 @@ class SystemdWorkerController:
             f"--property=TimeoutStartSec={self.startup_timeout}s",
             f"--property=MemoryMax={memory_max_bytes}",
             "--property=MemorySwapMax=0",
+            f"--property=WorkingDirectory={working_directory}",
+            f"--property=StandardOutput=append:{log_path}",
+            f"--property=StandardError=append:{log_path}",
             f"--property=BindsTo={supervisor_unit}",
             f"--property=After={supervisor_unit}",
             "--",
@@ -480,6 +516,9 @@ class SystemdWorkerController:
                         raise SystemdCommandError(
                             "identité worker modifiée après authentification readiness"
                         )
+                    # Recheck owner-unit identity after the readiness handshake,
+                    # immediately before publishing the worker lifecycle handle.
+                    self._supervisor_cgroup(supervisor_unit, supervisor_identity)
                     return worker_lifecycle
                 if properties.active_state in {"inactive", "failed"}:
                     raise SystemdCommandError(

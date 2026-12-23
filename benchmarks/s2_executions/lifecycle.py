@@ -74,6 +74,11 @@ class PopenWorkerLifecycle:
     _closed: bool = field(default=False, init=False, repr=False, compare=False)
 
     @property
+    def memory_usage_source(self) -> str:
+        """Identify the process-tree RSS metric returned by memory_usage_mb()."""
+        return "process_tree_rss"
+
+    @property
     def pid(self) -> int:
         return self.process.pid
 
