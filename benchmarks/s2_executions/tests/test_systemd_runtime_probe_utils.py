@@ -73,16 +73,19 @@ def test_inspect_running_supervisor_identity_retries_until_owner_is_running(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     identity = _identity()
-    outcomes = iter(
-        [
-            SupervisorIdentityError("unité pas encore running"),
-            identity,
-        ]
-    )
+    attempts = 0
+
+    def inspect(_generation_id: str) -> SupervisorIdentity:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise SupervisorIdentityError("unité pas encore running")
+        return identity
+
     monkeypatch.setattr(
         probe_utils,
         "inspect_supervisor_identity",
-        lambda _generation_id: next(outcomes),
+        inspect,
     )
     monkeypatch.setattr(probe_utils.time, "sleep", lambda _seconds: None)
 
