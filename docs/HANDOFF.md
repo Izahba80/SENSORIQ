@@ -19,10 +19,16 @@
 - **Stabilisation PR #2 + PR #3** : réconciliation effectuée sur la branche isolée
   `integration/pr2-pr3-stabilization` (PR #14). La configuration Compose de PR #2 et les
   contrôles/tests de PR #3 sont réunis depuis `main`. Les findings A3-112, A3-101, TEST-01,
-  A3-119/120/121/122/125/126/127, A3-83, A3-133, A3-134, A3-135 et A3-136 sont corrigés et consignés.
-  HEAD code/doc validé : `c76190b4e83df358b2feca70b5c039f4c894ea1c`, CI run `51256148361`,
-  succès **5/5** ; Python 120 pass / 4 skip sur Windows et Ubuntu, couverture 97,91 %,
-  E2E Chromium 14 pass et Firefox 14 pass, PostgreSQL Compose 38 pass / 1 skip / 3 deselected.
+  A3-119/120/121/122/125/126/127, A3-83, A3-133, A3-134, A3-135, A3-136 et DOC-11 sont corrigés et consignés.
+  HEAD code post-correction A3-136 : `80867f8d8efc524593a3b9a2f6deffb2abcce189` ;
+  validation documentaire correspondante : `c76190b4e83df358b2feca70b5c039f4c894ea1c`,
+  CI run `51256148361`, succès **5/5** (120 tests Python pass / 4 skip sur Windows et Ubuntu,
+  couverture 97,91 %, 14 E2E Chromium, 14 E2E Firefox, PostgreSQL 38 pass / 1 skip / 3 deselected).
+  Après cette validation, quatre commits documentaires ont porté la branche au HEAD
+  `1a0c01c703b396c31a445dbfe42a87a536e6f18b` ; la CI de ce HEAD exact, run `51256648227`,
+  est également **completed / success, 5/5** (Windows, Ubuntu, PostgreSQL Compose, Chromium, Firefox).
+  Le lot DOC-11 ci-dessous corrige le résumé de passation ; il ne modifie aucun code applicatif.
+  La nouvelle CI de confirmation du HEAD post-DOC-11 doit être contrôlée avant clôture du lot.
   SEC-01 est couvert automatiquement sur les deux moteurs ; l'essai manuel avec lecteur d'écran
   et l'inspection sur appareils/navigateurs réellement utilisés restent à consigner.
   PR #14 reste en brouillon/non fusionnée.

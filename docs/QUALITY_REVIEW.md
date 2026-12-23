@@ -1488,3 +1488,29 @@ Ce lot a été développé **sur la branche T-008 distincte** `fix/t008-adr007-c
 - **A3-136 : corrigé et validé par CI 5/5.**
 - La couverture E2E automatisée Firefox est maintenant présente. **SEC-01 reste partiellement ouvert** pour l'essai manuel avec lecteur d'écran et l'inspection sur les navigateurs/appareils réellement utilisés.
 - Aucun conflit de fusion signalé. PR #14 reste ouverte, en brouillon et non fusionnée ; `main` et PR #12/T-008 restent inchangées.
+
+## 29. PR #14 — DOC-11, synchronisation de la fiche de passation (23 décembre 2026)
+
+### Registre du finding et de la correction
+
+- **Rôle / branche :** correction documentaire de la branche `integration/pr2-pr3-stabilization`.
+- **PR :** #14, base `main`, SHA de base `339f0598287432ad65ba05babea389a684a764b3`.
+- **SHA de baseline avant correction :** `1a0c01c703b396c31a445dbfe42a87a536e6f18b`.
+- **État de la branche à la baseline :** 49 commits d'avance sur `main`, 0 en retard ; PR ouverte, draft, fusionnable et non fusionnée.
+- **Dernière CI de la baseline :** run `51256648227`, completed / success, **5/5 jobs** (Windows, Ubuntu, PostgreSQL Compose, E2E Chromium, E2E Firefox).
+- **Finding confirmé — DOC-11, P3 :** le résumé initial de `docs/HANDOFF.md` présentait encore `c76190b4e83df358b2feca70b5c039f4c894ea1c` et le run `51256148361` comme l'état le plus récent, alors que quatre commits documentaires supplémentaires avaient porté la branche au SHA `1a0c01c703b396c31a445dbfe42a87a536e6f18b`, déjà validé par le run `51256648227`.
+- **Vérification du delta :** entre `c76190b4e83df358b2feca70b5c039f4c894ea1c` et `1a0c01c703b396c31a445dbfe42a87a536e6f18b`, seuls `docs/HANDOFF.md`, `docs/QUALITY_REVIEW.md` et `docs/SEC-01-browser-verification.md` ont changé ; aucune modification du code applicatif ou des tests.
+
+### Correction appliquée
+
+- `docs/HANDOFF.md` distingue maintenant le SHA de code A3-136, la validation documentaire initiale et le dernier HEAD documentaire pré-DOC-11 avec son run CI exact.
+- Le résumé indique explicitement que la CI de référence sur `1a0c01c...` a réussi 5/5 et que le lot DOC-11 est documentaire uniquement.
+- `docs/QUALITY_REVIEW.md` conserve ce finding, sa baseline, les preuves de la CI préalable, les fichiers concernés et le statut de validation à effectuer sur le nouveau HEAD.
+- **Fichiers du lot :** `docs/HANDOFF.md`, `docs/QUALITY_REVIEW.md`. Aucun changement de production, d'API, de dépendance, de configuration CI ou de test.
+
+### Validation et statut
+
+- La CI `51256648227` prouve l'état automatisé de la baseline avant ce lot ; elle n'est pas présentée comme la validation du commit DOC-11.
+- **DOC-11 : corrigé dans les documents ; validation CI du nouveau HEAD requise avant clôture définitive du lot.**
+- Commit propre au lot : un commit documentaire unique sur la branche PR #14 ; aucun cherry-pick et aucun commit de PR #12.
+- Aucun conflit de fusion signalé. `main` et la branche T-008 / PR #12 restent inchangées ; PR #14 demeure ouverte, en brouillon et non fusionnée.
