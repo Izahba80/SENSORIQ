@@ -43,6 +43,14 @@ class SupervisorIpcError(RuntimeError):
     """Socket transport, path security, or peer-authentication failure."""
 
 
+def _unix_socket_family() -> int:
+    """Return AF_UNIX only when the current platform exposes Unix sockets."""
+    family = getattr(socket, "AF_UNIX", None)
+    if not isinstance(family, int):
+        raise SupervisorIpcError("AF_UNIX est requis pour le transport RPC Supervisor")
+    return family
+
+
 class SupervisorRpcCommandError(RuntimeError):
     """A command error safe to expose through the RPC response schema."""
 
@@ -254,7 +262,7 @@ def _prepare_socket_path(path: Path, *, expected_uid: int) -> None:
     ):
         raise SupervisorIpcError("un objet non sûr occupe le chemin du socket Supervisor")
 
-    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    probe = socket.socket(_unix_socket_family(), socket.SOCK_STREAM)
     try:
         probe.settimeout(0.2)
         try:
@@ -340,7 +348,7 @@ class UnixSupervisorRpcServer:
         self._closed = False
         self._socket_inode: tuple[int, int] | None = None
 
-        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener = socket.socket(_unix_socket_family(), socket.SOCK_STREAM)
         try:
             listener.bind(str(self._socket_path))
             os.chmod(self._socket_path, 0o600)
@@ -507,7 +515,7 @@ class UnixSupervisorRpcClient:
             request,
             default_timeout=self._timeout,
         )
-        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        connection = socket.socket(_unix_socket_family(), socket.SOCK_STREAM)
         try:
             connection.settimeout(_remaining(deadline))
             try:

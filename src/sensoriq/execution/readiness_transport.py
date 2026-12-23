@@ -25,6 +25,14 @@ class ReadinessTransportError(RuntimeError):
     """Erreur de création, d'attente, d'authentification ou de transfert."""
 
 
+def _unix_socket_family() -> int:
+    """Return AF_UNIX only on platforms that expose Unix-domain sockets."""
+    family = getattr(socket, "AF_UNIX", None)
+    if not isinstance(family, int):
+        raise ReadinessTransportError("AF_UNIX est requis pour la readiness systemd")
+    return family
+
+
 @dataclass(frozen=True, slots=True)
 class PeerCredentials:
     """Identité du processus pair fournie par le noyau Linux."""
@@ -119,7 +127,7 @@ class UnixReadinessServer:
         self._socket_identity: tuple[int, int] | None = None
         try:
             os.chmod(self._directory, 0o700)
-            listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            listener = socket.socket(_unix_socket_family(), socket.SOCK_STREAM)
             try:
                 listener.bind(str(self._socket_path))
                 os.chmod(self._socket_path, 0o600)
@@ -219,7 +227,7 @@ def send_readiness(
     if not isinstance(payload, bytes) or not payload or len(payload) > MAX_MESSAGE_BYTES:
         raise ReadinessTransportError("taille du payload readiness invalide")
     deadline = time.monotonic() + float(timeout)
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection = socket.socket(_unix_socket_family(), socket.SOCK_STREAM)
     try:
         connection.settimeout(_remaining(deadline))
         try:

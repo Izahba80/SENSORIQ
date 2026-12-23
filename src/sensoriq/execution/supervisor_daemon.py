@@ -61,6 +61,15 @@ class SupervisorDaemon:
     MemoryMax value in bytes; Windows remains on Popen/Job Object.
     """
 
+    identity: SupervisorIdentity
+    generation_id: str
+    worker_backend_mode: str
+    _shutdown_event: threading.Event
+    _closed: bool
+    _supervisor: Supervisor
+    _server: UnixSupervisorRpcServer
+    _dispatcher: SupervisorRpcDispatcher
+
     def __init__(
         self,
         generation_id: str,
@@ -123,6 +132,7 @@ class SupervisorDaemon:
             supervisor_unit_name=identity.unit_name,
         )
         server: UnixSupervisorRpcServer | None = None
+        dispatcher: SupervisorRpcDispatcher
         try:
             supervisor.start_monitor()
             server = UnixSupervisorRpcServer(
@@ -146,6 +156,8 @@ class SupervisorDaemon:
                 _LOG.exception("Échec du nettoyage Supervisor pendant le bootstrap")
             raise
 
+        if server is None:
+            raise RuntimeError("le serveur IPC Supervisor n'a pas été initialisé")
         self._supervisor = supervisor
         self._server = server
         self._dispatcher = dispatcher
