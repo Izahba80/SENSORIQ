@@ -1491,3 +1491,61 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - C1-C-02 **partiellement corrigé** : capacité readiness v3 du vrai worker implémentée et testée ; pas encore raccordée au contrôleur ni appelée par un backend systemd.
 - C1-C-01 partiel ; C1-C-03 à C1-C-07 ouverts. Aucun worker systemd distinct n'a été lancé par Supervisor.spawn() dans cette tranche.
 - Popen et Windows Job Object restent les chemins par défaut. PR #12 non fusionnée ; main/PR #14 inchangées ; AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 restent ouverts.
+
+
+## Correction C1-C-03 à C1-C-06 — backend systemd worker opt-in (23 décembre 2026)
+
+### Baseline et référence
+
+- Branche fix/t008-adr007-controlled-integration, PR #12 ouverte/en brouillon/non fusionnée vers spike/t-008-s2-v2-review.
+- Baseline avant backend worker : 5112fdb0e84d0d17b0b1541cc147564c7f79cfb9 ; code readiness worker et WorkerBackend injectable présents, backend systemd non raccordé.
+- SHA final du lot : 249308f892d0a336dcca73dc234b7963dd7ae728.
+- CI finale 51360938020 : success 4/4 ; Ubuntu T-008 486/4 skipped, Windows T-008 418/72 skipped, PostgreSQL et diagnostic Linux réussis.
+
+### Registre des corrections
+
+| Finding | Correction code/CI | Statut précis après lot |
+|---|---|---|
+| C1-C-01 P1 — backend non raccordé | SystemdWorkerBackend ajouté et injecté dans SupervisorDaemon seulement via worker_backend=systemd ; Popen reste le défaut. | Implémentation opt-in en place ; runtime worker service à prouver. |
+| C1-C-02 P1 — readiness v3 absente du vrai worker | Worker réel émet readiness v3 ; backend prépare socket et token privé puis attend le contrôleur. | Branchement code/CI fait ; handshake réel systemd WSL2 encore à prouver. |
+| C1-C-03 P1 — propriété owner insuffisante | SupervisorIdentity transmise au backend/contrôleur ; vérification /proc avant/après ; MainPID et ControlGroup de l'unité comparés au snapshot. | Code/CI corrigés ; preuve runtime réelle worker-service non acquise. |
+| C1-C-04 P1 — politique MemoryMax non définie | Mode systemd exige systemd_worker_memory_max_bytes positif et pose MemoryMax + MemorySwapMax=0. | Code/CI corrigés ; test kernel MemoryMax réel worker encore requis. |
+| C1-C-05 P2 — RSS/cgroup confondus | memory_usage_source process_tree_rss vs cgroup_memory_current ; DTO memory_source/peak_memory_mb et métadonnées adaptées. | Code/CI corrigés ; validation runtime des métriques cgroup restante. |
+| C1-C-06 P2 — log worker non défini | StandardOutput/StandardError=append:log_path, log file owner EUID / mode 0600. | Code/CI corrigés ; lecture réelle log de service encore à confirmer. |
+| C1-C-07 P1 — intégration end-to-end manquante | Tests unitaires backend/controller/daemon simulés ajoutés ; aucun WSL2 per-worker .service encore exécuté. | Ouvert. |
+
+### Fichiers principaux et responsabilités
+
+- benchmarks/s2_executions/systemd_worker_backend.py : création génération/worker, token privé, fichier log, readiness v3, vérification identité owner.
+- benchmarks/s2_executions/systemd_controller.py : service transient, BindsTo/After, MainPID/ControlGroup, MemoryMax, readiness peer, log.
+- benchmarks/s2_executions/systemd_lifecycle.py : lifecycle systemd, wait/stop/cgroup/memory.current.
+- benchmarks/s2_executions/supervisor.py : WorkerBackend injecté, Memory source, métriques et chemin/log absolus.
+- benchmarks/s2_executions/supervisor_daemon.py : mode CLI opt-in, Popen par défaut.
+- benchmarks/s2_executions/supervisor_dispatcher.py : DTO backend-neutral avec memory_source et peak_memory_mb.
+- Tests : test_systemd_worker_backend.py, test_systemd_controller.py, test_systemd_lifecycle.py, test_supervisor_daemon.py, test_supervisor.py, test_supervisor_dispatcher.py.
+
+### Historique des anomalies CI corrigées
+
+- 51359087894 : Ruff Format.
+- 51359343404 : décorateur Ruff Format encore non conforme.
+- 51359634317 : B904, S108, F811, I001.
+- 51359952483 : Ruff Format d'un bloc pytest.raises.
+- 51360168527 : Ruff I001.
+- 51360392797 : tests controller Windows, working_directory /workspace n'était pas un chemin absolu Windows.
+- Correctifs associés dans les commits successifs de la branche ; pas de règles Ruff neutralisées.
+
+### Validation finale
+
+- Run 51360938020 : completed / success, 4/4 jobs.
+- Ubuntu suite générale : 54 passed / 2 skipped ; T-008 S2 : 486 passed / 4 skipped.
+- Windows suite générale : 54 passed / 2 skipped ; T-008 S2 : 418 passed / 72 skipped. Trois tests systemd worker backend Linux-only ignorés sous Windows ; tests controller simulés passent.
+- PostgreSQL integration et diagnostic Linux parent-death réussis.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51360938020.
+
+### Conclusion / gates
+
+- C1-C-01 et C1-C-02 : raccordement code en place en mode opt-in ; pas encore de preuve systemd runtime par worker.
+- C1-C-03 à C1-C-06 : implémentations code et CI présentes ; validations runtime par worker restent à obtenir.
+- C1-C-07 : ouvert. Le test WSL2 doit lancer le vrai chemin SupervisorDaemon/IPC/Supervisor.spawn/SystemdWorkerBackend, vérifier le service worker, BindsTo/After, MainPID/ControlGroup, readiness, limites mémoire, logs et nettoyage après SIGKILL.
+- C1-H précédent ne clôt pas C1-C-07 : il avait validé le daemon et un worker Popen enfant dans son cgroup, pas des unités worker individuelles.
+- AUD-01 à AUD-06 et C9/C10 restent ouverts, ADR-007 n'est pas accepté en production. PR #12 non fusionnée ; main et PR #14 inchangées.

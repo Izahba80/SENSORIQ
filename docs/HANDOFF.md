@@ -3,13 +3,13 @@
 ## État courant — PR #12 / T-008 (23 décembre 2026)
 
 - **Branche de correction :** `fix/t008-adr007-controlled-integration` ; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
-- **HEAD code/tests :** `be8a4a88a67b488456bbe075b0115401bc694467` ; point d'injection WorkerBackend présent et readiness v3 optionnelle ajoutée au vrai worker.
-- **CI sur le HEAD exact :** run `51355116464`, **completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **497 passed / 4 skipped** ; Windows : **434 passed / 67 skipped**. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51355116464).
-- **DOC-12 / C1-H :** sonde réelle WSL2 exécutée avec `result: success` : arrêt gracieux et SIGKILL du MainPID validés ; superviseur et worker Popen disparus, cgroup vidé et aucune erreur de nettoyage.
-- **C1-C-01 partiellement corrigé :** `Supervisor.spawn()` accepte un `WorkerBackend` injectable ; `PopenWorkerBackend` reste le backend par défaut. Aucun backend systemd n'est encore instancié dans `SupervisorDaemon`.
-- **C1-C-02 partiellement corrigé :** le vrai `worker.py` peut publier readiness v3 lorsqu'il reçoit les six paramètres requis. Il lit puis supprime un fichier de jeton privé `0600`, et publie la trame après initialisation/DB/gouverneur, avant le premier `store.claim()`. Aucun backend n'invoque encore ce chemin.
-- **Prochaine correction :** propager et revalider `SupervisorIdentity`, puis connecter un `SystemdWorkerBackend` à `SupervisorDaemon` et au contrôleur, sans modifier le backend Popen par défaut.
-- **Gates production restantes :** C1-C-01 et C1-C-02 (raccordement effectif), C1-C-03 à C1-C-07, AUD-01 à AUD-06 et C9/C10. Aucune acceptation production ADR-007.
+- **HEAD code/tests :** `249308f892d0a336dcca73dc234b7963dd7ae728` ; backend systemd par worker raccordé au daemon en mode opt-in, readiness v3 réelle, identité propriétaire, logs et source mémoire intégrés.
+- **CI sur le HEAD exact :** run `51360938020`, **completed / success, 4/4 jobs**. Ubuntu T-008 S2 : **486 passed / 4 skipped** ; Windows : **418 passed / 72 skipped** ; PostgreSQL et diagnostic Linux parent-death réussis. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51360938020).
+- **Mode systemd :** activable seulement avec `--worker-backend systemd` et un `--systemd-worker-memory-max-bytes` explicite. Le mode `popen` reste le défaut ; Windows Job Object inchangé.
+- **C1-C-01 à C1-C-06 :** point d'injection, readiness v3, propagation/revalidation d'identité, MemoryMax explicite, source métrique distincte RSS/cgroup et journal par worker sont implémentés au niveau code/CI.
+- **DOC-12 / C1-H :** sonde WSL2 du daemon et d'un worker enfant Popen validée (`result: success`). Elle ne constitue pas encore une preuve runtime du nouveau service systemd individuel par worker.
+- **Prochaine preuve bloquante :** exécuter le mode systemd opt-in dans WSL2 avec le vrai chemin RPC Supervisor.spawn(), puis vérifier MainPID/ControlGroup, readiness v3 du worker réel, BindsTo/After, MemoryMax, journal, arrêt individuel et mort du superviseur.
+- **Gates production restantes :** C1-C-07, preuve runtime réelle du backend par worker, AUD-01 à AUD-06 et C9/C10. Aucune acceptation production ADR-007.
 - `main` et PR #14 restent inchangées ; aucune fusion n'a été effectuée.
 
 
@@ -1238,3 +1238,68 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - C1-C-03 à C1-C-07 restent ouverts : identité propriétaire, mapping MemoryMax, métriques, logs et test end-to-end/runtime.
 - Pas de test WSL2 d'unité worker distincte dans ce lot ; C1-H couvre encore seulement le daemon et un Popen enfant.
 - Popen/containment et Windows Job Object restent le comportement par défaut. Aucun merge ; PR #12 ouverte/en brouillon, main et PR #14 inchangées ; AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 restent ouverts.
+
+
+## Correction C1-C-03 à C1-C-06 — backend systemd par worker (23 décembre 2026)
+
+### Baseline
+
+- Branche fix/t008-adr007-controlled-integration ; PR #12 vers spike/t-008-s2-v2-review, ouverte/en brouillon/non fusionnée.
+- Baseline code/docs : 5112fdb0e84d0d17b0b1541cc147564c7f79cfb9 ; backend injectable Popen et readiness v3 du worker existaient, mais aucun backend systemd n'était raccordé au daemon.
+- Findings de référence : C1-C-01 à C1-C-07 dans la revue en lecture seule au SHA documentaire cf954a937c48c9f5ef8e7829f2a1fca8b0624add.
+
+### Commits du lot et fichiers
+
+- b9a78e2b5361554ef618efca8449ca404c1f9a92 — ajout de systemd_worker_backend.py, contrôle de l'identité owner dans systemd_controller.py, WorkingDirectory et StandardOutput/StandardError append.
+- 290fdb8ef1273ca3f363d11e8992e6ee96396a2b — option explicite du daemon : worker_backend_mode popen/systemd, MemoryMax requis en octets si systemd ; Popen par défaut.
+- 45afe29453f74cf0a322ff690c8d0146ee587202 — tests du MainPID propriétaire et des options de log.
+- 772ea463b738fad0c21001b4ee87bfefd201c433 — source mémoire exposée par les lifecycle adapters et transportée dans WorkerHandle / DTO.
+- 6c1329cc6f5b0f6bbe4f3def708fa4fc7a6e41d0 — test de rejet d'un MainPID superviseur discordant.
+- f389bcbfa87486e087828a7da5581e88ae6ece5c — assertion du token readiness temporaire, permissions et nettoyage.
+- d66cd47b40bcaaacf9e027dd96c6942587d7153b — chemins db/workdir absolus dans Supervisor et intégration/contrats mémoire.
+- cc8c60ef57165eda836f4dc60a9cfe73a078117b, be2e6b25a7537a03ab0f8fcee69540b0f6b672b2, d2c888aeb859ede3ff8db7c1da13fe8a0e4a688f, 48c0e02923c60af24b1c9f6dd68df7abae2aa6b4, 604d937a0ec729e3c47a78eb0d1815545f408105, 976ac96e88ba414bcf3e2d321812d91f93e313d9, 7b8691a925f14d553eefbd8d7d9f6af6aef8ced0 — corrections incrémentales Ruff, doublon de test et portabilité des tests.
+- 0e243e868ce543ff7757cf353877c85460658f69 — retrait de --die-with-parent du chemin systemd ; BindsTo/After et KillMode=control-group possèdent le cycle de vie.
+- 249308f892d0a336dcca73dc234b7963dd7ae728 — chemins de test absolus portables Windows/POSIX.
+- Fichiers principaux : systemd_worker_backend.py (nouveau), systemd_controller.py, systemd_lifecycle.py, lifecycle.py, supervisor.py, supervisor_dispatcher.py, supervisor_daemon.py et leurs tests unitaires.
+
+### Contrat post-correction
+
+- SupervisorDaemon accepte --worker-backend popen|systemd. Le défaut est popen. Le choix systemd exige --systemd-worker-memory-max-bytes strictement positif ; aucun plafond dur n'est déduit implicitement de memory_budget_bytes ou du watchdog mem_limit_mb.
+- Le daemon transmet le snapshot SupervisorIdentity immuable au SystemdWorkerBackend. Ce backend vérifie l'identité du processus superviseur via /proc avant et après le handshake ; le contrôleur compare le MainPID et le ControlGroup retournés par systemd au snapshot attendu.
+- Le backend construit une unité canonique par génération/UUID worker, pose Type=exec, Restart=no, KillMode=control-group, MemoryMax en octets, MemorySwapMax=0, BindsTo=<supervisor>, After=<supervisor> et un WorkingDirectory absolu.
+- Le worker réel reçoit les six paramètres readiness v3 ; le token passe par un fichier ponctuel privé 0600 dans un répertoire 0700, jamais en clair dans argv. Le backend attend la trame et le contrôleur lie le PID SO_PEERCRED au MainPID et au cgroup du worker avant publication du handle.
+- Le backend refuse les mécanismes job_process_memory / job_aggregate_memory (spécifiques Job Object) et n'active pas PDEATHSIG : la relation systemd et KillMode=control-group gouvernent la mort parent/worker.
+- Les logs stdout/stderr du service systemd sont ajoutés au log_path explicite du WorkerHandle ; le backend prépare le fichier avec owner EUID et permissions 0600.
+- SystemdServiceWorkerLifecycle.memory_usage_mb() lit memory.current ; le lifecycle Popen identifie process_tree_rss. WorkerHandle/DTO exposent memory_source et peak_memory_mb, en conservant peak_rss_mb pour compatibilité.
+- Le daemon reste en Popen par défaut sous Linux et Windows ; le chemin Windows Job Object n'est pas remplacé.
+
+### Anomalies intermédiaires / corrections
+
+- CI 51359087894 : Ruff Format sur les blocs de validation owner.
+- CI 51359343404 : formatage restant dans test_supervisor_daemon.py.
+- CI 51359634317 : B904 sur erreur de nettoyage, S108 sur chemins /tmp en tests, F811 test MainPID dupliqué, I001 imports.
+- CI 51359952483 : formatage du contexte pytest.raises après suppression partielle du doublon.
+- CI 51360168527 : ordre d'import dans test_systemd_worker_backend.py.
+- CI 51360392797 : cinq tests controller échouaient sous Windows car les chemins /workspace/... n'étaient pas absolus au sens Windows ; fixtures remplacées par Path.cwd().resolve().
+- Toutes les anomalies ci-dessus ont été corrigées avant le SHA final ; aucune règle Ruff n'a été désactivée.
+
+### Validation finale code/CI
+
+- SHA code/tests : 249308f892d0a336dcca73dc234b7963dd7ae728.
+- CI run 51360938020 : completed / success, 4/4 jobs.
+- Ubuntu : suite générale 54 passed / 2 skipped ; T-008 S2 486 passed / 4 skipped.
+- Windows : suite générale 54 passed / 2 skipped ; T-008 S2 418 passed / 72 skipped. Les trois tests du backend systemd réel sont Linux-only et sont ignorés sous Windows ; les tests simulés du contrôleur restent exécutés et passent.
+- PostgreSQL integration : success ; diagnostic Linux parent-death : success.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51360938020.
+
+### Statut / portée / éléments encore ouverts
+
+- C1-C-01 : implémentation opt-in en place ; SystemdWorkerBackend est injectable via SupervisorDaemon, Popen reste le défaut. Pas encore d'activation en production.
+- C1-C-02 : readiness v3 branchée au backend ; le vrai worker publie la trame, le backend crée le canal/token file et le contrôleur attend/authentifie. CI passe, mais le handshake n'a pas encore été exercé par un vrai service systemd worker sous WSL2.
+- C1-C-03 : correction code/CI — identité owner transmise et revalidée, MainPID/ControlGroup vérifiés par le contrôleur ; runtime réel worker service encore à prouver.
+- C1-C-04 : correction code/CI — MemoryMax explicite par worker en octets, swap max nul ; aucune conversion implicite depuis l'admission mémoire ou le watchdog.
+- C1-C-05 : correction code/CI — source mémoire RSS process-tree vs cgroup memory.current identifiée dans WorkerHandle/DTO et événements du watchdog.
+- C1-C-06 : correction code/CI — StandardOutput/StandardError append vers log_path, fichier privé 0600.
+- C1-C-07 : ouvert — pas encore de preuve runtime de bout en bout Supervisor.spawn() vers SystemdWorkerBackend vers vraie unité worker .service. Le probe C1-H couvre uniquement l'unité daemon et un worker Popen enfant.
+- Prochain test obligatoire : lancer le daemon WSL2 avec mode systemd opt-in et un MemoryMax explicite ; via RPC, démarrer le vrai worker ; vérifier MainPID/ControlGroup/MemoryMax/memory.swap.max/BindsTo/After, readiness peer PID, log, arrêt individuel, mort du daemon et cgroup vide. Tester plusieurs workers/générations et échecs de démarrage avant fermeture de C1-C-07.
+- AUD-01 à AUD-06 et C9/C10 production restent ouverts ; ADR-007 n'est pas accepté en production. PR #12 reste ouverte/en brouillon/non fusionnée ; main et PR #14 inchangées.
