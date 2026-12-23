@@ -1917,3 +1917,33 @@ Cette section remplace explicitement le statut « preuve runtime WSL2 en attente
 - Correctif publié sur la branche PR #12, commit `023bc10af631d253757aa5734f9c37ce81950cf5` : ajout de `import os` et application du format Ruff à la construction du chemin de diagnostics. Seul le fichier de la sonde est modifié dans ce commit.
 - État : correction publiée, **non encore validée localement ni par CI**. La prochaine validation doit commencer par Ruff format/check et les quatre suites ciblées; ne lancer la sonde runtime qu'après réussite de ces contrôles et vérification de la CI.
 - AUD-03 reste **ouvert** : aucune preuve runtime de `MemoryMax`, `MemorySwapMax=0` ou d'un OOM systemd n'est acquise. PR #12 reste draft/open/unmerged; `main` inchangée; aucune acceptation production d'ADR-007.
+
+
+## Clôture de la preuve runtime AUD-03 — MemoryMax / OOM systemd (23 décembre 2026)
+
+### Référence et contrôles préalables
+
+- PR #12, branche `fix/t008-adr007-controlled-integration`; SHA WSL2 exact : `7c2185a74076ff63fd148dba47172a2dd4830d1d`.
+- CI GitHub Actions run #1428, ID `51405158380`, sur ce SHA : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration et Linux parent-death diagnostic.
+- Contrôles locaux WSL2 sur le même SHA : Ruff format, **173 fichiers déjà formatés**; Ruff check, **All checks passed**; tests ciblés, **74 passed en 0,82 s**.
+
+### Exécution runtime réelle
+
+Commande exécutée une seule fois par l'utilisateur :
+`uv run python -m benchmarks.s2_executions.systemd_memory_max_runtime_probe`.
+
+- Code de sortie : `0`; statut : `AVAILABLE`.
+- Superviseur démarré puis arrêté proprement : `supervisor_started=true`, `supervisor_stopped=true`.
+- Worker démarré et readiness authentifiée : `worker_started=true`, `readiness_authenticated=true`.
+- Limite cgroup observée : `MemoryMax=67108864` octets (64 MiB), vérifiée; `MemorySwapMax=0`, vérifiée.
+- La barrière d'allocation confirme `allocation_started=true` et `allocation_completed=false`; le rapport expose `allocation_interrupted_by_oom=true`.
+- Propriétés terminales systemd : `ActiveState=failed`, `Result=oom-kill`, `ExecMainStatus=9`, `MemoryMax=67108864`, `MemorySwapMax=0`.
+- Confirmation agrégée : `systemd_oom_kill_confirmed=true`, `worker_terminated_by_memory_limit=true`.
+- Limite de preuve à conserver : les compteurs `memory.events` du rapport sont à zéro au relevé final et le cgroup n'est plus exposé dans les propriétés terminales (`ControlGroup=""`). Aucun delta positif des compteurs noyau n'est donc revendiqué. La sonde accepte explicitement l'autre voie de preuve : état terminal systemd `oom-kill` et marqueur d'allocation démarrée mais non achevée, sous les limites cgroup préalablement vérifiées.
+
+### Décision et portée
+
+- **La preuve runtime AUD-03 relative à l'application de MemoryMax/MemorySwapMax et à la terminaison OOM par systemd est clôturée sur le SHA ci-dessus, dans l'environnement WSL2 testé.**
+- Cette clôture ne constitue pas une preuve de delta des compteurs `memory.events`, ne démontre pas à elle seule le comportement d'un watchdog applicatif fondé sur `memory.current`, et ne ferme pas les autres constats/gates T-008.
+- AUD-02/AUD-04/AUD-05/AUD-06, C9/C10 et les validations d'intégration/production restent à traiter selon leurs preuves propres.
+- PR #12 demeure ouverte, en brouillon et non fusionnée. Aucun merge vers `main`; ADR-007/T-008 n'est pas accepté globalement en production.

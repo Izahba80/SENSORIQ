@@ -1534,3 +1534,16 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - **Étape WSL2 suivante** : vérifier d'abord que le dépôt est propre, synchroniser `refs/pull/12/head` et comparer au SHA `023bc10af631d253757aa5734f9c37ce81950cf5`; exécuter Ruff format/check et les quatre suites pytest déjà indiquées dans la conversation. Transmettre la sortie complète.
 - La sonde `uv run python -m benchmarks.s2_executions.systemd_memory_max_runtime_probe` ne doit être lancée qu'après réussite des contrôles locaux et confirmation de la CI sur ce HEAD. En cas d'échec runtime, conserver le dossier sous `~/.cache/sensoriq/diagnostics` et l'inspecter avant toute nouvelle exécution.
 - AUD-03 reste ouvert jusqu'à une preuve complète de l'application des limites mémoire et de l'arrêt OOM par systemd. PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée; ADR-007 non accepté en production.
+
+
+## Clôture runtime AUD-03 — preuve MemoryMax / OOM WSL2 (23 décembre 2026)
+
+- SHA exact testé : `7c2185a74076ff63fd148dba47172a2dd4830d1d`.
+- CI #1428, run `51405158380` : **success, 4/4** (Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic).
+- WSL2 : Ruff format OK (173 fichiers), Ruff check OK, **74 tests ciblés passés**.
+- Sonde `uv run python -m benchmarks.s2_executions.systemd_memory_max_runtime_probe` : code de sortie 0, `status=AVAILABLE`.
+- Worker démarré; readiness authentifiée; limites vérifiées : `MemoryMax=67108864` (64 MiB), `MemorySwapMax=0`.
+- Le worker a atteint la barrière d'allocation (`allocation_started=true)) mais n'a pas achevé l'allocation (`allocation_completed=false)); systemd rapporte `ActiveState=failed`, `Result=oom-kill`, `ExecMainStatus=9`. Les indicateurs `systemd_oom_kill_confirmed` et `worker_terminated_by_memory_limit` sont vrais. Le superviseur est arrêté proprement.
+- Nuance probatoire : `memory.events` final est nul et le ControlGroup est vide dans les propriétés terminales; aucun delta des compteurs noyau n'est revendiqué. La conclusion repose sur la voie de preuve alternative implémentée : limites cgroup vérifiées avant allocation + barrière commencée/non achevée + résultat terminal systemd `oom-kill`.
+- **Décision : clôturer la preuve runtime MemoryMax/OOM d'AUD-03 pour l'environnement WSL2 testé.** Ne pas extrapoler à un watchdog applicatif utilisant `memory.current`, aux autres environnements Linux, ni à l'acceptation globale d'ADR-007.
+- Prochain travail : poursuivre les autres constats/gates T-008 sans réouvrir cette preuve runtime, sauf nouvelle anomalie. PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée.
