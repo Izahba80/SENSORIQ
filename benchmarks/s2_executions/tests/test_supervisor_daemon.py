@@ -118,7 +118,10 @@ def test_owner_identity_requires_the_current_process_and_exact_generation() -> N
         )
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd daemon Linux uniquement",
+)
 def test_daemon_owns_supervisor_and_closes_after_shutdown_rpc(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -158,7 +161,10 @@ def test_daemon_owns_supervisor_and_closes_after_shutdown_rpc(
     assert FakeSupervisor.instances[0].close_calls == 1
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd daemon Linux uniquement",
+)
 def test_daemon_refuses_to_start_outside_its_owner_unit(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -182,7 +188,10 @@ def test_daemon_refuses_to_start_outside_its_owner_unit(
     assert FakeSupervisor.instances == []
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd daemon Linux uniquement",
+)
 def test_daemon_closes_supervisor_if_socket_bootstrap_fails(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -241,7 +250,10 @@ def test_parser_requires_generation_db_and_workdir() -> None:
 
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd daemon Linux uniquement",
+)
 def test_systemd_backend_requires_an_explicit_positive_memory_max(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -261,7 +273,10 @@ def test_systemd_backend_requires_an_explicit_positive_memory_max(
     assert FakeSupervisor.instances == []
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="systemd daemon Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd daemon Linux uniquement",
+)
 def test_systemd_backend_is_opt_in_and_receives_owner_identity(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
