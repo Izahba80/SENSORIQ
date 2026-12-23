@@ -1665,3 +1665,9 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Résultats Ruff, tests WSL2, CI et nouvelle exécution des trois probes : **en attente de validation utilisateur**. Ne pas fermer AUD-08 avant résultat `status=AVAILABLE` et assertions complètes sur le SHA exact.
 - PR #12 reste draft/open/unmerged; aucun merge; `main` inchangée; aucune acceptation globale de production ADR-007/T-008.
 
+### Erratum — première validation du lot AUD-08 (23 décembre 2026)
+
+- Sur `edced3e28854112ff97f37f93948dae48936a969`, Ruff format a signalé un test non formaté; Ruff check a réussi. Les tests ciblés ont donné 52 passés / 3 échoués.
+- Les trois échecs partageaient une cause de double : `tests/test_systemd_controller.py::FakeRunner` renvoyait seulement trois propriétés dans une réponse Lifecycle, malgré la demande d'un snapshot complet incluant LoadState.
+- Le double est ajusté pour retourner un instantané complet lors de la requête combinée et une seule propriété lors d'une requête LoadState seule. Le formatage du nouveau test lifecycle est corrigé.
+- Rejouer Ruff et les 2 modules ciblés sur le nouveau SHA avant toute probe runtime; CI en attente.

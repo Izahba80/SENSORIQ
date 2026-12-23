@@ -2329,3 +2329,9 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Validation locale/Ruff, CI du nouveau SHA et nouvelle exécution WSL2 des trois probes : **en attente**. AUD-08 reste ouvert jusqu'à preuves concordantes.
 - PR #12 reste draft/open/unmerged; `main` inchangée; backend Popen par défaut et chemin Windows Job Object préservés. ADR-007/T-008 n'est pas accepté globalement en production.
 
+### Erratum de validation — doubles de tests du cycle systemd (23 décembre 2026)
+
+- Validation WSL2 du premier HEAD corrigé `edced3e28854112ff97f37f93948dae48936a969` : Ruff format a échoué sur un test; Ruff check est passé; 52 tests ont réussi et 3 tests `test_systemd_controller.py` ont échoué.
+- Cause : le `FakeRunner` du contrôleur renvoyait un instantané partiel (LoadState, ActiveState, ControlGroup) lorsqu'une requête de lifecycle incluait `LoadState`. Le code de production exige à juste titre les propriétés complètes pour valider le cycle de vie; le double de test ne reflétait plus la requête étendue.
+- Correction de test : le `FakeRunner` renvoie maintenant uniquement LoadState pour une requête LoadState isolée, et l'instantané complet du worker pour la requête combinée. Le test de statut indisponible est formaté avec Ruff.
+- Le nouveau résultat WSL2 et la CI du HEAD final restent à obtenir; ne pas qualifier AUD-08 de corrigé/clos avant validation.

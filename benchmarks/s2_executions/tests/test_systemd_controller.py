@@ -229,12 +229,23 @@ class FakeRunner:
                     if len(self.worker_load_states) > 1
                     else self.worker_load_states[0]
                 )
-                active_state = "inactive" if self.stopped else "active"
-                output = (
-                    f"LoadState={load_state}\n"
-                    f"ActiveState={active_state}\n"
-                    f"ControlGroup={WORKER_CGROUP}"
-                )
+                requested_properties = [
+                    argument for argument in command if argument.startswith("--property=")
+                ]
+                if len(requested_properties) == 1:
+                    output = f"LoadState={load_state}"
+                elif self.stopped:
+                    snapshot = worker_properties(
+                        active_state="inactive",
+                        sub_state="dead",
+                        main_pid=0,
+                        control_group="",
+                    )
+                    output = f"LoadState={load_state}\n{snapshot}"
+                elif len(self.worker_outputs) > 1:
+                    output = f"LoadState={load_state}\n{self.worker_outputs.pop(0)}"
+                else:
+                    output = f"LoadState={load_state}\n{self.worker_outputs[0]}"
                 return subprocess.CompletedProcess(command, 0, output, "")
             if self.stopped:
                 output = worker_properties(
