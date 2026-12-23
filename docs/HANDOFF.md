@@ -1438,3 +1438,37 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - `Supervisor.kill()` intercepte exclusivement cette exception spécialisée, puis exige `wait_for_empty()` (unité terminale ET cgroup vide). Les timeouts, erreurs de commande et autres métadonnées invalides restent bloquants; `wait_all()` ne masque pas l'absence de code.
 - Test de régression : simule l'absence de code de sortie tout en vérifiant que `wait()` reste appelé et que le repli n'est accepté qu'après preuve de confinement vide.
 - CI et nouvelle exécution WSL2 restent requises. C1-C-07 ouvert; PR #12 non fusionnée; `main` inchangée.
+
+
+## Passation — C1-C-07 runtime WSL2 validé et clôturé (23 décembre 2026)
+
+### Référence exacte
+- PR #12 : branche `fix/t008-adr007-controlled-integration`, base `spike/t-008-s2-v2-review`.
+- SHA testé et synchronisé dans WSL2 : `abdc69ae7de2ee33e7086cd3a068205bf65d8986`.
+- Branche locale de validation : `validation/t008-c1c-worker-runtime-20261223`. Le dépôt était propre avant la synchronisation ; le SHA récupéré depuis `refs/pull/12/head` a été comparé à la valeur attendue avant le reset.
+
+### Contrôles locaux WSL2
+- `uv run ruff format --check` : 173 fichiers déjà formatés.
+- `uv run ruff check` : All checks passed.
+- Tests ciblés : `test_systemd_lifecycle.py`, `test_supervisor.py`, `test_lifecycle_contract.py`, `test_systemd_supervisor_launcher.py`, `test_systemd_supervisor_runtime_probe.py`, `test_systemd_properties.py`, `test_systemd_controller.py`, `test_systemd_worker_backend.py` — **135 passed en 1,08 s**.
+
+### Preuve runtime réelle
+Commande : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe`.
+
+Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, gestionnaire `user`.
+
+- Arrêt normal : superviseur `Result=success`, `ExecMainCode=1`, `ExecMainStatus=0`. Après arrêt : unité `inactive/dead`, `MainPID=0`, processus superviseur absent. Le worker était vivant avant l'arrêt ; après arrêt, son unité est `inactive/dead`, `MainPID=0`, le processus est absent et son cgroup contient zéro processus.
+- SIGKILL superviseur : `Result=signal`, `ExecMainCode=2`, `ExecMainStatus=9`. Le superviseur est absent. Le worker était vivant avant le signal ; après le signal, son unité est `inactive/dead`, `MainPID=0`, le processus est absent et son cgroup contient zéro processus.
+- Limite mémoire worker : 536870912 octets (512 MiB), mesurée via `cgroup_memory_current` dans le rapport.
+- Les deux scénarios ont des identifiants de génération et d'unités propres ; aucune erreur de nettoyage n'est rapportée.
+
+### CI et décision
+- CI run `51393626262` sur le SHA `abdc69ae7de2ee33e7086cd3a068205bf65d8986` : **success, 4/4 jobs** — Ubuntu, Windows, PostgreSQL integration, Linux parent-death diagnostic. https://github.com/Izahba80/SENSORIQ/actions/runs/51393626262.
+- **C1-C-07 est clôturé pour la preuve runtime du worker backend systemd** : démarrage réel, arrêt normal, SIGKILL du superviseur, disparition du worker et cgroup vide démontrés sous WSL2.
+- Le correctif de `ExecMainCode=0` conserve `wait()` pour le contrat Popen et ne tolère que `WorkerExitStatusUnavailableError`; la fermeture exige ensuite `wait_for_empty()`. Les autres erreurs et timeouts restent bloquants.
+- Ne pas extrapoler cette clôture à l'acceptation de production d'ADR-007 ni à la fermeture des autres constats C1/AUD/gates. PR #12 reste ouverte, en brouillon et non fusionnée. Aucun changement de `main`, aucune fusion.
+
+### Suite de travail
+- Reprendre le registre des constats encore ouverts sans réauditer C1-C-07.
+- Conserver la séparation entre preuves du prototype/runtime WSL2 et intégration du backend dans le chemin de production `Supervisor.spawn()`.
+- Toute correction ultérieure doit être faite sur la branche de travail appropriée, avec SHA de baseline, fichiers/méthodes, tests et CI consignés ; ne pas fusionner sans instruction explicite.
