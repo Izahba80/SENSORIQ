@@ -8,7 +8,7 @@
 - **CI documentaire précédent :** run `51410230374`, success 4/4 sur `a711edf`.
 - **Preuves avec portée limitée :** AUD-01/C1-C-01, AUD-03 MemoryMax/OOM et watchdog logiciel cgroup/RSS ont leurs preuves respectives consignées. La preuve runtime C1-C-07 sur `abdc69a` est historique et précède des modifications fonctionnelles d'identité/DTO; la sonde complète doit être rejouée sur le code `37db693` avant de considérer AUD-04/AUD-05 runtime actuels validés.
 - **AUD-02 : ouvert.** La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions`.
-- **AUD-04 : partiel/ouvert** jusqu'à la nouvelle sonde WSL2 sur le code renforcé. **AUD-05 : partiel/ouvert** (perte du client launcher et revalidation runtime identité). **AUD-06 : clôturé au niveau abstraction/code/tests du prototype**, pas comme acceptation produit.
+- **AUD-04 : clôturé avec portée limitée** (sonde WSL2 sur le code identité renforcée 7d94a71; le chemin de lancement worker est inchangé jusqu'à 37db693). **AUD-05 : partiel/ouvert** (perte du client launcher et récupération d'une génération abandonnée non testées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
 - **C9/C10 : partiellement démontrés, non clôturés.** Reste : multi-workers/concurrence/enfants détachés sur le vrai chemin RPC, arrêt du gestionnaire/session et comportement en cas de disparition du client launcher.
 - Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
@@ -1609,3 +1609,12 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 La preuve WSL2 C1-C-07 sur `abdc69ae7de2ee33e7086cd3a068205bf65d8986` précède les commits fonctionnels `43dbbb64607f1158f4a60f70ade0001a424ec7d9` et `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, qui renforcent l'identité WorkerHandle/MainPID et les métadonnées du DTO RPC. Le code `37db6933e645548720fd5ec3e574ca2223025ca5` a passé Ruff, 79 tests ciblés sous WSL2 et CI 4/4, mais la sonde runtime systemd complète n'a pas été rejouée après ces changements. Les commits documentaires `d8ab650`, `5de9c20` et `a711edf` ne changent pas le code runtime.
 
 **Décision rectifiée : AUD-04 partiel/ouvert**, **AUD-05 partiel/ouvert**, en attente de revalidation de la chaîne runtime actuelle; la perte du client launcher reste à spécifier/tester. AUD-06 reste clôturé seulement au niveau séparation de backend dans le prototype. C9/C10 restent ouverts. Aucun résultat runtime courant n'est revendiqué.
+
+
+## Clarification — preuve runtime identité renforcée déjà exécutée (23 décembre 2026)
+
+La note précédente avait omis la clôture WSL2 AUD-01/C1-C-01. Celle-ci documente une exécution réelle de systemd_supervisor_runtime_probe sur le code 7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354, après les commits de liaison d'identité WorkerHandle/MainPID/DTO. Résultat : result=success, cleanup_errors=[ ]; arrêt normal et SIGKILL du daemon; worker absent, unité inactive/dead et cgroup vide. CI sur ce code : 51398677521, success 4/4.
+
+Le compare 7d94a71...37db693 montre ensuite uniquement des modifications code de la sonde MemoryMax et des tests du watchdog; le chemin de lancement worker systemd n'a pas changé. Le test WSL2/CI watchdog sur 37db693 complète ces preuves sans exiger une nouvelle sonde runtime C1-C-07 pour ces seuls changements.
+
+Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert pour la disparition du client launcher et la récupération d'une génération abandonnée; AUD-06 clôturé dans le prototype. C9/C10 demeurent ouverts pour les scénarios multi-workers/concurrence/descendants détachés du vrai worker et arrêt gestionnaire/session. Aucun résultat runtime supplémentaire n'est revendiqué.

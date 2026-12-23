@@ -2121,3 +2121,15 @@ Les changements dans `systemd_lifecycle.py` et `systemd_properties.py` sur cet i
 - AUD-05 : la preuve BindsTo/After et la terminaison worker issue de `abdc69a` est historique; revalidation requise sur le code renforcé. La politique de perte du client launcher demeure une question séparée ouverte.
 - AUD-06 : la séparation Popen/systemd est confirmée par le code et les tests/CI dans le prototype; ne pas lui attribuer une preuve runtime postérieure à `abdc69a` avant la nouvelle sonde.
 - Aucun résultat WSL2, aucun test et aucune clôture ne sont inventés par cette correction documentaire.
+
+
+## Clarification — provenance complète de la preuve runtime après AUD-01 (23 décembre 2026)
+
+La note erratum précédente avait comparé seulement abdc69a et 37db693, en omettant la validation intermédiaire du code d'identité renforcé. Cette omission conduisait à tort à demander une nouvelle sonde runtime pour la seule raison de ces changements.
+
+- La clôture AUD-01/C1-C-01, section « Clôture AUD-01 / C1-C-01 — preuve WSL2 », confirme que l'utilisateur a exécuté sous WSL2 la sonde réelle systemd_supervisor_runtime_probe sur le code SHA 7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354, après les changements de liaison WorkerHandle/MainPID/DTO RPC. HEAD documentaire : d4320cfc26183b017e4e5bdf38b9428c4aa8d88f.
+- Résultat observé : result=success, cleanup_errors=[]. Arrêt normal et SIGKILL du daemon; worker disparu, unité inactive/dead et cgroup worker vide dans les deux scénarios. 51 tests ciblés ont également passé; CI code 51398677521 : success 4/4.
+- La comparaison GitHub 7d94a71...37db693 (20 commits d'écart) montre que les changements non-documentaires postérieurs portent sur systemd_memory_max_runtime_probe.py, tests/test_supervisor.py et tests/test_systemd_memory_max_runtime_probe.py. Aucun changement ultérieur du chemin de lancement worker (Supervisor, daemon, dispatcher, backend, controller, lifecycle, launcher ou sonde supervisor runtime) n'apparaît dans cet intervalle.
+- Ainsi, la preuve runtime 7d94a71 demeure pertinente pour le chemin de lancement worker inclus dans 37db693. Les ajouts ultérieurs de watchdog sont couverts par WSL2 (79 tests ciblés) et CI 4/4, sans modifier ce cycle de lancement.
+- La demande précédente de rejouer la sonde C1-C-07 pour ces seuls changements est retirée. AUD-04 est clôturé avec portée limitée; AUD-05 reste partiel pour la perte du client launcher et les générations abandonnées; AUD-06 est clôturé au niveau du prototype. C9/C10 restent ouverts pour multi-workers/concurrence/descendants du vrai worker et arrêt du gestionnaire/session.
+- Aucune nouvelle preuve n'est inventée; les résultats sont rattachés aux SHA et runs ci-dessus. Aucun merge, aucune acceptation globale de production ADR-007/T-008.
