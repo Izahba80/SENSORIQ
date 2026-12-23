@@ -23,6 +23,7 @@
 | AUD-08 | P2 | Les probes runtime multi-worker/readiness/controller appellent encore l'ancienne signature `start_worker()` et ne transmettent pas l'identité owner, le workdir et le log requis. | Actualiser les probes et ajouter un garde-fou de contrat; revalider WSL2 sur le contrôleur actuel. | Ouvert |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
+| DOC-03 | P2 | ADR-0010 et contrat T-008 conservaient des statuts pré-implémentation après l'intégration opt-in du backend dans le prototype; distinction prototype/produit distribué insuffisamment visible. | Ajouter un état consolidé daté et aligner les statuts sans supprimer l'historique. | Corrigé |
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
 | LINT-07 | P2 | test_readiness.py avait échoué à Ruff check (I001, S106, S101). | Imports, assertion et réutilisation du jeton corrigés. | Corrigé |
 | TEST-08 | P2 | Test de dépassement encode échouait avant le garde-fou global. | Garde-fou isolé par monkeypatch. | Corrigé |
@@ -2257,3 +2258,12 @@ L'appel provoquera un `TypeError` avant le démarrage de l'unité worker. Pour l
 
 La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes ne sont pas exécutées par le workflow standard. Aucun changement de code ni aucune nouvelle exécution WSL2 ne sont revendiqués par cette revue.
 
+
+ 
+## DOC-03 — synchronisation du statut normatif ADR-0010 / contrat T-008 (23 décembre 2026)
+
+- **Anomalie initiale :** l'en-tête et la section 10 de `docs/T008_SYSTEMD_BACKEND_CONTRACT.md` indiquaient encore que le contrat n'était pas implémenté et que `Supervisor.spawn()`, `WorkerHandle` et le watchdog étaient inchangés. Ces phrases étaient valides à une étape antérieure, mais plus au HEAD courant du prototype.
+- **Anomalie initiale :** `docs/adr/0010-systemd-worker-lifecycle.md` conservait des statuts historiques C1-E/C1-G/C1-H affirmant que le backend worker restait Popen, que le vrai worker n'émettait pas readiness v3 ou que la sonde WSL2 n'avait pas été exécutée. Des sections ultérieures avaient corrigé ces éléments sans fournir une synthèse normative unique.
+- **Correction documentaire :** les deux documents portent maintenant un statut consolidé daté du 23 décembre 2026 qui distingue explicitement l'implémentation opt-in du prototype T-008, les preuves runtime/CI de portée limitée, l'absence d'intégration dans la CLI/wheel distribués, et les gates AUD-02/AUD-05/AUD-07/AUD-08/C9/C10 qui restent ouvertes.
+- **Historique préservé :** les sections de revue datées ne sont pas supprimées; le nouvel état consolidé les supersède lorsqu'elles décrivent un stade antérieur.
+- **Décision : DOC-03 corrigé.** Aucun code applicatif modifié; aucune acceptation production ADR-007/T-008 n'est déclarée.

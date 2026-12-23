@@ -1,6 +1,6 @@
 # T-008 S2 — Contrat du backend de cycle de vie systemd
 
-**Statut :** proposition d'intégration, à implémenter après revue.  
+**Statut :** contrat de référence de l'architecture systemd; implémentation opt-in partielle et preuves ciblées présentes dans le prototype `benchmarks/s2_executions/`. L'intégration au produit distribué et l'acceptation en production restent ouvertes (voir « État consolidé au 23 décembre 2026 »).  
 **Portée :** profil Linux avec gestionnaire systemd utilisateur disponible.  
 **Non-portée :** aucune modification du chemin Windows Job Object ni du chemin POSIX existant dans cette étape.
 
@@ -124,10 +124,12 @@ Aucun merge vers `main` avant intégration production démontrée, CI verte sur 
 ## 10. État
 
 - Prototype systemd-user : validé sous WSL2 le 15 décembre 2026 (`status=AVAILABLE`).
-- Contrat de production : défini dans ce document, pas encore implémenté.
-- `Supervisor.spawn()`, `WorkerHandle`, `confine.py` et watchdog : inchangés.
-- Backend Windows Job Object : à préserver.
-- AUD-01 à AUD-06 et C9/C10 production : ouverts.
+- Contrat de référence : implémenté partiellement dans le prototype T-008 sous `benchmarks/s2_executions/`; il ne s'agit pas d'une intégration au paquet produit distribué.
+- Le prototype dispose de `WorkerBackend`, `PopenWorkerBackend`, `SystemdWorkerBackend`, identité WorkerHandle/DTO/systemd, readiness v3 du vrai worker et lifecycle systemd. `confine.launch_confined()` demeure dans le backend Popen; le backend Popen reste le défaut.
+- Le chemin Windows Popen/Job Object est préservé et n'a pas été modifié par le backend systemd opt-in.
+- AUD-01 et AUD-03 sont clos avec portée limitée; AUD-04 est clos pour la preuve prototype ciblée; AUD-06 est clos au niveau séparation des backends. AUD-02 et AUD-07 restent ouverts; AUD-05 reste partiel/ouvert; AUD-08 reste ouvert. C9/C10 restent partiellement démontrés et bloquants.
+- La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions/`.
+- Aucun merge vers `main` ni acceptation globale de production ADR-007/T-008.
 
 
 ## Revue C1-C — propriété effective du processus superviseur
@@ -204,3 +206,38 @@ Le contrôleur systemd reste un prototype autonome jusqu'à ce que cette relatio
 - Commande : `uv run python -m benchmarks.s2_executions.systemd_supervisor_runtime_probe` depuis la racine du dépôt, dans WSL2.
 - Elle valide le vrai `systemd-run --user` du daemon, MainPID/ControlGroup, ping/status, arrêt gracieux d'un worker Popen, puis SIGKILL du MainPID d'une deuxième génération avec vérification du cgroup vide malgré `die_with_parent=False` du worker.
 - **Statut : script fourni, exécution runtime non encore effectuée.** Le CI simulé n'est pas une preuve systemd WSL2.
+ 
+## État consolidé au 23 décembre 2026 — contrat, prototype et limites
+
+Cette section remplace les statuts provisoires des sections historiques ci-dessus lorsqu'ils décrivent des étapes antérieures. Les sections datées sont conservées comme historique de conception et de correction.
+
+### Niveau d'implémentation du contrat
+
+Le contrat a désormais une implémentation **dans le prototype T-008** :
+
+- Le host/daemon systemd est lancé comme unité propriétaire de génération par `SystemdSupervisorLauncher`; le daemon vérifie son identité de MainPID/ControlGroup/UID et expose un socket Unix RPC génération-aware.
+- Le daemon possède le `Supervisor` réel. Le backend worker est injectable derrière `WorkerBackend`; `PopenWorkerBackend` préserve le lancement confiné historique et demeure le défaut; `SystemdWorkerBackend` lance une unité transient `.service` par worker.
+- Le worker réel publie readiness v3; le contrôleur vérifie l'identité de génération/worker, les credentials du pair, le MainPID, le cgroup et les propriétés systemd avant de publier le lifecycle.
+- Le lifecycle systemd distingue `memory.current` de RSS et vérifie l'état terminal, le nombre de processus et la disparition du cgroup avant fermeture.
+- L'identité de génération, le worker UUID, le nom d'unité, le MainPID et le ControlGroup sont conservés dans le handle et le DTO RPC.
+
+### Validation limitée
+
+- WSL2 runtime identity/end-to-end : code `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, sonde `systemd_supervisor_runtime_probe` `result=success`, `cleanup_errors=[]`, arrêt normal et SIGKILL du daemon; worker absent et cgroup vide.
+- CI sur ce code : `51398677521`, success 4/4.
+- MemoryMax/OOM et watchdog logiciel disposent de leurs validations spécifiques décrites dans le registre `docs/QUALITY_REVIEW.md`; ne pas confondre la limite noyau avec le seuil applicatif.
+- La validation code/tests plus récente sur `37db6933e645548720fd5ec3e574ca2223025ca5` comprend Ruff format/check, 79 tests ciblés WSL2 et CI `51408120767`, success 4/4.
+- Les workflows CI ne lancent pas les probes complètes systemd utilisateur; les succès CI ne sont pas présentés comme preuves runtime WSL2.
+
+### Portée et gates non clôturés
+
+- Le backend systemd est opt-in dans le prototype; Popen reste le défaut. Le paquet/CLI distribué `sensoriq` n'intègre pas le launcher/daemon; AUD-02 reste ouvert.
+- AUD-05 reste partiel : la dépendance worker → unité daemon et la mort du daemon ont été démontrées pour un worker; perte du client launcher, récupération d'une génération abandonnée et arrêt du gestionnaire/session restent non démontrés.
+- AUD-07 reste ouvert : le délai de polling IPC de 0,5 s borne actuellement l'exécution du handler et l'envoi de réponse, ce qui est incompatible avec des démarrages worker pouvant attendre la readiness systemd.
+- AUD-08 reste ouvert : trois probes runtime directes du contrôleur appellent encore l'ancienne signature et doivent être actualisées avant de servir de preuve actuelle.
+- C9/C10 restent partiellement démontrés, non clôturés : multi-workers/concurrence via le vrai daemon/RPC, descendant du vrai worker, générations simultanées et arrêt user-manager/session à exécuter.
+- Windows Job Object doit rester inchangé. L'acceptation globale de production ADR-007/T-008 n'est pas accordée; aucun merge vers `main`.
+
+### Statut
+
+Le présent document décrit un contrat de référence partiellement réalisé dans le prototype et ses gates résiduels. Il ne constitue pas une déclaration d'intégration ou d'acceptation de production du produit SensorIQ distribué.

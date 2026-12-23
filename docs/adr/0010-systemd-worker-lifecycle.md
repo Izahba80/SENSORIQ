@@ -1,6 +1,6 @@
 # ADR-0010 — Intégration systemd du cycle de vie des workers T-008 S2
 
-- **Statut :** décision d'architecture retenue pour le prototype; intégration de production et critères runtime encore à démontrer.
+- **Statut :** décision d'architecture retenue; backend systemd implémenté et validé partiellement dans le prototype `benchmarks/s2_executions/`. L'intégration au produit distribué et l'acceptation globale en production restent non acquises (voir « État consolidé au 23 décembre 2026 »).
 - **Date de révision :** 15 décembre 2026.
 - **Portée :** Linux avec systemd utilisateur et cgroup v2.
 - **Référence normative :** `docs/T008_SYSTEMD_BACKEND_CONTRACT.md`.
@@ -63,7 +63,7 @@ Le prototype `systemd_scope_bootstrap.py` et les expériences `.scope` restent d
 
 Aucun changement du chemin Windows n'est autorisé dans cette migration. Le profil POSIX par PGID, s'il est conservé, doit être clairement identifié comme solution de compatibilité et ne pas revendiquer l'équivalence cgroup.
 
-**État :** abstraction `WorkerLifecycle` et parseur de propriétés ajoutés; backend systemd de production non implémenté. AUD-01 à AUD-06 et C9/C10 restent ouverts. Aucun merge vers `main`.
+**État historique au 20 décembre 2026 :** abstraction `WorkerLifecycle` et parseur ajoutés; le backend systemd n'était pas encore branché au `Supervisor`. Cette situation a évolué dans le prototype par les lots C1-C-01 à C1-C-07 des 23 décembre 2026; voir l'état consolidé ci-dessous. L'intégration au produit distribué et l'acceptation production restent distinctes.
 
 
 ## Revue d'implémentation — C1-A/B/C (20 décembre 2026)
@@ -172,3 +172,39 @@ Le commit `43dbbb6` a déclenché le run CI `51397830679`; Ubuntu a d'abord arr�
 - Les deux voies de terminaison ont été observées : arrêt normal et SIGKILL du superviseur. Dans les deux cas, le worker a disparu et le cgroup worker est vide (0 processus).
 - CI HEAD documentaire `d4320cfc` : run `51399384918`, succès; CI code `7d94a71` : run `51398677521`, succès 4/4.
 - **C1-C-01 est clos** pour l'identité stable du handle et sa propagation/concordance dans le DTO RPC face aux propriétés systemd. Cela ne constitue ni une acceptation production de l'ADR-007 ni la clôture des autres gates.
+
+ 
+## État consolidé au 23 décembre 2026 — prototype, intégration produit et gates
+
+Cette section actualise les états historiques datés plus haut dans cet ADR. Les sections antérieures restent conservées comme journal des étapes et ne décrivent pas le HEAD courant.
+
+### Implémentation actuelle du prototype
+
+- Le modèle de l'ADR est implémenté dans `benchmarks/s2_executions/` en mode opt-in : une unité propriétaire systemd `.service` par génération, un daemon Supervisor persistant sous cette unité, un socket Unix IPC génération-aware et une unité worker `.service` par worker.
+- `SystemdSupervisorLauncher` démarre le daemon via `systemd-run --user`, découvre et vérifie son identité MainPID/ControlGroup/UID, puis attend un `ping` RPC authentifié avant de rendre le handle disponible.
+- `SupervisorDaemon` possède une instance `Supervisor`; `Supervisor.spawn()` accepte un backend `WorkerBackend`. `SystemdWorkerBackend` sélectionne `SystemdWorkerController` et `SystemdServiceWorkerLifecycle`; `PopenWorkerBackend` reste le backend par défaut.
+- Le vrai `worker.py` émet le handshake readiness v3 avant le premier claim. Le contrôleur valide les identifiants de génération/worker, le pair socket, le MainPID, le ControlGroup et les propriétés du service. Les journaux worker sont privés et leur cible réelle est contrôlée.
+- L'unité worker utilise `Type=exec`, `Restart=no`, `KillMode=control-group`, `MemoryMax`, `MemorySwapMax=0`, `BindsTo=<unité daemon>` et `After=<unité daemon>`. Le lifecycle expose une source mémoire cgroup distincte de RSS.
+- Le choix reste expérimental/opt-in dans le banc T-008; il ne doit pas être interprété comme un backend activé par défaut dans le produit SensorIQ.
+
+### Preuves actuelles et portée
+
+- Identité WorkerHandle/DTO RPC/systemd et concordance du MainPID : WSL2 sur le code `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, sonde réelle `systemd_supervisor_runtime_probe` `result=success`, `cleanup_errors=[]`; CI `51398677521` success 4/4.
+- La sonde réelle couvre un worker par génération, arrêt normal du daemon et SIGKILL de son MainPID, avec worker absent et cgroup vide dans les deux scénarios. Elle ne couvre pas plusieurs workers dans le même daemon, les créations simultanées, l'arrêt user-manager/session ou la disparition du client launcher.
+- MemoryMax/OOM systemd : preuve WSL2 enregistrée sous la clôture AUD-03, SHA code `7c2185a74076ff63fd148dba47172a2dd4830d1d`; la preuve repose sur limites vérifiées, allocation interrompue et résultat systemd `oom-kill`, sans prétendre à un incrément de compteur `memory.events` après destruction du cgroup.
+- Watchdog logiciel : déclenchement testé pour les deux sources cgroup/RSS, WSL2 sur `37db6933e645548720fd5ec3e574ca2223025ca5`, 79 tests ciblés réussis; CI `51408120767` success 4/4.
+- CI documentaire du HEAD précédant cette mise à jour : run `51413409634`, success 4/4. Les workflows CI standards ne lancent pas les probes runtime systemd utilisateur complètes.
+
+### Frontières toujours ouvertes
+
+- **Produit distribué :** AUD-02 reste ouvert. La CLI `sensoriq` ne démarre pas `SystemdSupervisorLauncher`/daemon et le wheel déclaré n'inclut pas `benchmarks/s2_executions/`. Il n'y a donc pas d'intégration démontrée à la distribution produit.
+- **Propriété client/daemon :** AUD-05 reste partiel. BindsTo/After et nettoyage du worker à la mort du daemon sont démontrés pour un worker; la politique de disparition brutale du client launcher, l'adoption et la récupération d'une génération abandonnée restent à définir/tester.
+- **RPC :** AUD-07 reste ouvert (P1). Le délai de polling serveur de 0,5 s est actuellement réutilisé pour l'exécution du handler et l'envoi de la réponse; un spawn retardé peut réussir sans DTO reçu par le client.
+- **Probes :** AUD-08 reste ouvert (P2). Les probes directes controller/readiness/worker-SIGKILL utilisent encore l'ancienne signature `start_worker()` et omettent `supervisor_identity`, `working_directory` et `log_path`.
+- **C9/C10 :** partiellement démontrés, non clôturés. Restent multi-workers et concurrence par le vrai RPC, descendants du vrai worker, générations simultanées, arrêt du gestionnaire utilisateur/session et politique de récupération du client launcher.
+- **AUD-01 et AUD-03 :** clôturés avec portée limitée; **AUD-04 :** clôturé avec portée limitée au prototype, un worker par génération; **AUD-06 :** clôturé au niveau de la séparation des backends dans le prototype.
+- Les probes historiques multi-workers/descendants au niveau du contrôleur ne valent pas preuve end-to-end actuelle : leur source n'est pas à jour avec la signature controller actuelle.
+
+### Décision de statut
+
+L'ADR-0010 est **implémenté partiellement dans le prototype T-008** et validé par des preuves ciblées. L'intégration de ce backend au point d'entrée/packaging du produit distribué, les gates C9/C10 résiduels et l'acceptation globale de production restent ouverts. Le backend Popen demeure le défaut; le chemin Windows Job Object n'est pas modifié. Aucun merge vers `main` ni acceptation production n'est autorisé par ces preuves seules.

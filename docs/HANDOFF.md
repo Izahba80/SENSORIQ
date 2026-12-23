@@ -3,7 +3,8 @@
 ## État courant — PR #12 / T-008 (actualisé au 23 décembre 2026)
 
 - **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
-- **HEAD documentaire précédent :** `95210350b6edc0679cd326e998942d3021452e3e`; CI run `51412842656`, success 4/4. Code/tests : `37db6933e645548720fd5ec3e574ca2223025ca5`.
+- **HEAD documentaire précédent :** `cc37320c5e49578c65eb27810eff658911f7f6ba`; CI run `51413409634`, success 4/4. Code/tests : `37db6933e645548720fd5ec3e574ca2223025ca5`.
+- **DOC-03 : corrigé.** L'ADR-0010 et le contrat backend décrivent maintenant l'état actuel du prototype et séparent explicitement sa portée de l'intégration/acceptation production.
 - **Validation du code/tests :** WSL2 sur `37db693` : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis; CI run `51408120767`, success 4/4.
 - **Preuve AUD-01/C1-C-01 :** sonde runtime WSL2 exécutée sur code `7d94a71a8f5780faf0a20c9c1d9e77e5f0dac354`, résultat `result=success`, `cleanup_errors=[]`, CI run `51398677521` success 4/4. Le compare vers `37db693` ne montre pas de changement ultérieur du chemin de lancement worker systemd.
 - **Preuves AUD-03 :** MemoryMax/OOM WSL2 sur `7c2185a`; déclenchement watchdog cgroup/RSS testé sous WSL2 et CI sur `37db693`.
@@ -11,7 +12,6 @@
 - **AUD-04 : clôturé avec portée limitée** (prototype, un worker par génération, arrêt normal et SIGKILL via WSL2 sur `7d94a71`). **AUD-05 : partiel/ouvert** (politique de perte du client launcher et récupération d'une génération abandonnée non démontrées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
 - **AUD-07 : ouvert (P1)** — l'échéance IPC de 0,5 s borne le handler et l'envoi de réponse; un effet de bord peut réussir sans DTO reçu. **AUD-08 : ouvert (P2)** — trois probes directes du controller utilisent une ancienne signature `start_worker()`.
 - **C9/C10 : partiellement démontrés, non clôturés.** Les anciens résultats multi-workers/descendants sont des preuves historiques du contrôleur isolé; les probes actuelles sont obsolètes par rapport au contrat controller. La preuve réelle intégrée couvre un worker; restent concurrence/multi-workers via RPC, descendant du vrai worker, générations simultanées, arrêt user-manager/session et récupération client/daemon.
-- Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
 
