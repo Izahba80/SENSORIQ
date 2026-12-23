@@ -1407,3 +1407,42 @@ SystemdServiceWorkerLifecycle expose bien pid, returncode, alive, wait, terminat
 - Aucun conflit de branche observé. Aucun fichier de code produit modifié pendant cette revue.
 - Prochaine tranche de correction à préparer après clôture de l'audit : identité + backend injectable + canal/readiness v3 du worker réel, puis tests intégrés et runtime. Les choix mémoire/journaux doivent être décidés dans le même lot de conception afin de ne pas créer de contrat incompatible.
 - AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 restent ouverts ; aucune fusion vers main.
+
+
+## Correction C1-C-01 — frontière de backend injectable (23 décembre 2026)
+
+### Baseline avant correction
+
+- Branche fix/t008-adr007-controlled-integration, PR #12 ; base spike/t-008-s2-v2-review.
+- SHA avant correction : d9efd1d1dd1f6bb61c14355d2bbd7ab13c27ca7f.
+- Finding : Supervisor.spawn() instancie directement le confinement et lance Popen ; aucune injection de backend n'existe.
+
+### Corrections / fichiers / commits
+
+- 0cf8bbe5a9dea84d2620d0a5907de5e8ca811f0f — contrat WorkerBackend et WorkerLaunchSpec ; extraction du comportement existant dans PopenWorkerBackend.
+- afdedfe56850535dc7093e1db0b6342b8ff64f89 — import WorkerBackend en TYPE_CHECKING.
+- 94bd0c5821113f60252e17ec53ad835819ebe4bd — retrait de l'import inutilisé dans tests/test_supervisor.py.
+- 334fee55dbb2650d68fc168f3f905b1792f480f7 — assertion portable pour l'exécutable Windows python.exe.
+- Fichiers : benchmarks/s2_executions/supervisor.py ; benchmarks/s2_executions/worker_backend.py (nouveau) ; benchmarks/s2_executions/popen_worker_backend.py (nouveau) ; benchmarks/s2_executions/tests/test_supervisor.py.
+
+### Contrat post-correction
+
+- WorkerBackend.launch(WorkerLaunchSpec) fournit la frontière de création des workers au Supervisor.
+- Sans backend injecté, PopenWorkerBackend reste le backend par défaut.
+- Le Popen backend garde les limites process/agrégées distinctes, launch_confined(), le lancement suspendu, la reprise et PopenWorkerLifecycle.
+- Le test test_supervisor_spawn_uses_injected_worker_backend confirme la réception de la spécification et l'enregistrement du WorkerHandle sur Windows et Ubuntu.
+
+### Anomalies intermédiaires / CI
+
+- Run 51351767128 : F401 WorkerBackend inutilisé, corrigé par TYPE_CHECKING.
+- Run 51352005542 : F401 encore présent dans le test, import retiré.
+- Run 51352248747 : assertion endswith("python") incompatible avec python.exe, test rendu portable.
+- Run 51352834219 : **completed / success, 4/4 jobs** ; Windows **432 passed / 64 skipped** ; Ubuntu **492 passed / 4 skipped** ; PostgreSQL et diagnostic Linux parent-death réussis.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51352834219.
+
+### Statut après correction
+
+- C1-C-01 : **partiellement corrigé**. L'injection est disponible ; aucun SystemdWorkerBackend n'est encore instancié par SupervisorDaemon.
+- C1-C-02 à C1-C-07 restent ouverts. Le vrai worker ne publie pas readiness v3 ; aucun service systemd par worker n'est encore testé dans le chemin Supervisor.spawn().
+- Comportement Popen/containment par défaut conservé ; Windows Job Object inchangé.
+- PR #12 ouverte/en brouillon/non fusionnée ; main, PR #14, AUD-01 à AUD-06, C9/C10 et acceptation ADR-007 inchangés.

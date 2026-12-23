@@ -3,13 +3,13 @@
 ## État courant — PR #12 / T-008 (23 décembre 2026)
 
 - **Branche de correction :** `fix/t008-adr007-controlled-integration` ; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
-- **HEAD code/tests :** `96cbd769484cfe3b1eb568423ac748039af5e979` ; dernier HEAD documentaire / audit précédent : `cf954a937c48c9f5ef8e7829f2a1fca8b0624add`.
-- **CI code :** run `51270566336`, **completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **491 passed / 4 skipped** ; Windows : **431 passed / 64 skipped**. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51270566336).
-- **CI documentaire précédente :** run `51349567826`, **completed / success, 4/4 jobs** sur le HEAD documentaire `cf954a9`. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51349567826).
-- **DOC-12 / C1-H :** sonde réelle WSL2 exécutée avec `result: success` : arrêt gracieux et SIGKILL du MainPID validés ; dans les deux cas, superviseur et worker Popen disparus, cgroup vidé et aucune erreur de nettoyage.
-- **Limite de portée :** le probe valide le daemon Supervisor sous une vraie unité systemd utilisateur et son worker Popen enfant dans le cgroup du daemon. Il ne prouve pas encore un service `.service` distinct par worker. `Supervisor.spawn()` utilise encore Popen/containment et le vrai `worker.py` n'envoie pas encore readiness v3.
-- **Prochain bloc audité en lecture seule :** raccordement du backend worker systemd à `Supervisor.spawn()`, injection de l'identité de génération, readiness v3 du vrai worker, correspondance MemoryMax/métriques et conservation des journaux.
-- **Gates production restantes :** C1-C, AUD-01 à AUD-06 et C9/C10. La preuve WSL2 ferme uniquement les scénarios du prototype couverts par la sonde, pas l'acceptation production ADR-007.
+- **HEAD code/tests :** `334fee55dbb2650d68fc168f3f905b1792f480f7` ; ce commit contient le point d'injection du backend worker et le backend Popen par défaut.
+- **CI sur le HEAD exact :** run `51352834219`, **completed / success, 4/4 jobs** (Windows, Ubuntu, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **492 passed / 4 skipped** ; Windows : **432 passed / 64 skipped**. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51352834219).
+- **DOC-12 / C1-H :** sonde réelle WSL2 exécutée avec `result: success` : arrêt gracieux et SIGKILL du MainPID validés ; superviseur et worker Popen disparus, cgroup vidé et aucune erreur de nettoyage.
+- **Correction C1-C-01 partielle :** `Supervisor.spawn()` accepte un `WorkerBackend` injectable. `PopenWorkerBackend` conserve le comportement par défaut et la séquence containment → lancement suspendu → reprise, sous Windows et POSIX. Le backend systemd n'est pas encore injecté dans `SupervisorDaemon`.
+- **Limite de portée :** le probe WSL2 prouve le daemon et son worker Popen enfant, pas une unité `.service` par worker. Le vrai `worker.py` n'envoie pas encore readiness v3.
+- **Prochaine correction :** propagation de `SupervisorIdentity` dans le daemon/backend, puis handshake readiness v3 du vrai worker, avant l'activation du backend systemd.
+- **Gates production restantes :** C1-C-01 (raccordement effectif), C1-C-02 à C1-C-07, AUD-01 à AUD-06 et C9/C10. Aucune acceptation production ADR-007.
 - `main` et PR #14 restent inchangées ; aucune fusion n'a été effectuée.
 
 
@@ -1082,12 +1082,14 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - Scénario 2 : démarre une seconde génération avec un worker Popen dont `die_with_parent=False`, vérifie que le cgroup contient le daemon et le worker, envoie SIGKILL directement au PID du MainPID avec `os.kill(..., signal.SIGKILL)`, puis exige que systemd termine l'unité et vide le cgroup.
 - Le script produit un rapport JSON `success`/`failure`, avec les deux générations, les unités, MainPID, worker UUID et compteurs cgroup. Il nettoie les répertoires temporaires après les vérifications.
 
-### État de la preuve
+### État de la preuve — mise à jour du 23 décembre 2026
 
-- **Probe ajoutée au dépôt ; exécution réelle WSL2 pas encore effectuée.** Aucun résultat de cette commande n'est revendiqué.
-- Le CI GitHub valide l'analyse statique et les tests simulés du launcher, mais il ne remplace pas ce test d'intégration au gestionnaire systemd utilisateur de la machine WSL2.
-- Tant que cette probe n'a pas retourné `result: success`, le raccordement du backend worker `.service` à `Supervisor.spawn()` reste bloqué. Le backend Popen/Job Object Windows demeure inchangé.
-- Action locale requise : exécuter la commande ci-dessus dans WSL2 et transmettre le JSON complet ainsi que le SHA local ; enregistrer ensuite la preuve observée dans le registre.
+- **Probe exécutée dans Ubuntu 24.04.5 / WSL2 sur le SHA `96cbd769484cfe3b1eb568423ac748039af5e979` : `result: success`, `cleanup_errors=[]`.**
+- Arrêt gracieux : unité inactive/dead, `MainPID=0`, cgroup vide, superviseur et worker Popen disparus.
+- SIGKILL du MainPID : unité failed/failed (état attendu après mort forcée), `MainPID=0`, cgroup vide, superviseur et worker Popen disparus.
+- Le correctif d'interpréteur conserve `.venv/bin/python` et permet au daemon systemd d'importer `psutil 7.2.2`.
+- CI du correctif initial : run `51270566336`, succès 4/4. Le JSON complet et les identifiants des générations sont consignés dans la section « Enregistrement de la preuve runtime WSL2 — 23 décembre 2026 ».
+- **Portée :** cette sonde couvre une unité daemon systemd et un worker Popen enfant dans son cgroup. Elle ne valide pas une unité `.service` distincte par worker ni le chemin de production `Supervisor.spawn()`.
 
 ## Enregistrement de la preuve runtime WSL2 — 23 décembre 2026
 
@@ -1140,3 +1142,48 @@ C1-A et C1-B demeurent validés sur CI 4/4 (run code 50649940752). La CI doc du 
 - C1-C / C1-I : intégration du vrai worker systemd non implémentée ; constats C1-C-01 à C1-C-07 confirmés à cette baseline.
 - AUD-01 à AUD-06 et C9/C10 de production restent ouverts. Aucune acceptation production ADR-007.
 - Aucun changement de code, aucune fusion vers main ; PR #12 reste en brouillon, PR #14 et main inchangées.
+
+
+## Correction C1-C-01 — frontière de backend injectable (23 décembre 2026)
+
+### Baseline avant correction
+
+- Branche fix/t008-adr007-controlled-integration ; PR #12 vers spike/t-008-s2-v2-review, ouverte, en brouillon, non fusionnée.
+- SHA audité avant correction : d9efd1d1dd1f6bb61c14355d2bbd7ab13c27ca7f.
+- Finding : Supervisor.spawn() construisait directement Containment, confine.launch_confined(), platform_ops.spawn() et PopenWorkerLifecycle ; aucune injection de backend n'était possible.
+
+### Corrections et commits
+
+- 0cf8bbe5a9dea84d2620d0a5907de5e8ca811f0f — contrat WorkerBackend / WorkerLaunchSpec et extraction du lancement existant dans PopenWorkerBackend.
+- afdedfe56850535dc7093e1db0b6342b8ff64f89 — import de WorkerBackend limité au type-checking.
+- 94bd0c5821113f60252e17ec53ad835819ebe4bd — suppression d'un import de test inutilisé.
+- 334fee55dbb2650d68fc168f3f905b1792f480f7 — assertion de test portable à python.exe sous Windows.
+- Fichiers : benchmarks/s2_executions/supervisor.py ; benchmarks/s2_executions/worker_backend.py (nouveau) ; benchmarks/s2_executions/popen_worker_backend.py (nouveau) ; benchmarks/s2_executions/tests/test_supervisor.py.
+
+### Contrat post-correction
+
+- Supervisor accepte worker_backend optionnel et appelle WorkerBackend.launch(WorkerLaunchSpec).
+- En absence de backend injecté, PopenWorkerBackend est le choix par défaut.
+- WorkerLaunchSpec transporte worker_id, worker_label, commande, cwd, stats_path, log_path, os_limit_mb et os_mechanism.
+- PopenWorkerBackend conserve la séparation des limites process/agrégées, l'ouverture du log, launch_confined(), le lancement suspendu et la reprise ; il retourne PopenWorkerLifecycle.
+- Test ajouté : test_supervisor_spawn_uses_injected_worker_backend, exécuté sous Windows et Ubuntu.
+
+### Échecs intermédiaires et corrections
+
+- Run 51351767128 : échec Ruff F401 sur WorkerBackend inutilisé ; résolu par import type-only.
+- Run 51352005542 : F401 encore présent dans le test ; import inutilisé supprimé.
+- Run 51352248747 : assertion de chemin Python spécifique à POSIX ; corrigée pour accepter python.exe sous Windows.
+- Les trois échecs sont conservés dans l'historique ; ils ne sont pas comptabilisés comme validations.
+
+### Validation finale
+
+- SHA code/tests : 334fee55dbb2650d68fc168f3f905b1792f480f7.
+- CI run 51352834219 : completed / success, 4/4 jobs. Ubuntu T-008 S2 : 492 passed / 4 skipped ; Windows T-008 S2 : 432 passed / 64 skipped. PostgreSQL et diagnostic Linux parent-death réussis.
+- CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51352834219.
+
+### Statut et limites restantes
+
+- C1-C-01 : **partiellement corrigé** — la frontière d'injection existe et Popen reste le backend par défaut ; SystemdWorkerBackend n'est pas encore fourni ou injecté dans SupervisorDaemon, et l'identité de génération n'est pas encore transmise au backend worker.
+- C1-C-02 à C1-C-07 restent ouverts : readiness v3 du vrai worker, propriété d'identité, MemoryMax, sémantique métrique, journaux et test end-to-end.
+- Aucun changement de comportement par défaut sous Windows/Linux. Le backend systemd n'est pas activé.
+- PR #12 ouverte/en brouillon/non fusionnée ; main et PR #14 inchangées. AUD-01 à AUD-06, C9/C10 et acceptation production ADR-007 restent ouverts.
