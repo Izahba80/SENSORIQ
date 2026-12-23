@@ -11,7 +11,6 @@ from sensoriq.execution.generation_state import (
     GenerationStateStore,
 )
 
-
 GENERATION_A = "a" * 32
 GENERATION_B = "b" * 32
 
