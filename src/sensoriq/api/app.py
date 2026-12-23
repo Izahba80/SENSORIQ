@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib.resources import files
 from pathlib import Path
+import time
 from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -17,6 +18,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sensoriq import __version__
+from sensoriq.api.dependencies import LAUNCH_COOKIE_NAME
 from sensoriq.api.local_session import router as local_session_router
 from sensoriq.api.problems import install_problem_handlers, problem_response
 from sensoriq.api.session_manager import LocalSessionManager
@@ -258,20 +260,20 @@ def create_app(
         else:
             response = await call_next(request)
         session_id = getattr(request.state, "session_id", None)
-        idle_remaining = getattr(request.state, "session_idle_remaining_seconds", None)
-        absolute_remaining = getattr(
-            request.state,
-            "session_absolute_remaining_seconds",
-            None,
-        )
-        if (
-            isinstance(session_id, str)
-            and isinstance(idle_remaining, (int, float))
-            and isinstance(absolute_remaining, (int, float))
-        ):
-            response.headers["X-SensorIQ-Session-Id"] = session_id
-            response.headers["X-SensorIQ-Session-Idle-Expires-In"] = f"{idle_remaining:.3f}"
-            response.headers["X-SensorIQ-Session-Absolute-Expires-In"] = f"{absolute_remaining:.3f}"
+        session_token = request.cookies.get(LAUNCH_COOKIE_NAME)
+        if isinstance(session_id, str) and isinstance(session_token, str):
+            # Établir les échéances après le traitement de la route. Les timestamps
+            # absolus empêchent la latence réseau de prolonger la session côté client.
+            response_time_ms = time.time_ns() // 1_000_000
+            session_status = request.app.state.local_session_manager.status(session_token)
+            if session_status is not None and session_status.session_id == session_id:
+                response.headers["X-SensorIQ-Session-Id"] = session_status.session_id
+                response.headers["X-SensorIQ-Session-Idle-Expires-At"] = str(
+                    response_time_ms + int(session_status.idle_remaining_seconds * 1000)
+                )
+                response.headers["X-SensorIQ-Session-Absolute-Expires-At"] = str(
+                    response_time_ms + int(session_status.absolute_remaining_seconds * 1000)
+                )
         for header, value in SECURITY_HEADERS.items():
             response.headers[header] = value
         return response
