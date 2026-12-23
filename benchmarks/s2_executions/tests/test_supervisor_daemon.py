@@ -249,7 +249,6 @@ def test_parser_requires_generation_db_and_workdir() -> None:
     assert args.workdir == Path("work")
 
 
-
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"),
     reason="systemd daemon Linux uniquement",
