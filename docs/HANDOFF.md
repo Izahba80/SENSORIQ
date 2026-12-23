@@ -1754,3 +1754,9 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 
 - Run 51449889174 : Ruff format/check passés; mypy a signalé un accès non exporté à sys via le module CLI dans le test. Le monkeypatch utilise maintenant directement sys.platform.
 - Ce changement ne modifie pas le comportement produit. Le nouveau HEAD doit encore passer mypy, pytest, Windows et CI complète.
+
+## AUD-02 lot 2 — attente de chemin portable dans le test d'état
+
+- CI run 51450206029 : Ubuntu, PostgreSQL et diagnostic Linux parent-death réussis. Windows : 62 tests réussis, 4 ignorés, 1 échec dû à des chemins POSIX figés dans les attentes du test de persistance.
+- Les assertions runtime_dir/database_path/workdir sont adaptées à Path.absolute() sur la plateforme testée. Le comportement du produit n'est pas modifié.
+- Nouveau HEAD à revalider sous Windows, Ubuntu et WSL2.

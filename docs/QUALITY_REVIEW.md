@@ -2470,3 +2470,9 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - CI run 51449889174 sur le HEAD précédent : formatage et Ruff check ont réussi; mypy a échoué uniquement sur le test CLI (Module "sensoriq.cli.main" does not explicitly export attribute "sys"). PostgreSQL et diagnostic Linux parent-death ont réussi; le job Windows était encore en cours au moment de la correction.
 - Le test remplace désormais l'accès typé cli_main.sys.platform par un monkeypatch direct de sys.platform. Aucun code produit n'est changé par ce correctif de test.
 - La validation mypy, pytest, Windows et CI complète reste en attente sur le nouveau SHA.
+
+## AUD-02 lot 2 — correction de portabilité du test Windows
+
+- CI run 51450206029 sur le HEAD précédent : Ubuntu success, PostgreSQL success, diagnostic Linux parent-death success. Windows : 62 passed, 4 skipped, 1 failed.
+- L'unique échec est un test de persistance qui comparait des chemins POSIX littéraux à des chemins normalisés par pathlib sous Windows. Les attentes comparent désormais les valeurs persistées aux conversions Path(...).absolute() de la plateforme courante.
+- Aucune modification du runtime n'est associée à ce correctif; la nouvelle matrice CI reste requise.

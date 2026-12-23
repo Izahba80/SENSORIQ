@@ -35,9 +35,9 @@ def test_state_store_persists_generation_across_instances(tmp_path: Path) -> Non
     assert record is not None
     assert record.generation_id == GENERATION_A
     assert record.phase == "starting"
-    assert record.runtime_dir == "/run/user/1000"
-    assert record.database_path == "/home/user/data/execution.db"
-    assert record.workdir == "/home/user/data/execution"
+    assert record.runtime_dir == str(Path("/run/user/1000").absolute())
+    assert record.database_path == str(Path("/home/user/data/execution.db").absolute())
+    assert record.workdir == str(Path("/home/user/data/execution").absolute())
 
 
 def test_start_reservation_is_serialized_and_refuses_second_generation(
