@@ -193,7 +193,7 @@ class UnloadedUnitRunner:
         self.calls.append(command)
         if "--property=LoadState" in command:
             return subprocess.CompletedProcess(
-                command, 0, f"LoadState={self.load_state}\\n", ""
+                command, 0, f"LoadState={self.load_state}" + "\n", ""
             )
         return subprocess.CompletedProcess(command, 1, "", "unit has been unloaded")
 
