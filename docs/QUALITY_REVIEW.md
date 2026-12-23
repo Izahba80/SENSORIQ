@@ -16,6 +16,7 @@
 | AUD-04 | P1 | Probe ne prouve pas la chaîne complète. | Tests systemd réels. | Ouvert |
 | AUD-05 | P1 | Propriété du scope à la mort superviseur/launcher non démontrée. | Gates C9/C10. | Ouvert |
 | AUD-06 | P1 | confine.launch_confined() valide popen.pid. | Contrôleur dédié. | Ouvert |
+| AUD-07 | P1 | Le délai de polling IPC (0,5 s) borne aussi l'exécution du handler et l'envoi de réponse; un démarrage worker peut réussir sans que le client reçoive son DTO. | Séparer délai accept/poll et délai transaction RPC; aligner budget client/serveur sur startup/cleanup; tests handler lent et clients concurrents. | Ouvert |
 | DOC-01 | P2 | Registre initialement absent. | Maintenir. | Corrigé |
 | DOC-02 | P2 | Passation initialement obsolète. | Actualiser. | Corrigé |
 | FORMAT-06 | P2 | readiness.py avait une condition non conforme à Ruff format. | Reformater. | Corrigé |
@@ -2133,3 +2134,51 @@ La note erratum précédente avait comparé seulement abdc69a et 37db693, en ome
 - Ainsi, la preuve runtime 7d94a71 demeure pertinente pour le chemin de lancement worker inclus dans 37db693. Les ajouts ultérieurs de watchdog sont couverts par WSL2 (79 tests ciblés) et CI 4/4, sans modifier ce cycle de lancement.
 - La demande précédente de rejouer la sonde C1-C-07 pour ces seuls changements est retirée. AUD-04 est clôturé avec portée limitée; AUD-05 reste partiel pour la perte du client launcher et les générations abandonnées; AUD-06 est clôturé au niveau du prototype. C9/C10 restent ouverts pour multi-workers/concurrence/descendants du vrai worker et arrêt du gestionnaire/session.
 - Aucune nouvelle preuve n'est inventée; les résultats sont rattachés aux SHA et runs ci-dessus. Aucun merge, aucune acceptation globale de production ADR-007/T-008.
+
+
+## AUD-07 — échéance IPC trop courte pour les opérations Supervisor (23 décembre 2026)
+
+### Baseline / périmètre
+
+- Dépôt : `Izahba80/SENSORIQ`.
+- Branche : `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte/en brouillon/non fusionnée.
+- HEAD audité : `7cc58d8752078e5e01db5f173b97d3e0dbc96ff7`; CI sur ce HEAD : run `51411234278`, **success 4/4**.
+- Revue statique read-only; aucun fichier de code n'a été modifié.
+
+### Finding confirmé
+
+Le délai utilisé pour sonder l'arrivée d'un client est aussi appliqué à toute la transaction RPC, y compris l'exécution du handler et l'envoi de la réponse :
+
+- `benchmarks/s2_executions/supervisor_daemon.py:30` définit `_RPC_POLL_TIMEOUT_SECONDS = 0.5`; `serve_forever()` (lignes 167-175) transmet cette valeur à `UnixSupervisorRpcServer.serve_once(timeout=...)`.
+- `benchmarks/s2_executions/supervisor_ipc.py:338-341` calcule `effective_timeout = min(self._timeout, timeout)` puis crée `deadline` **avant** `accept()`.
+- La même échéance borne la lecture de la requête (ligne 352), mais le handler synchrone est appelé ensuite (lignes 353-377); enfin `_send_payload(connection, response_payload, deadline)` réutilise cette échéance (ligne 378). `_send_payload()` appelle `_remaining(deadline)` (lignes 178-187), qui lève `SupervisorIpcError` lorsque le délai est expiré (lignes 96-100).
+- Le handler `SupervisorRpcDispatcher.__call__()` est synchrone et protégé par un `RLock` (`supervisor_dispatcher.py:83-93`). Pour `spawn_worker`, il appelle `Supervisor.spawn()` (`supervisor_dispatcher.py:147-175`), qui déclenche le backend systemd et attend le handshake readiness.
+- Le contrôleur systemd configure par défaut `startup_timeout=15 s` et `cleanup_timeout=10 s` (`systemd_controller.py:67-91`). Ce temps potentiel est incompatible avec l'échéance transactionnelle de 0,5 s imposée par le daemon.
+- Le launcher transmet en plus `--rpc-timeout=command_timeout_s` (`systemd_supervisor_launcher.py:300-301)); sa valeur par défaut est 5 s (`systemd_supervisor_launcher.py:157-160`), comme le timeout client par défaut de `UnixSupervisorRpcClient` (`supervisor_ipc.py:416-434)). Cette valeur reste elle-même inférieure au démarrage readiness maximal de 15 s.
+- Le dispatcher ne met en cache le résultat d'un spawn qu'après le retour de `Supervisor.spawn()` et la construction du DTO (`supervisor_dispatcher.py:195-199`). Si le démarrage prend plus de 0,5 s, le worker peut donc avoir été créé et enregistré dans le superviseur, alors que l'envoi de sa réponse RPC échoue. Le client finit par expirer à son tour si le serveur ne répond pas. Si le client n'a pas fourni explicitement un `request_id`, le client RPC a généré cet identifiant en interne (`supervisor_ipc.py:438-450)); il ne peut pas nécessairement le réutiliser après une exception de timeout. Un nouvel appel peut donc créer un second worker.
+- Le serveur IPC accepte une connexion à la fois et traite le handler dans la boucle principale (`supervisor_ipc.py:329-379), `supervisor_daemon.py:167-189`); le dispatcher sérialise à nouveau les opérations via son verrou. Le backlog socket est de 16 connexions (`supervisor_ipc.py:304-310`), mais aucun test ne vérifie les files d'attente/clients qui se présentent simultanément.
+
+**Conclusion : défaut de contrat temporel confirmé par lecture du code.** Le timeout de polling de 0,5 s ne peut pas servir de budget global pour un handler qui démarre un service systemd, attend readiness, arrête un worker ou exécute `wait_all`. Le risque concret est un effet de bord exécuté sans réponse corrélée reçue par le client, avec possibilité de nouvelle création lors d'une répétition sous un nouvel identifiant.
+
+### Tests existants et lacune
+
+- `tests/test_supervisor_ipc.py` couvre le round-trip, les credentials, les trames invalides et le timeout d'attente d'un client; aucun test ne fait durer le handler au-delà du timeout d'acceptation avant d'envoyer une réponse.
+- `tests/test_supervisor_dispatcher.py` couvre l'idempotence par `request_id`, les conflits et la capacité; aucun test ne simule deux clients RPC simultanés ou une opération spawn longue traversant le délai serveur.
+- `tests/test_systemd_supervisor_launcher.py` utilise des clients/runners simulés; il ne teste pas les budgets de bout en bout entre accept, exécution readiness, réponse serveur et timeout client.
+- Le run CI `51411234278` passe, mais il ne ferme pas ce constat : la CI ne contient pas de scénario runtime systemd et aucun test de handler lent n'est actuellement déclaré dans ces suites.
+
+### Correction à préparer après l'audit
+
+1. Traiter `_RPC_POLL_TIMEOUT_SECONDS` uniquement comme délai de réveil/attente de `accept()`; démarrer une échéance distincte après accept pour lire la trame et envoyer la réponse.
+2. Définir un budget de transaction RPC distinct des timeouts de commande systemd; il doit couvrir le `startup_timeout` du worker, les vérifications readiness/identité/journal et la marge de transport, ainsi que les opérations `kill_worker`/`wait_all`.
+3. Aligner explicitement les budgets client et serveur; ne pas réutiliser automatiquement `command_timeout_s` (commande systemctl) comme timeout RPC.
+4. Garantir qu'un timeout client après effet de bord peut rejouer le **même** `request_id` ou récupérer son résultat sans créer de second worker.
+5. Ajouter tests de non-régression : handler dépassant le délai de polling; spawn avec readiness retardée; réponse corrélée après le délai d'accept; deux clients simultanés avec identifiants distincts; replay après timeout et vérification qu'un seul worker a été créé; opération kill/wait longue.
+
+### Statut / dépendances
+
+- **AUD-07 : ouvert, P1.** Aucun correctif applicatif tenté dans cette étape read-only.
+- Dépendances : contrat IPC `serve_once`, boucle `SupervisorDaemon.serve_forever`, client `UnixSupervisorRpcClient`, `SupervisorRpcDispatcher`, timeouts du `SystemdWorkerController`.
+- Interaction avec C9/C10 : les créations simultanées et les workers multiples ne peuvent être réputés validés avant correction du budget RPC et tests via le vrai chemin daemon/RPC/`Supervisor.spawn()`.
+- Aucun changement de `main`, du backend Popen ou du chemin Windows Job Object. ADR-007/T-008 reste non accepté globalement en production.
+

@@ -5,11 +5,11 @@
 - **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
 - **HEAD documentaire précédent :** `a711edf12c17a1e6e2586b27f068add2fe6ceee5`; code/tests : `37db6933e645548720fd5ec3e574ca2223025ca5`.
 - **Validation du code/tests :** CI run `51408120767`, success 4/4. WSL2 sur le SHA code `37db693` : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis.
-- **CI documentaire précédent :** run `51410230374`, success 4/4 sur `a711edf`.
+- **CI documentaire précédent :** run `51411234278`, success 4/4 sur `7cc58d8`.
 - **Preuves avec portée limitée :** AUD-01/C1-C-01, AUD-03 MemoryMax/OOM et watchdog logiciel cgroup/RSS ont leurs preuves respectives consignées. La preuve runtime C1-C-07 sur `abdc69a` est historique et précède des modifications fonctionnelles d'identité/DTO; la sonde complète doit être rejouée sur le code `37db693` avant de considérer AUD-04/AUD-05 runtime actuels validés.
 - **AUD-02 : ouvert.** La CLI distribuée `sensoriq` ne démarre pas le launcher/daemon systemd et le wheel déclaré n'inclut pas `benchmarks/s2_executions`.
 - **AUD-04 : clôturé avec portée limitée** (sonde WSL2 sur le code identité renforcée 7d94a71; le chemin de lancement worker est inchangé jusqu'à 37db693). **AUD-05 : partiel/ouvert** (perte du client launcher et récupération d'une génération abandonnée non testées). **AUD-06 : clôturé dans le prototype** (séparation backend Popen/systemd).
-- **C9/C10 : partiellement démontrés, non clôturés.** Reste : multi-workers/concurrence/enfants détachés sur le vrai chemin RPC, arrêt du gestionnaire/session et comportement en cas de disparition du client launcher.
+- **C9/C10 : partiellement démontrés, non clôturés.** Reste : multi-workers/concurrence/enfants détachés sur le vrai chemin RPC, arrêt du gestionnaire/session et comportement en cas de disparition du client launcher. L'audit a aussi confirmé AUD-07 : le délai IPC de 0,5 s borne aujourd'hui l'exécution/réponse du handler; ne pas lancer les tests de concurrence comme preuve de clôture avant correction de ce contrat.
 - Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
 - **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
 
@@ -1618,3 +1618,15 @@ La note précédente avait omis la clôture WSL2 AUD-01/C1-C-01. Celle-ci docume
 Le compare 7d94a71...37db693 montre ensuite uniquement des modifications code de la sonde MemoryMax et des tests du watchdog; le chemin de lancement worker systemd n'a pas changé. Le test WSL2/CI watchdog sur 37db693 complète ces preuves sans exiger une nouvelle sonde runtime C1-C-07 pour ces seuls changements.
 
 Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert pour la disparition du client launcher et la récupération d'une génération abandonnée; AUD-06 clôturé dans le prototype. C9/C10 demeurent ouverts pour les scénarios multi-workers/concurrence/descendants détachés du vrai worker et arrêt gestionnaire/session. Aucun résultat runtime supplémentaire n'est revendiqué.
+
+
+## Passation — AUD-07 / délai RPC et C9-C10 (23 décembre 2026)
+
+- Baseline : `7cc58d8752078e5e01db5f173b97d3e0dbc96ff7`; CI de cette baseline `51411234278`, success 4/4.
+- Finding statique confirmé : `SupervisorDaemon.serve_forever()` passe 0,5 s à `UnixSupervisorRpcServer.serve_once(timeout=...)`; `serve_once` crée l'échéance avant accept et la réutilise après l'exécution du handler pour envoyer la réponse. Le dispatcher est synchrone; `spawn_worker` appelle le backend systemd qui peut attendre 15 s pour readiness.
+- Conséquence : au-delà de 0,5 s, l'effet de bord du spawn peut être exécuté mais la réponse ne peut plus être envoyée. Le client a un budget par défaut de 5 s; il peut expirer lui aussi, sans résultat et sans connaître le request_id généré en interne. Risque de worker non reconnu côté appelant et de doublon en cas de nouvel identifiant.
+- Les tests actuels vérifient les timeouts d'attente d'accept et l'idempotence unitaire, mais pas le handler lent, le spawn retardé, ni plusieurs clients connectés simultanément.
+- **AUD-07 P1 ouvert.** Corriger séparément le timeout d'accept/poll et le budget de transaction RPC; aligner client/serveur avec startup/cleanup; préserver le request_id sur retry; tester le chemin réel et le non-doublonnage.
+- Les tests multi-workers/concurrence C9/C10 restent à faire après correction du contrat RPC. Ne pas changer le code pendant la tranche d'audit read-only.
+- PR #12 draft/open/unmerged; `main` inchangée; Windows Job Object préservé; aucune acceptation production ADR-007/T-008.
+
