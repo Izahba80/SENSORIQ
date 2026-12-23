@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import psutil
+
 from sensoriq.execution.limits import job_limits
 
 START_MODE = "création suspendue -> Job Object -> appartenance confirmée -> reprise"

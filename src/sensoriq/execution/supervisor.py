@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import psutil
+
 from sensoriq.execution import lifecycle, store
 from sensoriq.execution.popen_worker_backend import PopenWorkerBackend
 from sensoriq.execution.resource_governor import SQLiteResourceGovernor
