@@ -85,6 +85,33 @@ test("accepts refreshed deadlines from a later authenticated response", () => {
   assert.equal(harness.invalidations, 1);
 });
 
+test("an out-of-order response cannot extend a newer server-side idle deadline", () => {
+  const harness = createHarness();
+  const delayedResponse = response("session-a", 21_000, 601_000);
+
+  harness.advance(9_000);
+  harness.coordinator.observeResponse(response("session-a", 40_000, 601_000));
+  harness.advance(15_000);
+  harness.coordinator.observeResponse(delayedResponse);
+
+  harness.advance(14_999);
+  assert.equal(harness.invalidations, 0);
+  harness.advance(1);
+  assert.equal(harness.invalidations, 1);
+});
+
+test("a first authenticated response received after expiry is rejected immediately", () => {
+  const harness = createHarness();
+  const delayedResponse = response("session-a", 21_000, 601_000);
+
+  harness.advance(25_000);
+  harness.coordinator.observeResponse(delayedResponse);
+
+  assert.equal(harness.invalidations, 1);
+  assert.equal(harness.coordinator.getSessionId(), undefined);
+  assert.equal(harness.messages.at(-1).type, "session-invalidated");
+});
+
 test("another tab's authenticated activity refreshes the idle deadline", () => {
   const harness = createHarness();
   harness.coordinator.observeResponse(response("session-a", 21_000, 601_000));
