@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -79,8 +80,8 @@ def worker_properties(
     standard_output: str | None = None,
     standard_error: str | None = None,
 ) -> str:
-    output_path = TEST_LOG_PATH if standard_output is None else standard_output
-    error_path = TEST_LOG_PATH if standard_error is None else standard_error
+    output_path = "append" if standard_output is None else standard_output
+    error_path = "append" if standard_error is None else standard_error
     return "\n".join(
         (
             f"MainPID={main_pid}",
@@ -152,6 +153,8 @@ class ReadinessKwargs(TypedDict):
 
 def readiness_kwargs(
     server: FakeReadinessServer | None = None,
+    *,
+    log_path: Path = TEST_LOG_PATH,
 ) -> ReadinessKwargs:
     return {
         "readiness_server": server or FakeReadinessServer(),
@@ -161,7 +164,7 @@ def readiness_kwargs(
         "expected_token": READINESS_TOKEN,
         "supervisor_identity": SUPERVISOR_IDENTITY,
         "working_directory": TEST_WORKING_DIRECTORY,
-        "log_path": TEST_LOG_PATH,
+        "log_path": log_path,
     }
 
 
@@ -267,6 +270,38 @@ def prepare_cgroup(
     (proc_dir / "cgroup").write_text(f"0::{WORKER_CGROUP}\n", encoding="utf-8")
 
 
+def prepare_worker_stdio(
+    tmp_path: Path,
+    log_path: Path,
+    *,
+    wrong_fd: int | None = None,
+    append_fds: frozenset[int] = frozenset({1, 2}),
+) -> None:
+    """Create deterministic /proc fd/fdinfo fixtures for the worker log."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.touch(mode=0o600)
+    if os.name == "posix":
+        log_path.chmod(0o600)
+
+    proc_directory = tmp_path / "proc" / str(MAIN_PID)
+    fd_directory = proc_directory / "fd"
+    fdinfo_directory = proc_directory / "fdinfo"
+    fd_directory.mkdir(parents=True)
+    fdinfo_directory.mkdir(parents=True)
+
+    for descriptor in (1, 2):
+        target = log_path
+        if descriptor == wrong_fd:
+            target = tmp_path / f"unexpected-{descriptor}.log"
+            target.touch(mode=0o600)
+        os.link(target, fd_directory / str(descriptor))
+        flags = 0o102001 if descriptor in append_fds else 0o100001
+        (fdinfo_directory / str(descriptor)).write_text(
+            f"pos:\t0\nflags:\t{flags:o}\n",
+            encoding="ascii",
+        )
+
+
 def make_controller(
     tmp_path: Path,
     runner: FakeRunner,
@@ -286,6 +321,8 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     tmp_path: Path,
 ) -> None:
     prepare_cgroup(tmp_path)
+    log_path = tmp_path / "worker.log"
+    prepare_worker_stdio(tmp_path, log_path)
     runner = FakeRunner()
     controller = make_controller(tmp_path, runner)
 
@@ -294,7 +331,7 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
         supervisor_unit=SUPERVISOR,
         command=("python", "-m", "benchmarks.s2_executions.worker"),
         memory_max_bytes=MEMORY_LIMIT,
-        **readiness_kwargs(),
+        **readiness_kwargs(log_path=log_path),
     )
 
     assert lifecycle.pid == MAIN_PID
@@ -312,8 +349,8 @@ def test_controller_starts_worker_and_returns_verified_lifecycle(
     assert f"--property=MemoryMax={MEMORY_LIMIT}" in start_call
     assert "--property=MemorySwapMax=0" in start_call
     assert f"--property=WorkingDirectory={TEST_WORKING_DIRECTORY}" in start_call
-    assert f"--property=StandardOutput=append:{TEST_LOG_PATH}" in start_call
-    assert f"--property=StandardError=append:{TEST_LOG_PATH}" in start_call
+    assert f"--property=StandardOutput=append:{log_path}" in start_call
+    assert f"--property=StandardError=append:{log_path}" in start_call
     assert f"--property=BindsTo={SUPERVISOR}" in start_call
     assert f"--property=After={SUPERVISOR}" in start_call
     assert start_call[-4:] == [
@@ -377,6 +414,42 @@ def test_controller_rejects_main_pid_outside_worker_cgroup(
             command=("python", "-m", "worker"),
             memory_max_bytes=MEMORY_LIMIT,
             **readiness_kwargs(),
+        )
+
+    assert ["systemctl", "--user", "stop", WORKER] in runner.calls
+
+
+@pytest.mark.parametrize(
+    ("wrong_fd", "append_fds", "message"),
+    [
+        (1, frozenset({1, 2}), "fd 1 du worker ne pointe pas vers le journal attendu"),
+        (None, frozenset({1}), "fd 2 du worker n'est pas ouvert en append"),
+    ],
+)
+def test_controller_rejects_worker_with_unverified_log_descriptors(
+    tmp_path: Path,
+    wrong_fd: int | None,
+    append_fds: frozenset[int],
+    message: str,
+) -> None:
+    prepare_cgroup(tmp_path)
+    log_path = tmp_path / "worker.log"
+    prepare_worker_stdio(
+        tmp_path,
+        log_path,
+        wrong_fd=wrong_fd,
+        append_fds=append_fds,
+    )
+    runner = FakeRunner(clear_cgroup_on_stop=True)
+    controller = make_controller(tmp_path, runner)
+
+    with pytest.raises(SystemdCommandError, match=message):
+        controller.start_worker(
+            unit_name=WORKER,
+            supervisor_unit=SUPERVISOR,
+            command=("python", "-m", "benchmarks.s2_executions.worker"),
+            memory_max_bytes=MEMORY_LIMIT,
+            **readiness_kwargs(log_path=log_path),
         )
 
     assert ["systemctl", "--user", "stop", WORKER] in runner.calls

@@ -7,7 +7,9 @@ requires authenticated readiness before returning a lifecycle handle.
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 import subprocess
 import time
 from collections.abc import Callable, Sequence
@@ -210,11 +212,13 @@ class SystemdWorkerController:
         log_path: Path,
     ):
         output = self._show(unit_name, self._WORKER_PROPERTIES)
+        # systemd exposes these D-Bus properties as output modes only.
+        # The actual file target and append flag are checked against /proc/<pid>/fd.
         expected_properties = {
             "Type": "exec",
             "WorkingDirectory": str(working_directory),
-            "StandardOutput": f"append:{log_path}",
-            "StandardError": f"append:{log_path}",
+            "StandardOutput": "append",
+            "StandardError": "append",
         }
         for name, expected in expected_properties.items():
             if output[name] != expected:
@@ -275,6 +279,62 @@ class SystemdWorkerController:
         )
         if actual_cgroup != control_group:
             raise SystemdCommandError("MainPID absent du ControlGroup déclaré par systemd")
+
+    def _verify_worker_stdio(self, *, main_pid: int, log_path: Path) -> None:
+        """Verify stdout/stderr target the private log file with O_APPEND."""
+        try:
+            expected = log_path.stat()
+        except OSError as error:
+            raise SystemdCommandError(
+                f"fichier de journal du worker inaccessible: {log_path}"
+            ) from error
+        if not stat.S_ISREG(expected.st_mode):
+            raise SystemdCommandError("le journal du worker doit être un fichier régulier")
+        if os.name == "posix" and stat.S_IMODE(expected.st_mode) != 0o600:
+            raise SystemdCommandError("le journal du worker doit rester privé (mode 0600)")
+
+        proc_directory = self.proc_root / str(main_pid)
+        for descriptor in (1, 2):
+            descriptor_path = proc_directory / "fd" / str(descriptor)
+            descriptor_info_path = proc_directory / "fdinfo" / str(descriptor)
+            try:
+                observed = descriptor_path.stat()
+                descriptor_info = descriptor_info_path.read_text(encoding="ascii")
+            except OSError as error:
+                raise SystemdCommandError(
+                    f"impossible de vérifier fd {descriptor} du worker {main_pid}"
+                ) from error
+
+            if not stat.S_ISREG(observed.st_mode):
+                raise SystemdCommandError(
+                    f"fd {descriptor} du worker ne pointe pas vers un fichier régulier"
+                )
+            if (observed.st_dev, observed.st_ino) != (expected.st_dev, expected.st_ino):
+                raise SystemdCommandError(
+                    f"fd {descriptor} du worker ne pointe pas vers le journal attendu"
+                )
+
+            flags_value = next(
+                (
+                    line.partition(":")[2].strip()
+                    for line in descriptor_info.splitlines()
+                    if line.partition(":")[0] == "flags"
+                ),
+                None,
+            )
+            if flags_value is None:
+                raise SystemdCommandError(f"flags fdinfo absents pour fd {descriptor} du worker")
+            try:
+                descriptor_flags = int(flags_value, 8)
+            except ValueError as error:
+                raise SystemdCommandError(
+                    f"flags fdinfo invalides pour fd {descriptor} du worker"
+                ) from error
+            # Linux /proc/<pid>/fdinfo reports open flags in octal; O_APPEND is 02000.
+            if (descriptor_flags & 0o2000) == 0:
+                raise SystemdCommandError(
+                    f"fd {descriptor} du worker n'est pas ouvert en append"
+                )
 
     def _wait_for_terminal(self, unit_name: str, *, deadline: float) -> None:
         while True:
@@ -528,6 +588,10 @@ class SystemdWorkerController:
                         expected_token=expected_token,
                         expected_worker_unit=unit_name,
                         lifecycle=worker_lifecycle,
+                    )
+                    self._verify_worker_stdio(
+                        main_pid=message.worker_pid,
+                        log_path=log_path,
                     )
                     if self._monotonic() >= deadline:
                         raise SystemdCommandError(
