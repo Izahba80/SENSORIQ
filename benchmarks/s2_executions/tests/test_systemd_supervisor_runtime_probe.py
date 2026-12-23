@@ -1,3 +1,4 @@
+# ruff: noqa: S101
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,9 +12,6 @@ from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     _process_cgroup,
 )
 
-
-# The repository intentionally uses pytest's assertion introspection in this test module.
-# ruff: noqa: S101
 
 
 def test_parse_unit_properties_is_order_independent() -> None:
