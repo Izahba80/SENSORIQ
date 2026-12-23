@@ -58,7 +58,10 @@ def _worker_args(tmp_path: Path, *, token_file: Path) -> list[str]:
     ]
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="readiness systemd Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="readiness systemd Linux uniquement",
+)
 def test_real_worker_sends_v3_before_first_claim_and_consumes_token_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -110,7 +113,10 @@ def test_real_worker_sends_v3_before_first_claim_and_consumes_token_file(
     assert connection.closed
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="readiness systemd Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="readiness systemd Linux uniquement",
+)
 def test_readiness_token_rejects_group_or_world_readable_file(tmp_path: Path) -> None:
     token_dir = tmp_path / "private"
     token_dir.mkdir(mode=0o700)
@@ -123,7 +129,10 @@ def test_readiness_token_rejects_group_or_world_readable_file(tmp_path: Path) ->
         worker._read_and_unlink_readiness_token(str(token_file))
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="readiness systemd Linux uniquement")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="readiness systemd Linux uniquement",
+)
 def test_readiness_token_rejects_symlink(tmp_path: Path) -> None:
     token_dir = tmp_path / "private"
     token_dir.mkdir(mode=0o700)
