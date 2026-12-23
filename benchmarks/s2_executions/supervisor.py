@@ -10,13 +10,17 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import psutil
 from benchmarks.s2_executions import lifecycle, store
 from benchmarks.s2_executions.popen_worker_backend import PopenWorkerBackend
 from benchmarks.s2_executions.resource_governor import SQLiteResourceGovernor
-from benchmarks.s2_executions.worker_backend import WorkerBackend, WorkerLaunchSpec
+from benchmarks.s2_executions.worker_backend import WorkerLaunchSpec
+
+if TYPE_CHECKING:
+    from benchmarks.s2_executions.worker_backend import WorkerBackend
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
