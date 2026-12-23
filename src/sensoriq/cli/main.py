@@ -38,11 +38,12 @@ from sensoriq.application.identifiers import new_id
 from sensoriq.application.settings import SettingsInvalidValueError
 from sensoriq.domain.user import User
 from sensoriq.execution.generation_state import (
+    GenerationRecord,
     GenerationStateError,
     GenerationStateStore,
     default_generation_state_path,
 )
-from sensoriq.execution.supervisor_identity import new_generation_id
+from sensoriq.execution.supervisor_identity import SupervisorIdentity, new_generation_id
 from sensoriq.execution.systemd_supervisor_launcher import SystemdSupervisorLauncher
 
 
@@ -342,6 +343,30 @@ def _supervisor_store(args: argparse.Namespace) -> GenerationStateStore:
     return GenerationStateStore(args.state_db or default_generation_state_path())
 
 
+def _verify_persisted_supervisor_identity(
+    record: GenerationRecord,
+    identity: SupervisorIdentity,
+) -> None:
+    """Reject a daemon whose kernel/systemd identity differs from durable state."""
+    if record.main_pid is None and record.control_group is None:
+        if record.phase in {"starting", "stopping"}:
+            return
+        raise GenerationStateError("identité persistée absente pour une génération active")
+    if record.main_pid is None or record.control_group is None:
+        raise GenerationStateError("identité persistée du Supervisor incomplète")
+    if record.phase == "starting":
+        raise GenerationStateError(
+            "une génération en démarrage ne doit pas avoir d'identité active"
+        )
+    if (
+        record.main_pid != identity.main_pid
+        or record.control_group != identity.control_group
+    ):
+        raise GenerationStateError(
+            "l'identité systemd observée ne correspond pas à l'identité persistée"
+        )
+
+
 def _supervisor_start(args: argparse.Namespace) -> int:
     if not sys.platform.startswith("linux"):
         return _print_supervisor_error(
@@ -350,37 +375,20 @@ def _supervisor_start(args: argparse.Namespace) -> int:
             as_json=args.json,
         )
 
-    cli_overrides: dict[str, object] = {}
-    if args.data_root is not None:
-        cli_overrides["data_root"] = args.data_root
-    try:
-        loaded = load_settings(cli_overrides)
-    except (SettingsInvalidValueError, SettingsLoadError) as error:
-        _print_settings_error(error)
-        return 2
-
-    data_root = loaded.settings.data_root
-    database = Path(args.db or data_root / "execution.db").expanduser().absolute()
-    workdir = Path(args.workdir or data_root / "execution").expanduser().absolute()
-    runtime_value = args.runtime_dir or os.environ.get("XDG_RUNTIME_DIR")
-    if runtime_value is None or not str(runtime_value):
-        return _print_supervisor_error(
-            "execution.runtime_directory_required",
-            "XDG_RUNTIME_DIR doit désigner le répertoire runtime privé de la session.",
-            as_json=args.json,
-        )
-    runtime_dir = Path(runtime_value).expanduser().absolute()
-
     try:
         store = _supervisor_store(args)
         current = store.get()
         launcher = SystemdSupervisorLauncher()
+
+        # Reconnect to a durable generation before consulting the current shell.
+        # The runtime directory belongs to the stored generation, not the new shell.
         if current is not None and current.phase != "stopped":
             try:
                 handle = launcher.connect(
                     current.generation_id,
                     runtime_dir=current.runtime_dir,
                 )
+                _verify_persisted_supervisor_identity(current, handle.identity)
                 response = handle.call("status")
                 if response.error is not None:
                     raise RuntimeError(f"status RPC refusé ({response.error.code})")
@@ -409,14 +417,47 @@ def _supervisor_start(args: argparse.Namespace) -> int:
                     as_json=args.json,
                 )
 
+        cli_overrides: dict[str, object] = {}
+        if args.data_root is not None:
+            cli_overrides["data_root"] = args.data_root
+        try:
+            loaded = load_settings(cli_overrides)
+        except (SettingsInvalidValueError, SettingsLoadError) as error:
+            _print_settings_error(error)
+            return 2
+
+        data_root = loaded.settings.data_root
+        database = Path(args.db or data_root / "execution.db").expanduser().absolute()
+        workdir = Path(args.workdir or data_root / "execution").expanduser().absolute()
+        runtime_value = args.runtime_dir or os.environ.get("XDG_RUNTIME_DIR")
+        if runtime_value is None or not str(runtime_value):
+            return _print_supervisor_error(
+                "execution.runtime_directory_required",
+                "XDG_RUNTIME_DIR doit désigner le répertoire runtime privé de la session.",
+                as_json=args.json,
+            )
+        runtime_dir = Path(runtime_value).expanduser().absolute()
         generation_id = new_generation_id()
+
+        # Validate every local prerequisite before writing the durable starting state.
+        launcher.validate_start_options(
+            runtime_dir=runtime_dir,
+            sample_ms=args.sample_ms,
+            mem_limit_mb=args.mem_limit_mb,
+            memory_budget_bytes=args.memory_budget_bytes,
+            memory_max_heavy=args.memory_max_heavy,
+            worker_backend_mode=args.worker_backend,
+            systemd_worker_memory_max_bytes=args.systemd_worker_memory_max_bytes,
+        )
+        database.parent.mkdir(parents=True, exist_ok=True)
+        workdir.mkdir(parents=True, exist_ok=True)
+
         store.reserve_start(
             generation_id,
             runtime_dir=runtime_dir,
             database_path=database,
             workdir=workdir,
         )
-        database.parent.mkdir(parents=True, exist_ok=True)
         handle = launcher.start(
             generation_id=generation_id,
             db=database,
@@ -457,6 +498,7 @@ def _supervisor_start(args: argparse.Namespace) -> int:
         )
 
 
+
 def _supervisor_status(args: argparse.Namespace) -> int:
     if not sys.platform.startswith("linux"):
         return _print_supervisor_error(
@@ -487,6 +529,7 @@ def _supervisor_status(args: argparse.Namespace) -> int:
 
         launcher = SystemdSupervisorLauncher()
         handle = launcher.connect(record.generation_id, runtime_dir=record.runtime_dir)
+        _verify_persisted_supervisor_identity(record, handle.identity)
         response = handle.call("status")
         if response.error is not None:
             raise RuntimeError(f"status RPC refusé ({response.error.code})")
