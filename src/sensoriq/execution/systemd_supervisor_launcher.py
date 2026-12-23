@@ -479,7 +479,7 @@ class SystemdSupervisorLauncher:
                     ) from cleanup_error
                 raise
 
-        cleanup_error: Exception | None = None
+        final_cleanup_error: Exception | None = None
         try:
             self._stop_unit_and_wait(
                 unit_name,
@@ -488,14 +488,14 @@ class SystemdSupervisorLauncher:
                 ),
             )
         except Exception as error:
-            cleanup_error = error
+            final_cleanup_error = error
         message = "expiration de l'attente de readiness RPC du daemon Supervisor"
         if last_error is not None:
             message += f" ({type(last_error).__name__})"
-        if cleanup_error is not None:
+        if final_cleanup_error is not None:
             raise SystemdCommandError(
                 f"{message}; nettoyage de l'unité non confirmé"
-            ) from cleanup_error
+            ) from final_cleanup_error
         raise SystemdCommandError(message) from last_error
 
     def _stop_unit_and_wait(

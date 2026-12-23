@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import psutil
+import psutil  # type: ignore[import-untyped]
 
 from sensoriq.execution import lifecycle, store
 from sensoriq.execution.popen_worker_backend import PopenWorkerBackend
@@ -96,7 +96,7 @@ def tree_rss_mb(pid: int) -> float:
                 continue
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return 0.0
-    return total / (1024 * 1024)
+    return float(total / (1024 * 1024))
 
 
 class Supervisor:

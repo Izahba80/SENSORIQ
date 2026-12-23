@@ -339,6 +339,7 @@ class SystemdServiceWorkerLifecycle:
             if deadline is not None:
                 remaining = deadline - self._monotonic()
                 if remaining <= 0:
+                    assert timeout is not None
                     raise subprocess.TimeoutExpired(self.unit_name, timeout)
                 self._sleep(min(self.poll_interval, remaining))
             else:

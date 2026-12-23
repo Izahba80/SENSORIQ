@@ -22,7 +22,7 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Any
 
-import psutil
+import psutil  # type: ignore[import-untyped]
 
 from sensoriq.execution.limits import job_limits
 

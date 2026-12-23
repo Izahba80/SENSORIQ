@@ -31,6 +31,7 @@ from sensoriq.execution.systemd_lifecycle import (
 )
 from sensoriq.execution.systemd_properties import (
     SystemdPropertyError,
+    SystemdUnitProperties,
     parse_unit_properties,
     validate_worker_properties,
 )
@@ -210,7 +211,7 @@ class SystemdWorkerController:
         *,
         working_directory: Path,
         log_path: Path,
-    ):
+    ) -> SystemdUnitProperties:
         output = self._show(unit_name, self._WORKER_PROPERTIES)
         # systemd exposes these D-Bus properties as output modes only.
         # The actual file target and append flag are checked against /proc/<pid>/fd.

@@ -205,6 +205,7 @@ class ResourceLease:
         self.estimated_bytes = estimated_bytes
         self.heavy = heavy
         self._released = False
+        self._lease_id: str | None = None
 
     def release(self) -> None:
         """Libère la réservation une seule fois."""
@@ -252,6 +253,7 @@ class ResourceGovernor:
         *,
         heavy: bool = False,
         timeout: float | None = None,
+        owner_id: str | None = None,
         cancel_check: Callable[[], bool] | None = None,
     ) -> ResourceLease:
         """Attend une capacité puis réserve mémoire et créneau atomiquement.
@@ -941,7 +943,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
         *,
         heavy: bool = False,
         timeout: float | None = None,
-        owner_id: str,
+        owner_id: str | None = None,
         cancel_check: Callable[[], bool] | None = None,
     ) -> ResourceLease:
         _validate_acquire_arguments(estimated_bytes, heavy, timeout)
@@ -1043,7 +1045,7 @@ class SQLiteResourceGovernor(ResourceGovernor):
     def _release(self, lease: ResourceLease) -> None:
         if lease._released:
             return
-        lease_id = getattr(lease, "_lease_id", None)
+        lease_id = lease._lease_id
         if lease_id is None:
             return
         self._delete_with_busy_retry(

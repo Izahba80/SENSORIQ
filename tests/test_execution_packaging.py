@@ -8,6 +8,7 @@ from pathlib import Path
 
 def test_execution_modules_live_in_the_product_package() -> None:
     module = import_module("sensoriq.execution.supervisor")
+    assert module.__file__ is not None
     module_path = Path(module.__file__).as_posix()
 
     assert module.__name__ == "sensoriq.execution.supervisor"

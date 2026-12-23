@@ -340,6 +340,8 @@ def decode_request(
         raise SupervisorRpcProtocolError("requête RPC adressée à une autre génération")
     request_id = _validate_identifier(raw["request_id"], "request_id")
     operation = raw["operation"]
+    if not isinstance(operation, str):
+        raise SupervisorRpcProtocolError("opération RPC invalide")
     arguments = _validate_arguments(operation, raw["arguments"])
     return SupervisorRpcRequest(generation_id, request_id, operation, arguments)
 

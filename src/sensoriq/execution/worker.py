@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import psutil
+import psutil  # type: ignore[import-untyped]
 
 from sensoriq.execution import objects, platform_ops, store
 from sensoriq.execution.readiness import ReadinessMessage, encode_message

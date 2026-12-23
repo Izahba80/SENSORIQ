@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-import psutil
+import psutil  # type: ignore[import-untyped]
 
 
 class ContainmentStateError(RuntimeError):
@@ -146,7 +146,7 @@ class PopenWorkerLifecycle:
                     continue
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             return 0.0
-        return total / (1024 * 1024)
+        return float(total / (1024 * 1024))
 
     def close(self) -> None:
         """Libère le backend une seule fois, après confirmation du confinement vide."""

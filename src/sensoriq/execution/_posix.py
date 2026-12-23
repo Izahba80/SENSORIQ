@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-import psutil
+import psutil  # type: ignore[import-untyped]
 
 START_MODE = "nouveau groupe de processus créé par le fils avant exec (pas de fenêtre)"
 
