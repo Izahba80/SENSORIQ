@@ -1749,3 +1749,8 @@ Statut rétabli : AUD-04 clôturé avec portée limitée; AUD-05 partiel/ouvert 
 - Le store valide maintenant les phases précédentes dans la même transaction BEGIN IMMEDIATE avant toute mise à jour; une génération arrêtée ne peut pas redevenir running.
 - Les connexions SQLite sont explicitement fermées. Nouvelle validation WSL2 et CI du HEAD corrigé encore à faire.
 - AUD-02 reste ouvert P1; pas de merge et pas d'acceptation production.
+
+## AUD-02 lot 2 — correction mypy du test CLI
+
+- Run 51449889174 : Ruff format/check passés; mypy a signalé un accès non exporté à sys via le module CLI dans le test. Le monkeypatch utilise maintenant directement sys.platform.
+- Ce changement ne modifie pas le comportement produit. Le nouveau HEAD doit encore passer mypy, pytest, Windows et CI complète.

@@ -169,7 +169,7 @@ def test_supervisor_cli_persists_reconnects_and_stops_generation(
     runtime_dir = tmp_path / "runtime"
     runtime_dir.mkdir(mode=0o700)
     runtime_dir.chmod(0o700)
-    monkeypatch.setattr(cli_main.sys, "platform", "linux")
+    monkeypatch.setattr("sys.platform", "linux")
     monkeypatch.setattr(
         "sensoriq.adapters.settings_loader.default_config_path",
         lambda: config_path,

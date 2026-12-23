@@ -2464,3 +2464,9 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Connexions SQLite explicitement fermées via contextlib.closing, y compris après transaction terminée ou erreur.
 - Nouveau commit code/documentation : validation CI et exécution WSL2 du nouveau HEAD encore en attente. Aucun résultat de pytest ou mypy n'est revendiqué sur cette correction.
 - AUD-02 global reste P1/ouvert. PR #12 reste draft/open/unmerged; main inchangée; aucun merge.
+
+## AUD-02 lot 2 — deuxième gate lint et correction mypy
+
+- CI run 51449889174 sur le HEAD précédent : formatage et Ruff check ont réussi; mypy a échoué uniquement sur le test CLI (Module "sensoriq.cli.main" does not explicitly export attribute "sys"). PostgreSQL et diagnostic Linux parent-death ont réussi; le job Windows était encore en cours au moment de la correction.
+- Le test remplace désormais l'accès typé cli_main.sys.platform par un monkeypatch direct de sys.platform. Aucun code produit n'est changé par ce correctif de test.
+- La validation mypy, pytest, Windows et CI complète reste en attente sur le nouveau SHA.
