@@ -1995,3 +1995,41 @@ Commande exécutée une seule fois par l'utilisateur :
 - CI GitHub run `51408120767` sur le même SHA : **success 4/4** — Ubuntu, Windows, PostgreSQL integration et T-008 Linux parent-death diagnostic.
 - **Décision : gap de couverture du déclenchement logiciel du watchdog mémoire fermé**, pour les deux sources mesurées et les métadonnées correspondantes. Cette clôture est une preuve de test; elle ne remplace pas la preuve runtime MemoryMax/OOM déjà clôturée sur WSL2 et ne ferme pas à elle seule les autres gates T-008/AUD-03 ni l'intégration/production.
 - Aucun changement du comportement applicatif dans ce lot de validation. PR #12 reste draft/open/unmerged; aucun merge vers `main`; ADR-007/T-008 n'est pas accepté globalement en production.
+
+
+## Revue read-only — AUD-02 et gates C9/C10, état actualisé (23 décembre 2026)
+
+### Référence
+
+- HEAD documentaire audité : `d8ab6505000742ef282c26578801cfd0337abe25`, branche `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`.
+- CI de ce HEAD documentaire : run `51408643995`, **success 4/4** (Ubuntu, Windows, PostgreSQL integration, T-008 Linux parent-death diagnostic).
+- Revue en lecture seule : aucun code applicatif ni de confinement modifié dans cette tranche.
+
+### AUD-02 — intégration au point d'entrée distribué
+
+- `pyproject.toml:25-26` déclare `sensoriq = sensoriq.cli.main:main`.
+- `src/sensoriq/__main__.py:1-5` redirige `python -m sensoriq` vers ce même point d'entrée.
+- `src/sensoriq/cli/main.py:54-75` ne déclare que les sous-commandes `info` et `serve`; `main()` (lignes 241-263) les dispatch sans appeler le launcher systemd.
+- `_serve()` (lignes 172-238) construit les migrations, le store et l'API puis démarre Uvicorn sur loopback. Aucun appel à `SystemdSupervisorLauncher`, `SupervisorDaemon` ou au RPC n'est effectué par ce chemin.
+- `pyproject.toml:44-46` ne déclare pour le wheel que `src/sensoriq` et `migrations`. Le prototype `benchmarks/s2_executions/` n'est pas dans les paquets listés.
+- `tests/integration/test_cli_serve.py:18-47` vérifie migrations, API et liaison loopback; il ne vérifie pas le démarrage/arrêt du daemon systemd depuis la CLI produit.
+- En parallèle, le prototype existe dans `benchmarks/s2_executions/systemd_supervisor_launcher.py` et `supervisor_daemon.py`; il est exécuté par la probe runtime mais ne constitue pas à lui seul une intégration au point d'entrée distribué.
+
+**Constat confirmé : AUD-02 reste ouvert.** La chaîne du prototype est démontrée séparément; le démarrage de l'application SensorIQ distribuée ne la sélectionne ni ne la démarre. Cette conclusion décrit une frontière d'intégration absente/non démontrée, pas un défaut fonctionnel du prototype.
+
+### C9/C10 — preuves disponibles et limites résiduelles
+
+- La probe `systemd_supervisor_runtime_probe.py` parcourt réellement le launcher, le daemon propriétaire, le RPC et le chemin `Supervisor.spawn()` avec le backend worker systemd. Elle démontre un worker par génération, sa readiness/identité systemd, puis sa disparition et un cgroup vide après arrêt normal du daemon ou SIGKILL de son MainPID. Deux générations sont exécutées successivement.
+- La probe `systemd_worker_sigkill_runtime_probe.py` vérifie séparément deux workers systemd et leurs enfants détachés : SIGKILL de A, disparition de son enfant, survie de B, remplacement par un worker dans un cgroup distinct, puis arrêt du superviseur de test supprimant B et son enfant. Cette probe utilise toutefois un superviseur synthétique et appelle directement `SystemdWorkerController`; elle ne couvre pas le chemin réel `SupervisorDaemon/RPC/Supervisor.spawn()`.
+- La preuve runtime C1-C-07 consignée plus haut ferme donc l'arrêt normal/SIGKILL du daemon réel et le nettoyage de son worker dans le scénario testé. La probe séparée couvre l'isolation multi-workers et les enfants détachés au niveau du contrôleur, mais pas leur combinaison dans le chemin réel produit.
+- Les scénarios runtime suivants ne sont pas démontrés ensemble via le daemon réel : plusieurs workers créés via RPC, créations simultanées/concurrentes, enfants détachés issus du vrai worker, arrêt du gestionnaire systemd utilisateur/de la session, et échecs après création avec absence de tout résidu.
+- Point de sémantique à résoudre : les anciens libellés C9/C10 parlent de « scope » et de « launcher ». L'architecture ADR-0010 actuelle est une unité `.service` propriétaire par génération et une unité `.service` par worker, liées par `BindsTo=`/`After=`; il faut donc reformuler explicitement les gates sur cette architecture plutôt que reporter littéralement les critères de l'ancien modèle `.scope`.
+
+**Décision : C9/C10 restent ouverts / partiellement démontrés.** Ne pas extrapoler les preuves isolées vers une acceptation complète. Définir les scénarios résiduels sur le modèle service retenu, puis les exécuter sur le vrai chemin daemon/RPC/worker avant toute clôture.
+
+### Suite d'audit
+
+- AUD-02 confirmé ouvert; aucune intégration produit réalisée dans cette revue.
+- C9/C10 partiellement couverts, mais toujours bloquants jusqu'à la preuve des scénarios résiduels et à la clarification de leur formulation sur le modèle `.service`.
+- AUD-04, AUD-05 et AUD-06 doivent faire l'objet de revues séparées; ne pas les clore par simple référence aux mêmes probes.
+- PR #12 reste ouverte/en brouillon/non fusionnée; aucun merge vers `main`. Aucun changement du chemin Windows Job Object. Aucune acceptation production ADR-007/T-008.

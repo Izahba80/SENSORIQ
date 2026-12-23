@@ -1,16 +1,16 @@
 # Note de passation — T-008 S2
 
-## État courant — PR #12 / T-008 (23 décembre 2026)
+## État courant — PR #12 / T-008 (actualisé au 23 décembre 2026)
 
-- **Branche de correction :** `fix/t008-adr007-controlled-integration` ; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon, non fusionnée.
-- **HEAD code/tests :** `249308f892d0a336dcca73dc234b7963dd7ae728` ; backend systemd par worker raccordé au daemon en mode opt-in, readiness v3 réelle, identité propriétaire, logs et source mémoire intégrés.
-- **CI sur le HEAD exact :** run `51360938020`, **completed / success, 4/4 jobs**. Ubuntu T-008 S2 : **486 passed / 4 skipped** ; Windows : **418 passed / 72 skipped** ; PostgreSQL et diagnostic Linux parent-death réussis. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51360938020).
-- **Mode systemd :** activable seulement avec `--worker-backend systemd` et un `--systemd-worker-memory-max-bytes` explicite. Le mode `popen` reste le défaut ; Windows Job Object inchangé.
-- **C1-C-01 à C1-C-06 :** point d'injection, readiness v3, propagation/revalidation d'identité, MemoryMax explicite, source métrique distincte RSS/cgroup et journal par worker sont implémentés au niveau code/CI.
-- **DOC-12 / C1-H :** sonde WSL2 du daemon et d'un worker enfant Popen validée (`result: success`). Elle ne constitue pas encore une preuve runtime du nouveau service systemd individuel par worker.
-- **Prochaine preuve bloquante :** exécuter le mode systemd opt-in dans WSL2 avec le vrai chemin RPC Supervisor.spawn(), puis vérifier MainPID/ControlGroup, readiness v3 du worker réel, BindsTo/After, MemoryMax, journal, arrêt individuel et mort du superviseur.
-- **Gates production restantes :** C1-C-07, preuve runtime réelle du backend par worker, AUD-01 à AUD-06 et C9/C10. Aucune acceptation production ADR-007.
-- `main` et PR #14 restent inchangées ; aucune fusion n'a été effectuée.
+- **Branche / PR :** `fix/t008-adr007-controlled-integration`, PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
+- **HEAD documentaire actuel :** `d8ab6505000742ef282c26578801cfd0337abe25`. Dernier SHA code/tests validé localement : `37db6933e645548720fd5ec3e574ca2223025ca5`.
+- **CI du HEAD code/tests :** run `51408120767`, success 4/4. WSL2 sur ce SHA : Ruff format (173 fichiers), Ruff check et 79 tests ciblés réussis.
+- **CI du HEAD documentaire actuel :** run `51408643995`, success 4/4 — Ubuntu, Windows, PostgreSQL integration et T-008 Linux parent-death diagnostic. [Run CI](https://github.com/Izahba80/SENSORIQ/actions/runs/51408643995).
+- **Preuves clôturées avec portée limitée :** C1-C-07 (runtime daemon/worker systemd WSL2, SHA `abdc69ae7de2ee33e7086cd3a068205bf65d8986`); AUD-01/C1-C-01 (identité WSL2, docs SHA `d4320cfc26183b017e4e5bdf38b9428c4aa8d88f`); AUD-03 MemoryMax/OOM (WSL2, SHA `7c2185a74076ff63fd148dba47172a2dd4830d1d`); couverture du watchdog logiciel cgroup/RSS (WSL2 + CI, SHA `37db6933e645548720fd5ec3e574ca2223025ca5`). Aucune de ces clôtures n'emporte acceptation globale de T-008.
+- **AUD-02 : ouvert.** Le launcher/daemon systemd reste sous `benchmarks/s2_executions/`; la CLI distribuée `sensoriq` ne le démarre pas et le wheel déclaré n'inclut pas ce package.
+- **C9/C10 : partiellement démontrés, non clôturés.** Arrêt normal/SIGKILL du daemon réel et nettoyage d'un worker sont testés; multi-workers/enfants détachés sont couverts par une probe distincte au niveau contrôleur synthétique. Les scénarios résiduels et le recalage des gates sur le modèle `.service` restent requis.
+- **À auditer ensuite :** AUD-04, AUD-05 et AUD-06 séparément. Mode systemd worker opt-in dans le prototype; Popen reste le défaut; Windows Job Object préservé.
+- **État dépôt :** `main` vérifiée au SHA `339f0598287432ad65ba05babea389a684a764b3` et non modifiée par ces lots. Aucun merge. ADR-007/T-008 n'est pas accepté globalement en production.
 
 
 ## État de référence
@@ -1583,3 +1583,12 @@ Résultat global : `result=success`, `cleanup_errors=[]`, environnement `wsl2`, 
 - CI run `51408120767` sur ce même SHA : **success 4/4** (Ubuntu, Windows, PostgreSQL integration, T-008 Linux parent-death diagnostic). La CI exécute l'ensemble de `benchmarks/s2_executions/tests`, incluant les tests du contrôleur systemd.
 - Décision : gap de test du watchdog logiciel clos pour les chemins cgroup et Popen/RSS. Ce résultat ne doit pas être confondu avec l'application de `MemoryMax` par systemd; aucune relance de la sonde OOM n'est requise.
 - Aucun changement fonctionnel de production dans cette mise à jour; PR #12 reste en brouillon, ouverte et non fusionnée. `main` reste inchangée; T-008/ADR-007 n'est pas accepté globalement en production.
+
+## Passation — AUD-02 et gates C9/C10 (23 décembre 2026)
+
+- HEAD audité : `d8ab6505000742ef282c26578801cfd0337abe25`; CI documentaire run `51408643995`, success 4/4.
+- AUD-02 confirmé ouvert : `pyproject.toml` expose la CLI `sensoriq.cli.main:main`; `src/sensoriq/cli/main.py` ne propose que `info` et `serve` et n'appelle pas `SystemdSupervisorLauncher`/RPC. Le wheel déclare `src/sensoriq` + `migrations`, pas `benchmarks/s2_executions`. Les tests CLI existants testent l'API/loopback et les migrations, pas le démarrage systemd.
+- C9/C10 : preuve WSL2 via le chemin réel launcher → daemon → RPC → Supervisor.spawn() pour un worker par génération (arrêt normal et SIGKILL); sonde distincte du contrôleur prouvant l'isolation de deux workers et la suppression d'enfants détachés, mais sous superviseur synthétique. Les preuves ne couvrent pas encore plusieurs workers/concurrence/enfants détachés dans le vrai chemin RPC, ni arrêt du gestionnaire utilisateur/session.
+- Le vocabulaire historique « scope/launcher » des gates doit être réconcilié avec l'architecture ADR-0010 actuelle : unité propriétaire `.service` par génération et unité worker `.service` par worker. Ne pas considérer les anciennes probes `.scope` comme preuve suffisante.
+- Décision : AUD-02 ouvert; C9/C10 partiellement démontrés, toujours ouverts. Les audits AUD-04, AUD-05 et AUD-06 restent séparés et à examiner en lecture seule.
+- PR #12 demeure draft/open/unmerged; `main` non modifiée; aucune acceptation production ADR-007/T-008.
