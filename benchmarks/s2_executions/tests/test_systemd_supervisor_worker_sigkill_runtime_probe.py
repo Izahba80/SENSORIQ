@@ -8,11 +8,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from benchmarks.s2_executions import (
-    systemd_supervisor_multi_worker_probe_utils as probe_utils,
-    systemd_supervisor_runtime_probe as runtime_probe,
-    systemd_supervisor_worker_sigkill_runtime_probe as sigkill_probe,
-)
+from benchmarks.s2_executions import systemd_supervisor_multi_worker_probe_utils as probe_utils
+from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+from benchmarks.s2_executions import systemd_supervisor_worker_sigkill_runtime_probe as sigkill_probe
 from benchmarks.s2_executions.systemd_supervisor_worker_sigkill_runtime_probe import (
     validate_worker_sigkill_cleanup,
 )
@@ -230,7 +228,7 @@ def test_reset_failed_unit_resets_loaded_failed_unit_with_minimal_properties(
     monkeypatch.setattr(
         runtime_probe,
         "_cgroup_directory",
-        lambda *_args: Path("/tmp/test-cgroup"),
+        lambda *_args: Path("test-cgroup-fixture"),
     )
     monkeypatch.setattr(runtime_probe, "_count_cgroup_processes", lambda _path: 0)
 
