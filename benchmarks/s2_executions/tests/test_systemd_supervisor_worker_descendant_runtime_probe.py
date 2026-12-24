@@ -178,6 +178,7 @@ def test_process_session_id_parses_comm_with_parentheses(tmp_path: Path) -> None
     )
 
     assert _process_session_id(tmp_path, 123) == 123
+    assert _process_parent_pid(tmp_path, 123) == 1
 
 
 def _valid_descendant_tree() -> list[dict[str, object]]:
