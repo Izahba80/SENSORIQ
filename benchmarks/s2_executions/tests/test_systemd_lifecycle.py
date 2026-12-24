@@ -66,7 +66,12 @@ class FakeRunner:
         return subprocess.CompletedProcess(args, 0, output, "")
 
 
-def make_lifecycle(tmp_path: Path, runner: FakeRunner) -> SystemdServiceWorkerLifecycle:
+def make_lifecycle(
+    tmp_path: Path,
+    runner: FakeRunner,
+    *,
+    command_timeout: float = 5.0,
+) -> SystemdServiceWorkerLifecycle:
     return SystemdServiceWorkerLifecycle(
         WORKER,
         CGROUP,
@@ -75,6 +80,7 @@ def make_lifecycle(tmp_path: Path, runner: FakeRunner) -> SystemdServiceWorkerLi
         runner=runner,
         cgroup_root=tmp_path / "cgroup",
         proc_root=tmp_path / "proc",
+        command_timeout=command_timeout,
         sleep=lambda _: None,
     )
 
@@ -256,12 +262,41 @@ def test_systemd_lifecycle_does_not_accept_unloaded_unit_while_cgroup_exists(
     cgroup_dir.mkdir(parents=True)
     (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
     runner = UnloadedUnitRunner()
-    lifecycle = make_lifecycle(tmp_path, runner)
+    lifecycle = make_lifecycle(tmp_path, runner, command_timeout=0.01)
 
     with pytest.raises(SystemdCommandError, match="unit has been unloaded"):
         lifecycle.alive()
 
     assert cgroup_dir.is_dir()
+
+
+def test_systemd_lifecycle_waits_for_cgroup_removal_after_unit_unload(
+    tmp_path: Path,
+) -> None:
+    cgroup_dir = tmp_path / "cgroup" / CGROUP.lstrip("/")
+    cgroup_dir.mkdir(parents=True)
+    (cgroup_dir / "cgroup.procs").write_text("", encoding="ascii")
+    runner = UnloadedUnitRunner()
+
+    def remove_cgroup(_delay: float) -> None:
+        (cgroup_dir / "cgroup.procs").unlink()
+        cgroup_dir.rmdir()
+
+    lifecycle = SystemdServiceWorkerLifecycle(
+        WORKER,
+        CGROUP,
+        expected_supervisor_unit=SUPERVISOR,
+        expected_memory_max_bytes=67108864,
+        runner=runner,
+        cgroup_root=tmp_path / "cgroup",
+        proc_root=tmp_path / "proc",
+        command_timeout=0.1,
+        poll_interval=0.001,
+        sleep=remove_cgroup,
+    )
+
+    assert not lifecycle.alive()
+    assert not cgroup_dir.exists()
 
 
 def test_systemd_lifecycle_rejects_unexpected_load_state(
