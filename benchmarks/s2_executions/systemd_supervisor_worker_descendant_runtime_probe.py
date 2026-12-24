@@ -350,12 +350,8 @@ def main() -> int:
                 descendant_start_times[pid],
                 10.0,
             )
-            descendant_exit_results.append(
-                {"role": descendant["role"], "pid": pid, "gone": gone}
-            )
-        all_descendants_gone = all(
-            result["gone"] is True for result in descendant_exit_results
-        )
+            descendant_exit_results.append({"role": descendant["role"], "pid": pid, "gone": gone})
+        all_descendants_gone = all(result["gone"] is True for result in descendant_exit_results)
         worker_cgroup_after_stop = runtime_probe._count_cgroup_processes(
             runtime_probe._cgroup_directory(cgroup_root, worker.control_group)
         )
