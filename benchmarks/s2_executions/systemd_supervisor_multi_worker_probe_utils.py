@@ -269,10 +269,7 @@ def spawn_workers_concurrently(
         max_workers=len(normalized_labels),
         thread_name_prefix="sensoriq-rpc-spawn",
     ) as executor:
-        futures = [
-            executor.submit(spawn_one, label)
-            for label in normalized_labels
-        ]
+        futures = [executor.submit(spawn_one, label) for label in normalized_labels]
         workers = [future.result(timeout=60.0) for future in futures]
 
     return workers, timings
