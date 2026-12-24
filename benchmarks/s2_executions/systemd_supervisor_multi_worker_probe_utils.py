@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+import time
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
@@ -67,6 +71,7 @@ def spawn_worker(
     proc_root: Path,
     cgroup_root: Path,
     memory_max_bytes: int,
+    register_unit: Callable[[str, str], None] | None = None,
 ) -> WorkerProbe:
     """Create and independently verify a worker through Supervisor RPC."""
     result = runtime_probe._require_result(
@@ -89,6 +94,10 @@ def spawn_worker(
         generation_id=handle.generation_id,
         supervisor_unit=handle.unit_name,
     )
+    # Register immediately after receiving a trusted unit/cgroup identity so a
+    # later verification failure still leaves enough information for cleanup.
+    if register_unit is not None:
+        register_unit(unit_name, control_group)
     start_time = runtime_probe._process_start_time(proc_root, worker_pid)
     if start_time is None:
         raise RuntimeError("le processus worker a disparu immédiatement après spawn")
@@ -198,6 +207,73 @@ def spawn_worker(
         memory_source=memory_source,
         log_path=str(log_path),
     )
+
+
+def spawn_workers_concurrently(
+    generation_id: str,
+    *,
+    supervisor_unit: str,
+    labels: Sequence[str],
+    launcher: SystemdSupervisorLauncher,
+    runtime_directory: Path,
+    workdir: Path,
+    proc_root: Path,
+    cgroup_root: Path,
+    memory_max_bytes: int,
+    register_unit: Callable[[str, str], None],
+) -> tuple[list[WorkerProbe], dict[str, dict[str, float]]]:
+    """Start workers through distinct authenticated RPC clients at one barrier."""
+    normalized_labels = tuple(labels)
+    if len(normalized_labels) < 2:
+        raise ValueError("au moins deux clients RPC sont requis pour tester la concurrence")
+    if any(not isinstance(label, str) or not label.strip() for label in normalized_labels):
+        raise ValueError("les libellés worker doivent être des chaînes non vides")
+    if len(set(normalized_labels)) != len(normalized_labels):
+        raise ValueError("les libellés worker concurrents doivent être uniques")
+
+    start_barrier = threading.Barrier(len(normalized_labels))
+    timing_lock = threading.Lock()
+    timings: dict[str, dict[str, float]] = {}
+
+    def spawn_one(label: str) -> WorkerProbe:
+        try:
+            # Each caller gets a separately authenticated RPC client. The barrier
+            # is reached only after all clients have connected to the same daemon.
+            client = launcher.connect(generation_id, runtime_dir=runtime_directory)
+            start_barrier.wait(timeout=30.0)
+            request_started = time.monotonic()
+            worker = spawn_worker(
+                client,
+                label=label,
+                launcher=launcher,
+                workdir=workdir,
+                proc_root=proc_root,
+                cgroup_root=cgroup_root,
+                memory_max_bytes=memory_max_bytes,
+                register_unit=register_unit,
+            )
+            response_received = time.monotonic()
+            with timing_lock:
+                timings[label] = {
+                    "request_started_at": request_started,
+                    "response_received_at": response_received,
+                }
+            return worker
+        except BaseException:
+            start_barrier.abort()
+            raise
+
+    with ThreadPoolExecutor(
+        max_workers=len(normalized_labels),
+        thread_name_prefix="sensoriq-rpc-spawn",
+    ) as executor:
+        futures = [
+            executor.submit(spawn_one, label)
+            for label in normalized_labels
+        ]
+        workers = [future.result(timeout=60.0) for future in futures]
+
+    return workers, timings
 
 
 def require_worker_alive(
