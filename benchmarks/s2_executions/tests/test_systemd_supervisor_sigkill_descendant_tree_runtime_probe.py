@@ -1,7 +1,10 @@
 # ruff: noqa: S101
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
+from benchmarks.s2_executions import systemd_supervisor_sigkill_descendant_tree_runtime_probe as sigkill_probe
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
 from benchmarks.s2_executions.systemd_supervisor_sigkill_descendant_tree_runtime_probe import (
     LINUX_SIGKILL_STATUS,
@@ -118,3 +121,57 @@ def test_validate_supervisor_sigkill_cleanup_requires_sigkill_exit_metadata() ->
             worker_cgroup_processes=0,
             supervisor_cgroup_processes=0,
         )
+
+
+def test_read_worker_dependency_properties_requests_parser_and_dependency_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: list[list[str]] = []
+
+    def fake_run(command: list[str], **_: object) -> SimpleNamespace:
+        captured.append(command)
+        return SimpleNamespace(
+            returncode=0,
+            stdout="\n".join(
+                [
+                    "ActiveState=active",
+                    "SubState=running",
+                    "MainPID=1234",
+                    "ControlGroup=/user.slice/test-worker.scope",
+                    "KillMode=control-group",
+                    "BindsTo=sensoriq-supervisor-test.service",
+                    "After=sensoriq-supervisor-test.service",
+                ]
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(runtime_probe, "_run", fake_run)
+    properties = sigkill_probe._read_worker_dependency_properties(
+        systemctl="/usr/bin/systemctl",
+        unit_name="sensoriq-worker-test.service",
+    )
+
+    assert properties["ActiveState"] == "active"
+    assert properties["SubState"] == "running"
+    assert properties["MainPID"] == "1234"
+    assert properties["ControlGroup"] == "/user.slice/test-worker.scope"
+    assert properties["KillMode"] == "control-group"
+    assert properties["BindsTo"] == "sensoriq-supervisor-test.service"
+    assert properties["After"] == "sensoriq-supervisor-test.service"
+    assert captured == [
+        [
+            "/usr/bin/systemctl",
+            "--user",
+            "show",
+            "sensoriq-worker-test.service",
+            "--no-pager",
+            "--property=ActiveState",
+            "--property=SubState",
+            "--property=MainPID",
+            "--property=ControlGroup",
+            "--property=KillMode",
+            "--property=BindsTo",
+            "--property=After",
+        ]
+    ]
