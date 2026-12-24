@@ -1,0 +1,120 @@
+"""Tests for the real-Supervisor worker SIGKILL runtime probe."""
+
+# ruff: noqa: S101
+
+from __future__ import annotations
+
+import pytest
+
+from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+from benchmarks.s2_executions.systemd_supervisor_worker_sigkill_runtime_probe import (
+    validate_worker_sigkill_cleanup,
+)
+
+
+def _failed_worker_unit(
+    *,
+    active_state: str = "failed",
+    main_pid: int = 0,
+    result: str = "signal",
+    exec_main_code: int = 2,
+    exec_main_status: int = 9,
+) -> runtime_probe.UnitState:
+    return runtime_probe.UnitState(
+        active_state=active_state,
+        sub_state="failed",
+        main_pid=main_pid,
+        control_group="",
+        result=result,
+        exec_main_code=exec_main_code,
+        exec_main_status=exec_main_status,
+    )
+
+
+def _gone_descendants() -> list[dict[str, object]]:
+    return [
+        {"role": "branch", "pid": 201, "gone": True},
+        {"role": "leaf", "pid": 202, "gone": True},
+        {"role": "branch", "pid": 203, "gone": True},
+        {"role": "leaf", "pid": 204, "gone": True},
+    ]
+
+
+def test_validate_worker_sigkill_cleanup_accepts_signal_and_empty_cgroup() -> None:
+    result = validate_worker_sigkill_cleanup(
+        worker_unit=_failed_worker_unit(),
+        worker_gone=True,
+        descendant_exit_results=_gone_descendants(),
+        worker_cgroup_processes=0,
+    )
+
+    assert result == {
+        "worker_gone": True,
+        "all_detached_descendants_gone": True,
+        "worker_cgroup_empty": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("unit", "message"),
+    [
+        (_failed_worker_unit(result="success"), "Result"),
+        (_failed_worker_unit(exec_main_code=1), "ExecMainCode"),
+        (_failed_worker_unit(exec_main_status=15), "ExecMainStatus"),
+        (_failed_worker_unit(active_state="active"), "unité worker"),
+        (_failed_worker_unit(main_pid=12345), "unité worker"),
+    ],
+)
+def test_validate_worker_sigkill_cleanup_rejects_unexpected_unit_exit(
+    unit: runtime_probe.UnitState,
+    message: str,
+) -> None:
+    with pytest.raises(RuntimeError, match=message):
+        validate_worker_sigkill_cleanup(
+            worker_unit=unit,
+            worker_gone=True,
+            descendant_exit_results=_gone_descendants(),
+            worker_cgroup_processes=0,
+        )
+
+
+def test_validate_worker_sigkill_cleanup_rejects_surviving_worker() -> None:
+    with pytest.raises(RuntimeError, match="processus worker"):
+        validate_worker_sigkill_cleanup(
+            worker_unit=_failed_worker_unit(),
+            worker_gone=False,
+            descendant_exit_results=_gone_descendants(),
+            worker_cgroup_processes=0,
+        )
+
+
+@pytest.mark.parametrize(
+    "descendants",
+    [
+        _gone_descendants()[:3],
+        [
+            *_gone_descendants()[:3],
+            {"role": "leaf", "pid": 204, "gone": False},
+        ],
+    ],
+)
+def test_validate_worker_sigkill_cleanup_rejects_surviving_or_missing_descendants(
+    descendants: list[dict[str, object]],
+) -> None:
+    with pytest.raises(RuntimeError, match="descendants"):
+        validate_worker_sigkill_cleanup(
+            worker_unit=_failed_worker_unit(),
+            worker_gone=True,
+            descendant_exit_results=descendants,
+            worker_cgroup_processes=0,
+        )
+
+
+def test_validate_worker_sigkill_cleanup_rejects_nonempty_cgroup() -> None:
+    with pytest.raises(RuntimeError, match="cgroup worker"):
+        validate_worker_sigkill_cleanup(
+            worker_unit=_failed_worker_unit(),
+            worker_gone=True,
+            descendant_exit_results=_gone_descendants(),
+            worker_cgroup_processes=1,
+        )
