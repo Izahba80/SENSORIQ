@@ -2704,7 +2704,7 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - Génération : `3b27dec9f82f40748a5ed5af77d194ea`; PID superviseur **2703**; worker UUID `e7288e0ac1224bcaada440af4a1ef730`; PID worker **2713**, session ID **2713**.
 - Arbre observé : branche **2724** (PPID 2713, session ID 2724), feuille **2726** (PPID 2724, session ID 2726), branche **2725** (PPID 2713, session ID 2725), feuille **2727** (PPID 2725, session ID 2727). Les quatre descendants sont chacun leaders d'une session POSIX distincte.
 - Tous les quatre descendants et le worker partagent exactement le ControlGroup systemd worker. Le cgroup contient **5 processus avant arrêt**; la sonde a contrôlé les liens parent/enfant via `/proc`, en plus des PID publiés par la tâche.
-- Après RPC `kill_worker` : worker disparu; les quatre descendants sont tous confirmés disparus (`all_detached_descendants_gone=true)); unité worker `inactive/dead`, MainPID nul; cgroup worker à **0 processus**.
+- Après RPC `kill_worker` : worker disparu; les quatre descendants sont tous confirmés disparus (`all_detached_descendants_gone=true); unité worker `inactive/dead`, MainPID nul; cgroup worker à **0 processus**.
 - Le daemon demeure joignable après l'arrêt du worker : ping `ok=true`; status `monitor_failed=false`, `alive_worker_count=0`, `shutdown_requested=false`.
 - Arrêt final : `daemon_gone=true`; unité daemon `inactive/dead`, MainPID nul; cgroup daemon à **0 processus**. Aucun résidu ni erreur de nettoyage n'a été signalé.
 
