@@ -335,3 +335,134 @@ def test_supervisor_start_validates_before_reserving_generation(
     error = json.loads(capsys.readouterr().out)
     assert error["code"] == "execution.supervisor_start_failed"
     assert GenerationStateStore(state_path).get() is None
+
+
+def _seed_unreachable_supervisor_generation(tmp_path: Path) -> tuple[Path, str, str, Path]:
+    from sensoriq.execution.generation_state import GenerationStateStore
+
+    generation_id = "a" * 32
+    runtime_dir = tmp_path / "runtime"
+    runtime_dir.mkdir(mode=0o700)
+    state_path = tmp_path / "state" / "supervisor.sqlite3"
+    store = GenerationStateStore(state_path)
+    control_group = f"/user.slice/sensoriq-supervisor-{generation_id}.service"
+    store.reserve_start(
+        generation_id,
+        runtime_dir=runtime_dir,
+        database_path=tmp_path / "execution.sqlite",
+        workdir=tmp_path / "work",
+    )
+    store.mark_running(generation_id, main_pid=12345, control_group=control_group)
+    return state_path, generation_id, control_group, runtime_dir
+
+
+def test_supervisor_status_after_daemon_crash_preserves_unresolved_state(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sensoriq.cli.main as cli_main
+    from sensoriq.execution.generation_state import GenerationStateStore
+
+    state_path, generation_id, control_group, _runtime_dir = (
+        _seed_unreachable_supervisor_generation(tmp_path)
+    )
+    monkeypatch.setattr(cli_main, "default_generation_state_path", lambda: state_path)
+
+    class CrashedLauncher:
+        def connect(self, *_args: object, **_kwargs: object) -> object:
+            raise RuntimeError("daemon process disappeared")
+
+    monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", CrashedLauncher)
+
+    assert cli_main.main(["supervisor", "status", "--json"]) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["code"] == "execution.supervisor_status_unavailable"
+
+    record = GenerationStateStore(state_path).get()
+    assert record is not None
+    assert record.generation_id == generation_id
+    assert record.phase == "running"
+    assert record.main_pid == 12345
+    assert record.control_group == control_group
+
+
+def test_supervisor_start_after_daemon_crash_refuses_replacement_generation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sensoriq.cli.main as cli_main
+    from sensoriq.execution.generation_state import GenerationStateStore
+
+    state_path, generation_id, control_group, _runtime_dir = (
+        _seed_unreachable_supervisor_generation(tmp_path)
+    )
+    monkeypatch.setattr(cli_main, "default_generation_state_path", lambda: state_path)
+
+    class CrashedLauncher:
+        start_calls = 0
+
+        def connect(self, *_args: object, **_kwargs: object) -> object:
+            raise RuntimeError("daemon process disappeared")
+
+        def start(self, **_kwargs: object) -> object:
+            self.start_calls += 1
+            raise AssertionError("unresolved generation must not be replaced")
+
+    launcher = CrashedLauncher()
+    monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", lambda: launcher)
+
+    assert cli_main.main(["supervisor", "start", "--json"]) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["code"] == "execution.generation_unresolved"
+    assert launcher.start_calls == 0
+
+    record = GenerationStateStore(state_path).get()
+    assert record is not None
+    assert record.generation_id == generation_id
+    assert record.phase == "running"
+    assert record.control_group == control_group
+
+
+def test_supervisor_stop_after_daemon_crash_uses_verified_systemd_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sensoriq.cli.main as cli_main
+    from sensoriq.execution.generation_state import GenerationStateStore
+
+    state_path, generation_id, control_group, _runtime_dir = (
+        _seed_unreachable_supervisor_generation(tmp_path)
+    )
+    monkeypatch.setattr(cli_main, "default_generation_state_path", lambda: state_path)
+
+    class CrashedLauncher:
+        stopped_generation: tuple[str, str | None] | None = None
+
+        def connect(self, *_args: object, **_kwargs: object) -> object:
+            raise RuntimeError("daemon process disappeared")
+
+        def stop_generation(
+            self,
+            selected_generation: str,
+            *,
+            expected_control_group: str | None = None,
+        ) -> None:
+            self.stopped_generation = (selected_generation, expected_control_group)
+
+    launcher = CrashedLauncher()
+    monkeypatch.setattr(cli_main, "SystemdSupervisorLauncher", lambda: launcher)
+
+    assert cli_main.main(["supervisor", "stop", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["phase"] == "stopped"
+    assert payload["stop_method"] == "systemd_verified_fallback"
+    assert payload["cgroup_empty_confirmed"] is True
+    assert launcher.stopped_generation == (generation_id, control_group)
+
+    record = GenerationStateStore(state_path).get()
+    assert record is not None
+    assert record.generation_id == generation_id
+    assert record.phase == "stopped"
