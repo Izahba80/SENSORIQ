@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 from benchmarks.s2_executions import systemd_supervisor_multi_worker_probe_utils as probe_utils
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
-from benchmarks.s2_executions import systemd_supervisor_worker_sigkill_runtime_probe as sigkill_probe
+from benchmarks.s2_executions import (
+    systemd_supervisor_worker_sigkill_runtime_probe as sigkill_probe,
+)
 from benchmarks.s2_executions.systemd_supervisor_worker_sigkill_runtime_probe import (
     validate_worker_sigkill_cleanup,
 )
