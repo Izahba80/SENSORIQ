@@ -4,12 +4,13 @@
 
 from __future__ import annotations
 
-import pytest
-
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
 from benchmarks.s2_executions.systemd_supervisor_worker_sigkill_runtime_probe import (
     validate_worker_sigkill_cleanup,
 )
+
+import pytest
+
 
 
 def _failed_worker_unit(
