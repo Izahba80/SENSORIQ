@@ -231,3 +231,121 @@ def require_worker_alive(
         "sub_state": state.sub_state,
         "process_count": count,
     }
+
+
+
+def unit_is_unloaded_and_cgroup_absent(
+    *,
+    systemctl: str,
+    unit_name: str,
+    control_group: str,
+    cgroup_root: Path,
+) -> bool:
+    """Confirm LoadState=not-found and absence of the unit's cgroup directory."""
+    cgroup_directory = runtime_probe._cgroup_directory(cgroup_root, control_group)
+    try:
+        cgroup_directory.lstat()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    else:
+        return False
+
+    result = runtime_probe._run(
+        [
+            systemctl,
+            "--user",
+            "show",
+            unit_name,
+            "--no-pager",
+            "--property=LoadState",
+        ],
+        timeout=8.0,
+    )
+    if result.returncode != 0 or result.stdout.strip() != "LoadState=not-found":
+        return False
+
+    # Recheck after querying systemd to close the observation race.
+    try:
+        cgroup_directory.lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def wait_unit_terminated(
+    *,
+    systemctl: str,
+    unit_name: str,
+    expected_control_group: str,
+    cgroup_root: Path,
+    timeout: float,
+) -> runtime_probe.UnitState:
+    """Wait for a terminal unit or accept a confirmed unloaded/removed unit."""
+    try:
+        return runtime_probe._wait_unit_terminated(
+            systemctl=systemctl,
+            unit_name=unit_name,
+            expected_control_group=expected_control_group,
+            cgroup_root=cgroup_root,
+            timeout=timeout,
+        )
+    except Exception:
+        if unit_is_unloaded_and_cgroup_absent(
+            systemctl=systemctl,
+            unit_name=unit_name,
+            control_group=expected_control_group,
+            cgroup_root=cgroup_root,
+        ):
+            return runtime_probe.UnitState(
+                active_state="inactive",
+                sub_state="dead",
+                main_pid=0,
+                control_group="",
+                result=None,
+                exec_main_code=None,
+                exec_main_status=None,
+            )
+        raise
+
+
+def stop_unit_and_wait(
+    *,
+    systemctl: str,
+    unit_name: str,
+    expected_control_group: str,
+    cgroup_root: Path,
+    stop_timeout: float,
+    wait_timeout: float,
+) -> None:
+    """Stop a loaded unit; an already-unloaded unit is accepted only with no cgroup."""
+    if unit_is_unloaded_and_cgroup_absent(
+        systemctl=systemctl,
+        unit_name=unit_name,
+        control_group=expected_control_group,
+        cgroup_root=cgroup_root,
+    ):
+        return
+
+    stopped = runtime_probe._run(
+        [systemctl, "--user", "stop", unit_name],
+        timeout=stop_timeout,
+    )
+    if stopped.returncode != 0 and not unit_is_unloaded_and_cgroup_absent(
+        systemctl=systemctl,
+        unit_name=unit_name,
+        control_group=expected_control_group,
+        cgroup_root=cgroup_root,
+    ):
+        raise RuntimeError(stopped.stderr.strip() or "systemctl stop refusé")
+
+    wait_unit_terminated(
+        systemctl=systemctl,
+        unit_name=unit_name,
+        expected_control_group=expected_control_group,
+        cgroup_root=cgroup_root,
+        timeout=wait_timeout,
+    )

@@ -20,6 +20,8 @@ from benchmarks.s2_executions.systemd_supervisor_launcher import SystemdSupervis
 from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import (
     require_worker_alive,
     spawn_worker,
+    stop_unit_and_wait,
+    wait_unit_terminated,
 )
 
 
@@ -123,7 +125,7 @@ def main() -> int:
         ):
             raise RuntimeError("kill_worker n'a pas confirmé l'arrêt du premier worker")
 
-        first_unit_state = runtime_probe._wait_unit_terminated(
+        first_unit_state = wait_unit_terminated(
             systemctl=systemctl,
             unit_name=first.unit_name,
             expected_control_group=first.control_group,
@@ -141,6 +143,8 @@ def main() -> int:
         )
         if first_gone is not True or first_unit_state.main_pid != 0 or first_process_count != 0:
             raise RuntimeError("le premier worker n'a pas été arrêté et nettoyé intégralement")
+        # kill_worker already stopped this transient unit; do not stop it a second time.
+        active_units.pop(first.unit_name, None)
 
         second_survival = require_worker_alive(
             second,
@@ -186,29 +190,29 @@ def main() -> int:
             expected_exec_main_code=1,
             expected_exec_main_status=0,
         )
-        daemon_stop = runtime_probe._run(
-            [systemctl, "--user", "stop", handle.unit_name],
-            timeout=20.0,
+        stop_unit_and_wait(
+            systemctl=systemctl,
+            unit_name=handle.unit_name,
+            expected_control_group=generation.control_group,
+            cgroup_root=cgroup_root,
+            stop_timeout=20.0,
+            wait_timeout=20.0,
         )
-        if daemon_stop.returncode != 0:
-            raise RuntimeError(
-                f"systemctl stop a échoué pour {handle.unit_name}: {daemon_stop.stderr.strip()}"
-            )
-        daemon_unit_state = runtime_probe._wait_unit_terminated(
+        daemon_unit_state = wait_unit_terminated(
             systemctl=systemctl,
             unit_name=handle.unit_name,
             expected_control_group=generation.control_group,
             cgroup_root=cgroup_root,
             timeout=20.0,
         )
-        second_unit_state = runtime_probe._wait_unit_terminated(
+        second_unit_state = wait_unit_terminated(
             systemctl=systemctl,
             unit_name=second.unit_name,
             expected_control_group=second.control_group,
             cgroup_root=cgroup_root,
             timeout=20.0,
         )
-        first_after_daemon = runtime_probe._wait_unit_terminated(
+        first_after_daemon = wait_unit_terminated(
             systemctl=systemctl,
             unit_name=first.unit_name,
             expected_control_group=first.control_group,
@@ -261,18 +265,13 @@ def main() -> int:
         cleanup_errors = cast(list[str], report["cleanup_errors"])
         for unit_name, control_group in reversed(list(active_units.items())):
             try:
-                stopped = runtime_probe._run(
-                    [systemctl, "--user", "stop", unit_name],
-                    timeout=15.0,
-                )
-                if stopped.returncode != 0:
-                    raise RuntimeError(stopped.stderr.strip() or "systemctl stop refusé")
-                runtime_probe._wait_unit_terminated(
+                stop_unit_and_wait(
                     systemctl=systemctl,
                     unit_name=unit_name,
                     expected_control_group=control_group,
                     cgroup_root=cgroup_root,
-                    timeout=20.0,
+                    stop_timeout=15.0,
+                    wait_timeout=20.0,
                 )
                 active_units.pop(unit_name, None)
             except Exception as error:

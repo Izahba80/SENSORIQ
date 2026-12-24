@@ -8,6 +8,7 @@ import threading
 from dataclasses import dataclass
 from typing import cast
 
+from sensoriq.execution.lifecycle import WorkerExitStatusUnavailableError
 from sensoriq.execution.supervisor import Supervisor, WorkerHandle
 from sensoriq.execution.supervisor_ipc import (
     PeerCredentials,
@@ -206,6 +207,12 @@ class SupervisorRpcDispatcher:
                 "Le worker appartient à une autre génération",
                 retryable=False,
             )
+        try:
+            returncode = lifecycle.returncode
+        except WorkerExitStatusUnavailableError:
+            # A transient systemd unit may already be unloaded after a verified stop.
+            # WorkerHandle captured MainPID at creation; the exit code is then unknown.
+            returncode = None
         return {
             "generation_id": self._generation_id,
             "supervisor_unit_name": handle.supervisor_unit_name,
@@ -214,8 +221,8 @@ class SupervisorRpcDispatcher:
             "unit_name": handle.unit_name,
             "main_pid": handle.main_pid,
             "control_group": handle.control_group,
-            "pid": lifecycle.pid,
-            "returncode": lifecycle.returncode,
+            "pid": handle.main_pid,
+            "returncode": returncode,
             "alive": handle.alive(),
             "spawned_at": handle.spawned_at,
             "peak_rss_mb": handle.peak_rss_mb,

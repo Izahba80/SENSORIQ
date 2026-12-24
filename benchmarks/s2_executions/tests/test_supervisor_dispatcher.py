@@ -12,6 +12,7 @@ from typing import Any, cast
 import pytest
 from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
 from benchmarks.s2_executions.supervisor_dispatcher import SupervisorRpcDispatcher
+from sensoriq.execution.lifecycle import WorkerExitStatusUnavailableError
 from benchmarks.s2_executions.supervisor_ipc import (
     PeerCredentials,
     SupervisorRpcCommandError,
@@ -275,6 +276,55 @@ def test_kill_worker_and_unknown_worker_are_handled_explicitly() -> None:
     assert fake.kill_calls == [(WORKER_UUID, "operator")]
     with pytest.raises(SupervisorRpcCommandError, match="Worker inconnu"):
         _call(dispatcher, "kill_worker", {"worker_uuid": "e" * 32}, request_id="f" * 32)
+
+
+
+class UnloadedSystemdLifecycle(FakeLifecycle):
+    """A stopped transient unit no longer exposes PID/exit properties."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.unloaded = False
+
+    @property
+    def pid(self) -> int:
+        if self.unloaded:
+            raise RuntimeError("unit has been unloaded")
+        return super().pid
+
+    @property
+    def returncode(self) -> int | None:
+        if self.unloaded:
+            raise WorkerExitStatusUnavailableError("systemd exit status unavailable")
+        return super().returncode
+
+    def terminate(self) -> None:
+        super().terminate()
+        self.unloaded = True
+
+    def alive(self) -> bool:
+        return False if self.unloaded else super().alive()
+
+
+def test_kill_worker_returns_stable_identity_after_systemd_unloads_unit() -> None:
+    dispatcher, supervisor = _dispatcher()
+    _call(dispatcher, "spawn_worker", {"worker_label": "systemd-worker"})
+    handle = supervisor.handles[0]
+    captured_pid = handle.main_pid
+    handle.lifecycle = cast(Any, UnloadedSystemdLifecycle())
+
+    result = _call(
+        dispatcher,
+        "kill_worker",
+        {"worker_uuid": WORKER_UUID, "reason": "operator"},
+        request_id="d" * 32,
+    )
+
+    assert result["pid"] == captured_pid
+    assert result["main_pid"] == captured_pid
+    assert result["returncode"] is None
+    assert result["alive"] is False
+    assert result["killed"] is True
 
 
 def test_wait_all_list_workers_and_stats_operations() -> None:
