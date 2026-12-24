@@ -100,6 +100,7 @@ class FakeSupervisor:
 
     def kill(self, handle: WorkerHandle, reason: str = "supervisor") -> None:
         self.kill_calls.append((handle.worker_id, reason))
+        handle.killed = True
         handle.lifecycle.terminate()
 
     def wait_all(self, timeout: float) -> bool:
