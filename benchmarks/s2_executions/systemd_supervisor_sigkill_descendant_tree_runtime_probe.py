@@ -29,9 +29,7 @@ from sensoriq.execution import store
 LINUX_SIGKILL_STATUS = 9
 
 
-def _read_worker_dependency_properties(
-    *, systemctl: str, unit_name: str
-) -> dict[str, str]:
+def _read_worker_dependency_properties(*, systemctl: str, unit_name: str) -> dict[str, str]:
     """Read dependency fields and every field required by the unit parser."""
     result = runtime_probe._run(
         [
@@ -50,9 +48,7 @@ def _read_worker_dependency_properties(
         ]
     )
     if result.returncode != 0:
-        raise RuntimeError(
-            f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}"
-        )
+        raise RuntimeError(f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}")
     return runtime_probe._parse_unit_properties(result.stdout)
 
 def validate_supervisor_sigkill_cleanup(
