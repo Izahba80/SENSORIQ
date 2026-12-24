@@ -138,6 +138,7 @@ class SystemdSupervisorLauncher:
     """
 
     _STOP_PROPERTIES: ClassVar[set[str]] = {
+        "LoadState",
         "ActiveState",
         "SubState",
         "MainPID",
@@ -580,8 +581,6 @@ class SystemdSupervisorLauncher:
             [self.systemctl, "--user", "stop", unit_name],
             timeout=self.command_timeout_s,
         )
-        if stop_result.returncode != 0:
-            raise SystemdCommandError("systemctl stop n'a pas confirmé l'arrêt du daemon")
 
         deadline = self._monotonic() + self.shutdown_timeout_s
         while self._monotonic() < deadline:
@@ -593,6 +592,7 @@ class SystemdSupervisorLauncher:
                     "show",
                     unit_name,
                     "--no-pager",
+                    "--property=LoadState",
                     "--property=ActiveState",
                     "--property=SubState",
                     "--property=MainPID",
@@ -602,11 +602,30 @@ class SystemdSupervisorLauncher:
             )
             if result.returncode == 0:
                 values = _parse_properties(result.stdout, self._STOP_PROPERTIES)
+                load_state = values["LoadState"]
+                if load_state not in {"loaded", "not-found"}:
+                    raise SystemdCommandError(
+                        f"LoadState inattendu pendant le nettoyage : {load_state!r}"
+                    )
+                if stop_result.returncode != 0 and load_state != "not-found":
+                    raise SystemdCommandError(
+                        "systemctl stop n'a pas confirmé l'arrêt du daemon"
+                    )
+
                 active_state = values["ActiveState"]
+                sub_state = values["SubState"]
                 try:
                     main_pid = int(values["MainPID"], 10)
                 except ValueError as error:
                     raise SystemdCommandError("MainPID invalide pendant le nettoyage") from error
+
+                if load_state == "not-found" and (
+                    active_state != "inactive" or sub_state != "dead" or main_pid != 0
+                ):
+                    raise SystemdCommandError(
+                        "état systemd incohérent pour une unité annoncée absente"
+                    )
+
                 control_group = values["ControlGroup"] or expected_control_group or ""
                 if active_state in {"inactive", "failed"} and main_pid == 0:
                     if not control_group:

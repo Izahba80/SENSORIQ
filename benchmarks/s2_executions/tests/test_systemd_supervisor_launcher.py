@@ -29,10 +29,20 @@ class FakeRunner:
         start_returncode: int = 0,
         start_timeout: bool = False,
         stop_returncode: int = 0,
+        load_state: str = "loaded",
+        active_state: str = "inactive",
+        sub_state: str = "dead",
+        main_pid: int = 0,
+        control_group: str = "",
     ) -> None:
         self.start_returncode = start_returncode
         self.start_timeout = start_timeout
         self.stop_returncode = stop_returncode
+        self.load_state = load_state
+        self.active_state = active_state
+        self.sub_state = sub_state
+        self.main_pid = main_pid
+        self.control_group = control_group
         self.commands: list[list[str]] = []
 
     def run(
@@ -58,7 +68,13 @@ class FakeRunner:
             return subprocess.CompletedProcess(
                 command,
                 0,
-                "ActiveState=inactive\nSubState=dead\nMainPID=0\nControlGroup=\n",
+                (
+                    f"LoadState={self.load_state}\n"
+                    f"ActiveState={self.active_state}\n"
+                    f"SubState={self.sub_state}\n"
+                    f"MainPID={self.main_pid}\n"
+                    f"ControlGroup={self.control_group}\n"
+                ),
                 "",
             )
         raise AssertionError(f"Unexpected command: {command}")
@@ -544,3 +560,112 @@ def test_stop_generation_uses_only_the_canonical_unit_name(tmp_path: Path) -> No
         command for command in runner.commands if command[:3] == ["systemctl", "--user", "stop"]
     ]
     assert stop_commands == [["systemctl", "--user", "stop", supervisor_unit_name(GENERATION_ID)]]
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_stop_generation_accepts_absent_unit_and_missing_cgroup(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner(stop_returncode=5, load_state="not-found")
+    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
+    expected_group = f"/user.slice/sensoriq-supervisor-{GENERATION_ID}.service"
+
+    launcher.stop_generation(
+        GENERATION_ID,
+        expected_control_group=expected_group,
+    )
+
+    assert any(command[:3] == ["systemctl", "--user", "stop"] for command in runner.commands)
+    show_commands = [
+        command for command in runner.commands if command[:3] == ["systemctl", "--user", "show"]
+    ]
+    assert len(show_commands) == 1
+    assert "--property=LoadState" in show_commands[0]
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_stop_generation_rejects_absent_unit_with_live_cgroup(
+    tmp_path: Path,
+) -> None:
+    expected_group = f"/user.slice/sensoriq-supervisor-{GENERATION_ID}.service"
+    cgroup = tmp_path / "cgroup" / expected_group.lstrip("/")
+    cgroup.mkdir(parents=True)
+    (cgroup / "cgroup.procs").write_text("4321\n", encoding="ascii")
+    runner = FakeRunner(stop_returncode=5, load_state="not-found")
+    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
+
+    with pytest.raises(
+        systemd_supervisor_launcher.SystemdCommandError,
+        match="expiration",
+    ):
+        launcher.stop_generation(
+            GENERATION_ID,
+            expected_control_group=expected_group,
+        )
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_stop_generation_rejects_failed_stop_while_unit_is_still_loaded(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner(
+        stop_returncode=1,
+        load_state="loaded",
+        active_state="active",
+        main_pid=4321,
+    )
+    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
+
+    with pytest.raises(
+        systemd_supervisor_launcher.SystemdCommandError,
+        match="systemctl stop n'a pas confirmé",
+    ):
+        launcher.stop_generation(GENERATION_ID)
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_stop_generation_rejects_unexpected_load_state(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner(stop_returncode=5, load_state="masked")
+    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
+
+    with pytest.raises(
+        systemd_supervisor_launcher.SystemdCommandError,
+        match="LoadState inattendu",
+    ):
+        launcher.stop_generation(GENERATION_ID)
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd launcher Linux uniquement",
+)
+def test_stop_generation_rejects_unverifiable_cgroup(
+    tmp_path: Path,
+) -> None:
+    expected_group = f"/user.slice/sensoriq-supervisor-{GENERATION_ID}.service"
+    (tmp_path / "cgroup" / expected_group.lstrip("/")).mkdir(parents=True)
+    runner = FakeRunner(stop_returncode=5, load_state="not-found")
+    launcher = _launcher(tmp_path, runner, FakeClient(GENERATION_ID))
+
+    with pytest.raises(
+        systemd_supervisor_launcher.SystemdCommandError,
+        match="fichier cgroup.procs absent",
+    ):
+        launcher.stop_generation(
+            GENERATION_ID,
+            expected_control_group=expected_group,
+        )
