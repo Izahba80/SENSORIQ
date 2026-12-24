@@ -162,8 +162,18 @@ def blocks(params: dict[str, Any], ctx: TaskContext) -> None:
 def ignore_cancel(params: dict[str, Any], ctx: TaskContext) -> None:
     """Appel bloquant qui ne regarde jamais l'annulation ; peut lancer un processus fils."""
     child_pid: int | None = None
+    detach_child = params.get("detach_child", False)
+    if type(detach_child) is not bool:
+        raise ValueError("detach_child doit être un booléen")
+    if detach_child and not params.get("spawn_child"):
+        raise ValueError("detach_child exige spawn_child=true")
+    if detach_child and os.name != "posix":
+        raise RuntimeError("detach_child exige une plateforme POSIX")
     if params.get("spawn_child"):
-        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(600)"],
+            start_new_session=detach_child,
+        )
         child_pid = child.pid
     pid_file = params.get("pid_file")
     if pid_file:
