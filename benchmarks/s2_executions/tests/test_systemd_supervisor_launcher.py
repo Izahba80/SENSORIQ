@@ -663,7 +663,7 @@ def test_stop_generation_rejects_unverifiable_cgroup(
 
     with pytest.raises(
         systemd_supervisor_launcher.SystemdCommandError,
-        match="fichier cgroup.procs absent",
+        match=r"fichier cgroup\.procs absent",
     ):
         launcher.stop_generation(
             GENERATION_ID,
