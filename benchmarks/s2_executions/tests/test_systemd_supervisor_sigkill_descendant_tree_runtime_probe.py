@@ -177,3 +177,51 @@ def test_read_worker_dependency_properties_requests_parser_and_dependency_fields
             "--property=After",
         ]
     ]
+
+
+
+def test_reset_failed_units_skips_inactive_transient_unit_and_resets_failed_supervisor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: list[list[str]] = []
+
+    def fake_run(command: list[str], **_: object) -> SimpleNamespace:
+        captured.append(command)
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(runtime_probe, "_run", fake_run)
+    result = sigkill_probe._reset_failed_units(
+        systemctl="/usr/bin/systemctl",
+        unit_states={
+            "sensoriq-worker-test.service": _worker_unit(),
+            "sensoriq-supervisor-test.service": _supervisor_exit(),
+        },
+    )
+
+    assert result == {
+        "sensoriq-worker-test.service": "not_required_inactive",
+        "sensoriq-supervisor-test.service": "reset",
+    }
+    assert captured == [
+        [
+            "/usr/bin/systemctl",
+            "--user",
+            "reset-failed",
+            "sensoriq-supervisor-test.service",
+        ]
+    ]
+
+
+def test_reset_failed_units_propagates_real_systemctl_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run(command: list[str], **_: object) -> SimpleNamespace:
+        return SimpleNamespace(returncode=1, stderr="manager unavailable")
+
+    monkeypatch.setattr(runtime_probe, "_run", fake_run)
+
+    with pytest.raises(RuntimeError, match="manager unavailable"):
+        sigkill_probe._reset_failed_units(
+            systemctl="/usr/bin/systemctl",
+            unit_states={"sensoriq-supervisor-test.service": _supervisor_exit()},
+        )
