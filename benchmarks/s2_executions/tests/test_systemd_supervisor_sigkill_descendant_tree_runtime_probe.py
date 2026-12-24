@@ -179,7 +179,6 @@ def test_read_worker_dependency_properties_requests_parser_and_dependency_fields
     ]
 
 
-
 def test_reset_failed_units_skips_inactive_transient_unit_and_resets_failed_supervisor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
