@@ -233,7 +233,6 @@ def require_worker_alive(
     }
 
 
-
 def unit_is_unloaded_and_cgroup_absent(
     *,
     systemctl: str,

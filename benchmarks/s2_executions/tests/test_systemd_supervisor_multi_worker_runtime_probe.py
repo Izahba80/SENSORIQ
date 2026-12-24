@@ -90,7 +90,6 @@ def test_worker_identity_rejects_malformed_worker_uuid() -> None:
         )
 
 
-
 def test_unloaded_unit_is_accepted_only_when_its_cgroup_directory_is_absent(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

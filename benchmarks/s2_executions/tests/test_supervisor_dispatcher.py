@@ -278,7 +278,6 @@ def test_kill_worker_and_unknown_worker_are_handled_explicitly() -> None:
         _call(dispatcher, "kill_worker", {"worker_uuid": "e" * 32}, request_id="f" * 32)
 
 
-
 class UnloadedSystemdLifecycle(FakeLifecycle):
     """A stopped transient unit no longer exposes PID/exit properties."""
 
