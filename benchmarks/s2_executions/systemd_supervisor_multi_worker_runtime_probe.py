@@ -113,8 +113,7 @@ def main() -> int:
             raise RuntimeError("les workers concurrents ne possèdent pas des identités distinctes")
 
         request_starts = [
-            concurrent_timings[label]["request_started_at"]
-            for label in concurrent_labels
+            concurrent_timings[label]["request_started_at"] for label in concurrent_labels
         ]
         request_start_spread = max(request_starts) - min(request_starts)
         if request_start_spread > 2.0:
@@ -139,10 +138,9 @@ def main() -> int:
         ]
 
         initial_status = runtime_probe._require_result(handle.call("status"), "status")
-        if (
-            initial_status.get("worker_count") != len(workers)
-            or initial_status.get("alive_worker_count") != len(workers)
-        ):
+        if initial_status.get("worker_count") != len(workers) or initial_status.get(
+            "alive_worker_count"
+        ) != len(workers):
             raise RuntimeError(
                 f"le daemon ne confirme pas les trois workers actifs: {initial_status}"
             )
@@ -219,10 +217,9 @@ def main() -> int:
             handle.call("status"),
             "status",
         )
-        if (
-            status_after_individual_stop.get("worker_count") != len(workers)
-            or status_after_individual_stop.get("alive_worker_count") != len(concurrent_workers)
-        ):
+        if status_after_individual_stop.get("worker_count") != len(
+            workers
+        ) or status_after_individual_stop.get("alive_worker_count") != len(concurrent_workers):
             raise RuntimeError(
                 "le status RPC ne confirme pas deux workers survivants après l'arrêt individuel"
             )
