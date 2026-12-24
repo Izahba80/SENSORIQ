@@ -358,32 +358,47 @@ def wait_unit_terminated(
     cgroup_root: Path,
     timeout: float,
 ) -> runtime_probe.UnitState:
-    """Wait for a terminal unit or accept a confirmed unloaded/removed unit."""
-    try:
-        return runtime_probe._wait_unit_terminated(
-            systemctl=systemctl,
-            unit_name=unit_name,
-            expected_control_group=expected_control_group,
-            cgroup_root=cgroup_root,
-            timeout=timeout,
-        )
-    except Exception:
-        if unit_is_unloaded_and_cgroup_absent(
-            systemctl=systemctl,
-            unit_name=unit_name,
-            control_group=expected_control_group,
-            cgroup_root=cgroup_root,
-        ):
-            return runtime_probe.UnitState(
-                active_state="inactive",
-                sub_state="dead",
-                main_pid=0,
-                control_group="",
-                result=None,
-                exec_main_code=None,
-                exec_main_status=None,
+    """Wait through systemd's unload-before-cgroup-removal race."""
+    deadline = time.monotonic() + timeout
+    last_error: Exception | None = None
+    while True:
+        try:
+            state = runtime_probe._unit_state(systemctl, unit_name)
+        except Exception as error:
+            last_error = error
+            if unit_is_unloaded_and_cgroup_absent(
+                systemctl=systemctl,
+                unit_name=unit_name,
+                control_group=expected_control_group,
+                cgroup_root=cgroup_root,
+            ):
+                return runtime_probe.UnitState(
+                    active_state="inactive",
+                    sub_state="dead",
+                    main_pid=0,
+                    control_group="",
+                    result=None,
+                    exec_main_code=None,
+                    exec_main_status=None,
+                )
+        else:
+            if state.active_state in {"inactive", "failed"} and state.main_pid == 0:
+                control_group = state.control_group or expected_control_group
+                process_count = runtime_probe._count_cgroup_processes(
+                    runtime_probe._cgroup_directory(cgroup_root, control_group)
+                )
+                if process_count == 0:
+                    return state
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            message = (
+                f"unité {unit_name} non terminée ou cgroup toujours présent après {timeout:.1f}s"
             )
-        raise
+            if last_error is not None:
+                raise TimeoutError(f"{message}: {last_error}") from last_error
+            raise TimeoutError(message)
+        time.sleep(min(0.1, remaining))
 
 
 def stop_unit_and_wait(

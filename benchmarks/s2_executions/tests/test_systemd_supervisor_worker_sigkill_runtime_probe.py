@@ -4,7 +4,11 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 import pytest
+from benchmarks.s2_executions import systemd_supervisor_multi_worker_probe_utils as probe_utils
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
 from benchmarks.s2_executions.systemd_supervisor_worker_sigkill_runtime_probe import (
     validate_worker_sigkill_cleanup,
@@ -117,3 +121,51 @@ def test_validate_worker_sigkill_cleanup_rejects_nonempty_cgroup() -> None:
             descendant_exit_results=_gone_descendants(),
             worker_cgroup_processes=1,
         )
+
+
+
+def test_unit_state_reports_unloaded_unit_before_requiring_runtime_properties(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    completed = subprocess.CompletedProcess(
+        args=["systemctl"],
+        returncode=0,
+        stdout="LoadState=not-found\\n",
+        stderr="",
+    )
+    monkeypatch.setattr(runtime_probe, "_run", lambda *_args, **_kwargs: completed)
+
+    with pytest.raises(RuntimeError, match="LoadState='not-found'"):
+        runtime_probe._unit_state("systemctl", "sensoriq-worker-test.service")
+
+
+def test_wait_unit_terminated_retries_unload_until_cgroup_is_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checks = iter([False, False, True])
+    monkeypatch.setattr(
+        runtime_probe,
+        "_unit_state",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("unit has been unloaded")
+        ),
+    )
+    monkeypatch.setattr(
+        probe_utils,
+        "unit_is_unloaded_and_cgroup_absent",
+        lambda **_kwargs: next(checks),
+    )
+    monkeypatch.setattr(probe_utils.time, "sleep", lambda _delay: None)
+
+    state = probe_utils.wait_unit_terminated(
+        systemctl="systemctl",
+        unit_name="sensoriq-worker-test.service",
+        expected_control_group="/user.slice/sensoriq-worker-test.service",
+        cgroup_root=Path("/sys/fs/cgroup"),
+        timeout=2.0,
+    )
+
+    assert state.active_state == "inactive"
+    assert state.sub_state == "dead"
+    assert state.main_pid == 0
+    assert state.result is None

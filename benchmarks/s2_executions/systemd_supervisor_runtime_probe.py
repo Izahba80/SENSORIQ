@@ -89,8 +89,12 @@ def _run(
     )
 
 
-def _parse_unit_properties(output: str) -> dict[str, str]:
-    """Parse systemctl show sans dépendre de l'ordre des propriétés."""
+def _parse_unit_properties(
+    output: str,
+    *,
+    required: set[str] | None = None,
+) -> dict[str, str]:
+    """Parse systemctl show and optionally validate a caller-selected property set."""
     values: dict[str, str] = {}
     for line_number, line in enumerate(output.splitlines(), start=1):
         if not line:
@@ -99,8 +103,10 @@ def _parse_unit_properties(output: str) -> dict[str, str]:
         if not separator or not name or name in values:
             raise ValueError(f"sortie systemctl invalide à la ligne {line_number}")
         values[name] = value.strip()
-    required = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
-    missing = sorted(required - values.keys())
+    required_properties = (
+        {"ActiveState", "SubState", "MainPID", "ControlGroup"} if required is None else required
+    )
+    missing = sorted(required_properties - values.keys())
     if missing:
         raise ValueError("propriétés systemctl absentes : " + ", ".join(missing))
     return values
@@ -116,6 +122,7 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
             unit_name,
             "--no-pager",
             "--all",
+            "--property=LoadState",
             "--property=ActiveState",
             "--property=SubState",
             "--property=MainPID",
@@ -127,7 +134,17 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
     )
     if result.returncode != 0:
         raise RuntimeError(f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}")
-    values = _parse_unit_properties(result.stdout)
+    values = _parse_unit_properties(result.stdout, required={"LoadState"})
+    if values["LoadState"] != "loaded":
+        raise RuntimeError(
+            f"unité systemd {unit_name} indisponible : LoadState={values['LoadState']!r}"
+        )
+    required = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
+    missing = sorted(required - values.keys())
+    if missing:
+        raise ValueError(
+            f"propriétés systemctl absentes pour {unit_name} : " + ", ".join(missing)
+        )
     try:
         main_pid = int(values["MainPID"], 10)
         exec_main_code = int(values["ExecMainCode"], 10) if values.get("ExecMainCode") else None

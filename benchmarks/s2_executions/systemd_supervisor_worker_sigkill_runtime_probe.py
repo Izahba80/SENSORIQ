@@ -12,6 +12,7 @@ import os
 import shutil
 import signal
 import tempfile
+import traceback
 from dataclasses import asdict
 from pathlib import Path
 from typing import cast
@@ -274,6 +275,7 @@ def main() -> int:
     )
     active_units: dict[str, str] = {}
     exit_code = 1
+    stage = "start_generation"
 
     try:
         label = "worker-sigkill-real-supervisor"
@@ -292,6 +294,7 @@ def main() -> int:
         database = temporary_root / f"{label}.sqlite"
         pid_file = workdir / "detached-tree-pids.json"
 
+        stage = "enqueue_task"
         connection = store.connect(database, synchronous="NORMAL")
         try:
             execution_id = store.enqueue(
@@ -308,6 +311,7 @@ def main() -> int:
         finally:
             connection.close()
 
+        stage = "capture_detached_descendant_tree"
         tree_identity, descendant_start_times, published_execution_id = _capture_detached_tree(
             worker_pid=victim.pid,
             worker_start_time_ticks=victim.start_time_ticks,
@@ -325,6 +329,7 @@ def main() -> int:
         if row is None or row["state"] != "running" or row["worker_id"] != victim.worker_uuid:
             raise RuntimeError("la tâche de preuve n'est pas exécutée par le worker ciblé")
 
+        stage = "verify_victim_task_and_cgroup"
         victim_processes_before = runtime_probe._count_cgroup_processes(
             runtime_probe._cgroup_directory(cgroup_root, victim.control_group)
         )
@@ -336,6 +341,7 @@ def main() -> int:
         def register_unit(unit_name: str, control_group: str) -> None:
             active_units[unit_name] = control_group
 
+        stage = "spawn_survivor_worker"
         survivor = spawn_worker(
             handle,
             label="runtime-probe-worker-sigkill-survivor",
@@ -353,6 +359,7 @@ def main() -> int:
             or survivor.control_group == victim.control_group
         ):
             raise RuntimeError("le worker survivant partage une identité avec le worker ciblé")
+        stage = "verify_survivor_and_initial_status"
         survivor_live_before = require_worker_alive(
             survivor,
             systemctl=systemctl,
@@ -370,8 +377,10 @@ def main() -> int:
 
         if runtime_probe._process_start_time(proc_root, victim.pid) != victim.start_time_ticks:
             raise RuntimeError("MainPID worker modifié avant SIGKILL")
+        stage = "send_external_sigkill"
         os.kill(victim.pid, signal.SIGKILL)
 
+        stage = "observe_victim_sigkill_exit_status"
         victim_unit_after_sigkill = runtime_probe._wait_unit_terminated(
             systemctl=systemctl,
             unit_name=victim.unit_name,
@@ -405,6 +414,7 @@ def main() -> int:
             worker_cgroup_processes=victim_processes_after,
         )
 
+        stage = "verify_daemon_and_survivor_after_sigkill"
         daemon_ping_after = runtime_probe._require_result(handle.call("ping"), "ping")
         if daemon_ping_after != {"ok": True, "generation_id": generation.generation_id}:
             raise RuntimeError("le Supervisor réel ne répond plus après SIGKILL du worker")
@@ -438,6 +448,7 @@ def main() -> int:
         ):
             raise RuntimeError("list_workers ne reflète pas la mort isolée du worker ciblé")
 
+        stage = "reconcile_sigkilled_worker"
         reconciled = runtime_probe._require_result(
             handle.call(
                 "kill_worker",
@@ -458,6 +469,7 @@ def main() -> int:
         )
         active_units.pop(victim.unit_name, None)
 
+        stage = "spawn_replacement_worker"
         replacement = spawn_worker(
             handle,
             label="runtime-probe-worker-sigkill-replacement",
@@ -517,9 +529,11 @@ def main() -> int:
             "identity_distinct_from_victim_and_survivor": True,
         }
 
+        stage = "shutdown_supervisor_normally"
         shutdown = runtime_probe._require_result(handle.call("shutdown"), "shutdown")
         if shutdown != {"accepted": True, "generation_id": generation.generation_id}:
             raise RuntimeError("réponse shutdown du daemon Supervisor inattendue")
+        stage = "verify_daemon_and_worker_shutdown"
         daemon_exit = runtime_probe._wait_unit_exited(
             systemctl=systemctl,
             unit_name=handle.unit_name,
@@ -613,7 +627,9 @@ def main() -> int:
 
     except Exception as error:
         report["result"] = "failure"
+        report["failure_stage"] = stage
         report["reason"] = f"{type(error).__name__}: {error}"
+        report["traceback"] = traceback.format_exc().strip()
     finally:
         cleanup_errors = cast(list[str], report["cleanup_errors"])
         for unit_name, control_group in reversed(list(active_units.items())):
