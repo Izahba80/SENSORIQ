@@ -22,9 +22,7 @@ from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime
 from benchmarks.s2_executions.supervisor_identity import supervisor_unit_name
 from sensoriq.execution.generation_state import GenerationRecord, GenerationStateStore
 
-_CLI_ENTRYPOINT = (
-    "from sensoriq.cli.main import main; raise SystemExit(main())"
-)
+_CLI_ENTRYPOINT = "from sensoriq.cli.main import main; raise SystemExit(main())"
 _TERMINAL_STATES = frozenset({"inactive", "failed"})
 
 
@@ -88,9 +86,7 @@ def _require_record(
     if record.generation_id != generation_id:
         raise RuntimeError("la génération persistée a changé")
     if record.phase != phase:
-        raise RuntimeError(
-            f"phase persistée inattendue: {record.phase!r}, attendu {phase!r}"
-        )
+        raise RuntimeError(f"phase persistée inattendue: {record.phase!r}, attendu {phase!r}")
     if main_pid is not None and record.main_pid != main_pid:
         raise RuntimeError("MainPID persisté inattendu")
     if control_group is not None and record.control_group != control_group:
@@ -133,9 +129,7 @@ def _wait_for_terminal_unit(
             if state.active_state in _TERMINAL_STATES and state.main_pid == 0:
                 return state
         time.sleep(0.05)
-    raise TimeoutError(
-        f"l'unité {unit_name} n'est pas devenue terminale"
-    ) from last_error
+    raise TimeoutError(f"l'unité {unit_name} n'est pas devenue terminale") from last_error
 
 
 def _wait_for_empty_cgroup(
