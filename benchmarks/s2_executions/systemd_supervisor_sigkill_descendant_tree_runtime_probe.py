@@ -23,7 +23,6 @@ from benchmarks.s2_executions.systemd_supervisor_worker_descendant_runtime_probe
     _wait_for_pid_file,
     validate_descendant_tree_identity,
 )
-
 from sensoriq.execution import store
 
 
