@@ -51,6 +51,7 @@ def _read_worker_dependency_properties(*, systemctl: str, unit_name: str) -> dic
         raise RuntimeError(f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}")
     return runtime_probe._parse_unit_properties(result.stdout)
 
+
 def validate_supervisor_sigkill_cleanup(
     *,
     supervisor_exit: runtime_probe.UnitState,
