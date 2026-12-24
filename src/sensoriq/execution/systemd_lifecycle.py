@@ -241,10 +241,17 @@ class SystemdServiceWorkerLifecycle:
             ) from error
 
     def _unit_is_confirmed_gone(self) -> bool:
-        """Prove that systemd unloaded the unit and its cgroup no longer exists."""
+        """Wait for cgroup teardown, then prove the unloaded unit is gone."""
         cgroup_dir = self.cgroup_root / self.control_group.lstrip("/")
-        if count_cgroup_processes(cgroup_dir) is not None:
-            return False
+        # systemd may unload a transient unit just before removing its cgroup.
+        # Treat that interval as transitional, not as a fatal lifecycle error.
+        # Still fail closed: success requires the cgroup directory to disappear.
+        deadline = self._monotonic() + self.command_timeout
+        while count_cgroup_processes(cgroup_dir) is not None:
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                return False
+            self._sleep(min(self.poll_interval, remaining))
 
         args = [
             "systemctl",
