@@ -172,8 +172,14 @@ _DESCENDANT_TREE_BRANCH_CODE = (
     "branch_out = pathlib.Path(sys.argv[1])\n"
     "leaf_out = pathlib.Path(sys.argv[2])\n"
     "hold = float(sys.argv[3])\n"
-    "leaf = subprocess.Popen([sys.executable, '-c', sys.argv[4], str(leaf_out), str(hold)], start_new_session=True)\n"
-    "branch_out.write_text(json.dumps({'pid': os.getpid(), 'ppid': os.getppid(), 'leaf_pid': leaf.pid}), encoding='utf-8')\n"
+    "leaf = subprocess.Popen(\n"
+    "    [sys.executable, '-c', sys.argv[4], str(leaf_out), str(hold)],\n"
+    "    start_new_session=True,\n"
+    ")\n"
+    "branch_out.write_text(\n"
+    "    json.dumps({'pid': os.getpid(), 'ppid': os.getppid(), 'leaf_pid': leaf.pid}),\n"
+    "    encoding='utf-8',\n"
+    ")\n"
     "time.sleep(hold)\n"
 )
 
@@ -202,7 +208,7 @@ def ignore_cancel(params: dict[str, Any], ctx: TaskContext) -> None:
         pid_path.parent.mkdir(parents=True, exist_ok=True)
         hold = str(float(params.get("seconds", 600)))
         for index in range(2):
-            branch = subprocess.Popen(
+            branch = subprocess.Popen(  # noqa: S603 (commande fixe de la sonde)
                 [
                     sys.executable,
                     "-c",
