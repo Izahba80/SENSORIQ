@@ -2516,3 +2516,39 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Statut : lot 2 validé par CI multiplateforme. Validation WSL2/systemd réel encore requise** : démarrer, se reconnecter dans une nouvelle invocation, vérifier status, arrêter et confirmer l'état stopped avec cgroup vidé.
 - AUD-02 global reste P1/ouvert jusqu'à preuve WSL2 et définition/implémentation du contrat API vers file de travaux. Aucun lancement implicite du daemon via sensoriq serve.
 - PR #12 reste ouverte/draft/non fusionnée; main inchangée; aucune acceptation de production ADR-007/T-008.
+
+## Validation WSL2 multi-worker — 24 décembre 2026
+
+### Révision et correctif
+- Branche : `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, toujours ouverte, en brouillon et non fusionnée.
+- HEAD validé : `fa298c87e27a803978dcdac70d82837c8f1df027`.
+- Commit code : `a829b3b148e37c1977a80a928784349abee36852` — `src/sensoriq/execution/systemd_lifecycle.py`.
+- Commit test : `fa298c87e27a803978dcdac70d82837c8f1df027` — `benchmarks/s2_executions/tests/test_systemd_lifecycle.py`.
+- Anomalie observée avant correction : après l'arrêt RPC d'un worker, systemd pouvait décharger l'unité transient avant que le répertoire cgroup disparaisse. Le thread de surveillance traitait alors `SystemdInvocationError: unit has been unloaded` comme une erreur fatale et la fermeture du daemon échouait.
+- Correction : `SystemdServiceWorkerLifecycle._unit_is_confirmed_gone()` attend désormais, dans la limite de `command_timeout`, la disparition effective du cgroup avant de confirmer le déchargement. Si le cgroup persiste ou si le délai expire, la confirmation échoue toujours de manière fermée.
+- Régression : `test_systemd_lifecycle_waits_for_cgroup_removal_after_unit_unload` couvre la disparition différée; `test_systemd_lifecycle_does_not_accept_unloaded_unit_while_cgroup_exists` conserve le refus lorsqu'un cgroup est encore présent.
+
+### Validation locale WSL2
+- Synchronisation vérifiée sur le SHA `fa298c87e27a803978dcdac70d82837c8f1df027`; dépôt propre avant reset.
+- Ruff format : 2 fichiers déjà formatés.
+- Ruff check : succès.
+- Tests ciblés lifecycle + helpers du probe : **58 passed**.
+- Suite complète `benchmarks/s2_executions/tests` : **556 passed, 4 skipped** (quatre tests confinement suspendus explicitement pour Windows).
+- Vérification préalable : aucune unité `sensoriq-supervisor-*.service` ou `sensoriq-worker-*.service` encore chargée.
+- Probe `benchmarks.s2_executions.systemd_supervisor_multi_worker_runtime_probe` : **`result=success`**, environnement WSL2, gestionnaire systemd utilisateur, **`cleanup_errors=[]`**.
+- Arrêt individuel : deux workers présents dans une génération; après RPC `kill_worker`, premier PID disparu, unité inactive/dead, cgroup à **0 processus**; le second worker est resté `active/running`; le statut RPC a confirmé `worker_count=2` et `alive_worker_count=1`.
+- Arrêt du daemon : daemon disparu; unité du second worker inactive/dead; second PID disparu; cgroup du worker survivant à **0 processus**. Le rapport indique `surviving_worker_gone=true` et `surviving_worker_cgroup_processes=0`.
+- Le répertoire temporaire du probe a été supprimé après succès; aucune erreur de nettoyage n'a été rapportée.
+
+### CI GitHub Actions
+- Run **#1498**, ID `51537919485`, associé au HEAD `fa298c87e27a803978dcdac70d82837c8f1df027` : **success 4/4**.
+- Jobs réussis : `check (ubuntu-latest)`, `check (windows-latest)`, `PostgreSQL integration`, `T-008 Linux parent-death diagnostic`.
+- Sur Ubuntu et Windows, les étapes Format, Analyse statique, Types, Contrats d'architecture, Tests généraux et Tests du prototype T-008 S2 sont toutes terminées avec succès; PostgreSQL et diagnostic Linux également.
+- Trace CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51537919485.
+
+### Décision de statut et limites
+- **C9/C10 : preuve runtime réussie pour le scénario multi-worker testé** (arrêt individuel, survie du second worker, fermeture du daemon et vidange des deux cgroups). Cette preuve ne clôt pas automatiquement toutes les dimensions de C9/C10 : descendants détachés, concurrence répétée, générations successives et isolation inter-générations restent à couvrir dans la matrice.
+- **AUD-05 : partiel / ouvert**. La preuve de nettoyage du daemon et du worker survivant progresse, mais la récupération après crash du daemon, la perte du processus launcher/client et les cas de fin de session/user-manager ne sont pas tous démontrés.
+- **AUD-02 : ouvert**. Les contrats CLI/API/file, la persistance et la récupération durable du daemon ainsi que l'inspection du wheel installé restent à traiter.
+- Cette validation est limitée au prototype/spike T-008 S2 et à l'environnement WSL2 observé. Elle ne vaut ni acceptation globale d'ADR-007, ni autorisation de production.
+- PR #12 demeure ouverte, en brouillon et non fusionnée; aucune modification de `main` ni fusion n'est effectuée.
