@@ -16,11 +16,11 @@ from pathlib import Path
 from typing import cast
 
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+from benchmarks.s2_executions.systemd_supervisor_launcher import SystemdSupervisorLauncher
 from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import (
     require_worker_alive,
     spawn_worker,
 )
-from benchmarks.s2_executions.systemd_supervisor_launcher import SystemdSupervisorLauncher
 
 
 def main() -> int:

@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import pytest
+from benchmarks.s2_executions.supervisor_identity import worker_unit_name
+from benchmarks.s2_executions.supervisor_rpc import JsonValue
 from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import (
     worker_identity,
 )
-from benchmarks.s2_executions.supervisor_identity import worker_unit_name
-from benchmarks.s2_executions.supervisor_rpc import JsonValue
 
 GENERATION_ID = "a" * 32
 SUPERVISOR_UNIT = f"sensoriq-supervisor-{GENERATION_ID}.service"

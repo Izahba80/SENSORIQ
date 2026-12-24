@@ -5,13 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
-from benchmarks.s2_executions.systemd_supervisor_runtime_probe import WorkerProbe
 from benchmarks.s2_executions.supervisor_identity import worker_unit_name
 from benchmarks.s2_executions.supervisor_rpc import JsonValue
 from benchmarks.s2_executions.systemd_supervisor_launcher import (
     SystemdSupervisorHandle,
     SystemdSupervisorLauncher,
 )
+from benchmarks.s2_executions.systemd_supervisor_runtime_probe import WorkerProbe
 
 
 def worker_identity(
