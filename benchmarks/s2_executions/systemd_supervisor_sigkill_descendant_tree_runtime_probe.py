@@ -72,7 +72,9 @@ def _reset_failed_units(
             timeout=8.0,
         )
         if result.returncode != 0:
-            raise RuntimeError(f"systemctl reset-failed a échoué pour {unit_name}: {result.stderr.strip()}")
+            raise RuntimeError(
+                f"systemctl reset-failed a échoué pour {unit_name}: {result.stderr.strip()}"
+            )
         cleanup[unit_name] = "reset"
     return cleanup
 
