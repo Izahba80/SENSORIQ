@@ -2669,7 +2669,7 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 
 ### CI
 - CI #1513, run ID `51548355526`, sur le code `f2952f12747b6bc3721b6be826810b774c10ab5f` : **success 4/4** (Ubuntu, Windows, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **579 passed / 4 skipped**; Windows T-008 S2 : **488 passed / 95 skipped**.
-- CI #1514, run ID `51548740880`, associée au HEAD documentaire `20b2fb152f88f53a25139f8ea051cc11c31189f6) : **success**.
+- CI #1514, run ID `51548740880`, associée au HEAD documentaire `20b2fb152f88f53a25139f8ea051cc11c31189f6` : **success**.
 - Traces : https://github.com/Izahba80/SENSORIQ/actions/runs/51548355526 et https://github.com/Izahba80/SENSORIQ/actions/runs/51548740880.
 
 ### Décision et portée
