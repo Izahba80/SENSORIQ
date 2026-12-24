@@ -4,8 +4,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from benchmarks.s2_executions import systemd_supervisor_sigkill_descendant_tree_runtime_probe as sigkill_probe
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+from benchmarks.s2_executions import (
+    systemd_supervisor_sigkill_descendant_tree_runtime_probe as sigkill_probe,
+)
 from benchmarks.s2_executions.systemd_supervisor_sigkill_descendant_tree_runtime_probe import (
     LINUX_SIGKILL_STATUS,
     validate_supervisor_sigkill_cleanup,
