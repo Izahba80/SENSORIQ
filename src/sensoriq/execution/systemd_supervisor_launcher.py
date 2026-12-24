@@ -608,9 +608,7 @@ class SystemdSupervisorLauncher:
                         f"LoadState inattendu pendant le nettoyage : {load_state!r}"
                     )
                 if stop_result.returncode != 0 and load_state != "not-found":
-                    raise SystemdCommandError(
-                        "systemctl stop n'a pas confirmé l'arrêt du daemon"
-                    )
+                    raise SystemdCommandError("systemctl stop n'a pas confirmé l'arrêt du daemon")
 
                 active_state = values["ActiveState"]
                 sub_state = values["SubState"]
