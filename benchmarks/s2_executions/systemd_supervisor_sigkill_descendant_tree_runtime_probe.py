@@ -148,8 +148,7 @@ def main() -> int:
             raise RuntimeError("les propriétés BindsTo/After/KillMode du worker sont inattendues")
         report["dependency"] = {
             "worker_kill_mode": worker_properties["KillMode"],
-            "worker_binds_to_supervisor": handle.unit_name
-            in worker_properties["BindsTo"].split(),
+            "worker_binds_to_supervisor": handle.unit_name in worker_properties["BindsTo"].split(),
             "worker_after_supervisor": handle.unit_name in worker_properties["After"].split(),
         }
 
@@ -306,9 +305,7 @@ def main() -> int:
                 descendant_start_times[pid],
                 10.0,
             )
-            descendant_exit_results.append(
-                {"role": descendant["role"], "pid": pid, "gone": gone}
-            )
+            descendant_exit_results.append({"role": descendant["role"], "pid": pid, "gone": gone})
         worker_cgroup_after = runtime_probe._count_cgroup_processes(
             runtime_probe._cgroup_directory(cgroup_root, worker.control_group)
         )
