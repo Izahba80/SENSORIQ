@@ -22,6 +22,7 @@ from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import
     stop_unit_and_wait,
     wait_unit_terminated,
 )
+
 from sensoriq.execution import store
 
 
