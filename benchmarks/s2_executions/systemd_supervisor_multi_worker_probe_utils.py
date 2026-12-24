@@ -114,9 +114,7 @@ def spawn_worker(
         ]
     )
     if shown.returncode != 0:
-        raise RuntimeError(
-            f"systemctl show a échoué pour {unit_name}: {shown.stderr.strip()}"
-        )
+        raise RuntimeError(f"systemctl show a échoué pour {unit_name}: {shown.stderr.strip()}")
     properties = runtime_probe._parse_unit_properties(shown.stdout)
     required = {
         "ActiveState",
@@ -153,9 +151,7 @@ def spawn_worker(
     if properties["ControlGroup"] != control_group:
         raise RuntimeError("ControlGroup du DTO différent de celui rapporté par systemd")
     if actual_memory_max != memory_max_bytes:
-        raise RuntimeError(
-            f"MemoryMax worker inattendu: {actual_memory_max} != {memory_max_bytes}"
-        )
+        raise RuntimeError(f"MemoryMax worker inattendu: {actual_memory_max} != {memory_max_bytes}")
     if properties["MemorySwapMax"] != "0":
         raise RuntimeError("MemorySwapMax worker doit être égal à zéro")
     if properties["KillMode"] != "control-group":
