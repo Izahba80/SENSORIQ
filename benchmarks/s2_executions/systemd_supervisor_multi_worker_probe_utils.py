@@ -240,6 +240,8 @@ def spawn_workers_concurrently(
             # Each caller gets a separately authenticated RPC client. The barrier
             # is reached only after all clients have connected to the same daemon.
             client = launcher.connect(generation_id, runtime_dir=runtime_directory)
+            if client.generation_id != generation_id or client.unit_name != supervisor_unit:
+                raise RuntimeError("un client RPC concurrent est connecté à un autre daemon")
             start_barrier.wait(timeout=30.0)
             request_started = time.monotonic()
             worker = spawn_worker(
