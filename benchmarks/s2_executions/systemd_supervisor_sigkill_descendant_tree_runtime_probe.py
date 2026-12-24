@@ -29,6 +29,32 @@ from sensoriq.execution import store
 LINUX_SIGKILL_STATUS = 9
 
 
+def _read_worker_dependency_properties(
+    *, systemctl: str, unit_name: str
+) -> dict[str, str]:
+    """Read dependency fields and every field required by the unit parser."""
+    result = runtime_probe._run(
+        [
+            systemctl,
+            "--user",
+            "show",
+            unit_name,
+            "--no-pager",
+            "--property=ActiveState",
+            "--property=SubState",
+            "--property=MainPID",
+            "--property=ControlGroup",
+            "--property=KillMode",
+            "--property=BindsTo",
+            "--property=After",
+        ]
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}"
+        )
+    return runtime_probe._parse_unit_properties(result.stdout)
+
 def validate_supervisor_sigkill_cleanup(
     *,
     supervisor_exit: runtime_probe.UnitState,
@@ -124,23 +150,10 @@ def main() -> int:
         worker = generation.worker
         active_units[worker.unit_name] = worker.control_group
 
-        worker_show = runtime_probe._run(
-            [
-                systemctl,
-                "--user",
-                "show",
-                worker.unit_name,
-                "--no-pager",
-                "--property=KillMode",
-                "--property=BindsTo",
-                "--property=After",
-            ]
+        worker_properties = _read_worker_dependency_properties(
+            systemctl=systemctl,
+            unit_name=worker.unit_name,
         )
-        if worker_show.returncode != 0:
-            raise RuntimeError(
-                f"systemctl show a échoué pour {worker.unit_name}: {worker_show.stderr.strip()}"
-            )
-        worker_properties = runtime_probe._parse_unit_properties(worker_show.stdout)
         if (
             worker_properties.get("KillMode") != "control-group"
             or handle.unit_name not in worker_properties.get("BindsTo", "").split()
