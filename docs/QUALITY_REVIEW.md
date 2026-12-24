@@ -2594,3 +2594,29 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Décision :** preuve WSL2 acquise pour deux créations RPC simultanées dans une génération, arrêt indépendant du worker initial et nettoyage des deux workers concurrents lors de l'arrêt du daemon. Cette preuve ne couvre pas à elle seule les descendants détachés du vrai `worker.py`, les générations simultanées/successives, les crashs daemon/client ni la fin de session/user-manager.
 - C9/C10 progressent mais restent ouverts pour les dimensions non couvertes. AUD-05 reste partiel/ouvert; AUD-02 reste ouvert.
 - Validation limitée au prototype/spike T-008 S2; aucune acceptation production d'ADR-007/T-008. PR #12 reste ouverte/en brouillon/non fusionnée; aucun changement de `main`.
+
+
+## C9/C10 — isolation entre deux générations systemd simultanées (24 décembre 2026)
+
+### Sonde, tests et CI
+- Branche : `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`.
+- Révision du code testée localement : `404b3216e7cf8bf5793b343be4b812c4855029fd`.
+- Fichiers ajoutés : `benchmarks/s2_executions/systemd_supervisor_multi_generation_runtime_probe.py` et `benchmarks/s2_executions/tests/test_systemd_supervisor_multi_generation_runtime_probe.py`.
+- Le scénario démarre deux générations Supervisor indépendantes, chacune avec un worker systemd, puis contrôle l'unicité des IDs de génération, UUID workers, PID, unités et cgroups. Il arrête la première génération et vérifie que la seconde reste active, joignable par RPC et que son worker reste vivant; il arrête ensuite la seconde.
+- Ruff format : **2 fichiers déjà formatés**; Ruff check : **succès**.
+- Tests ciblés : **12 passed**; suite complète `benchmarks/s2_executions/tests` : **570 passed, 4 skipped** (quatre tests de confinement suspendus explicitement).
+- GitHub Actions run #1509, ID `51545552865`, sur le SHA final `404b3216e7cf8bf5793b343be4b812c4855029fd` : **success 4/4**. Ubuntu : 68 tests généraux réussis / 2 ignorés et T-008 S2 **570 passed / 4 skipped**; Windows : 66 tests généraux réussis / 4 ignorés et T-008 S2 **480 passed / 94 skipped**; PostgreSQL : 11 passed / 1 skipped; diagnostic Linux parent-death réussi. Format, Ruff, mypy et contrats d'architecture réussis sur les deux plateformes.
+- Trace CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51545552865.
+
+### Preuve runtime WSL2 — résultat du 24 décembre 2026
+- Dépôt synchronisé et vérifié sur le SHA `404b3216e7cf8bf5793b343be4b812c4855029fd`; précontrôle : aucune unité SensorIQ supervisor/worker encore chargée.
+- Probe `benchmarks.s2_executions.systemd_supervisor_multi_generation_runtime_probe` : **`result=success`**, environnement **WSL2**, systemd user manager, **`cleanup_errors=[]`**.
+- Deux générations réellement simultanées ont été observées. IDs : `d3ef2e0a51c848ea9a906c90af1df087` et `75cc290334ea4aab9bb4c78d800bda92`.
+- Les deux daemons ont chacun été confirmés `active/running`, joignables par `ping` et `status`; chaque génération avait exactement un worker vivant (`worker_count=1`, `alive_worker_count=1`, `monitor_failed=false`).
+- Le rapport confirme `generation_ids_distinct`, `supervisor_units_distinct`, `supervisor_pids_distinct`, `supervisor_cgroups_distinct`, `worker_uuids_distinct`, `worker_units_distinct`, `worker_pids_distinct`, `worker_cgroups_distinct` et l'unicité croisée des unités/PID/cgroups daemon-worker.
+- Après arrêt de la génération A (`d3ef...`) : daemon et worker A disparus, unités `inactive/dead`, cgroup daemon à **0 processus**, cgroup worker à **0 processus**.
+- La génération B (`75cc...`) est restée active : daemon `active/running`, ping/status RPC conformes, worker `active/running`, PID inchangé et cgroup à **1 processus**.
+- Après arrêt de B : daemon et worker B disparus, unités `inactive/dead`, cgroups daemon et worker à **0 processus**.
+- **Décision : preuve runtime acquise pour l'isolation de deux générations simultanées avec arrêt normal et nettoyage séquentiel.** Cette sonde ne couvre pas les générations successives après redémarrage du manager, les crashs daemon/client, la fin de session/user-manager ni les descendants détachés du vrai `worker.py`.
+- C9/C10 progressent; garder ouverts les scénarios non couverts. AUD-05 reste partiel/ouvert; AUD-02 reste ouvert. La validation reste limitée au prototype/spike T-008 S2 et n'emporte aucune acceptation de production ADR-007/T-008.
+- PR #12 reste ouverte, en brouillon et non fusionnée; `main` inchangée.
