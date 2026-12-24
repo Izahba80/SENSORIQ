@@ -2,16 +2,20 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from benchmarks.s2_executions.supervisor_identity import worker_unit_name
 from benchmarks.s2_executions.supervisor_rpc import JsonValue
 from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import (
+    spawn_workers_concurrently,
     stop_unit_and_wait,
     unit_is_unloaded_and_cgroup_absent,
     worker_identity,
 )
+from benchmarks.s2_executions.systemd_supervisor_runtime_probe import WorkerProbe
 
 GENERATION_ID = "a" * 32
 SUPERVISOR_UNIT = f"sensoriq-supervisor-{GENERATION_ID}.service"
@@ -87,6 +91,102 @@ def test_worker_identity_rejects_malformed_worker_uuid() -> None:
             payload,
             generation_id=GENERATION_ID,
             supervisor_unit=SUPERVISOR_UNIT,
+        )
+
+
+def test_spawn_workers_concurrently_uses_independent_clients_and_one_start_barrier(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from benchmarks.s2_executions import systemd_supervisor_multi_worker_probe_utils as probe_utils
+
+    connect_lock = threading.Lock()
+    connected_clients: list[object] = []
+    fake_spawn_barrier = threading.Barrier(2)
+
+    class FakeLauncher:
+        def connect(self, generation_id: str, *, runtime_dir: Path) -> SimpleNamespace:
+            assert generation_id == GENERATION_ID
+            assert runtime_dir == tmp_path
+            client = SimpleNamespace(
+                generation_id=generation_id,
+                unit_name=SUPERVISOR_UNIT,
+                identity=SimpleNamespace(control_group="/user.slice/supervisor.service"),
+            )
+            with connect_lock:
+                connected_clients.append(client)
+            return client
+
+    def fake_spawn_worker(
+        handle: SimpleNamespace,
+        *,
+        label: str,
+        launcher: FakeLauncher,
+        workdir: Path,
+        proc_root: Path,
+        cgroup_root: Path,
+        memory_max_bytes: int,
+        register_unit: object,
+    ) -> WorkerProbe:
+        fake_spawn_barrier.wait(timeout=5.0)
+        worker_uuid = "c" * 32 if label.endswith("a") else "d" * 32
+        unit_name = worker_unit_name(GENERATION_ID, worker_uuid)
+        control_group = f"/user.slice/{unit_name}"
+        register_unit(unit_name, control_group)
+        return WorkerProbe(
+            worker_uuid=worker_uuid,
+            unit_name=unit_name,
+            pid=12345 if worker_uuid.startswith("c") else 12346,
+            start_time_ticks=100 if worker_uuid.startswith("c") else 101,
+            control_group=control_group,
+            memory_max_bytes=memory_max_bytes,
+            memory_current_bytes=1024,
+            memory_source="cgroup_memory_current",
+            log_path=str(workdir / f"{worker_uuid}.log"),
+        )
+
+    monkeypatch.setattr(probe_utils, "spawn_worker", fake_spawn_worker)
+    registered: dict[str, str] = {}
+    register_lock = threading.Lock()
+
+    def register_unit(unit_name: str, control_group: str) -> None:
+        with register_lock:
+            registered[unit_name] = control_group
+
+    workers, timings = spawn_workers_concurrently(
+        GENERATION_ID,
+        supervisor_unit=SUPERVISOR_UNIT,
+        labels=("concurrent-a", "concurrent-b"),
+        launcher=FakeLauncher(),  # type: ignore[arg-type]
+        runtime_directory=tmp_path,
+        workdir=tmp_path,
+        proc_root=tmp_path / "proc",
+        cgroup_root=tmp_path / "cgroup",
+        memory_max_bytes=536870912,
+        register_unit=register_unit,
+    )
+
+    assert len(connected_clients) == 2
+    assert connected_clients[0] is not connected_clients[1]
+    assert {worker.worker_uuid for worker in workers} == {"c" * 32, "d" * 32}
+    assert len({worker.control_group for worker in workers}) == 2
+    assert set(registered) == {worker.unit_name for worker in workers}
+    assert set(timings) == {"concurrent-a", "concurrent-b"}
+
+
+def test_spawn_workers_concurrently_rejects_duplicate_labels() -> None:
+    with pytest.raises(ValueError, match="doivent être uniques"):
+        spawn_workers_concurrently(
+            GENERATION_ID,
+            supervisor_unit=SUPERVISOR_UNIT,
+            labels=("duplicate", "duplicate"),
+            launcher=object(),  # type: ignore[arg-type]
+            runtime_directory=Path("/unused"),
+            workdir=Path("/unused"),
+            proc_root=Path("/unused"),
+            cgroup_root=Path("/unused"),
+            memory_max_bytes=536870912,
+            register_unit=lambda _unit, _group: None,
         )
 
 
