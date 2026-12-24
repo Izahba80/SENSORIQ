@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import signal
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
@@ -28,6 +27,9 @@ from benchmarks.s2_executions.systemd_supervisor_worker_descendant_runtime_probe
 from sensoriq.execution import store
 
 
+LINUX_SIGKILL_STATUS = 9
+
+
 def validate_supervisor_sigkill_cleanup(
     *,
     supervisor_exit: runtime_probe.UnitState,
@@ -43,7 +45,7 @@ def validate_supervisor_sigkill_cleanup(
         scenario="SIGKILL du superviseur propriétaire",
         expected_result="signal",
         expected_exec_main_code=2,
-        expected_exec_main_status=signal.SIGKILL,
+        expected_exec_main_status=LINUX_SIGKILL_STATUS,
     )
     if supervisor_exit.main_pid != 0 or supervisor_exit.active_state not in {"inactive", "failed"}:
         raise RuntimeError("l'unité superviseur n'est pas terminée après SIGKILL")
@@ -268,7 +270,7 @@ def main() -> int:
         if worker_start_time != worker.start_time_ticks:
             raise RuntimeError("MainPID worker modifié avant SIGKILL")
 
-        os.kill(generation.supervisor_pid, signal.SIGKILL)
+        os.kill(generation.supervisor_pid, LINUX_SIGKILL_STATUS)
 
         supervisor_exit = runtime_probe._wait_unit_terminated(
             systemctl=systemctl,
