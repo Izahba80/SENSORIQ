@@ -12,7 +12,6 @@ from benchmarks.s2_executions.systemd_supervisor_worker_sigkill_runtime_probe im
 import pytest
 
 
-
 def _failed_worker_unit(
     *,
     active_state: str = "failed",
