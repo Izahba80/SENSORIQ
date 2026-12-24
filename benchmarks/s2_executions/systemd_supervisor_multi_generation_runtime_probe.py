@@ -132,8 +132,7 @@ def _require_generation_alive(
         or status.get("shutdown_requested") is not False
     ):
         raise RuntimeError(
-            f"le status RPC de la génération {generation.generation_id} est inattendu: "
-            f"{status!r}"
+            f"le status RPC de la génération {generation.generation_id} est inattendu: {status!r}"
         )
 
     worker_state = require_worker_alive(
