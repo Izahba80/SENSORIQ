@@ -1,11 +1,10 @@
 # ruff: noqa: S101
 from __future__ import annotations
 
-import signal
-
 import pytest
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
 from benchmarks.s2_executions.systemd_supervisor_sigkill_descendant_tree_runtime_probe import (
+    LINUX_SIGKILL_STATUS,
     validate_supervisor_sigkill_cleanup,
 )
 
@@ -18,7 +17,7 @@ def _supervisor_exit() -> runtime_probe.UnitState:
         control_group="",
         result="signal",
         exec_main_code=2,
-        exec_main_status=signal.SIGKILL,
+        exec_main_status=LINUX_SIGKILL_STATUS,
     )
 
 
