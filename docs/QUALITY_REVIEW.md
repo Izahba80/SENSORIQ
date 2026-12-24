@@ -2644,3 +2644,37 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - C9/C10 restent ouverts jusqu'à cette preuve runtime et aux autres dimensions non couvertes (descendants multiples/arbres plus profonds, descendants qui changent de cgroup, fin de session/user-manager et répétitions).
 - AUD-05 reste partiel/ouvert; AUD-02 reste ouvert. Cette validation reste limitée au prototype/spike T-008 S2 et ne vaut pas acceptation de production ADR-007/T-008.
 - PR #12 demeure ouverte/en brouillon/non fusionnée; `main` inchangée.
+
+
+## C9/C10 — descendant worker détaché dans une session POSIX distincte : preuve runtime WSL2 (24 décembre 2026)
+
+### Révisions et validation locale
+- Branche PR : `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
+- HEAD documentaire synchronisé et testé : `20b2fb152f88f53a25139f8ea051cc11c31189f6`; code de la sonde : `f2952f12747b6bc3721b6be826810b774c10ab5f`.
+- Dépôt propre avant synchronisation; aucune unité `sensoriq-supervisor-*.service` ou `sensoriq-worker-*.service` n'était chargée avant l'exécution.
+- Ruff format : **3 fichiers déjà formatés**; Ruff check : **succès**.
+- Tests ciblés `test_systemd_supervisor_worker_descendant_runtime_probe.py` : **9 passed**.
+- Suite complète `benchmarks/s2_executions/tests` : **579 passed, 4 skipped**. Les quatre tests ignorés sont explicitement suspendus pour Windows dans `test_confinement.py`.
+
+### Preuve runtime réelle — WSL2 / systemd user manager
+- Probe exécuté : `uv run python -m benchmarks.s2_executions.systemd_supervisor_worker_descendant_runtime_probe`.
+- Résultat global : **`result=success`**, environnement **WSL2**, gestionnaire **user**, **`cleanup_errors=[]`**.
+- Génération : `1a2780402c6a460b84eb1e173e7ff8e6`; worker UUID : `c1cd46fbfccf4bc4abce2384a5e90d52`.
+- Worker PID : **2301**, session ID : **2301**. Descendant PID : **2313**, session ID : **2313**; `child_is_session_leader=true`. Le descendant est donc devenu leader de sa propre session POSIX, distincte de celle du worker.
+- Avant l'arrêt, le descendant et le worker partagent exactement le même ControlGroup systemd worker; le cgroup contient **2 processus**. Cela établit que le changement de session POSIX n'a pas fait sortir le descendant de l'unité/cgroup du worker.
+- Arrêt via RPC `kill_worker` : `killed=true`, `worker_gone=true`, `detached_descendant_gone=true`; l'unité worker devient `inactive/dead`, MainPID nul et cgroup worker à **0 processus**.
+- Après l'arrêt du worker, le daemon reste joignable : RPC ping `ok=true`; status `monitor_failed=false`, `shutdown_requested=false`, `alive_worker_count=0`. Le compteur `worker_count=1` conserve l'entrée du worker arrêté dans l'état du superviseur, sans worker vivant.
+- Arrêt final du daemon : `daemon_gone=true`; unité finale `inactive/dead`, MainPID nul, cgroup daemon à **0 processus**.
+- Aucun résidu systemd ni erreur de nettoyage n'a été signalé.
+
+### CI
+- CI #1513, run ID `51548355526`, sur le code `f2952f12747b6bc3721b6be826810b774c10ab5f` : **success 4/4** (Ubuntu, Windows, PostgreSQL, diagnostic Linux parent-death). Ubuntu T-008 S2 : **579 passed / 4 skipped**; Windows T-008 S2 : **488 passed / 95 skipped**.
+- CI #1514, run ID `51548740880`, associée au HEAD documentaire `20b2fb152f88f53a25139f8ea051cc11c31189f6) : **success**.
+- Traces : https://github.com/Izahba80/SENSORIQ/actions/runs/51548355526 et https://github.com/Izahba80/SENSORIQ/actions/runs/51548740880.
+
+### Décision et portée
+- **Preuve runtime acquise pour ce scénario précis :** un descendant du vrai worker, devenu leader d'une session POSIX séparée mais resté dans le ControlGroup systemd du worker, est supprimé avec le worker par l'arrêt de son unité; le cgroup est vide et le daemon reste opérationnel jusqu'à son arrêt normal.
+- C9/C10 progressent, mais restent **ouverts** pour les dimensions non démontrées : arbres de descendants plus profonds ou multiples, déplacement d'un descendant vers un autre cgroup, crash du superviseur/daemon ou du client launcher, générations successives après redémarrage du manager, fin de session/user-manager et répétitions/stress.
+- AUD-05 reste **partiel / ouvert**; AUD-02 reste **ouvert**. Cette preuve ne vaut pas validation globale de ces constats.
+- Validation limitée au prototype/spike T-008 S2 et à l'environnement WSL2 observé; **aucune acceptation de production d'ADR-007/T-008**.
+- PR #12 demeure ouverte, en brouillon et non fusionnée; `main` reste inchangée.
