@@ -259,7 +259,10 @@ def main() -> int:
             "worker_cgroup_processes_before_sigkill": worker_process_count,
         }
 
-        supervisor_start_time = runtime_probe._process_start_time(proc_root, generation.supervisor_pid)
+        supervisor_start_time = runtime_probe._process_start_time(
+            proc_root,
+            generation.supervisor_pid,
+        )
         if supervisor_start_time != generation.supervisor_start_time_ticks:
             raise RuntimeError("MainPID superviseur modifié avant SIGKILL")
         worker_start_time = runtime_probe._process_start_time(proc_root, worker.pid)
