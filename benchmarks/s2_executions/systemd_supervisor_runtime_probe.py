@@ -142,9 +142,7 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
     required = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
     missing = sorted(required - values.keys())
     if missing:
-        raise ValueError(
-            f"propriétés systemctl absentes pour {unit_name} : " + ", ".join(missing)
-        )
+        raise ValueError(f"propriétés systemctl absentes pour {unit_name} : " + ", ".join(missing))
     try:
         main_pid = int(values["MainPID"], 10)
         exec_main_code = int(values["ExecMainCode"], 10) if values.get("ExecMainCode") else None

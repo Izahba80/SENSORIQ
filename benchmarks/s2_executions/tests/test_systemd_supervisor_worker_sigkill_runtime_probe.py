@@ -146,9 +146,7 @@ def test_wait_unit_terminated_retries_unload_until_cgroup_is_absent(
     monkeypatch.setattr(
         runtime_probe,
         "_unit_state",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            RuntimeError("unit has been unloaded")
-        ),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("unit has been unloaded")),
     )
     monkeypatch.setattr(
         probe_utils,
