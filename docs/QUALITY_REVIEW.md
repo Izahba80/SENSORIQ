@@ -2678,3 +2678,38 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - AUD-05 reste **partiel / ouvert**; AUD-02 reste **ouvert**. Cette preuve ne vaut pas validation globale de ces constats.
 - Validation limitée au prototype/spike T-008 S2 et à l'environnement WSL2 observé; **aucune acceptation de production d'ADR-007/T-008**.
 - PR #12 demeure ouverte, en brouillon et non fusionnée; `main` reste inchangée.
+
+
+## C9/C10 — arbre de descendants détachés sur deux niveaux : preuve runtime WSL2 (24 décembre 2026)
+
+### Implémentation, révisions et CI
+- Branche : `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte, en brouillon et non fusionnée.
+- HEAD code validé : `04b950d35547930924960ccd84c187fe47de4706`.
+- Commits du lot : `7732939ba19ffa4c34932be17ed01d0a7e9eeb3e` (extension de la tâche synthétique), `6e9ac5ef90693af53da10973566553d34d00335f` (sonde process-tree), `46e3bcfa2ac290e754171d635ca36dc9ff6266a5` (tests du validateur et du lancement), `15a5eaca193db98fc9a66889c40f8221b7170fc7` (assertion du parseur PPID), `1d512644a839ed0bc9bbe1226a6624bb62a0bbfb` (format Ruff de la sonde), `04b950d35547930924960ccd84c187fe47de4706` (Ruff tasks.py).
+- Fichiers : `src/sensoriq/execution/tasks.py`, `benchmarks/s2_executions/systemd_supervisor_worker_descendant_runtime_probe.py`, `benchmarks/s2_executions/tests/test_systemd_supervisor_worker_descendant_runtime_probe.py`.
+- La tâche synthétique `ignore_cancel` peut, uniquement avec `spawn_child=true` et `detach_child=true`, créer deux branches dans des sessions POSIX distinctes; chaque branche crée ensuite une feuille dans une autre session POSIX. L'option est désactivée par défaut et ne modifie ni le contrat RPC ni le backend.
+- La sonde valide les PID/PPID réels depuis `/proc`, l'ordre parent/enfant, l'unicité des PID, le fait que chaque descendant est leader de sa propre session et l'appartenance de tous les processus au ControlGroup worker.
+- CI #1522, run ID `51550744085`, sur le HEAD `04b950d35547930924960ccd84c187fe47de4706` : **success 4/4** (Ubuntu, Windows, PostgreSQL, diagnostic Linux parent-death).
+- Ubuntu : T-008 S2 **587 passed / 4 skipped**. Windows : T-008 S2 **495 passed / 96 skipped**. PostgreSQL : **11 passed / 1 skipped / 3 deselected**. Format, Ruff, types et contrats d'architecture réussis sur Ubuntu et Windows.
+- Les exécutions CI intermédiaires #1520 (`51550413377`) et #1521 (`51550591869`) ont révélé respectivement un écart Ruff format puis trois écarts Ruff check. Ces points ont été corrigés avant le HEAD validé; elles ne sont pas comptées comme validation.
+- Trace CI finale : https://github.com/Izahba80/SENSORIQ/actions/runs/51550744085.
+
+### Validation locale et preuve runtime WSL2 — 24 décembre 2026
+- Dépôt synchronisé sur le SHA exact `04b950d35547930924960ccd84c187fe47de4706`; dépôt propre avant synchronisation.
+- Ruff format : **3 fichiers déjà formatés**; Ruff check : **All checks passed**.
+- Tests ciblés `test_systemd_supervisor_worker_descendant_runtime_probe.py` : **17 passed**.
+- Suite `benchmarks/s2_executions/tests` : **587 passed, 4 skipped** (tests confinement explicitement suspendus sur cette plateforme).
+- Précontrôle systemd : aucune unité `sensoriq-supervisor-*.service` ou `sensoriq-worker-*.service` résiduelle.
+- Probe `benchmarks.s2_executions.systemd_supervisor_worker_descendant_runtime_probe` : **`result=success`**, environnement **WSL2**, systemd user manager, **`cleanup_errors=[]`**.
+- Génération : `3b27dec9f82f40748a5ed5af77d194ea`; PID superviseur **2703**; worker UUID `e7288e0ac1224bcaada440af4a1ef730`; PID worker **2713**, session ID **2713**.
+- Arbre observé : branche **2724** (PPID 2713, session ID 2724), feuille **2726** (PPID 2724, session ID 2726), branche **2725** (PPID 2713, session ID 2725), feuille **2727** (PPID 2725, session ID 2727). Les quatre descendants sont chacun leaders d'une session POSIX distincte.
+- Tous les quatre descendants et le worker partagent exactement le ControlGroup systemd worker. Le cgroup contient **5 processus avant arrêt**; la sonde a contrôlé les liens parent/enfant via `/proc`, en plus des PID publiés par la tâche.
+- Après RPC `kill_worker` : worker disparu; les quatre descendants sont tous confirmés disparus (`all_detached_descendants_gone=true)); unité worker `inactive/dead`, MainPID nul; cgroup worker à **0 processus**.
+- Le daemon demeure joignable après l'arrêt du worker : ping `ok=true`; status `monitor_failed=false`, `alive_worker_count=0`, `shutdown_requested=false`.
+- Arrêt final : `daemon_gone=true`; unité daemon `inactive/dead`, MainPID nul; cgroup daemon à **0 processus**. Aucun résidu ni erreur de nettoyage n'a été signalé.
+
+### Décision et limites
+- **Preuve runtime acquise pour un arbre de deux niveaux de descendants détachés :** deux enfants directs du worker, chacun ayant un enfant, tous dans des sessions POSIX distinctes mais dans le même ControlGroup systemd. L'arrêt de l'unité worker supprime les cinq processus et vide le cgroup; le daemon reste opérationnel jusqu'à son arrêt normal.
+- C9/C10 restent **ouverts** pour les dimensions non démontrées : arbres plus profonds ou de taille variable, descendant migrant vers un autre cgroup, processus qui s'échappe réellement de l'unité, crash du daemon/superviseur ou du client launcher, générations successives après redémarrage du manager, fermeture de session/user-manager et stress/répétitions.
+- AUD-05 reste **partiel / ouvert**; AUD-02 reste **ouvert**. La preuve est limitée au prototype/spike T-008 S2 et à WSL2; **aucune acceptation de production d'ADR-007/T-008**.
+- PR #12 reste ouverte, en brouillon et non fusionnée; `main` reste inchangée.
