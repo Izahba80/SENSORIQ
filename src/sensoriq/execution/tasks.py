@@ -159,27 +159,73 @@ def blocks(params: dict[str, Any], ctx: TaskContext) -> None:
         ctx.progress((i + 1) / n_blocks)
 
 
+_DESCENDANT_TREE_LEAF_CODE = (
+    "import json, os, pathlib, sys, time\n"
+    "out = pathlib.Path(sys.argv[1])\n"
+    "hold = float(sys.argv[2])\n"
+    "out.write_text(json.dumps({'pid': os.getpid(), 'ppid': os.getppid()}), encoding='utf-8')\n"
+    "time.sleep(hold)\n"
+)
+
+_DESCENDANT_TREE_BRANCH_CODE = (
+    "import json, os, pathlib, subprocess, sys, time\n"
+    "branch_out = pathlib.Path(sys.argv[1])\n"
+    "leaf_out = pathlib.Path(sys.argv[2])\n"
+    "hold = float(sys.argv[3])\n"
+    "leaf = subprocess.Popen([sys.executable, '-c', sys.argv[4], str(leaf_out), str(hold)], start_new_session=True)\n"
+    "branch_out.write_text(json.dumps({'pid': os.getpid(), 'ppid': os.getppid(), 'leaf_pid': leaf.pid}), encoding='utf-8')\n"
+    "time.sleep(hold)\n"
+)
+
+
 def ignore_cancel(params: dict[str, Any], ctx: TaskContext) -> None:
-    """Appel bloquant qui ne regarde jamais l'annulation ; peut lancer un processus fils."""
+    """Appel bloquant qui ignore l'annulation et peut créer des descendants détachés."""
     child_pid: int | None = None
+    branches: list[int] = []
     detach_child = params.get("detach_child", False)
     if type(detach_child) is not bool:
         raise ValueError("detach_child doit être un booléen")
+    spawn_descendant_tree = params.get("spawn_descendant_tree", False)
+    if type(spawn_descendant_tree) is not bool:
+        raise ValueError("spawn_descendant_tree doit être un booléen")
     if detach_child and not params.get("spawn_child"):
         raise ValueError("detach_child exige spawn_child=true")
+    if spawn_descendant_tree and not (params.get("spawn_child") and detach_child):
+        raise ValueError("spawn_descendant_tree exige spawn_child=true et detach_child=true")
     if detach_child and os.name != "posix":
         raise RuntimeError("detach_child exige une plateforme POSIX")
-    if params.get("spawn_child"):
+    pid_file = params.get("pid_file")
+    if spawn_descendant_tree:
+        if not pid_file:
+            raise ValueError("spawn_descendant_tree exige pid_file")
+        pid_path = Path(pid_file)
+        pid_path.parent.mkdir(parents=True, exist_ok=True)
+        hold = str(float(params.get("seconds", 600)))
+        for index in range(2):
+            branch = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    _DESCENDANT_TREE_BRANCH_CODE,
+                    str(pid_path.parent / f"detached-branch-{index}.json"),
+                    str(pid_path.parent / f"detached-leaf-{index}.json"),
+                    hold,
+                    _DESCENDANT_TREE_LEAF_CODE,
+                ],
+                start_new_session=True,
+            )
+            branches.append(branch.pid)
+    elif params.get("spawn_child"):
         child = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(600)"],
             start_new_session=detach_child,
         )
         child_pid = child.pid
-    pid_file = params.get("pid_file")
     if pid_file:
-        Path(pid_file).write_text(
-            json.dumps({"worker": os.getpid(), "child": child_pid}), encoding="utf-8"
-        )
+        record: dict[str, Any] = {"worker": os.getpid(), "child": child_pid}
+        if spawn_descendant_tree:
+            record["branches"] = branches
+        Path(pid_file).write_text(json.dumps(record), encoding="utf-8")
     time.sleep(float(params.get("seconds", 60)))
 
 
