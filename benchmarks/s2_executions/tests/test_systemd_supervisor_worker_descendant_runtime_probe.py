@@ -7,12 +7,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from sensoriq.execution import tasks
-from sensoriq.execution.tasks import TaskContext
 from benchmarks.s2_executions.systemd_supervisor_worker_descendant_runtime_probe import (
     _process_session_id,
     validate_descendant_identity,
 )
+from sensoriq.execution import tasks
+from sensoriq.execution.tasks import TaskContext
 
 
 def _context(tmp_path: Path) -> TaskContext:

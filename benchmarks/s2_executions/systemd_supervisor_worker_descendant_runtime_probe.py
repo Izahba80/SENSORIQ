@@ -16,13 +16,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import cast
 
-from sensoriq.execution import store
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
 from benchmarks.s2_executions.systemd_supervisor_launcher import SystemdSupervisorLauncher
 from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import (
     stop_unit_and_wait,
     wait_unit_terminated,
 )
+from sensoriq.execution import store
 
 
 def _process_session_id(proc_root: Path, pid: int) -> int:
