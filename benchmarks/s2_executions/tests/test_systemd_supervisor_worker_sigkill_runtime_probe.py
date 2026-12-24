@@ -123,14 +123,13 @@ def test_validate_worker_sigkill_cleanup_rejects_nonempty_cgroup() -> None:
         )
 
 
-
 def test_unit_state_reports_unloaded_unit_before_requiring_runtime_properties(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     completed = subprocess.CompletedProcess(
         args=["systemctl"],
         returncode=0,
-        stdout="LoadState=not-found\\n",
+        stdout="LoadState=not-found\n",
         stderr="",
     )
     monkeypatch.setattr(runtime_probe, "_run", lambda *_args, **_kwargs: completed)
