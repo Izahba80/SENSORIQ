@@ -1,8 +1,8 @@
-"""Runtime probe for a detached descendant inside a real systemd worker cgroup.
+"""Runtime probe for a detached process tree inside a real systemd worker cgroup.
 
-A real worker executes the existing ignore_cancel task, which starts a child in a new
-POSIX session. Stopping only the worker's transient systemd unit must still remove the
-child because systemd owns the complete worker cgroup.
+A real worker executes ignore_cancel, which starts two branches and one leaf per branch.
+Every descendant becomes a POSIX session leader. Stopping the worker's transient systemd
+unit must remove the complete process tree because systemd owns the worker cgroup.
 """
 
 from __future__ import annotations
@@ -44,6 +44,24 @@ def _process_session_id(proc_root: Path, pid: int) -> int:
     return session_id
 
 
+def _process_parent_pid(proc_root: Path, pid: int) -> int:
+    """Read the PPID field from /proc/<pid>/stat."""
+    payload = (proc_root / str(pid) / "stat").read_text(encoding="ascii")
+    closing_parenthesis = payload.rfind(")")
+    if closing_parenthesis < 0:
+        raise RuntimeError(f"/proc/{pid}/stat invalide")
+    fields = payload[closing_parenthesis + 1 :].strip().split()
+    if len(fields) <= 1:
+        raise RuntimeError(f"/proc/{pid}/stat incomplet")
+    try:
+        parent_pid = int(fields[1], 10)
+    except ValueError as error:
+        raise RuntimeError(f"PPID invalide pour PID {pid}") from error
+    if parent_pid <= 0:
+        raise RuntimeError(f"PPID invalide pour PID {pid}")
+    return parent_pid
+
+
 def validate_descendant_identity(
     *,
     worker_pid: int,
@@ -73,6 +91,53 @@ def validate_descendant_identity(
     }
 
 
+def validate_descendant_tree_identity(
+    *,
+    worker_pid: int,
+    worker_session_id: int,
+    worker_cgroup: str,
+    descendants: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Validate a nested tree whose every node is a leader of its own POSIX session."""
+    if type(worker_pid) is not int or worker_pid <= 1:
+        raise RuntimeError("PID worker invalide")
+    if worker_session_id <= 1 or not worker_cgroup:
+        raise RuntimeError("identité de session ou cgroup worker invalide")
+    known_pids = {worker_pid}
+    normalized: list[dict[str, object]] = []
+    for descendant in descendants:
+        role = descendant.get("role")
+        pid = descendant.get("pid")
+        parent_pid = descendant.get("parent_pid")
+        session_id = descendant.get("session_id")
+        control_group = descendant.get("control_group")
+        if role not in {"branch", "leaf"}:
+            raise RuntimeError("rôle de descendant invalide")
+        if type(pid) is not int or pid <= 1 or pid in known_pids:
+            raise RuntimeError("PID descendant invalide ou dupliqué")
+        if type(parent_pid) is not int or parent_pid not in known_pids:
+            raise RuntimeError("arbre descendant incohérent : parent non observé")
+        if type(session_id) is not int or session_id != pid or session_id == worker_session_id:
+            raise RuntimeError("un descendant n'est pas leader de sa session POSIX")
+        if control_group != worker_cgroup:
+            raise RuntimeError("un descendant ne partage pas le cgroup systemd du worker")
+        known_pids.add(pid)
+        normalized.append(
+            {
+                "role": role,
+                "pid": pid,
+                "parent_pid": parent_pid,
+                "session_id": session_id,
+                "is_session_leader": True,
+                "same_systemd_cgroup": True,
+                "control_group": worker_cgroup,
+            }
+        )
+    if len(normalized) != 4:
+        raise RuntimeError("l'arbre doit contenir deux branches et deux feuilles")
+    return normalized
+
+
 def _wait_for_pid_file(path: Path, *, timeout: float) -> dict[str, object]:
     """Wait for a complete task-created PID record."""
     deadline = time.monotonic() + timeout
@@ -89,7 +154,7 @@ def _wait_for_pid_file(path: Path, *, timeout: float) -> dict[str, object]:
 
 
 def main() -> int:
-    """Prove systemd stops a new-session child together with its real worker."""
+    """Prove systemd removes two detached branches and their detached leaves."""
     available, reason, runtime_directory = runtime_probe._preflight()
     report: dict[str, object] = {
         "result": "not_available" if not available else "failure",
@@ -97,7 +162,7 @@ def main() -> int:
         "manager": "user",
         "preflight": reason,
         "generation": {},
-        "detached_descendant": {},
+        "detached_descendant_tree": {},
         "worker_stop": {},
         "daemon_shutdown": {},
         "cleanup_errors": [],
@@ -114,7 +179,7 @@ def main() -> int:
         print(json.dumps(report, indent=2, sort_keys=True))
         return 2
 
-    temporary_root = Path(tempfile.mkdtemp(prefix="sensoriq-supervisor-worker-descendant-"))
+    temporary_root = Path(tempfile.mkdtemp(prefix="sensoriq-supervisor-worker-tree-"))
     os.chmod(temporary_root, 0o700)
     cgroup_root = Path("/sys/fs/cgroup")
     proc_root = Path("/proc")
@@ -131,7 +196,7 @@ def main() -> int:
     try:
         memory_max_bytes = 512 * 1024 * 1024
         handle, generation = runtime_probe._start_generation(
-            label="worker-descendant",
+            label="worker-descendant-tree",
             temporary_root=temporary_root,
             runtime_directory=runtime_directory,
             launcher=launcher,
@@ -142,9 +207,9 @@ def main() -> int:
         )
         worker = generation.worker
         active_units[worker.unit_name] = worker.control_group
-        database = temporary_root / "worker-descendant.sqlite"
-        workdir = temporary_root / "worker-descendant-work"
-        pid_file = workdir / "detached-child-pids.json"
+        database = temporary_root / "worker-descendant-tree.sqlite"
+        workdir = temporary_root / "worker-descendant-tree-work"
+        pid_file = workdir / "detached-tree-pids.json"
 
         connection = store.connect(database, synchronous="NORMAL")
         try:
@@ -154,6 +219,7 @@ def main() -> int:
                 {
                     "spawn_child": True,
                     "detach_child": True,
+                    "spawn_descendant_tree": True,
                     "pid_file": str(pid_file),
                     "seconds": 600,
                 },
@@ -163,43 +229,85 @@ def main() -> int:
 
         pid_record = _wait_for_pid_file(pid_file, timeout=20.0)
         worker_pid = pid_record.get("worker")
-        child_pid = pid_record.get("child")
+        branch_pids = pid_record.get("branches")
         if type(worker_pid) is not int or worker_pid != worker.pid:
             raise RuntimeError("le PID du worker écrit par la tâche ne correspond pas à systemd")
-        if type(child_pid) is not int or child_pid <= 1:
-            raise RuntimeError("la tâche n'a pas publié un PID descendant valide")
+        if not isinstance(branch_pids, list):
+            raise RuntimeError("la tâche n'a pas publié la liste des branches")
+        branch_ids = [pid for pid in branch_pids if type(pid) is int and pid > 1]
+        if len(branch_ids) != 2 or len(set(branch_ids)) != 2:
+            raise RuntimeError("la tâche n'a pas publié deux PID de branches distincts")
 
-        child_start_time = runtime_probe._process_start_time(proc_root, child_pid)
-        if child_start_time is None:
-            raise RuntimeError("le descendant a disparu avant la vérification")
         worker_session_id = _process_session_id(proc_root, worker.pid)
-        child_session_id = _process_session_id(proc_root, child_pid)
         worker_cgroup = runtime_probe._process_cgroup(proc_root, worker.pid)
-        child_cgroup = runtime_probe._process_cgroup(proc_root, child_pid)
-        if not worker_cgroup or not child_cgroup:
-            raise RuntimeError("cgroup v2 du worker ou du descendant introuvable")
-        descendant_identity = validate_descendant_identity(
-            worker_pid=worker.pid,
-            child_pid=child_pid,
-            worker_session_id=worker_session_id,
-            child_session_id=child_session_id,
-            worker_cgroup=worker_cgroup,
-            child_cgroup=child_cgroup,
-        )
-        if worker_cgroup != worker.control_group:
+        if not worker_cgroup or worker_cgroup != worker.control_group:
             raise RuntimeError("le worker n'appartient pas au cgroup systemd annoncé")
+
+        raw_descendants: list[dict[str, object]] = []
+        descendant_start_times: dict[int, int] = {}
+        for index, branch_pid in enumerate(branch_ids):
+            branch_record = _wait_for_pid_file(
+                workdir / f"detached-branch-{index}.json",
+                timeout=20.0,
+            )
+            leaf_record = _wait_for_pid_file(
+                workdir / f"detached-leaf-{index}.json",
+                timeout=20.0,
+            )
+            if branch_record.get("pid") != branch_pid or branch_record.get("ppid") != worker.pid:
+                raise RuntimeError("la branche n'est pas un enfant direct du worker")
+            leaf_pid = branch_record.get("leaf_pid")
+            if type(leaf_pid) is not int or leaf_pid <= 1:
+                raise RuntimeError("la branche n'a pas publié un PID de feuille valide")
+            if leaf_record.get("pid") != leaf_pid or leaf_record.get("ppid") != branch_pid:
+                raise RuntimeError("la feuille n'est pas un enfant direct de sa branche")
+
+            for role, pid, expected_parent in (
+                ("branch", branch_pid, worker.pid),
+                ("leaf", leaf_pid, branch_pid),
+            ):
+                start_time = runtime_probe._process_start_time(proc_root, pid)
+                if start_time is None:
+                    raise RuntimeError(f"le descendant PID {pid} a disparu avant la vérification")
+                parent_pid = _process_parent_pid(proc_root, pid)
+                if parent_pid != expected_parent:
+                    raise RuntimeError(f"relation parent/enfant inattendue pour le PID {pid}")
+                control_group = runtime_probe._process_cgroup(proc_root, pid)
+                if not control_group:
+                    raise RuntimeError(f"cgroup v2 introuvable pour le descendant PID {pid}")
+                descendant_start_times[pid] = start_time
+                raw_descendants.append(
+                    {
+                        "role": role,
+                        "pid": pid,
+                        "parent_pid": parent_pid,
+                        "session_id": _process_session_id(proc_root, pid),
+                        "control_group": control_group,
+                    }
+                )
+
+        descendant_identity = validate_descendant_tree_identity(
+            worker_pid=worker.pid,
+            worker_session_id=worker_session_id,
+            worker_cgroup=worker_cgroup,
+            descendants=raw_descendants,
+        )
         process_count_before_stop = runtime_probe._count_cgroup_processes(
             runtime_probe._cgroup_directory(cgroup_root, worker.control_group)
         )
-        if process_count_before_stop is None or process_count_before_stop < 2:
+        if process_count_before_stop is None or process_count_before_stop < 5:
             raise RuntimeError(
-                "le cgroup worker ne contient pas simultanément le worker et son descendant"
+                "le cgroup worker ne contient pas le worker et les quatre descendants attendus"
             )
 
         report["generation"] = asdict(generation)
-        report["detached_descendant"] = {
+        report["detached_descendant_tree"] = {
             "execution_id": execution_id,
-            **descendant_identity,
+            "worker_pid": worker.pid,
+            "worker_session_id": worker_session_id,
+            "control_group": worker_cgroup,
+            "descendant_count": len(descendant_identity),
+            "descendants": descendant_identity,
             "processes_in_worker_cgroup_before_stop": process_count_before_stop,
         }
 
@@ -208,7 +316,7 @@ def main() -> int:
                 "kill_worker",
                 {
                     "worker_uuid": worker.worker_uuid,
-                    "reason": "runtime_probe_detached_descendant",
+                    "reason": "runtime_probe_detached_descendant_tree",
                 },
             ),
             "kill_worker",
@@ -233,23 +341,32 @@ def main() -> int:
             worker.start_time_ticks,
             5.0,
         )
-        child_gone = runtime_probe._wait_process_exit(
-            proc_root,
-            child_pid,
-            child_start_time,
-            10.0,
+        descendant_exit_results: list[dict[str, object]] = []
+        for descendant in descendant_identity:
+            pid = cast(int, descendant["pid"])
+            gone = runtime_probe._wait_process_exit(
+                proc_root,
+                pid,
+                descendant_start_times[pid],
+                10.0,
+            )
+            descendant_exit_results.append(
+                {"role": descendant["role"], "pid": pid, "gone": gone}
+            )
+        all_descendants_gone = all(
+            result["gone"] is True for result in descendant_exit_results
         )
         worker_cgroup_after_stop = runtime_probe._count_cgroup_processes(
             runtime_probe._cgroup_directory(cgroup_root, worker.control_group)
         )
         if (
             worker_gone is not True
-            or child_gone is not True
+            or not all_descendants_gone
             or worker_unit_after_stop.main_pid != 0
             or worker_cgroup_after_stop != 0
         ):
             raise RuntimeError(
-                "l'arrêt de l'unité worker a laissé un processus descendant ou un cgroup non vide"
+                "l'arrêt de l'unité worker a laissé un descendant ou un cgroup non vide"
             )
         active_units.pop(worker.unit_name, None)
 
@@ -262,12 +379,13 @@ def main() -> int:
             or status.get("alive_worker_count") != 0
             or status.get("monitor_failed") is not False
         ):
-            raise RuntimeError("status inattendu après l'arrêt du worker et du descendant")
+            raise RuntimeError("status inattendu après l'arrêt de l'arbre de descendants")
         report["worker_stop"] = {
             "rpc_result": stopped,
             "worker_unit_after_stop": asdict(worker_unit_after_stop),
             "worker_gone": worker_gone,
-            "detached_descendant_gone": child_gone,
+            "detached_descendant_exit_results": descendant_exit_results,
+            "all_detached_descendants_gone": all_descendants_gone,
             "worker_cgroup_processes_after_stop": worker_cgroup_after_stop,
             "daemon_ping_after_worker_stop": ping,
             "daemon_status_after_worker_stop": status,
@@ -285,7 +403,7 @@ def main() -> int:
         )
         runtime_probe._require_unit_exit_state(
             daemon_exit,
-            scenario="arrêt normal du daemon après nettoyage du descendant worker",
+            scenario="arrêt normal du daemon après nettoyage de l'arbre de descendants",
             expected_result="success",
             expected_exec_main_code=1,
             expected_exec_main_status=0,
