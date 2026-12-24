@@ -362,6 +362,7 @@ def test_supervisor_status_after_daemon_crash_preserves_unresolved_state(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     import sensoriq.cli.main as cli_main
+
     monkeypatch.setattr("sys.platform", "linux")
     from sensoriq.execution.generation_state import GenerationStateStore
 
@@ -394,6 +395,7 @@ def test_supervisor_start_after_daemon_crash_refuses_replacement_generation(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     import sensoriq.cli.main as cli_main
+
     monkeypatch.setattr("sys.platform", "linux")
     from sensoriq.execution.generation_state import GenerationStateStore
 
@@ -433,6 +435,7 @@ def test_supervisor_stop_after_daemon_crash_uses_verified_systemd_fallback(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     import sensoriq.cli.main as cli_main
+
     monkeypatch.setattr("sys.platform", "linux")
     from sensoriq.execution.generation_state import GenerationStateStore
 
