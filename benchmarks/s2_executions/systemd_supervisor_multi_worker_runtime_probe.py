@@ -1,7 +1,8 @@
 """Runtime probe for multi-worker ownership through the real Supervisor daemon/RPC path.
 
-The probe starts two real systemd workers in one generation, stops one through RPC,
-proves the other remains alive, then verifies daemon shutdown removes the survivor.
+The probe starts two workers concurrently through independent RPC clients in one generation,
+stops a third worker through RPC, proves both concurrent workers remain alive, then verifies
+daemon shutdown removes them.
 It creates uniquely named temporary units and never changes system-wide settings.
 """
 
@@ -20,7 +21,6 @@ from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime
 from benchmarks.s2_executions.systemd_supervisor_launcher import SystemdSupervisorLauncher
 from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import (
     require_worker_alive,
-    spawn_worker,
     spawn_workers_concurrently,
     stop_unit_and_wait,
     wait_unit_terminated,
@@ -28,7 +28,7 @@ from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import
 
 
 def main() -> int:
-    """Run an individual-worker-stop and daemon-cleanup test with two real workers."""
+    """Test concurrent RPC creation, individual isolation and daemon cleanup."""
     available, reason, runtime_directory = runtime_probe._preflight()
     report: dict[str, object] = {
         "result": "not_available" if not available else "failure",
