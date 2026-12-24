@@ -20,6 +20,7 @@ from benchmarks.s2_executions.supervisor_rpc import (
     SupervisorRpcRequest,
     encode_request,
 )
+
 from sensoriq.execution.lifecycle import WorkerExitStatusUnavailableError
 
 GENERATION_ID = "a" * 32
