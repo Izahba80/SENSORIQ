@@ -29,7 +29,7 @@ def _generation(index: int) -> GenerationProbe:
         memory_max_bytes=536870912,
         memory_current_bytes=1024,
         memory_source="cgroup_memory_current",
-        log_path=f"/tmp/{worker_uuid}.log",
+        log_path=f"{worker_uuid}.log",
     )
     return GenerationProbe(
         generation_id=generation_id,
