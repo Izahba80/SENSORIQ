@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import subprocess
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -126,7 +127,7 @@ def test_spawn_workers_concurrently_uses_independent_clients_and_one_start_barri
         proc_root: Path,
         cgroup_root: Path,
         memory_max_bytes: int,
-        register_unit: object,
+        register_unit: Callable[[str, str], None],
     ) -> WorkerProbe:
         fake_spawn_barrier.wait(timeout=5.0)
         worker_uuid = "c" * 32 if label.endswith("a") else "d" * 32
