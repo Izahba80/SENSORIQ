@@ -52,6 +52,31 @@ def _read_worker_dependency_properties(*, systemctl: str, unit_name: str) -> dic
     return runtime_probe._parse_unit_properties(result.stdout)
 
 
+def _reset_failed_units(
+    *,
+    systemctl: str,
+    unit_states: dict[str, runtime_probe.UnitState],
+) -> dict[str, str]:
+    """Reset only units still marked failed; inactive transient units need no reset."""
+    cleanup: dict[str, str] = {}
+    for unit_name, unit_state in unit_states.items():
+        if unit_state.active_state == "inactive":
+            cleanup[unit_name] = "not_required_inactive"
+            continue
+        if unit_state.active_state != "failed":
+            raise RuntimeError(
+                f"état systemd inattendu pour {unit_name}: {unit_state.active_state}"
+            )
+        result = runtime_probe._run(
+            [systemctl, "--user", "reset-failed", unit_name],
+            timeout=8.0,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"systemctl reset-failed a échoué pour {unit_name}: {result.stderr.strip()}")
+        cleanup[unit_name] = "reset"
+    return cleanup
+
+
 def validate_supervisor_sigkill_cleanup(
     *,
     supervisor_exit: runtime_probe.UnitState,
@@ -336,14 +361,7 @@ def main() -> int:
         active_units.pop(worker.unit_name, None)
         active_units.pop(handle.unit_name, None)
 
-        reset_result = runtime_probe._run(
-            [systemctl, "--user", "reset-failed", worker.unit_name, handle.unit_name],
-            timeout=8.0,
-        )
-        if reset_result.returncode != 0:
-            raise RuntimeError(f"systemctl reset-failed a échoué: {reset_result.stderr.strip()}")
-
-        report["supervisor_sigkill"] = {
+        sigkill_report: dict[str, object] = {
             "signal": "SIGKILL",
             "supervisor_exit": asdict(supervisor_exit),
             "worker_unit_after_sigkill": asdict(worker_unit_after_sigkill),
@@ -357,6 +375,16 @@ def main() -> int:
             "supervisor_cgroup_processes_after_sigkill": supervisor_cgroup_after,
             "cleanup_validation": cleanup_validation,
         }
+        report["supervisor_sigkill"] = sigkill_report
+
+        failed_state_cleanup = _reset_failed_units(
+            systemctl=systemctl,
+            unit_states={
+                worker.unit_name: worker_unit_after_sigkill,
+                handle.unit_name: supervisor_exit,
+            },
+        )
+        sigkill_report["systemd_failed_state_cleanup"] = failed_state_cleanup
         report["result"] = "success"
         exit_code = 0
     except Exception as error:
