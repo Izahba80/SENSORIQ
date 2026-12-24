@@ -12,11 +12,11 @@ from typing import Any, cast
 import pytest
 from benchmarks.s2_executions.supervisor import Supervisor, WorkerHandle
 from benchmarks.s2_executions.supervisor_dispatcher import SupervisorRpcDispatcher
-from sensoriq.execution.lifecycle import WorkerExitStatusUnavailableError
 from benchmarks.s2_executions.supervisor_ipc import (
     PeerCredentials,
     SupervisorRpcCommandError,
 )
+from sensoriq.execution.lifecycle import WorkerExitStatusUnavailableError
 from benchmarks.s2_executions.supervisor_rpc import (
     SupervisorRpcRequest,
     encode_request,
