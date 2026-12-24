@@ -2620,3 +2620,27 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **Décision : preuve runtime acquise pour l'isolation de deux générations simultanées avec arrêt normal et nettoyage séquentiel.** Cette sonde ne couvre pas les générations successives après redémarrage du manager, les crashs daemon/client, la fin de session/user-manager ni les descendants détachés du vrai `worker.py`.
 - C9/C10 progressent; garder ouverts les scénarios non couverts. AUD-05 reste partiel/ouvert; AUD-02 reste ouvert. La validation reste limitée au prototype/spike T-008 S2 et n'emporte aucune acceptation de production ADR-007/T-008.
 - PR #12 reste ouverte, en brouillon et non fusionnée; `main` inchangée.
+
+
+## C9/C10 — descendant worker dans une session POSIX distincte (24 décembre 2026)
+
+### Implémentation de la sonde et CI
+- Branche : `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`.
+- Commits du lot : `8872564b3eaef721056060f523695c24e4fe8ecb` (tâche synthétique, sonde runtime et tests); `4b66b81a5bacba6b7af61ee7d22da74f03443c0a` (tri initial des imports); `f2952f12747b6bc3721b6be826810b774c10ab5f` (séparation des groupes d'imports).
+- Fichiers : `src/sensoriq/execution/tasks.py`, `benchmarks/s2_executions/systemd_supervisor_worker_descendant_runtime_probe.py`, `benchmarks/s2_executions/tests/test_systemd_supervisor_worker_descendant_runtime_probe.py`.
+- La tâche synthétique existante `ignore_cancel` accepte désormais `detach_child=true` uniquement avec `spawn_child=true` et sur POSIX; elle lance le fils avec `start_new_session=True`. Le comportement existant est inchangé par défaut. Aucun paramètre de lancement ni opération RPC n'a été ajouté.
+- La sonde démarre le daemon et le worker via le vrai chemin Supervisor/RPC, met en file la tâche `ignore_cancel`, puis vérifie que le descendant est leader de sa propre session POSIX tout en partageant exactement le ControlGroup systemd du worker.
+- Le test runtime arrête le worker par `kill_worker` et exige la disparition du PID worker et du PID descendant, un état terminal pour l'unité worker et un cgroup à **0 processus**. Il vérifie aussi que le daemon reste joignable après l'arrêt du worker, puis ferme normalement le daemon.
+- Tests unitaires : validation de la session distincte, du cgroup partagé et des configurations invalides; le test réel de création POSIX est ignoré sur Windows.
+- GitHub Actions run #1513, ID `51548355526`, sur le HEAD `f2952f12747b6bc3721b6be826810b774c10ab5f` : **success 4/4** — Ubuntu, Windows, PostgreSQL et diagnostic Linux.
+- Ubuntu : tests généraux **68 passed / 2 skipped**; T-008 S2 **579 passed / 4 skipped**.
+- Windows : tests généraux **66 passed / 4 skipped**; T-008 S2 **488 passed / 95 skipped** (le test de création en session POSIX est ignoré sur Windows).
+- PostgreSQL : **11 passed / 1 skipped / 3 deselected**. Format, Ruff, types et contrats d'architecture réussis sur Ubuntu et Windows.
+- Trace CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51548355526.
+
+### Statut de preuve runtime
+- **Implémentation et CI : validées.**
+- **Preuve runtime WSL2 : en attente.** Le scénario doit encore démontrer sous systemd réel que le descendant, désormais leader d'une session séparée, reste dans le cgroup worker avant arrêt, puis disparaît avec le worker après `kill_worker`; le cgroup worker doit être vide et le daemon doit rester joignable.
+- C9/C10 restent ouverts jusqu'à cette preuve runtime et aux autres dimensions non couvertes (descendants multiples/arbres plus profonds, descendants qui changent de cgroup, fin de session/user-manager et répétitions).
+- AUD-05 reste partiel/ouvert; AUD-02 reste ouvert. Cette validation reste limitée au prototype/spike T-008 S2 et ne vaut pas acceptation de production ADR-007/T-008.
+- PR #12 demeure ouverte/en brouillon/non fusionnée; `main` inchangée.
