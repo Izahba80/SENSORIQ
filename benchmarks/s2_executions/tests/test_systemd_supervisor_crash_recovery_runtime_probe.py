@@ -8,7 +8,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from benchmarks.s2_executions.systemd_supervisor_crash_recovery_runtime_probe import (
     _parse_cli_payload,
     _require_record,
