@@ -104,7 +104,10 @@ def _reset_failed_unit(
             return "already_unloaded"
         raise RuntimeError(f"systemctl show a échoué pour {unit_name}: {shown.stderr.strip()}")
 
-    properties = runtime_probe._parse_unit_properties(shown.stdout)
+    properties = runtime_probe._parse_unit_properties(
+        shown.stdout,
+        required={"LoadState", "ActiveState"},
+    )
     load_state = properties.get("LoadState")
     active_state = properties.get("ActiveState")
     if load_state == "not-found":
@@ -289,6 +292,7 @@ def main() -> int:
             active_units=active_units,
             worker_memory_max_bytes=WORKER_MEMORY_MAX_BYTES,
         )
+        report["generation"] = asdict(generation)
         victim = generation.worker
         workdir = temporary_root / f"{label}-work"
         database = temporary_root / f"{label}.sqlite"
@@ -448,6 +452,14 @@ def main() -> int:
         ):
             raise RuntimeError("list_workers ne reflète pas la mort isolée du worker ciblé")
 
+        report["survivor_after_sigkill"] = {
+            "worker": asdict(survivor),
+            "live_state_before_sigkill": survivor_live_before,
+            "live_state_after_sigkill": survivor_live_after,
+            "daemon_ping_after_sigkill": daemon_ping_after,
+            "status_after_sigkill": status_after_sigkill,
+        }
+
         stage = "reconcile_sigkilled_worker"
         reconciled = runtime_probe._require_result(
             handle.call(
@@ -461,12 +473,30 @@ def main() -> int:
         )
         if reconciled.get("alive") is not False or reconciled.get("killed") is not True:
             raise RuntimeError("le Supervisor n'a pas réconcilié le worker déjà tué par SIGKILL")
+        report["victim_sigkill"] = {
+            "initial_status": initial_status,
+            "signal": "SIGKILL",
+            "execution_id": execution_id,
+            "worker": asdict(victim),
+            "detached_descendant_tree": tree_identity,
+            "worker_cgroup_processes_before_sigkill": victim_processes_before,
+            "worker_unit_after_sigkill": asdict(victim_unit_after_sigkill),
+            "worker_gone": victim_gone,
+            "detached_descendant_exit_results": descendant_exit_results,
+            "worker_cgroup_processes_after_sigkill": victim_processes_after,
+            "cleanup_validation": cleanup_validation,
+            "rpc_snapshot_before_reconciliation": victim_snapshot,
+            "rpc_reconciliation": reconciled,
+            "systemd_failed_state_cleanup": None,
+        }
         victim_reset = _reset_failed_unit(
             systemctl=systemctl,
             unit_name=victim.unit_name,
             control_group=victim.control_group,
             cgroup_root=cgroup_root,
         )
+        victim_details = cast(dict[str, object], report["victim_sigkill"])
+        victim_details["systemd_failed_state_cleanup"] = victim_reset
         active_units.pop(victim.unit_name, None)
 
         stage = "spawn_replacement_worker"
@@ -498,30 +528,6 @@ def main() -> int:
             worker_count=3,
             alive_worker_count=2,
         )
-        report["generation"] = asdict(generation)
-        report["victim_sigkill"] = {
-            "initial_status": initial_status,
-            "signal": "SIGKILL",
-            "execution_id": execution_id,
-            "worker": asdict(victim),
-            "detached_descendant_tree": tree_identity,
-            "worker_cgroup_processes_before_sigkill": victim_processes_before,
-            "worker_unit_after_sigkill": asdict(victim_unit_after_sigkill),
-            "worker_gone": victim_gone,
-            "detached_descendant_exit_results": descendant_exit_results,
-            "worker_cgroup_processes_after_sigkill": victim_processes_after,
-            "cleanup_validation": cleanup_validation,
-            "rpc_snapshot_before_reconciliation": victim_snapshot,
-            "rpc_reconciliation": reconciled,
-            "systemd_failed_state_cleanup": victim_reset,
-        }
-        report["survivor_after_sigkill"] = {
-            "worker": asdict(survivor),
-            "live_state_before_sigkill": survivor_live_before,
-            "live_state_after_sigkill": survivor_live_after,
-            "daemon_ping_after_sigkill": daemon_ping_after,
-            "status_after_sigkill": status_after_sigkill,
-        }
         report["replacement_worker"] = {
             "worker": asdict(replacement),
             "live_state": replacement_live,

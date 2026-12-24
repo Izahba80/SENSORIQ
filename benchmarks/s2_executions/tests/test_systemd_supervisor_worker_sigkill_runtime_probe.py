@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from benchmarks.s2_executions import systemd_supervisor_multi_worker_probe_utils as probe_utils
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+from benchmarks.s2_executions import systemd_supervisor_worker_sigkill_runtime_probe as sigkill_probe
 from benchmarks.s2_executions.systemd_supervisor_worker_sigkill_runtime_probe import (
     validate_worker_sigkill_cleanup,
 )
@@ -166,3 +167,75 @@ def test_wait_unit_terminated_retries_unload_until_cgroup_is_absent(
     assert state.sub_state == "dead"
     assert state.main_pid == 0
     assert state.result is None
+
+
+
+def test_reset_failed_unit_accepts_unloaded_transient_unit_when_cgroup_is_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+    completed = subprocess.CompletedProcess(
+        args=["systemctl"],
+        returncode=0,
+        stdout="LoadState=not-found\nActiveState=inactive\n",
+        stderr="",
+    )
+
+    def fake_run(arguments: list[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
+        calls.append(arguments)
+        return completed
+
+    monkeypatch.setattr(runtime_probe, "_run", fake_run)
+    monkeypatch.setattr(
+        sigkill_probe,
+        "unit_is_unloaded_and_cgroup_absent",
+        lambda **_kwargs: True,
+    )
+
+    result = sigkill_probe._reset_failed_unit(
+        systemctl="systemctl",
+        unit_name="sensoriq-worker-test.service",
+        control_group="/user.slice/sensoriq-worker-test.service",
+        cgroup_root=Path("/sys/fs/cgroup"),
+    )
+
+    assert result == "already_unloaded"
+    assert len(calls) == 1
+    assert "reset-failed" not in calls[0]
+
+
+def test_reset_failed_unit_resets_loaded_failed_unit_with_minimal_properties(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(arguments: list[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
+        calls.append(arguments)
+        if "reset-failed" in arguments:
+            return subprocess.CompletedProcess(
+                args=arguments,
+                returncode=0,
+                stdout="",
+                stderr="",
+            )
+        return subprocess.CompletedProcess(
+            args=arguments,
+            returncode=0,
+            stdout="LoadState=loaded\nActiveState=failed\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(runtime_probe, "_run", fake_run)
+    monkeypatch.setattr(runtime_probe, "_cgroup_directory", lambda *_args: Path("/tmp/test-cgroup"))
+    monkeypatch.setattr(runtime_probe, "_count_cgroup_processes", lambda _path: 0)
+
+    result = sigkill_probe._reset_failed_unit(
+        systemctl="systemctl",
+        unit_name="sensoriq-worker-test.service",
+        control_group="/user.slice/sensoriq-worker-test.service",
+        cgroup_root=Path("/sys/fs/cgroup"),
+    )
+
+    assert result == "reset"
+    assert len(calls) == 2
+    assert calls[1][1:] == ["--user", "reset-failed", "sensoriq-worker-test.service"]
