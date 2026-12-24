@@ -2552,3 +2552,28 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - **AUD-02 : ouvert**. Les contrats CLI/API/file, la persistance et la récupération durable du daemon ainsi que l'inspection du wheel installé restent à traiter.
 - Cette validation est limitée au prototype/spike T-008 S2 et à l'environnement WSL2 observé. Elle ne vaut ni acceptation globale d'ADR-007, ni autorisation de production.
 - PR #12 demeure ouverte, en brouillon et non fusionnée; aucune modification de `main` ni fusion n'est effectuée.
+
+## C9/C10 — créations RPC simultanées (24 décembre 2026)
+
+### Implémentation de la sonde intégrée
+- HEAD code de référence : `8f457ecfd891e8b3a4b20a089bb7b701456864e4`; branche `fix/t008-adr007-controlled-integration`; PR #12 vers `spike/t-008-s2-v2-review`, ouverte/en brouillon/non fusionnée.
+- Commits du lot : `b8ec597afc6e90b755c1be26fe712117fcfb90ca`, `94f707fb9ad1e0f7f9efb99e9b70bbc7dce586e8`, `955bd8de1e45b4d0fcc3d2792939496266bbdfd1`, `6e98de6f5f2d6b973abb821b972b0d6729aff7da`, `18195ddebd5a3d0d476b62f0e27ac969d6c22d5c`, `58590b18f21eee39f4fd9a482395d5e00f3c8c2e`, `1ebdbf54c93926735bc3070b1498c228ad100045`, `8f457ecfd891e8b3a4b20a089bb7b701456864e4`.
+- Fichiers : `benchmarks/s2_executions/systemd_supervisor_multi_worker_probe_utils.py`, `benchmarks/s2_executions/systemd_supervisor_multi_worker_runtime_probe.py`, `benchmarks/s2_executions/tests/test_systemd_supervisor_multi_worker_runtime_probe.py`.
+- La sonde démarre deux clients RPC indépendants, chacun authentifié par `SystemdSupervisorLauncher.connect()`; une barrière synchronise les deux appels `spawn_worker` vers la même génération. Elle vérifie l'unicité UUID/PID/unité/cgroup et confirme trois workers au total (le worker initial et les deux créés concurremment).
+- Le worker initial est ensuite arrêté via RPC; les deux workers créés concurremment doivent rester vivants. L'arrêt normal du daemon doit ensuite faire disparaître les deux processus et vider leurs cgroups.
+- Chaque unité/cgroup worker est ajouté au registre de nettoyage dès réception et validation de son identité RPC, afin qu'un échec ultérieur de vérification puisse encore déclencher un nettoyage ciblé.
+- Le protocole RPC et le code de production ne sont pas élargis : aucun paramètre test-only de création d'enfant n'est exposé.
+
+### Tests et CI
+- Tests ajoutés au helper : clients distincts, barrière de démarrage commune, identités/cgroups distincts, enregistrement de nettoyage et refus de libellés dupliqués.
+- GitHub Actions run #1504, ID `51539822922`, sur le SHA code `8f457ecfd891e8b3a4b20a089bb7b701456864e4` : **success 4/4** — Ubuntu, Windows, PostgreSQL integration, diagnostic Linux parent-death.
+- Ubuntu : Format, Ruff check, mypy, import-linter, tests généraux et T-008 S2 tous réussis; T-008 S2 : **558 passed, 4 skipped**.
+- Windows : mêmes contrôles tous réussis; T-008 S2 : **468 passed, 94 skipped** (tests dépendant de primitives Linux/POSIX/systemd ignorés sur Windows).
+- Trace CI : https://github.com/Izahba80/SENSORIQ/actions/runs/51539822922.
+
+### Statut
+- **Implémentation et CI : validées.**
+- **Preuve runtime WSL2 : en attente.** Aucun résultat de création simultanée sur systemd réel n'est revendiqué à ce stade.
+- C9/C10 restent ouverts jusqu'à la preuve WSL2; même après succès, cette sonde ne couvrira pas à elle seule les descendants détachés du vrai `worker.py`, l'arrêt du user-manager/session, les générations simultanées ou les scénarios de crash/récupération client/daemon.
+- AUD-05 reste partiel/ouvert; AUD-02 reste ouvert. La validation demeure limitée au prototype/spike, sans acceptation production d'ADR-007/T-008.
+- PR #12 reste ouverte/en brouillon/non fusionnée; aucun changement de `main`.
