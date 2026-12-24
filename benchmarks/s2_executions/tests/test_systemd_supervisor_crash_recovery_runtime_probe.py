@@ -1,5 +1,7 @@
 """Tests for the real CLI daemon-crash recovery runtime probe."""
 
+# ruff: noqa: S101
+
 from __future__ import annotations
 
 import subprocess
@@ -11,6 +13,7 @@ from benchmarks.s2_executions.systemd_supervisor_crash_recovery_runtime_probe im
     _parse_cli_payload,
     _require_record,
 )
+
 from sensoriq.execution.generation_state import GenerationStateStore
 
 
@@ -22,7 +25,7 @@ def test_parse_cli_payload_accepts_only_json_objects() -> None:
 @pytest.mark.parametrize("stdout", ["", "not-json", "[]", "null"])
 def test_parse_cli_payload_rejects_invalid_or_non_object_output(stdout: str) -> None:
     result = subprocess.CompletedProcess(["sensoriq"], 2, stdout, "diagnostic")
-    with pytest.raises(RuntimeError, match="JSON CLI|objet"):
+    with pytest.raises(RuntimeError, match=r"JSON CLI|objet"):
         _parse_cli_payload(result)
 
 

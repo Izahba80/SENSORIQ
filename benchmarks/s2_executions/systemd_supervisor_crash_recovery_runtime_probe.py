@@ -20,6 +20,7 @@ from typing import cast
 
 from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
 from benchmarks.s2_executions.supervisor_identity import supervisor_unit_name
+
 from sensoriq.execution.generation_state import GenerationRecord, GenerationStateStore
 
 _CLI_ENTRYPOINT = "from sensoriq.cli.main import main; raise SystemExit(main())"
