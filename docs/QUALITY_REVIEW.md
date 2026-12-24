@@ -2577,3 +2577,20 @@ La CI verte actuelle ne clôt pas ces scénarios : les sondes runtime complètes
 - C9/C10 restent ouverts jusqu'à la preuve WSL2; même après succès, cette sonde ne couvrira pas à elle seule les descendants détachés du vrai `worker.py`, l'arrêt du user-manager/session, les générations simultanées ou les scénarios de crash/récupération client/daemon.
 - AUD-05 reste partiel/ouvert; AUD-02 reste ouvert. La validation demeure limitée au prototype/spike, sans acceptation production d'ADR-007/T-008.
 - PR #12 reste ouverte/en brouillon/non fusionnée; aucun changement de `main`.
+
+
+### Preuve runtime WSL2 — créations RPC simultanées (24 décembre 2026)
+
+- Révision testée localement : HEAD documentaire synchronisé sur `8ed5b39fb0a519eea67fda9d3fc82ce09ca4ece9`; code concurrent de référence `8f457ecfd891e8b3a4b20a089bb7b701456864e4`.
+- Ruff format : 3 fichiers déjà formatés; Ruff check : succès.
+- Tests ciblés de la sonde : **15 passed**.
+- Suite complète `benchmarks/s2_executions/tests` : **558 passed, 4 skipped** (quatre tests de confinement suspendus explicitement sur cette plateforme).
+- Vérification préalable : aucune unité Supervisor/worker SensorIQ encore chargée.
+- Probe `benchmarks.s2_executions.systemd_supervisor_multi_worker_runtime_probe` : **`result=success`**, environnement **WSL2**, manager systemd utilisateur, **`cleanup_errors=[]`**.
+- Deux clients RPC indépendants ont commencé leurs demandes à **0,0002 s** d'écart; le daemon a rapporté trois workers vivants au total (worker initial + deux workers concurrents) et `all_worker_identities_distinct=true`.
+- Après l'arrêt RPC du worker initial : `alive_worker_count=2`; les deux workers concurrents sont restés `active/running`, chacun avec un PID, une unité et un cgroup distincts.
+- Après l'arrêt normal du daemon : `all_concurrent_workers_gone=true`, `all_concurrent_worker_cgroups_empty=true`; chaque worker concurrent est `inactive/dead`, PID nul et cgroup à **0 processus**. Le daemon a également disparu.
+- CI du code concurrent : run #1504 / ID `51539822922`, SHA `8f457ecfd891e8b3a4b20a089bb7b701456864e4`, **success 4/4** (Ubuntu, Windows, PostgreSQL, diagnostic Linux).
+- **Décision :** preuve WSL2 acquise pour deux créations RPC simultanées dans une génération, arrêt indépendant du worker initial et nettoyage des deux workers concurrents lors de l'arrêt du daemon. Cette preuve ne couvre pas à elle seule les descendants détachés du vrai `worker.py`, les générations simultanées/successives, les crashs daemon/client ni la fin de session/user-manager.
+- C9/C10 progressent mais restent ouverts pour les dimensions non couvertes. AUD-05 reste partiel/ouvert; AUD-02 reste ouvert.
+- Validation limitée au prototype/spike T-008 S2; aucune acceptation production d'ADR-007/T-008. PR #12 reste ouverte/en brouillon/non fusionnée; aucun changement de `main`.
