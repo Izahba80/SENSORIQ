@@ -126,7 +126,7 @@ def test_validate_worker_sigkill_cleanup_rejects_nonempty_cgroup() -> None:
         )
 
 
-def test_unit_state_reports_unloaded_unit_before_requiring_runtime_properties(
+def test_unit_state_preserves_unloaded_unit_without_runtime_properties(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     completed = subprocess.CompletedProcess(
@@ -137,8 +137,23 @@ def test_unit_state_reports_unloaded_unit_before_requiring_runtime_properties(
     )
     monkeypatch.setattr(runtime_probe, "_run", lambda *_args, **_kwargs: completed)
 
-    with pytest.raises(RuntimeError, match="LoadState='not-found'"):
-        runtime_probe._unit_state("systemctl", "sensoriq-worker-test.service")
+    state = runtime_probe._unit_state("systemctl", "sensoriq-worker-test.service")
+
+    assert state.load_state == "not-found"
+    assert state.active_state == ""
+    assert state.sub_state == ""
+    assert state.control_group == ""
+    assert state.result is None
+    assert state.exec_main_code is None
+    assert state.exec_main_status is None
+    with pytest.raises(RuntimeError, match="métadonnées de sortie systemd indisponibles"):
+        runtime_probe._require_unit_exit_state(
+            state,
+            scenario="SIGKILL du worker",
+            expected_result="signal",
+            expected_exec_main_code=2,
+            expected_exec_main_status=9,
+        )
 
 
 def test_wait_unit_terminated_retries_unload_until_cgroup_is_absent(

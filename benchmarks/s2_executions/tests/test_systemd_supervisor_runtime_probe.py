@@ -149,7 +149,7 @@ def test_unit_state_preserves_not_found_without_fabricating_metadata(
         lambda arguments, **kwargs: subprocess.CompletedProcess(
             args=arguments,
             returncode=0,
-            stdout="LoadState=not-found\\n",
+            stdout="LoadState=not-found\n",
             stderr="",
         ),
     )
@@ -198,7 +198,7 @@ def test_wait_unit_terminated_rejects_collected_unit_with_live_cgroup_process(
     expected_control_group = "/user.slice/sensoriq-live.service"
     cgroup = tmp_path / "user.slice" / "sensoriq-live.service"
     cgroup.mkdir(parents=True)
-    (cgroup / "cgroup.procs").write_text("123\\n", encoding="ascii")
+    (cgroup / "cgroup.procs").write_text("123\n", encoding="ascii")
     monkeypatch.setattr(
         runtime_probe,
         "_unit_state",
