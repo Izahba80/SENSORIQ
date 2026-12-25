@@ -151,9 +151,7 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
             load_state=load_state,
         )
     if load_state != "loaded":
-        raise RuntimeError(
-            f"unité systemd {unit_name} indisponible : LoadState={load_state!r}"
-        )
+        raise RuntimeError(f"unité systemd {unit_name} indisponible : LoadState={load_state!r}")
     required = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
     missing = sorted(required - values.keys())
     if missing:
@@ -288,6 +286,7 @@ def _count_cgroup_processes(cgroup_directory: Path) -> int | None:
             if stat.S_ISDIR(child_mode):
                 pending.append(child)
     return count
+
 
 def _parse_proc_stat(payload: str) -> tuple[str, int]:
     """Extrait état/starttime sans être trompé par les parenthèses du champ comm."""

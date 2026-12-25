@@ -140,7 +140,6 @@ def test_cgroup_directory_stays_beneath_root(tmp_path: Path) -> None:
     assert _cgroup_directory(tmp_path, "/user.slice/sensoriq.service") == expected
 
 
-
 def test_unit_state_preserves_not_found_without_fabricating_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -227,7 +226,6 @@ def test_count_cgroup_processes_includes_nested_cgroups(tmp_path: Path) -> None:
     (child / "cgroup.procs").write_text("102\n103\n", encoding="ascii")
 
     assert _count_cgroup_processes(root) == 3
-
 
 
 def test_count_cgroup_processes_returns_none_when_root_cgroup_procs_is_missing(
