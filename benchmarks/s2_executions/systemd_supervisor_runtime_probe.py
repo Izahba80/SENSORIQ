@@ -44,6 +44,7 @@ class UnitState:
     result: str | None
     exec_main_code: int | None
     exec_main_status: int | None
+    load_state: str = "loaded"
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,9 +136,23 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
     if result.returncode != 0:
         raise RuntimeError(f"systemctl show a échoué pour {unit_name}: {result.stderr.strip()}")
     values = _parse_unit_properties(result.stdout, required={"LoadState"})
-    if values["LoadState"] != "loaded":
+    load_state = values["LoadState"]
+    if load_state == "not-found":
+        # systemd may collect an inactive transient unit after an explicit stop.
+        # Keep the absence explicit; never invent exit metadata for an unloaded unit.
+        return UnitState(
+            active_state="",
+            sub_state="",
+            main_pid=0,
+            control_group="",
+            result=None,
+            exec_main_code=None,
+            exec_main_status=None,
+            load_state=load_state,
+        )
+    if load_state != "loaded":
         raise RuntimeError(
-            f"unité systemd {unit_name} indisponible : LoadState={values['LoadState']!r}"
+            f"unité systemd {unit_name} indisponible : LoadState={load_state!r}"
         )
     required = {"ActiveState", "SubState", "MainPID", "ControlGroup"}
     missing = sorted(required - values.keys())
@@ -165,6 +180,7 @@ def _unit_state(systemctl: str, unit_name: str) -> UnitState:
         result=values.get("Result") or None,
         exec_main_code=exec_main_code,
         exec_main_status=exec_main_status,
+        load_state=load_state,
     )
 
 
@@ -179,6 +195,11 @@ def _require_unit_exit_state(
     """Refuse a runtime probe result unless systemd reports the expected exit."""
     observed = (state.result, state.exec_main_code, state.exec_main_status)
     expected = (expected_result, expected_exec_main_code, expected_exec_main_status)
+    if state.load_state != "loaded":
+        raise RuntimeError(
+            f"métadonnées de sortie systemd indisponibles pour {scenario}: "
+            f"LoadState={state.load_state!r}, {observed!r}"
+        )
     if any(value is None for value in observed):
         raise RuntimeError(
             f"métadonnées de sortie systemd indisponibles pour {scenario}: {observed!r}"
@@ -211,31 +232,62 @@ def _cgroup_directory(cgroup_root: Path, control_group: str) -> Path:
 
 
 def _count_cgroup_processes(cgroup_directory: Path) -> int | None:
-    """Compte récursivement les PID ; None signifie que l'inventaire est incertain."""
-    if not cgroup_directory.exists():
+    """Count cgroup processes; return zero only when the cgroup is confirmed absent."""
+    try:
+        mode = cgroup_directory.lstat().st_mode
+    except FileNotFoundError:
         return 0
+    except OSError:
+        return None
+    if not stat.S_ISDIR(mode):
+        return None
+
     count = 0
     pending = [cgroup_directory]
     while pending:
         current = pending.pop()
         try:
             payload = (current / "cgroup.procs").read_text(encoding="ascii")
-            children = [
-                entry for entry in current.iterdir() if entry.is_dir() and not entry.is_symlink()
-            ]
+            children = list(current.iterdir())
         except FileNotFoundError:
-            continue
+            # A vanished cgroup cannot contain processes. A present directory with
+            # a missing cgroup.procs is an incomplete inventory and must fail closed.
+            try:
+                current.lstat()
+            except FileNotFoundError:
+                if current == cgroup_directory:
+                    return 0
+                continue
+            except OSError:
+                return None
+            return None
         except OSError:
             return None
-        for value in payload.splitlines():
+
+        for raw_value in payload.splitlines():
+            value = raw_value.strip()
             if not value:
                 continue
             if not value.isdecimal():
                 return None
+            pid = int(value, 10)
+            if pid <= 0:
+                return None
             count += 1
-        pending.extend(children)
-    return count
 
+        for child in children:
+            try:
+                child_mode = child.lstat().st_mode
+            except FileNotFoundError:
+                # The child cgroup disappeared after the parent directory was read.
+                continue
+            except OSError:
+                return None
+            if stat.S_ISLNK(child_mode):
+                return None
+            if stat.S_ISDIR(child_mode):
+                pending.append(child)
+    return count
 
 def _parse_proc_stat(payload: str) -> tuple[str, int]:
     """Extrait état/starttime sans être trompé par les parenthèses du champ comm."""
@@ -358,7 +410,26 @@ def _wait_unit_terminated(
     last_state: UnitState | None = None
     while time.monotonic() < deadline:
         last_state = _unit_state(systemctl, unit_name)
-        if last_state.active_state in {"inactive", "failed"} and last_state.main_pid == 0:
+        if last_state.load_state == "not-found":
+            # A transient unit may be unloaded after stop. Its expected cgroup
+            # must nevertheless be independently confirmed empty or absent.
+            directory = _cgroup_directory(cgroup_root, expected_control_group)
+            if _count_cgroup_processes(directory) == 0:
+                return UnitState(
+                    active_state="",
+                    sub_state="",
+                    main_pid=0,
+                    control_group=expected_control_group,
+                    result=None,
+                    exec_main_code=None,
+                    exec_main_status=None,
+                    load_state="not-found",
+                )
+        elif (
+            last_state.load_state == "loaded"
+            and last_state.active_state in {"inactive", "failed"}
+            and last_state.main_pid == 0
+        ):
             control_group = last_state.control_group or expected_control_group
             directory = _cgroup_directory(cgroup_root, control_group)
             if _count_cgroup_processes(directory) == 0:
@@ -384,7 +455,8 @@ def _wait_unit_exited(
     while time.monotonic() < deadline:
         last_state = _unit_state(systemctl, unit_name)
         if (
-            last_state.active_state == "active"
+            last_state.load_state == "loaded"
+            and last_state.active_state == "active"
             and last_state.sub_state == "exited"
             and last_state.main_pid == 0
         ):

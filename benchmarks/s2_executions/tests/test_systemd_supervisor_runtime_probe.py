@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import benchmarks.s2_executions.systemd_supervisor_runtime_probe as runtime_probe
 from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     UnitState,
     _cgroup_directory,
@@ -15,6 +17,7 @@ from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     _process_cgroup,
     _require_unit_exit_state,
     _verify_worker_log_stdio,
+    _wait_unit_terminated,
 )
 
 
@@ -137,6 +140,85 @@ def test_cgroup_directory_stays_beneath_root(tmp_path: Path) -> None:
     assert _cgroup_directory(tmp_path, "/user.slice/sensoriq.service") == expected
 
 
+
+def test_unit_state_preserves_not_found_without_fabricating_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        runtime_probe,
+        "_run",
+        lambda arguments, **kwargs: subprocess.CompletedProcess(
+            args=arguments,
+            returncode=0,
+            stdout="LoadState=not-found\\n",
+            stderr="",
+        ),
+    )
+
+    state = runtime_probe._unit_state("systemctl", "sensoriq-gone.service")
+
+    assert state.load_state == "not-found"
+    assert state.active_state == ""
+    assert state.sub_state == ""
+    assert state.control_group == ""
+    assert state.result is None
+    assert state.exec_main_code is None
+    assert state.exec_main_status is None
+
+
+def test_wait_unit_terminated_accepts_collected_unit_only_when_cgroup_is_absent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected_control_group = "/user.slice/sensoriq-gone.service"
+    monkeypatch.setattr(
+        runtime_probe,
+        "_unit_state",
+        lambda *_args, **_kwargs: UnitState(
+            "", "", 0, "", None, None, None, load_state="not-found"
+        ),
+    )
+
+    state = _wait_unit_terminated(
+        systemctl="systemctl",
+        unit_name="sensoriq-gone.service",
+        expected_control_group=expected_control_group,
+        cgroup_root=tmp_path,
+        timeout=0.1,
+    )
+
+    assert state.load_state == "not-found"
+    assert state.control_group == expected_control_group
+    assert state.main_pid == 0
+
+
+def test_wait_unit_terminated_rejects_collected_unit_with_live_cgroup_process(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected_control_group = "/user.slice/sensoriq-live.service"
+    cgroup = tmp_path / "user.slice" / "sensoriq-live.service"
+    cgroup.mkdir(parents=True)
+    (cgroup / "cgroup.procs").write_text("123\\n", encoding="ascii")
+    monkeypatch.setattr(
+        runtime_probe,
+        "_unit_state",
+        lambda *_args, **_kwargs: UnitState(
+            "", "", 0, "", None, None, None, load_state="not-found"
+        ),
+    )
+    monkeypatch.setattr(runtime_probe, "_POLL_INTERVAL_S", 0.001)
+
+    with pytest.raises(TimeoutError, match="non terminée ou cgroup non vide"):
+        _wait_unit_terminated(
+            systemctl="systemctl",
+            unit_name="sensoriq-live.service",
+            expected_control_group=expected_control_group,
+            cgroup_root=tmp_path,
+            timeout=0.01,
+        )
+
+
 def test_count_cgroup_processes_includes_nested_cgroups(tmp_path: Path) -> None:
     root = tmp_path / "sensoriq.service"
     child = root / "worker"
@@ -145,6 +227,35 @@ def test_count_cgroup_processes_includes_nested_cgroups(tmp_path: Path) -> None:
     (child / "cgroup.procs").write_text("102\n103\n", encoding="ascii")
 
     assert _count_cgroup_processes(root) == 3
+
+
+
+def test_count_cgroup_processes_returns_none_when_root_cgroup_procs_is_missing(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "sensoriq.service"
+    root.mkdir()
+
+    assert _count_cgroup_processes(root) is None
+
+
+def test_count_cgroup_processes_returns_none_when_nested_inventory_is_incomplete(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "sensoriq.service"
+    child = root / "worker"
+    child.mkdir(parents=True)
+    (root / "cgroup.procs").write_text("", encoding="ascii")
+
+    assert _count_cgroup_processes(root) is None
+
+
+def test_count_cgroup_processes_rejects_non_positive_pid(tmp_path: Path) -> None:
+    root = tmp_path / "sensoriq.service"
+    root.mkdir()
+    (root / "cgroup.procs").write_text("0\\n", encoding="ascii")
+
+    assert _count_cgroup_processes(root) is None
 
 
 def test_count_cgroup_processes_fails_closed_on_invalid_pid(tmp_path: Path) -> None:
