@@ -6,8 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 import benchmarks.s2_executions.systemd_supervisor_runtime_probe as runtime_probe
+import pytest
 from benchmarks.s2_executions.systemd_supervisor_runtime_probe import (
     UnitState,
     _cgroup_directory,
