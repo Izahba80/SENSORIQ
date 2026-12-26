@@ -1,42 +1,7 @@
-"""Façade : implémentation POSIX ou Windows du confinement des workers."""
+"""Compatibility alias for the packaged SensorIQ execution runtime."""
 
-from __future__ import annotations
-
+import importlib
 import sys
 
-if sys.platform == "win32":
-    from benchmarks.s2_executions._win import (
-        START_MODE,
-        Containment,
-        apply_address_space_limit,
-        cgroup_probe,
-        die_with_parent,
-        popen_kwargs,
-        resume,
-        spawn,
-        suppress_crash_dialogs,
-    )
-else:
-    from benchmarks.s2_executions._posix import (
-        START_MODE,
-        Containment,
-        apply_address_space_limit,
-        cgroup_probe,
-        die_with_parent,
-        popen_kwargs,
-        resume,
-        spawn,
-        suppress_crash_dialogs,
-    )
-
-__all__ = [
-    "START_MODE",
-    "Containment",
-    "apply_address_space_limit",
-    "cgroup_probe",
-    "die_with_parent",
-    "popen_kwargs",
-    "resume",
-    "spawn",
-    "suppress_crash_dialogs",
-]
+_module = importlib.import_module("sensoriq.execution.platform_ops")
+sys.modules[__name__] = _module

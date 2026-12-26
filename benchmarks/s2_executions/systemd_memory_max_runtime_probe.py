@@ -17,6 +17,12 @@ import textwrap
 import time
 import uuid
 
+from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
+from benchmarks.s2_executions.supervisor_identity import (
+    inspect_supervisor_identity,
+    supervisor_unit_name,
+    worker_unit_name,
+)
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
@@ -109,6 +115,7 @@ def main() -> int:
         "manager": "user",
         "supervisor_started": False,
         "worker_started": False,
+        "readiness_authenticated": False,
         "memory_max_verified": False,
         "memory_swap_max_verified": False,
         "oom_event_observed": False,
@@ -133,13 +140,22 @@ def main() -> int:
         return emit(report, 2)
 
     report["status"] = "FAILED"
-    suffix = f"{os.getpid()}-{uuid.uuid4().hex[:10]}"
-    supervisor_unit = f"sensoriq-memory-supervisor-{suffix}.service"
-    worker_unit = f"sensoriq-memory-worker-{suffix}.service"
-    root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-memory-probe-"))
+    generation_id = uuid.uuid4().hex
+    worker_uuid = uuid.uuid4().hex
+    supervisor_unit = supervisor_unit_name(generation_id)
+    worker_unit = worker_unit_name(generation_id, worker_uuid)
+    suffix = generation_id[:10]
+    diagnostic_parent = pathlib.Path.home() / ".cache" / "sensoriq" / "diagnostics"
+    diagnostic_parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "posix":
+        diagnostic_parent.chmod(0o700)
+    root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-memory-probe-", dir=diagnostic_parent))
+    if os.name == "posix":
+        root.chmod(0o700)
     supervisor_script = root / "supervisor.py"
     supervisor_marker = root / "supervisor.pid"
     worker_script = root / "worker.py"
+    worker_config = root / "worker.json"
     worker_marker = root / "worker-state"
     active_units: list[str] = []
     preserve_diagnostics = True
@@ -162,12 +178,30 @@ def main() -> int:
     worker_script.write_text(
         textwrap.dedent(
             f"""
+            import json
             import sys
             import time
             from pathlib import Path
 
-            marker = Path(sys.argv[1])
+            config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+            sys.path.insert(0, config["project_root"])
+
+            from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
+            from benchmarks.s2_executions.readiness_transport import send_readiness
+
+            marker = Path(config["marker"])
             allocation_trigger = Path(sys.argv[2])
+            payload = encode_message(
+                ReadinessMessage(
+                    generation_id=config["generation_id"],
+                    worker_uuid=config["worker_uuid"],
+                    instance_id=config["instance_id"],
+                    token=config["token"],
+                    worker_pid=__import__("os").getpid(),
+                    worker_unit=config["worker_unit"],
+                )
+            )
+            send_readiness(config["socket_path"], payload, timeout=10)
             marker.write_text("ready", encoding="utf-8")
             while not allocation_trigger.exists():
                 time.sleep(0.01)
@@ -213,19 +247,57 @@ def main() -> int:
         report["supervisor_pid"] = int(supervisor_marker.read_text(encoding="utf-8"))
 
         controller = SystemdWorkerController()
-        worker = controller.start_worker(
-            unit_name=worker_unit,
-            supervisor_unit=supervisor_unit,
-            command=(
-                sys.executable,
-                str(worker_script),
-                str(worker_marker),
-                str(root / "allocation.trigger"),
-            ),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+        # Discover and verify the actual systemd MainPID/cgroup/UID/start time;
+        # never synthesize a SupervisorIdentity from the marker PID.
+        supervisor_identity = inspect_supervisor_identity(generation_id)
+        instance_id = f"memory-attempt-{suffix}"
+        readiness_token = uuid.uuid4().hex
+        with UnixReadinessServer(timeout=10) as readiness_server:
+            worker_config.write_text(
+                json.dumps(
+                    {
+                        "project_root": str(pathlib.Path.cwd()),
+                        "generation_id": generation_id,
+                        "worker_uuid": worker_uuid,
+                        "instance_id": instance_id,
+                        "token": readiness_token,
+                        "worker_unit": worker_unit,
+                        "socket_path": str(readiness_server.socket_path),
+                        "marker": str(worker_marker),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            log_path = root / "worker.log"
+            log_fd = os.open(log_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                if os.name == "posix":
+                    os.fchmod(log_fd, 0o600)
+            finally:
+                os.close(log_fd)
+
+            worker = controller.start_worker(
+                unit_name=worker_unit,
+                supervisor_unit=supervisor_unit,
+                supervisor_identity=supervisor_identity,
+                command=(
+                    sys.executable,
+                    str(worker_script),
+                    str(worker_config),
+                    str(root / "allocation.trigger"),
+                ),
+                working_directory=pathlib.Path.cwd(),
+                log_path=log_path,
+                memory_max_bytes=MEMORY_LIMIT_BYTES,
+                readiness_server=readiness_server,
+                generation_id=generation_id,
+                worker_uuid=worker_uuid,
+                expected_instance_id=instance_id,
+                expected_token=readiness_token,
+            )
         active_units.append(worker_unit)
         report["worker_started"] = True
+        report["readiness_authenticated"] = True
         report["worker_unit"] = worker_unit
         report["worker_pid"] = worker.pid
         report["worker_control_group"] = worker.control_group
@@ -345,13 +417,7 @@ def main() -> int:
         )
         preserve_diagnostics = False
         return emit(report, 0)
-    except (
-        OSError,
-        RuntimeError,
-        subprocess.SubprocessError,
-        ValueError,
-        KeyError,
-    ) as error:
+    except Exception as error:
         report["reason"] = f"{type(error).__name__}: {error}"
         for unit in reversed(active_units):
             run([systemctl, "--user", "stop", unit], timeout=15)

@@ -251,3 +251,33 @@ def test_windows_job_does_not_contain_unrelated_processes(tmp_path: Path) -> Non
         assert container.contains(psutil.Process().pid) is False
     finally:
         container.close()
+
+
+@windows_only
+def test_windows_closed_or_unqueryable_job_reports_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from benchmarks.s2_executions import _win
+
+    container = _win.Containment.__new__(_win.Containment)
+    container._job = None
+    assert container.active_processes() == -1
+
+    container._job = 1
+    monkeypatch.setattr(_win._kernel32, "QueryInformationJobObject", lambda *_args: False)
+    assert container.active_processes() == -1
+
+
+@windows_only
+def test_windows_job_termination_failure_is_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from benchmarks.s2_executions import _win
+
+    container = _win.Containment.__new__(_win.Containment)
+    container._job = 1
+    monkeypatch.setattr(_win._kernel32, "TerminateJobObject", lambda *_args: False)
+    monkeypatch.setattr(_win.ctypes, "get_last_error", lambda: 5)
+
+    with pytest.raises(OSError, match=r"\[WinError 5\]"):
+        container.kill_tree()

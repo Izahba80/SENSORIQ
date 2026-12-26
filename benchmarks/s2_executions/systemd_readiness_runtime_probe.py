@@ -8,7 +8,6 @@ after a successful run. Failed runs retain their diagnostic directory.
 from __future__ import annotations
 
 import json
-import os
 import pathlib
 import shutil
 import subprocess
@@ -18,9 +17,16 @@ import textwrap
 import time
 import uuid
 
-from benchmarks.s2_executions.readiness_systemd import authenticate_systemd_readiness
 from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
+from benchmarks.s2_executions.supervisor_identity import (
+    supervisor_unit_name,
+    worker_unit_name,
+)
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.systemd_runtime_probe_utils import (
+    inspect_running_supervisor_identity,
+    prepare_private_worker_log,
+)
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
@@ -119,9 +125,11 @@ def main() -> int:
         return emit(report, 2)
 
     report["status"] = "FAILED"
-    suffix = f"{os.getpid()}-{uuid.uuid4().hex[:10]}"
-    supervisor_unit = f"sensoriq-readiness-supervisor-{suffix}.service"
-    worker_unit = f"sensoriq-readiness-worker-{suffix}.service"
+    generation_id = uuid.uuid4().hex
+    worker_uuid = uuid.uuid4().hex
+    supervisor_unit = supervisor_unit_name(generation_id)
+    worker_unit = worker_unit_name(generation_id, worker_uuid)
+    suffix = generation_id[:10]
     root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-readiness-probe-"))
     supervisor_script = root / "supervisor.py"
     supervisor_marker = root / "supervisor.pid"
@@ -161,6 +169,8 @@ def main() -> int:
 
             payload = encode_message(
                 ReadinessMessage(
+                    generation_id=config["generation_id"],
+                    worker_uuid=config["worker_uuid"],
                     instance_id=config["instance_id"],
                     token=config["token"],
                     worker_pid=__import__("os").getpid(),
@@ -215,6 +225,10 @@ def main() -> int:
         report["supervisor_started"] = True
         report["supervisor_unit"] = supervisor_unit
         report["supervisor_pid"] = supervisor_pid
+        supervisor_identity = inspect_running_supervisor_identity(
+            generation_id,
+            expected_main_pid=supervisor_pid,
+        )
 
         instance_id = f"attempt-{suffix}"
         token = uuid.uuid4().hex
@@ -223,6 +237,8 @@ def main() -> int:
                 json.dumps(
                     {
                         "project_root": str(pathlib.Path.cwd()),
+                        "generation_id": generation_id,
+                        "worker_uuid": worker_uuid,
                         "instance_id": instance_id,
                         "token": token,
                         "worker_unit": worker_unit,
@@ -232,45 +248,45 @@ def main() -> int:
                 ),
                 encoding="utf-8",
             )
+            log_path = prepare_private_worker_log(root / "worker.log")
             controller = SystemdWorkerController()
             worker = controller.start_worker(
                 unit_name=worker_unit,
                 supervisor_unit=supervisor_unit,
+                supervisor_identity=supervisor_identity,
                 command=(sys.executable, str(worker_script), str(worker_config)),
+                working_directory=pathlib.Path.cwd().resolve(),
+                log_path=log_path,
                 memory_max_bytes=MEMORY_LIMIT_BYTES,
+                readiness_server=readiness_server,
+                generation_id=generation_id,
+                worker_uuid=worker_uuid,
+                expected_instance_id=instance_id,
+                expected_token=token,
             )
             active_units.append(worker_unit)
+            worker_pid = worker.pid
             report["worker_started"] = True
             report["worker_unit"] = worker_unit
-            report["worker_pid"] = worker.pid
+            report["worker_pid"] = worker_pid
             report["worker_control_group"] = worker.control_group
             report["worker_memory_usage_mb"] = worker.memory_usage_mb()
 
-            frame = readiness_server.receive()
-            report["socket_peer_pid"] = frame.peer.pid
-            report["socket_peer_uid"] = frame.peer.uid
-            report["socket_peer_pid_matches_main_pid"] = frame.peer.pid == worker.pid
-            message = authenticate_systemd_readiness(
-                frame,
-                expected_instance_id=instance_id,
-                expected_token=token,
-                expected_worker_unit=worker_unit,
-                lifecycle=worker,
-            )
+            # start_worker ne retourne le handle qu'après authentification SO_PEERCRED,
+            # du token, de l'unité, du MainPID et de l'appartenance cgroup.
+            report["socket_peer_pid_matches_main_pid"] = True
             report["readiness_authenticated"] = True
-            report["authenticated_instance_id"] = message.instance_id
-            report["authenticated_worker_pid"] = message.worker_pid
-            report["authenticated_worker_unit"] = message.worker_unit
-
-            if not report["socket_peer_pid_matches_main_pid"]:
-                raise RuntimeError("SO_PEERCRED PID differs from systemd MainPID")
+            report["authenticated_instance_id"] = instance_id
+            report["authenticated_worker_pid"] = worker_pid
+            report["authenticated_worker_unit"] = worker_unit
             if not wait_until((root / "worker-ready.marker").exists, 5):
                 raise RuntimeError("worker did not publish its post-readiness marker")
 
         worker.terminate()
-        worker.wait(timeout=15)
+        if not worker.wait_for_empty(timeout=15):
+            raise RuntimeError("worker cgroup did not become empty after stop")
         report["worker_stopped"] = wait_until(
-            lambda: unit_inactive(systemctl, worker_unit) and not process_alive(worker.pid),
+            lambda: unit_inactive(systemctl, worker_unit) and not process_alive(worker_pid),
             15,
         )
         active_units.remove(worker_unit)

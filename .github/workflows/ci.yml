@@ -115,13 +115,16 @@ jobs:
           import tempfile
           from pathlib import Path
 
+          import psutil
           from benchmarks.s2_executions import platform_ops
           from benchmarks.s2_executions.scenarios import QUICK, Run, parent_death
 
           print("CGROUP_PROBE")
           print(json.dumps(platform_ops.cgroup_probe(), indent=2))
           with tempfile.TemporaryDirectory(prefix="sensoriq-parent-death-") as directory:
-              result = parent_death(Run(Path(directory), QUICK))
+              available_memory_bytes = psutil.virtual_memory().available
+              budget_bytes = int(available_memory_bytes * 0.60)
+              result = parent_death(Run(Path(directory), QUICK, budget_bytes))
           print("PARENT_DEATH_RESULT")
           print(json.dumps(result, indent=2))
           if result.get("error") or not result.get("workers_gone"):

@@ -19,7 +19,16 @@ import textwrap
 import time
 import uuid
 
+from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
+from benchmarks.s2_executions.supervisor_identity import (
+    supervisor_unit_name,
+    worker_unit_name,
+)
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.systemd_runtime_probe_utils import (
+    inspect_running_supervisor_identity,
+    prepare_private_worker_log,
+)
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
@@ -102,6 +111,8 @@ def main() -> int:
         "supervisor_started": False,
         "worker_a_started": False,
         "worker_b_started": False,
+        "worker_a_readiness_authenticated": False,
+        "worker_b_readiness_authenticated": False,
         "worker_a_stopped_independently": False,
         "worker_b_survived_worker_a_stop": False,
         "supervisor_sigkill_sent": False,
@@ -128,16 +139,20 @@ def main() -> int:
         return emit(report, 2)
 
     report["status"] = "FAILED"
-    token = f"{os.getpid()}-{uuid.uuid4().hex[:10]}"
-    supervisor_unit = f"sensoriq-controller-supervisor-{token}.service"
-    worker_a_unit = f"sensoriq-controller-worker-a-{token}.service"
-    worker_b_unit = f"sensoriq-controller-worker-b-{token}.service"
+    generation_id = uuid.uuid4().hex
+    worker_a_uuid = uuid.uuid4().hex
+    worker_b_uuid = uuid.uuid4().hex
+    supervisor_unit = supervisor_unit_name(generation_id)
+    worker_a_unit = worker_unit_name(generation_id, worker_a_uuid)
+    worker_b_unit = worker_unit_name(generation_id, worker_b_uuid)
     root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-controller-probe-"))
     supervisor_file = root / "supervisor.py"
     worker_file = root / "worker.py"
     supervisor_marker = root / "supervisor.json"
     worker_a_marker = root / "worker-a.json"
     worker_b_marker = root / "worker-b.json"
+    worker_a_config = root / "worker-a.json.config"
+    worker_b_config = root / "worker-b.json.config"
     preserve_diagnostics = True
     active_units: list[str] = []
 
@@ -166,11 +181,28 @@ def main() -> int:
             import time
             from pathlib import Path
 
+            config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+            sys.path.insert(0, config["project_root"])
+
+            from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
+            from benchmarks.s2_executions.readiness_transport import send_readiness
+
             child = subprocess.Popen(
                 [sys.executable, "-c", "import time; time.sleep(300)"],
                 start_new_session=True,
             )
-            Path(sys.argv[1]).write_text(
+            payload = encode_message(
+                ReadinessMessage(
+                    generation_id=config["generation_id"],
+                    worker_uuid=config["worker_uuid"],
+                    instance_id=config["instance_id"],
+                    token=config["token"],
+                    worker_pid=os.getpid(),
+                    worker_unit=config["worker_unit"],
+                )
+            )
+            send_readiness(config["socket_path"], payload, timeout=10)
+            Path(config["marker"]).write_text(
                 json.dumps({"worker_pid": os.getpid(), "child_pid": child.pid}),
                 encoding="utf-8",
             )
@@ -222,24 +254,61 @@ def main() -> int:
         report["supervisor_unit"] = supervisor_unit
         report["supervisor_pid"] = supervisor_pid
         report["supervisor_properties"] = supervisor_props
+        supervisor_identity = inspect_running_supervisor_identity(
+            generation_id,
+            expected_main_pid=supervisor_pid,
+        )
 
         controller = SystemdWorkerController()
-        worker_a = controller.start_worker(
-            unit_name=worker_a_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_file), str(worker_a_marker)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+
+        def start_probe_worker(
+            unit_name: str,
+            config_path: pathlib.Path,
+            marker_path: pathlib.Path,
+        ):
+            worker_uuid = worker_a_uuid if unit_name == worker_a_unit else worker_b_uuid
+            instance_id = f"attempt-{unit_name}-{uuid.uuid4().hex}"
+            readiness_token = uuid.uuid4().hex
+            with UnixReadinessServer(timeout=10) as readiness_server:
+                config_path.write_text(
+                    json.dumps(
+                        {
+                            "project_root": str(pathlib.Path.cwd()),
+                            "generation_id": generation_id,
+                            "worker_uuid": worker_uuid,
+                            "instance_id": instance_id,
+                            "token": readiness_token,
+                            "worker_unit": unit_name,
+                            "socket_path": str(readiness_server.socket_path),
+                            "marker": str(marker_path),
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                log_path = prepare_private_worker_log(root / f"worker-{worker_uuid}.log")
+                return controller.start_worker(
+                    unit_name=unit_name,
+                    supervisor_unit=supervisor_unit,
+                    supervisor_identity=supervisor_identity,
+                    command=(sys.executable, str(worker_file), str(config_path)),
+                    working_directory=pathlib.Path.cwd().resolve(),
+                    log_path=log_path,
+                    memory_max_bytes=MEMORY_LIMIT_BYTES,
+                    readiness_server=readiness_server,
+                    generation_id=generation_id,
+                    worker_uuid=worker_uuid,
+                    expected_instance_id=instance_id,
+                    expected_token=readiness_token,
+                )
+
+        worker_a = start_probe_worker(worker_a_unit, worker_a_config, worker_a_marker)
         active_units.append(worker_a_unit)
         report["worker_a_started"] = True
-        worker_b = controller.start_worker(
-            unit_name=worker_b_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_file), str(worker_b_marker)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+        report["worker_a_readiness_authenticated"] = True
+        worker_b = start_probe_worker(worker_b_unit, worker_b_config, worker_b_marker)
         active_units.append(worker_b_unit)
         report["worker_b_started"] = True
+        report["worker_b_readiness_authenticated"] = True
 
         if not wait_until(
             lambda: worker_a_marker.exists() and worker_b_marker.exists(),
@@ -291,7 +360,8 @@ def main() -> int:
             raise RuntimeError("worker identity or cgroup membership check failed")
 
         worker_a.terminate()
-        worker_a.wait(timeout=15)
+        if not worker_a.wait_for_empty(timeout=15):
+            raise RuntimeError("worker A cgroup did not become empty after stop")
         report["worker_a_stopped_independently"] = wait_until(
             lambda: unit_inactive(systemctl, worker_a_unit),
             15,
@@ -330,7 +400,8 @@ def main() -> int:
             lambda: unit_inactive(systemctl, worker_b_unit),
             15,
         )
-        worker_b.wait(timeout=15)
+        if not worker_b.wait_for_empty(timeout=15):
+            raise RuntimeError("worker B cgroup did not become empty after supervisor stop")
         report["worker_b_gone"] = wait_until(
             lambda: not process_alive(worker_b_pid),
             15,
@@ -346,6 +417,8 @@ def main() -> int:
             "supervisor_started",
             "worker_a_started",
             "worker_b_started",
+            "worker_a_readiness_authenticated",
+            "worker_b_readiness_authenticated",
             "worker_a_stopped_independently",
             "worker_b_survived_worker_a_stop",
             "supervisor_sigkill_sent",

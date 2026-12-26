@@ -1,6 +1,7 @@
 # ruff: noqa: S101  (assert est l'idiome des tests pytest)
 """File d'exécutions du spike S2 (ADR-007) : sémantique, sans processus."""
 
+import json
 import sqlite3
 import threading
 from collections.abc import Iterator
@@ -17,6 +18,17 @@ def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
     store.init_db(db)
     with closing(store.connect(db)) as connection:
         yield connection
+
+
+def _simulate_unsafe_takeover_for_fencing_test(conn: sqlite3.Connection, job: str) -> None:
+    """Simule un takeover interdit en production pour tester uniquement le fencing."""
+    cur = conn.execute(
+        "UPDATE execution SET state='queued', worker_id=NULL, heartbeat_at=NULL,"
+        " started_at=NULL, result_sha256=NULL, error=?"
+        " WHERE id=? AND state='running'",
+        (json.dumps({"code": "orphaned", "requeued": True, "test_only": True}), job),
+    )
+    assert cur.rowcount == 1
 
 
 def test_claim_respects_priority_then_age(conn: sqlite3.Connection) -> None:
@@ -54,11 +66,11 @@ def test_claim_is_exactly_once_under_thread_contention(tmp_path: Path) -> None:
     assert sorted(claimed) == sorted(ids)  # ni doublon ni perte
 
 
-def test_stale_worker_is_fenced_after_requeue(conn: sqlite3.Connection) -> None:
+def test_stale_worker_is_fenced_after_test_only_takeover(conn: sqlite3.Connection) -> None:
     job = store.enqueue(conn, "noop")
     first = store.claim(conn, "w1", now=100.0)
     assert first is not None
-    assert store.sweep_orphans(conn, stale_before=200.0, now=200.0, requeue=True) == [job]
+    _simulate_unsafe_takeover_for_fencing_test(conn, job)
     second = store.claim(conn, "w2", now=201.0)
     assert second is not None
     assert second.attempt == 2
@@ -77,8 +89,8 @@ def test_still_owner_tracks_worker_attempt_and_state(conn: sqlite3.Connection) -
     assert store.still_owner(conn, job, "w1", 1) is True
     assert store.still_owner(conn, job, "w2", 1) is False  # autre worker
     assert store.still_owner(conn, job, "w1", 2) is False  # autre tentative
-    store.sweep_orphans(conn, stale_before=200.0, now=200.0, requeue=True)
-    assert store.still_owner(conn, job, "w1", 1) is False  # remise en file
+    assert store.sweep_orphans(conn, stale_before=200.0, now=200.0) == [job]
+    assert store.still_owner(conn, job, "w1", 1) is False  # état terminal failed
 
 
 def test_finish_records_the_result_pointer_in_the_same_guarded_statement(
@@ -87,7 +99,7 @@ def test_finish_records_the_result_pointer_in_the_same_guarded_statement(
     job = store.enqueue(conn, "noop")
     first = store.claim(conn, "w1", now=100.0)
     assert first is not None
-    store.sweep_orphans(conn, stale_before=200.0, now=200.0, requeue=True)
+    _simulate_unsafe_takeover_for_fencing_test(conn, job)
     second = store.claim(conn, "w2", now=201.0)
     assert second is not None
     assert store.finish(conn, job, "w1", 1, "succeeded", result_sha256="old") is False
@@ -96,20 +108,25 @@ def test_finish_records_the_result_pointer_in_the_same_guarded_statement(
     assert store.get(conn, job)["result_sha256"] == "new"
 
 
-def test_sweep_fails_or_requeues_only_stale_running_jobs(conn: sqlite3.Connection) -> None:
+def test_sweep_fails_stale_running_jobs_without_requeue(conn: sqlite3.Connection) -> None:
     stale = store.enqueue(conn, "noop")
     fresh = store.enqueue(conn, "noop")
     queued = store.enqueue(conn, "noop")
     store.claim(conn, "w1", now=10.0)
     store.claim(conn, "w2", now=10.0)
     store.heartbeat(conn, fresh, "w2", 1, now=95.0)
-    swept = store.sweep_orphans(conn, stale_before=90.0, now=100.0, requeue=False)
+    swept = store.sweep_orphans(conn, stale_before=90.0, now=100.0)
     assert swept == [stale]
     row = store.get(conn, stale)
     assert row["state"] == "failed"
-    assert "orphaned" in row["error"]
+    assert json.loads(row["error"]) == {"code": "orphaned", "requeued": False}
+    assert row["claim_count"] == 1
+    remaining = store.claim(conn, "w3", now=101.0)
+    assert remaining is not None
+    assert remaining.id == queued  # seule la tâche déjà en file reste disponible
+    assert store.claim(conn, "w4", now=102.0) is None
     assert store.get(conn, fresh)["state"] == "running"
-    assert store.get(conn, queued)["state"] == "queued"
+    assert store.get(conn, queued)["state"] == "running"
 
 
 def test_cancel_queued_is_immediate_and_running_sets_flag(conn: sqlite3.Connection) -> None:
@@ -127,6 +144,40 @@ def test_cancel_queued_is_immediate_and_running_sets_flag(conn: sqlite3.Connecti
 
     store.finish(conn, running, "w", claim.attempt, "cancelled")
     assert store.request_cancel(conn, running) == "cancelled"  # déjà terminée : inchangée
+
+
+def test_finish_rejects_non_terminal_state(conn: sqlite3.Connection) -> None:
+    job = store.enqueue(conn, "noop")
+    claim = store.claim(conn, "w")
+    assert claim is not None
+    with pytest.raises(ValueError, match="état terminal"):
+        store.finish(conn, job, "w", claim.attempt, "running")
+    assert store.get(conn, job)["state"] == "running"
+
+
+def test_finish_rejects_result_for_failed_execution(conn: sqlite3.Connection) -> None:
+    job = store.enqueue(conn, "noop")
+    claim = store.claim(conn, "w")
+    assert claim is not None
+    with pytest.raises(ValueError, match="réservé"):
+        store.finish(conn, job, "w", claim.attempt, "failed", result_sha256="not-a-success")
+    assert store.get(conn, job)["state"] == "running"
+    assert store.get(conn, job)["result_sha256"] is None
+
+
+def test_force_finish_rejects_non_terminal_state_and_clears_result(
+    conn: sqlite3.Connection,
+) -> None:
+    job = store.enqueue(conn, "noop")
+    claim = store.claim(conn, "w")
+    assert claim is not None
+    with pytest.raises(ValueError, match="état terminal"):
+        store.force_finish_for_worker(conn, "w", "running", {"code": "invalid"})
+    conn.execute("UPDATE execution SET result_sha256='stale' WHERE id=?", (job,))
+    assert store.force_finish_for_worker(conn, "w", "failed", {"code": "orphaned"}) == [job]
+    row = store.get(conn, job)
+    assert row["state"] == "failed"
+    assert row["result_sha256"] is None
 
 
 def test_finish_cannot_be_applied_twice(conn: sqlite3.Connection) -> None:
@@ -168,3 +219,51 @@ def test_finish_converts_late_cancelled_success_to_cancelled_without_result(
     row = store.get(conn, job)
     assert row["state"] == "cancelled"
     assert row["result_sha256"] is None
+
+
+def test_init_db_adds_memory_columns_to_existing_database(tmp_path: Path) -> None:
+    db = tmp_path / "legacy-queue.db"
+    legacy = sqlite3.connect(db)
+    legacy.execute(
+        """
+        CREATE TABLE execution (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL,
+            priority INTEGER NOT NULL DEFAULT 0,
+            params TEXT NOT NULL,
+            progress REAL,
+            worker_id TEXT,
+            claim_count INTEGER NOT NULL DEFAULT 0,
+            cancel_requested INTEGER NOT NULL DEFAULT 0,
+            heartbeat_at REAL,
+            created_at REAL NOT NULL,
+            started_at REAL,
+            finished_at REAL,
+            error TEXT,
+            result_sha256 TEXT
+        )
+        """
+    )
+    legacy.execute(
+        "INSERT INTO execution (id, kind, state, params, created_at) "
+        "VALUES ('legacy-1', 'noop', 'queued', '{}', 1.0)"
+    )
+    legacy.commit()
+    legacy.close()
+
+    store.init_db(db)
+    with closing(store.connect(db)) as migrated:
+        columns = {row["name"] for row in migrated.execute("PRAGMA table_info(execution)")}
+        row = store.get(migrated, "legacy-1")
+
+    assert {"estimated_bytes", "heavy"} <= columns
+    assert row["estimated_bytes"] == 0
+    assert row["heavy"] == 0
+
+
+def test_enqueue_validates_memory_metadata(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValueError, match="estimated_bytes"):
+        store.enqueue(conn, "noop", estimated_bytes=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="heavy"):
+        store.enqueue(conn, "noop", heavy=1)  # type: ignore[arg-type]

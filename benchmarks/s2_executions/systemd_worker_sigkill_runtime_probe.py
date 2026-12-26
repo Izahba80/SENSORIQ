@@ -18,7 +18,16 @@ import textwrap
 import time
 import uuid
 
+from benchmarks.s2_executions.readiness_transport import UnixReadinessServer
+from benchmarks.s2_executions.supervisor_identity import (
+    supervisor_unit_name,
+    worker_unit_name,
+)
 from benchmarks.s2_executions.systemd_controller import SystemdWorkerController
+from benchmarks.s2_executions.systemd_runtime_probe_utils import (
+    inspect_running_supervisor_identity,
+    prepare_private_worker_log,
+)
 
 MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
 
@@ -90,13 +99,16 @@ def main() -> int:
         "supervisor_started": False,
         "worker_a_started": False,
         "worker_b_started": False,
+        "worker_a_readiness_authenticated": False,
+        "worker_b_readiness_authenticated": False,
+        "replacement_worker_readiness_authenticated": False,
         "worker_a_sigkill_sent": False,
         "worker_a_unit_inactive": False,
         "worker_a_child_gone": False,
         "worker_b_survived_worker_a_sigkill": False,
-        "generation_two_started": False,
-        "generation_two_has_distinct_cgroup": False,
-        "generation_two_stopped": False,
+        "replacement_worker_started": False,
+        "replacement_worker_has_distinct_cgroup": False,
+        "replacement_worker_stopped": False,
         "supervisor_stopped_normally": False,
         "worker_b_stopped_with_supervisor": False,
         "worker_b_child_gone": False,
@@ -117,11 +129,14 @@ def main() -> int:
         return emit(report, 2)
 
     report["status"] = "FAILED"
-    suffix = f"{os.getpid()}-{uuid.uuid4().hex[:10]}"
-    supervisor_unit = f"sensoriq-sigkill-supervisor-{suffix}.service"
-    worker_a_unit = f"sensoriq-sigkill-worker-a-{suffix}.service"
-    worker_b_unit = f"sensoriq-sigkill-worker-b-{suffix}.service"
-    worker_a2_unit = f"sensoriq-sigkill-worker-a2-{suffix}.service"
+    generation_id = uuid.uuid4().hex
+    worker_a_uuid = uuid.uuid4().hex
+    worker_b_uuid = uuid.uuid4().hex
+    worker_a2_uuid = uuid.uuid4().hex
+    supervisor_unit = supervisor_unit_name(generation_id)
+    worker_a_unit = worker_unit_name(generation_id, worker_a_uuid)
+    worker_b_unit = worker_unit_name(generation_id, worker_b_uuid)
+    worker_a2_unit = worker_unit_name(generation_id, worker_a2_uuid)
     root = pathlib.Path(tempfile.mkdtemp(prefix="sensoriq-sigkill-probe-"))
     supervisor_script = root / "supervisor.py"
     supervisor_marker = root / "supervisor.pid"
@@ -129,6 +144,9 @@ def main() -> int:
     marker_a = root / "worker-a.json"
     marker_b = root / "worker-b.json"
     marker_a2 = root / "worker-a2.json"
+    config_a = root / "worker-a.config.json"
+    config_b = root / "worker-b.config.json"
+    config_a2 = root / "worker-a2.config.json"
     active_units: list[str] = []
     preserve_diagnostics = True
 
@@ -157,11 +175,28 @@ def main() -> int:
             import time
             from pathlib import Path
 
+            config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+            sys.path.insert(0, config["project_root"])
+
+            from benchmarks.s2_executions.readiness import ReadinessMessage, encode_message
+            from benchmarks.s2_executions.readiness_transport import send_readiness
+
             child = subprocess.Popen(
                 [sys.executable, "-c", "import time; time.sleep(300)"],
                 start_new_session=True,
             )
-            Path(sys.argv[1]).write_text(
+            payload = encode_message(
+                ReadinessMessage(
+                    generation_id=config["generation_id"],
+                    worker_uuid=config["worker_uuid"],
+                    instance_id=config["instance_id"],
+                    token=config["token"],
+                    worker_pid=os.getpid(),
+                    worker_unit=config["worker_unit"],
+                )
+            )
+            send_readiness(config["socket_path"], payload, timeout=10)
+            Path(config["marker"]).write_text(
                 json.dumps({"worker_pid": os.getpid(), "child_pid": child.pid}),
                 encoding="utf-8",
             )
@@ -200,24 +235,61 @@ def main() -> int:
         report["supervisor_started"] = True
         report["supervisor_unit"] = supervisor_unit
         report["supervisor_pid"] = supervisor_pid
+        supervisor_identity = inspect_running_supervisor_identity(
+            generation_id,
+            expected_main_pid=supervisor_pid,
+        )
 
         controller = SystemdWorkerController()
-        worker_a = controller.start_worker(
-            unit_name=worker_a_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_script), str(marker_a)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+
+        def start_probe_worker(
+            unit_name: str,
+            worker_uuid: str,
+            config_path: pathlib.Path,
+            marker_path: pathlib.Path,
+        ):
+            instance_id = f"attempt-{unit_name}-{uuid.uuid4().hex}"
+            readiness_token = uuid.uuid4().hex
+            with UnixReadinessServer(timeout=10) as readiness_server:
+                config_path.write_text(
+                    json.dumps(
+                        {
+                            "project_root": str(pathlib.Path.cwd()),
+                            "generation_id": generation_id,
+                            "worker_uuid": worker_uuid,
+                            "instance_id": instance_id,
+                            "token": readiness_token,
+                            "worker_unit": unit_name,
+                            "socket_path": str(readiness_server.socket_path),
+                            "marker": str(marker_path),
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                log_path = prepare_private_worker_log(root / f"worker-{worker_uuid}.log")
+                return controller.start_worker(
+                    unit_name=unit_name,
+                    supervisor_unit=supervisor_unit,
+                    supervisor_identity=supervisor_identity,
+                    command=(sys.executable, str(worker_script), str(config_path)),
+                    working_directory=pathlib.Path.cwd().resolve(),
+                    log_path=log_path,
+                    memory_max_bytes=MEMORY_LIMIT_BYTES,
+                    readiness_server=readiness_server,
+                    generation_id=generation_id,
+                    worker_uuid=worker_uuid,
+                    expected_instance_id=instance_id,
+                    expected_token=readiness_token,
+                )
+
+        worker_a = start_probe_worker(worker_a_unit, worker_a_uuid, config_a, marker_a)
         active_units.append(worker_a_unit)
         report["worker_a_started"] = True
-        worker_b = controller.start_worker(
-            unit_name=worker_b_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_script), str(marker_b)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
-        )
+        report["worker_a_readiness_authenticated"] = True
+        worker_b = start_probe_worker(worker_b_unit, worker_b_uuid, config_b, marker_b)
         active_units.append(worker_b_unit)
         report["worker_b_started"] = True
+        report["worker_b_readiness_authenticated"] = True
 
         if not wait_until(lambda: marker_a.exists() and marker_b.exists(), 15):
             raise RuntimeError("workers did not publish their PID markers")
@@ -262,41 +334,40 @@ def main() -> int:
         ):
             raise RuntimeError("worker SIGKILL did not preserve isolation")
 
-        generation_two = controller.start_worker(
-            unit_name=worker_a2_unit,
-            supervisor_unit=supervisor_unit,
-            command=(sys.executable, str(worker_script), str(marker_a2)),
-            memory_max_bytes=MEMORY_LIMIT_BYTES,
+        replacement_worker = start_probe_worker(
+            worker_a2_unit, worker_a2_uuid, config_a2, marker_a2
         )
         active_units.append(worker_a2_unit)
-        report["generation_two_started"] = True
-        report["generation_two_has_distinct_cgroup"] = (
-            generation_two.control_group != worker_a.control_group
-            and generation_two.control_group != worker_b.control_group
+        report["replacement_worker_started"] = True
+        report["replacement_worker_readiness_authenticated"] = True
+        report["replacement_worker_has_distinct_cgroup"] = (
+            replacement_worker.control_group != worker_a.control_group
+            and replacement_worker.control_group != worker_b.control_group
         )
         if not wait_until(marker_a2.exists, 15):
-            raise RuntimeError("second worker generation did not publish its PID")
+            raise RuntimeError("replacement worker attempt did not publish its PID")
         data_a2 = json.loads(marker_a2.read_text(encoding="utf-8"))
-        generation_two_pid = int(data_a2["worker_pid"])
-        generation_two_child_pid = int(data_a2["child_pid"])
+        replacement_worker_pid = int(data_a2["worker_pid"])
+        replacement_worker_child_pid = int(data_a2["child_pid"])
         if not (
-            generation_two.pid == generation_two_pid
-            and generation_two.contains(generation_two_child_pid)
-            and report["generation_two_has_distinct_cgroup"] is True
+            replacement_worker.pid == replacement_worker_pid
+            and replacement_worker.contains(replacement_worker_child_pid)
+            and report["replacement_worker_has_distinct_cgroup"] is True
         ):
-            raise RuntimeError("second generation identity or cgroup check failed")
-        generation_two.terminate()
-        generation_two.wait(timeout=15)
-        report["generation_two_stopped"] = wait_until(
+            raise RuntimeError("replacement worker identity or cgroup check failed")
+        replacement_worker.terminate()
+        if not replacement_worker.wait_for_empty(timeout=15):
+            raise RuntimeError("replacement worker cgroup did not become empty after stop")
+        report["replacement_worker_stopped"] = wait_until(
             lambda: (
                 unit_inactive(systemctl, worker_a2_unit)
-                and not process_alive(generation_two_pid)
-                and not process_alive(generation_two_child_pid)
+                and not process_alive(replacement_worker_pid)
+                and not process_alive(replacement_worker_child_pid)
             ),
             15,
         )
         active_units.remove(worker_a2_unit)
-        if report["generation_two_stopped"] is not True:
+        if report["replacement_worker_stopped"] is not True:
             raise RuntimeError("second generation did not stop cleanly")
 
         stopped = run([systemctl, "--user", "stop", supervisor_unit], timeout=20)
@@ -321,14 +392,17 @@ def main() -> int:
             "supervisor_started",
             "worker_a_started",
             "worker_b_started",
+            "worker_a_readiness_authenticated",
+            "worker_b_readiness_authenticated",
+            "replacement_worker_readiness_authenticated",
             "worker_a_sigkill_sent",
             "worker_a_unit_inactive",
             "worker_a_gone",
             "worker_a_child_gone",
             "worker_b_survived_worker_a_sigkill",
-            "generation_two_started",
-            "generation_two_has_distinct_cgroup",
-            "generation_two_stopped",
+            "replacement_worker_started",
+            "replacement_worker_has_distinct_cgroup",
+            "replacement_worker_stopped",
             "supervisor_stopped_normally",
             "worker_b_stopped_with_supervisor",
             "worker_b_child_gone",
@@ -337,7 +411,8 @@ def main() -> int:
             report["status"] = "AVAILABLE"
             report["reason"] = (
                 "SIGKILL of worker A removed its child without affecting worker B; "
-                "a distinct second generation ran and stopped; normal supervisor stop "
+                "a replacement worker attempt ran in a distinct cgroup and stopped; "
+                "normal supervisor stop "
                 "removed worker B and its child"
             )
             preserve_diagnostics = False

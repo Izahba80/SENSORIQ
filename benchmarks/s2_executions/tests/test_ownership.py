@@ -27,10 +27,16 @@ def _args(tmp_path: Path, worker_id: str, heartbeat_s: float = 0.05) -> argparse
 
 
 def _takeover(tmp_path: Path, job: str) -> store.Claim:
-    """Un autre « nœud » balaie l'exécution, la remet en file et la reprend (tentative 2)."""
+    """Simule un takeover interdit en production pour tester uniquement le fencing."""
+
     with closing(store.connect(tmp_path / "queue.db")) as other:
-        now = time.time()
-        assert store.sweep_orphans(other, stale_before=now + 10, now=now, requeue=True) == [job]
+        cur = other.execute(
+            "UPDATE execution SET state='queued', worker_id=NULL, heartbeat_at=NULL,"
+            " started_at=NULL, result_sha256=NULL, error=?"
+            " WHERE id=? AND state='running'",
+            (json.dumps({"code": "orphaned", "requeued": True, "test_only": True}), job),
+        )
+        assert cur.rowcount == 1
         claim = store.claim(other, "w2")
     assert claim is not None
     assert claim.attempt == 2
@@ -55,8 +61,12 @@ def _assert_untouched_by_the_zombie(tmp_path: Path, job: str) -> None:
         row = store.get(conn, job)
     assert (row["state"], row["worker_id"], row["claim_count"]) == ("running", "w2", 2)
     assert row["result_sha256"] is None
-    # seule trace laissée par la reprise : le marqueur du balayage, jamais une écriture du zombie
-    assert json.loads(row["error"]) == {"code": "orphaned", "requeued": True}
+    # Le takeover est simulé uniquement pour vérifier le fencing, jamais par l'API de production.
+    assert json.loads(row["error"]) == {
+        "code": "orphaned",
+        "requeued": True,
+        "test_only": True,
+    }
     assert objects.count_objects(tmp_path / "objects") == 0
     assert not list((tmp_path / "scratch").rglob("*"))
 

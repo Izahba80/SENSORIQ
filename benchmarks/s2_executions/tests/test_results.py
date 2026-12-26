@@ -2,6 +2,7 @@
 """Protection des résultats : scratch par tentative, promotion atomique, pointeur gardé (§6.1)."""
 
 import hashlib
+import json
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
@@ -12,6 +13,17 @@ from benchmarks.s2_executions import objects, store
 from benchmarks.s2_executions.scenarios import Run, Sizing, zombie_fencing
 
 SMALL = Sizing("test", 40, 2, ("NORMAL",), 0.25, 1.0, 0.2, 1, 0.5, 100, 200, (100,), 300, 1)
+
+
+def _simulate_unsafe_takeover_for_fencing_test(conn, job: str) -> None:
+    """Simule un takeover interdit en production pour tester uniquement le fencing."""
+    cur = conn.execute(
+        "UPDATE execution SET state='queued', worker_id=NULL, heartbeat_at=NULL,"
+        " started_at=NULL, result_sha256=NULL, error=?"
+        " WHERE id=? AND state='running'",
+        (json.dumps({"code": "orphaned", "requeued": True, "test_only": True}), job),
+    )
+    assert cur.rowcount == 1
 
 
 def test_scratch_dirs_are_isolated_per_attempt(tmp_path: Path) -> None:
@@ -103,7 +115,7 @@ def test_old_attempt_cannot_replace_the_result_of_a_newer_attempt(tmp_path: Path
         scratch1.mkdir(parents=True)
         (scratch1 / "result.json").write_text('{"attempt": 1}')
 
-        store.sweep_orphans(conn, stale_before=200.0, now=200.0, requeue=True)
+        _simulate_unsafe_takeover_for_fencing_test(conn, job)
         second = store.claim(conn, "w2", now=201.0)  # tentative 2
         assert second is not None
         scratch2 = objects.scratch_dir(scratch_root, job, second.attempt)
@@ -130,7 +142,7 @@ def test_old_attempt_cannot_replace_the_result_of_a_newer_attempt(tmp_path: Path
 def test_zombie_with_real_processes_cannot_replace_the_result(tmp_path: Path) -> None:
     """Même séquence avec de vrais processus : tentative 1 endormie, tentative 2 publie, réveil."""
     out = zombie_fencing(Run(tmp_path, SMALL))
-    assert out["requeued"] is True
+    assert out["takeover_simulated_for_fencing_only"] is True
     assert out["zombie_was_asleep_when_attempt2_finished"] is True
     assert out["zombie_outcomes"] == {"lost_ownership": 1}
     assert out["final_state"] == "succeeded"
