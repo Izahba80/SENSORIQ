@@ -382,7 +382,15 @@ def wait_unit_terminated(
                     exec_main_status=None,
                 )
         else:
-            if state.active_state in {"inactive", "failed"} and state.main_pid == 0:
+            if state.load_state == "not-found":
+                if unit_is_unloaded_and_cgroup_absent(
+                    systemctl=systemctl,
+                    unit_name=unit_name,
+                    control_group=expected_control_group,
+                    cgroup_root=cgroup_root,
+                ):
+                    return state
+            elif state.active_state in {"inactive", "failed"} and state.main_pid == 0:
                 control_group = state.control_group or expected_control_group
                 process_count = runtime_probe._count_cgroup_processes(
                     runtime_probe._cgroup_directory(cgroup_root, control_group)

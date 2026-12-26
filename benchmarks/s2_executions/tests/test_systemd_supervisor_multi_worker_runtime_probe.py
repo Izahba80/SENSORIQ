@@ -14,9 +14,10 @@ from benchmarks.s2_executions.systemd_supervisor_multi_worker_probe_utils import
     spawn_workers_concurrently,
     stop_unit_and_wait,
     unit_is_unloaded_and_cgroup_absent,
+    wait_unit_terminated,
     worker_identity,
 )
-from benchmarks.s2_executions.systemd_supervisor_runtime_probe import WorkerProbe
+from benchmarks.s2_executions.systemd_supervisor_runtime_probe import UnitState, WorkerProbe
 
 GENERATION_ID = "a" * 32
 SUPERVISOR_UNIT = f"sensoriq-supervisor-{GENERATION_ID}.service"
@@ -278,6 +279,106 @@ def test_cleanup_fails_closed_when_unloaded_unit_still_has_a_cgroup(
         )
 
     assert any("stop" in call for call in calls)
+
+
+def test_wait_unit_terminated_accepts_unloaded_unit_when_cgroup_is_absent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+
+    control_group = "/user.slice/sensoriq-worker-gone.service"
+    monkeypatch.setattr(
+        runtime_probe,
+        "_unit_state",
+        lambda *_args, **_kwargs: UnitState(
+            "", "", 0, "", None, None, None, load_state="not-found"
+        ),
+    )
+    monkeypatch.setattr(
+        runtime_probe,
+        "_run",
+        lambda arguments, **_kwargs: subprocess.CompletedProcess(
+            args=arguments,
+            returncode=0,
+            stdout="LoadState=not-found\n",
+            stderr="",
+        ),
+    )
+
+    state = wait_unit_terminated(
+        systemctl="systemctl",
+        unit_name="sensoriq-worker-gone.service",
+        expected_control_group=control_group,
+        cgroup_root=tmp_path,
+        timeout=0.1,
+    )
+
+    assert state.load_state == "not-found"
+    assert state.main_pid == 0
+
+
+def test_wait_unit_terminated_rejects_unloaded_unit_with_existing_cgroup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+
+    control_group = "/user.slice/sensoriq-worker-live.service"
+    cgroup_directory = runtime_probe._cgroup_directory(tmp_path, control_group)
+    cgroup_directory.mkdir(parents=True)
+    (cgroup_directory / "cgroup.procs").write_text("123\n", encoding="ascii")
+
+    monkeypatch.setattr(
+        runtime_probe,
+        "_unit_state",
+        lambda *_args, **_kwargs: UnitState(
+            "", "", 0, "", None, None, None, load_state="not-found"
+        ),
+    )
+
+    with pytest.raises(TimeoutError, match="cgroup toujours présent"):
+        wait_unit_terminated(
+            systemctl="systemctl",
+            unit_name="sensoriq-worker-live.service",
+            expected_control_group=control_group,
+            cgroup_root=tmp_path,
+            timeout=0.01,
+        )
+
+
+def test_wait_unit_terminated_confirms_unload_after_lookup_exception(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from benchmarks.s2_executions import systemd_supervisor_runtime_probe as runtime_probe
+
+    def fail_lookup(*_args: object, **_kwargs: object) -> UnitState:
+        raise RuntimeError("temporary systemd lookup failure")
+
+    monkeypatch.setattr(runtime_probe, "_unit_state", fail_lookup)
+    monkeypatch.setattr(
+        runtime_probe,
+        "_run",
+        lambda arguments, **_kwargs: subprocess.CompletedProcess(
+            args=arguments,
+            returncode=0,
+            stdout="LoadState=not-found\n",
+            stderr="",
+        ),
+    )
+
+    state = wait_unit_terminated(
+        systemctl="systemctl",
+        unit_name="sensoriq-worker-gone.service",
+        expected_control_group="/user.slice/sensoriq-worker-gone.service",
+        cgroup_root=tmp_path,
+        timeout=0.1,
+    )
+
+    assert state.active_state == "inactive"
+    assert state.sub_state == "dead"
+    assert state.main_pid == 0
 
 
 def test_worker_identity_rejects_bool_as_worker_pid() -> None:
