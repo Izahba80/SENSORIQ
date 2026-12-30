@@ -33,4 +33,10 @@ def get_current_owner_id(request: Request) -> UUID:
         or not isinstance(owner_id, UUID)
     ):
         raise ApiProblemError(401, "auth.required")
+
+    owner = get_metadata_store(request).get_user_by_username("local-owner")
+    if owner is None or owner.id != owner_id:
+        raise ApiProblemError(401, "auth.required")
+    if owner.state != "active":
+        raise ApiProblemError(403, "auth.account_inactive")
     return owner_id

@@ -17,7 +17,7 @@ from sensoriq.adapters.metadata_store import SQLAlchemyMetadataStore
 from sensoriq.api.app import create_app
 from sensoriq.api.dependencies import get_current_owner_id
 from sensoriq.application.identifiers import new_id
-from sensoriq.domain.user import User
+from sensoriq.domain.user import User, UserState
 from sensoriq.domain.workspace import Workspace
 
 pytestmark = pytest.mark.integration
@@ -38,12 +38,12 @@ def _create_store(
     return SQLAlchemyMetadataStore.from_url(database_url)
 
 
-def _user(username: str) -> User:
+def _user(username: str, *, state: UserState = "active") -> User:
     return User(
         id=new_id(),
         username=username,
         password_hash=None,
-        state="active",
+        state=state,
         locale="fr",
         created_at=FIXED_TIME,
         updated_at=FIXED_TIME,
@@ -109,6 +109,8 @@ def test_health_authentication_problems_and_openapi(
             workspace_path = schema["paths"]["/api/v1/workspaces"]
             assert "get" in workspace_path
             assert "post" in workspace_path
+            assert "403" in workspace_path["get"]["responses"]
+            assert "403" in workspace_path["post"]["responses"]
             assert "post" in schema["paths"]["/api/v1/local/session"]
             assert (
                 "application/problem+json" in workspace_path["post"]["responses"]["422"]["content"]
@@ -222,6 +224,38 @@ def test_launch_token_authenticates_the_persisted_local_owner(
         assert "path=/api/v1" in cookie
         assert authenticated.status_code == 200
         assert authenticated.json() == []
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("state", ["disabled", "locked"])
+def test_launch_token_does_not_authorize_inactive_local_owner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    state: UserState,
+) -> None:
+    store = _create_store(tmp_path, monkeypatch)
+    owner = _user("local-owner", state=state)
+    store.create_user(owner)
+    launch_token = secrets.token_urlsafe(32)
+    app = create_app(
+        store,
+        launch_token=launch_token,
+        local_owner_id=owner.id,
+    )
+
+    try:
+        with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+            exchanged = client.post(
+                "/api/v1/local/session",
+                json={"token": launch_token},
+            )
+            denied = client.get("/api/v1/workspaces")
+
+        assert exchanged.status_code == 204
+        assert denied.status_code == 403
+        assert denied.headers["content-type"] == "application/problem+json"
+        assert denied.json()["code"] == "auth.account_inactive"
     finally:
         store.close()
 
