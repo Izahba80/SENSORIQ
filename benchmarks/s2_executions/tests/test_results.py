@@ -34,6 +34,25 @@ def test_scratch_dirs_are_isolated_per_attempt(tmp_path: Path) -> None:
     assert second not in first.parents
 
 
+@pytest.mark.parametrize(
+    "digest",
+    [
+        "",
+        "../outside",
+        "../" + "a" * 61,
+        "../../" + "a" * 58,
+        "/" + "a" * 63,
+        "g" * 64,
+        "A" * 64,
+        "0" * 63,
+        "0" * 65,
+    ],
+)
+def test_object_path_rejects_invalid_sha256_digest(tmp_path: Path, digest: str) -> None:
+    with pytest.raises(ValueError, match="SHA-256"):
+        objects.object_path(tmp_path / "objects", digest)
+
+
 def test_promote_is_atomic_and_content_addressed(tmp_path: Path) -> None:
     source = tmp_path / "result.json"
     source.write_bytes(b'{"a": 1}')
