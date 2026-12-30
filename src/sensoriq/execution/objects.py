@@ -24,6 +24,15 @@ def scratch_dir(root: Path, exec_id: str, attempt: int) -> Path:
 
 
 def object_path(objects_dir: Path, sha256: str) -> Path:
+    """Construit un chemin uniquement depuis une empreinte SHA-256 canonique."""
+    if (
+        not isinstance(sha256, str)
+        or len(sha256) != 64
+        or any(character not in "0123456789abcdef" for character in sha256)
+    ):
+        raise ValueError(
+            "sha256 doit être une empreinte SHA-256 hexadécimale minuscule de 64 caractères"
+        )
     return objects_dir / sha256[:2] / sha256[2:4] / sha256
 
 
