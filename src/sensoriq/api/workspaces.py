@@ -27,6 +27,7 @@ router = APIRouter(prefix="/api/v1/workspaces", tags=["espaces"])
 
 PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: problem_documentation("Identité absente ou invalide."),
+    403: problem_documentation("Le compte local n'est pas actif."),
     409: problem_documentation("Un espace porte déjà ce nom."),
     422: problem_documentation("Requête invalide."),
 }
@@ -62,7 +63,10 @@ class WorkspaceResponse(BaseModel):
 @router.get(
     "",
     response_model=list[WorkspaceResponse],
-    responses={401: PROBLEM_RESPONSES[401]},
+    responses={
+        401: PROBLEM_RESPONSES[401],
+        403: PROBLEM_RESPONSES[403],
+    },
 )
 def list_workspaces(
     owner_id: Annotated[UUID, Depends(get_current_owner_id)],
